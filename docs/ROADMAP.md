@@ -7,7 +7,7 @@ The goal is [VISION.md](VISION.md): a software house whose director is Claude. E
 | # | Work | Who | Done when | Status (2026-11-04) |
 |---|---|---|---|---|
 | 0.1 | Delta audit of everything changed since fba9d88 (`docs/review/v0.5-delta/`) | coordinator workflow | REPORT.md written | **done** `331e9ef` (0 high, 6 medium) |
-| 0.2 | Fix the delta audit's "must fix before the next bot start" items (REPORT §4: SETTINGS-3/4/5, FRONTEND-1, OPS-1, overstated doc claims) | coordinator | tests green, one deploy, committed | **in progress** (not committed yet) |
+| 0.2 | Fix the delta audit's "must fix before the next bot start" items (REPORT §4: SETTINGS-3/4/5, FRONTEND-1, OPS-1, overstated doc claims) | coordinator | tests green, one deploy, committed | **done** `3f7ea79` (deployed once, all suites green) |
 | 0.3 | Owner looks at the new admin UI (S2) and reports problems | **owner** | OK or a list of fixes | waiting (`http://localhost:7878`, Ctrl+F5) |
 | 0.4 | Push to GitHub, then check the first CI run | **owner says yes** → coordinator | Actions green | waiting (GitHub has up to `f92a7bf`) |
 
@@ -17,7 +17,7 @@ The owner's `/code-review ultra` stays at 1.7 (v0.5 close), after 0.4 has pushed
 
 | # | Work | Phase | Notes |
 |---|---|---|---|
-| 1.1 | Production runs from a release copy, not the dev working tree | DevOps | Stops "a deploy picks up another session's unfinished files" and "settings-stop kills everything" (R-19) |
+| 1.1 | **Do first in Stage 1:** production runs from a release copy, not the dev working tree; the app logs its own stdout/stderr to `logs/` so a crash leaves a trace; a supervisor restarts it | DevOps | Production was found down twice on 2026-11-04 (13:24 and again before the 3f7ea79 deploy, cause unknown, no app log to read). Also stops "a deploy picks up another session's unfinished files" and "settings-stop kills everything" (R-19) |
 | 1.2 | Guard: tool allowlist (R-8), `onFailure: block` (R-35), `disableAllHooks:false`, projectors, fsync (R-17) | S3 | Needs one bot restart, so **ask the owner** first |
 | 1.3 | Workspace storage and API, `workspacesRoot` = `%USERPROFILE%\DiscordBotWorkspaces` | W1 | |
 | 1.4 | Switch flow (botctl), resume policy, move the coordinator out of the repo | W2 | Bot restart + owner trusts the new folder |

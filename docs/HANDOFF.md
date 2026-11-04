@@ -1,4 +1,4 @@
-# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-04, commit ล่าสุด `331e9ef` delta audit · ROADMAP ขั้น 0.2 กำลังทำ ยังไม่ commit — ดู `git log --oneline -25`)
+# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-04, commit ล่าสุด `3f7ea79` must-fix · ROADMAP 0.2 เสร็จ · ต่อไป 0.3/0.4 รอ owner แล้วเริ่ม Stage 1 ที่ 1.1 — ดู `git log --oneline -25`)
 
 > **ถ้าคุณคือ Claude ที่เพิ่งเริ่ม session ใหม่ในโปรเจกต์นี้ ให้อ่านไฟล์นี้ก่อน** แล้วทำตาม skill `project-handoff` (โหลดเองอัตโนมัติ)
 > ไฟล์นี้คือ "สมองที่ส่งต่อ" ของโปรเจกต์ ทุก session ต้องอัปเดตก่อนจบงานหรือก่อน context เต็ม
@@ -186,7 +186,7 @@
 
 | เรื่อง | สถานะ |
 |---|---|
-| บอต | **ปิดอยู่ ห้ามเปิดจนกว่างาน must-fix (ROADMAP 0.2) จะ commit + deploy** · การเปิดส่ง DM ถึง owner ทั้ง 2 คน · การเปิดจริงครั้งแรกหลัง R-2 คือการตรวจสุดท้าย (ถาม owner ก่อน) |
+| บอต | **ปิดอยู่** · must-fix (0.2) commit + deploy แล้ว (`3f7ea79`) · การเปิดส่ง DM ถึง owner ทั้ง 2 คน · การเปิดจริงครั้งแรกหลัง R-2 คือการตรวจสุดท้าย (**ถาม owner ก่อน**) · แนะนำทำ ROADMAP 1.1 (แอปดับเอง 2 ครั้งวันนี้) ก่อนเปิดบอตใช้งานจริง |
 | แอปตั้งค่า (production) | 7878 + 7879 รันอยู่ (netstat 07:58Z) · deploy ล่าสุด = S2 (`bf4a968`) · **เคยพบแอปหยุดเองตอน 13:24 ต้นเหตุยังไม่รู้** (§10) · รันจาก working tree เดียวกับที่ dev แก้อยู่ (§9) |
 | staging | 7979 + 7980 รันอยู่ (workflow must-fix ใช้) |
 | HEAD / push | `main` = `331e9ef` (`git log --oneline -25`) · GitHub มีถึง `f92a7bf` อีก 11 commit อยู่ในเครื่อง · **push ต้องได้ "yes" จาก owner** (ROADMAP 0.4) |
@@ -247,7 +247,7 @@
 
 ## 6. งานค้างของ Claude: **ทำตาม [ROADMAP.md](ROADMAP.md)**
 
-**ตำแหน่งตอนนี้:** Stage 0 · 0.1 เสร็จ (`331e9ef`) · **0.2 กำลังรัน** (workflow must-fix ใน coordinator session ยังไม่ commit) · 0.3 รอ owner · 0.4 รอ "yes" · แต่ละ stage เริ่มใน session ใหม่
+**ตำแหน่งตอนนี้:** Stage 0 · 0.1 เสร็จ (`331e9ef`) · **0.2 เสร็จ (`3f7ea79`, deploy แล้ว)** · 0.3 รอ owner ดู UI · 0.4 รอ "yes" เพื่อ push · จากนั้น Stage 1 เริ่มที่ **1.1** (แอปตัวจริงดับเอง 2 ครั้งวันนี้: 13:24 และอีกครั้งก่อน deploy `3f7ea79` ไม่มี log ให้หาสาเหตุ) · แต่ละ stage เริ่มใน session ใหม่
 
 ### 0.2 must-fix (delta REPORT §4)
 
@@ -296,7 +296,7 @@
 
 ## 7. ทดสอบและ deploy
 
-ตัวเลขคือผลล่าสุดที่รู้ (2026-11-04) **จะเปลี่ยนหลัง workflow must-fix (0.2)** ใช้ผลรันจริงเสมอ · ตาม token budget: แก้ให้ครบก่อน แล้วรันทุกชุดครั้งเดียว
+ตัวเลขล่าสุด (หลัง `3f7ea79`): settings unit **278/278**, guard 126/126, checks.ps1 6/6, staging 23/23, oauth 11/11, funnel 18/18, http 64/64, shutdown 7/7, local-api 50/51 (lookup owner ต้องใช้ token จริง), env-check exit 0 · **settings-api-test ต้องรันบน staging ที่เพิ่ง setup ใหม่** (24/24) ถ้ารันต่อจากชุดที่แก้สำเนา staging จะได้ 22/24 (ขึ้นกับลำดับ ไม่ใช่ regression) · ตาม token budget: แก้ให้ครบก่อน แล้วรันทุกชุดครั้งเดียว
 
 ```powershell
 scripts\ci\checks.ps1                   # 6/6 (guard, settings unit, build ทุก entry, parse .ps1, launcher ใช้ path เต็ม, parse .json) = ชุดเดียวกับ CI และ pre-push, exit 1 เมื่อล้ม
