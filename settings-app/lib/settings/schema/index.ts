@@ -16,7 +16,7 @@ import { Director } from './director'
 
 // Ordered as the page shows them.
 export const GROUPS = [
-  { id: 'bot', title: 'บอต', description: 'โมเดล ระดับความคิด และการอนุมัติของ session หลัก' },
+  { id: 'bot', title: 'บอต', description: '' },
   { id: 'access', title: 'DM', description: 'ใครคุยกับบอตทาง DM ได้' },
   { id: 'delivery', title: 'การส่งข้อความ', description: 'บอตตอบใน Discord อย่างไร' },
   { id: 'triggers', title: 'วิธีเรียกบอต', description: 'อะไรปลุกบอตในห้อง นอกจาก @mention' },
@@ -27,8 +27,8 @@ export const GROUPS = [
   { id: 'system', title: 'ระบบ', description: 'เวลารอและการจำค่าของแอป' },
   { id: 'devlog', title: 'บันทึกของแอป (devlog)', description: 'log ของแอปตั้งค่าเอง ใช้หาสาเหตุเมื่อแอปดับหรือทำงานผิด' },
   { id: 'workspace', title: 'Workspace', description: 'โฟลเดอร์ที่ session หลักของบอตทำงาน' },
-  { id: 'director', title: 'Director', description: 'repo memory ที่เป็นคิวงานของ worker และที่เก็บรายงาน (ADR-003)' },
-  { id: 'workers', title: 'Workers', description: 'คนที่รับงานจาก director ผ่าน Issue ใน repo memory (ADR-003)' },
+  { id: 'director', title: 'Director', description: '' },
+  { id: 'workers', title: 'Workers', description: '' },
 ] as const
 
 export const Root = z.looseObject({

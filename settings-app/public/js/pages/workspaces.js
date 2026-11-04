@@ -123,7 +123,7 @@ Object.assign(ACTIONS, {
       title: `สลับบอตไปใช้ ${w.label}?`,
       body: html`<p class="confirm-text">ถ้าบอตเปิดอยู่: แอปจะหยุดบอต (ไม่ส่ง DM แจ้ง owner) เปลี่ยนไปใช้โฟลเดอร์ <span class="mono">${w.path}</span> สร้างไฟล์ของบอตใหม่ แล้วเปิดบอตอีกครั้ง ถ้าขั้นไหนไม่สำเร็จจะย้อนกลับไปที่เดิมเอง · ถ้าบอตปิดอยู่: เปลี่ยน workspace อย่างเดียว ใช้ครั้งถัดไปที่เปิดบอต</p>
         ${w.legacy ? '' : notice('info', 'ครั้งแรกที่บอตใช้โฟลเดอร์นี้ Claude Code ต้อง trust ก่อน: บนคอม เปิด claude ในโฟลเดอร์นี้หนึ่งครั้งแล้วกดยอมรับ ไม่อย่างนั้นบอตจะไม่ขึ้นและการสลับย้อนกลับเอง')}
-        <label class="row"><input type="checkbox" id="ws-resume"> ทำต่อจาก session ล่าสุดของ workspace นี้ (ถ้ายังใหม่และไม่ใหญ่เกินค่าที่ตั้งไว้)</label>`,
+        <label class="row"><input type="checkbox" id="ws-resume"> ทำต่อจาก session ล่าสุดของ workspace นี้ (ถ้ายังใหม่และไม่ใหญ่เกินไป)</label>`,
       okLabel: 'สลับ',
     })
     if (!d) return

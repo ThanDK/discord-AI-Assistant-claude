@@ -56,6 +56,7 @@ function renderShell() {
       <div class="content">
         ${S.safe ? html`<div class="banner">${icon('flask')}<span class="grow">โหมดทดสอบ: แอปตัวนี้ไม่ส่งอะไรเข้า Discord ไม่เปิด/ปิดบอต และไม่เปิด tunnel</span></div>` : ''}
         ${S.needsRestart && S.status?.running ? html`<div class="banner">${icon('info')}<span class="grow">มีการตั้งค่าที่จะมีผลหลังรีสตาร์ตบอต</span><button class="btn sm primary" data-action="bot" data-cmd="restart">รีสตาร์ตเลย</button></div>` : ''}
+        <p class="page-lead">${nav.lead}</p>
         ${store.loaded ? PAGES[r].render() : notice('warn', 'โหลดรายการตั้งค่าไม่สำเร็จ ลองรีเฟรชหน้า')}
       </div>
       <div class="savebar" id="savebar" hidden></div>

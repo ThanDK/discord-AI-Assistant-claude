@@ -83,7 +83,7 @@ function view(u) {
     ${tile('ค่าประมาณเทียบ API', usd(t.usd), `${u.from} ถึง ${u.to}`, 'clock')}
   </div>`)
   out.push(html`<h3 class="section-title">ค่าประมาณต่อวัน (USD)</h3>${chart(u.perDay)}`)
-  out.push(html`<h3 class="section-title">รายวัน</h3>${table(['วันที่', 'คำตอบ', 'subagent', 'ส่งเข้า', 'อ่าน cache', 'เขียน cache', 'ตอบ', 'ค่าประมาณ', 'เครื่องมือ', 'ถูกกัน'],
+  out.push(html`<h3 class="section-title">รายวัน</h3><p class="hint card-lead">อ่าน cache: ส่วนของบทสนทนาที่ Claude จำไว้แล้วและนำมาใช้ซ้ำ ถูกกว่าส่งใหม่มาก · เขียน cache: ส่วนที่ส่งไปใหม่แล้วให้ Claude จำไว้ใช้รอบถัดไป แพงกว่าส่งปกติ</p>${table(['วันที่', 'คำตอบ', 'subagent', 'ส่งเข้า', 'อ่าน cache', 'เขียน cache', 'ตอบ', 'ค่าประมาณ', 'เครื่องมือ', 'ถูกกัน'],
     [...u.perDay].reverse().map(d => html`<tr><td>${dayLabel(d.day)}</td><td>${n0(d.turns)}</td><td>${n0(d.subagentTurns)}</td><td>${compact(d.input)}</td><td>${compact(d.cacheRead)}</td><td>${compact(d.cacheWrite)}</td><td>${compact(d.output)}</td><td>${usd(d.usd)}</td><td>${n0(d.tools)}</td><td>${n0(d.blocked)}</td></tr>`))}`)
   out.push(html`<div class="grid cols-2 tight">
     <div><h3 class="section-title">ตาม workspace</h3>${table(['workspace', 'คำตอบ', 'token', 'ค่าประมาณ'], u.byWorkspace.map(w => html`<tr><td>${w.label}</td><td>${n0(w.turns + w.subagentTurns)}</td><td>${compact(tokensOf(w))}</td><td>${usd(w.usd)}</td></tr>`))}</div>

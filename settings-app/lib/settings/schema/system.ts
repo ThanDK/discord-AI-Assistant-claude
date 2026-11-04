@@ -10,8 +10,8 @@ export const System = z.object({
   settingsPort: z.int().min(1024).max(65535).default(7878).meta(m({
     title: 'พอร์ตของแอปตั้งค่า', description: 'แอปฟังที่ 127.0.0.1:<พอร์ต> (Funnel ใช้พอร์ตถัดไป)',
     scope: 'app', restart: 'app', risk: 'critical', store: 'config', at: 'settingsPort', legacy: true, internal: true, since: '0.1.0',
-    // hooks/notify.ts still calls 7878 and the Discord redirect URI holds the port (catalogue B5.1).
-    locked: 'แก้ได้หลังเฟส S3 เมื่อ hook แจ้งเตือนและ redirect ของ Discord อ่านพอร์ตจากที่เดียวกัน',
+    // The script, hooks/notify.ts and the Discord redirect URI hold the port too (catalogue B5.1).
+    locked: 'ยังแก้ไม่ได้: สคริปต์ของบอต hook แจ้งเตือน และ redirect ของ Discord ใช้พอร์ตนี้ร่วมกัน',
   })),
   statusCacheSec: seconds(2, 60, 8, 'ใช้สถานะบอตซ้ำได้นาน', 'สถานะบอตอ่านผ่าน PowerShell + WMI ทุกแท็บที่เปิดใช้ผลเดียวกันภายในเวลานี้'),
   scriptTimeoutSec: seconds(30, 300, 60, 'เวลารอสคริปต์จัดการบอต', 'คำสั่งของ discord-bot.ps1 ที่ค้างนานกว่านี้ถูกยกเลิก (ไม่ปล่อยให้ "เปิดบอต" ทำงานทีหลังโดยไม่รู้ตัว)'),

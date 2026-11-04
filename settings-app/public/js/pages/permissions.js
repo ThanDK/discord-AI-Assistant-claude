@@ -25,7 +25,8 @@ export function render() {
   const askHint = S.config.permissionMode === 'dontAsk' ? 'โหมด "ทำเฉพาะที่อนุญาต" อยู่: กฎนี้ถูกปฏิเสธเหมือน "ห้าม"' : 'ส่งปุ่มอนุมัติไปที่ DM ของทุกคนที่คุย DM ได้ (กดครั้งเดียว = ทำได้เหมือน "อนุญาต")'
   return html`
   <div class="card"><div class="card-head"><h2>ชุดสิทธิ์สำเร็จรูป</h2><span class="badge owner">มีผลหลังรีสตาร์ต</span></div><div class="card-body">
-    ${Object.entries(P.presets).map(([k, p]) => html`<div class="row wrap"><div class="main-text"><div class="title">${p.label}</div><div class="sub mono">${p.rules.join('   ')}</div></div>${seg(`preset-${k}`, [['allow', 'อนุญาต'], ['ask', 'ถามก่อน'], ['deny', 'ห้าม']], p.mode, { label: p.label })}</div>`)}
+    <p class="hint card-lead"><b>อนุญาต</b>: บอตทำได้ทันทีโดยไม่ถาม · <b>ถามก่อน</b>: ${askHint} · <b>ห้าม</b>: บอตทำไม่ได้เลย</p>
+    ${Object.entries(P.presets).map(([k, p]) => html`<div class="row wrap"><div class="main-text"><div class="title">${p.label}</div><details class="advanced"><summary>ดูกฎที่ใช้</summary><div class="sub mono">${p.rules.join('   ')}</div></details></div>${seg(`preset-${k}`, [['allow', 'อนุญาต'], ['ask', 'ถามก่อน'], ['deny', 'ห้าม']], p.mode, { label: p.label })}</div>`)}
   </div></div>
   <div class="card"><div class="card-head"><h2>กฎเพิ่มเติม</h2><span class="badge owner">มีผลหลังรีสตาร์ต</span></div><div class="card-body">
     <p class="hint card-lead">รูปแบบเดียวกับ permission ของ Claude Code เช่น <span class="mono">Bash(npm test:*)</span> · <span class="mono">Read(./docs/**)</span> · <span class="mono">WebFetch(domain:github.com)</span> · กฎ "ห้าม" ชนะทุกกฎ · กฎที่ให้รันโค้ดอะไรก็ได้ (เช่น <span class="mono">Bash(npm:*)</span>) แอปจะถามก่อนบันทึก</p>

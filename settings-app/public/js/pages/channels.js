@@ -29,7 +29,7 @@ const QUIET_RE = /^\s*[/!](?:quiet|inactive|เงียบ)\s*$/i
 function skippedTriggers() {
   const T = app.S.triggers
   const used = new Set(T.patterns)
-  return [...T.keywords.filter(k => String(k).trim().length < 2), ...T.custom.filter(p => !used.has(p))]
+  return { keywords: T.keywords.filter(k => String(k).trim().length < 2), custom: T.custom.filter(p => !used.has(p)) }
 }
 
 function simulatorCard() {
@@ -117,7 +117,8 @@ export function render() {
   </div></div>
   ${renderGroup(store, 'triggers', {
     note: html`<p class="hint">ใช้กับห้องที่อยู่ในโหมด "เรียกก่อน" · @mention บอต (รวม @ยศของบอต, @everyone, @here) และการตอบกลับข้อความของบอตปลุกบอตได้เสมอ · ใน DM คนที่อยู่ในรายชื่อพิมพ์อะไรบอตก็รับ</p>
-      ${skipped.length ? notice('warn', html`ค่าเหล่านี้ไม่ผ่านการตรวจ จึงไม่ได้ใช้ปลุกบอต: <span class="mono">${skipped.join('   ')}</span> · ลบออกหรือแก้แล้วบันทึก`) : ''}`,
+      ${skipped.keywords.length ? notice('warn', html`คำเรียกเหล่านี้สั้นเกินไป จึงไม่ได้ใช้ปลุกบอต: <span class="mono">${skipped.keywords.join('   ')}</span> · ลบออกหรือแก้แล้วบันทึก`) : ''}
+      ${skipped.custom.length ? notice('warn', html`regex เหล่านี้ไม่ผ่านการตรวจ จึงไม่ได้ใช้ปลุกบอต: <span class="mono">${skipped.custom.join('   ')}</span> · แก้ได้ที่ <span class="mono">triggers.custom</span> ใน bot.config.json บนคอม`) : ''}`,
   })}
   ${simulatorCard()}
   <div class="card"><details class="advanced card-details"><summary><b>ตัวอย่างการตั้งค่าตามการใช้งาน</b></summary>

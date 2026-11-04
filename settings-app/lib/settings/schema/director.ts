@@ -31,7 +31,7 @@ export const Director = z.object({
     Worker,
     { error: iss => (iss.code === 'invalid_key' ? WORKER_ID_TEXT : undefined) },
   ).default({}).meta(m({
-    title: 'Worker ทั้งหมด', description: 'คนที่รับงานจาก director · งานของ worker คือ Issue ใน repo memory ที่มี label worker:<id> · แอปยังไม่ใช้รายชื่อนี้สั่งงานเอง (Stage 3)',
+    title: 'Worker ทั้งหมด', description: 'คนที่รับงานจาก director · งานของ worker คือ Issue ใน repo memory ที่มี label worker:<id> · แอปยังไม่ใช้รายชื่อนี้สั่งงานเอง',
     group: 'workers', scope: 'app', restart: 'live', risk: 'low', store: 'config', widget: 'records', since: '0.6.0',
   })),
 })

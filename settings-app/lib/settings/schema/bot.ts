@@ -28,9 +28,11 @@ export const Bot = z.object({
     title: 'ระดับความคิด', description: 'ยิ่งสูงยิ่งคิดนานและกินโควตามากขึ้น (มีผลเมื่อเริ่มบอตใหม่)',
     scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'effort', legacy: true, since: '0.1.0',
     options: {
-      low: { label: 'ต่ำ', rank: 1 }, medium: { label: 'กลาง', rank: 2 }, high: { label: 'สูง', rank: 3 },
-      xhigh: { label: 'สูงมาก', rank: 4, risk: 'high', confirm: COST_CONFIRM },
-      max: { label: 'สูงสุด', rank: 5, risk: 'high', confirm: COST_CONFIRM },
+      low: { label: 'ต่ำ', help: 'งานสั้นและง่าย เช่น ตอบคำถามทั่วไป ประหยัดโควตาที่สุด', rank: 1 },
+      medium: { label: 'กลาง', help: 'งานทั่วไป เช่น สรุปเรื่อง แก้โค้ดเล็ก ๆ (แนะนำ)', rank: 2 },
+      high: { label: 'สูง', help: 'งานที่ต้องคิดหลายขั้น เช่น หาสาเหตุบั๊ก วางแผนงาน', rank: 3 },
+      xhigh: { label: 'สูงมาก', help: 'งานยากที่พลาดไม่ได้ เช่น ออกแบบระบบ กินโควตามาก', rank: 4, risk: 'high', confirm: COST_CONFIRM },
+      max: { label: 'สูงสุด', help: 'งานที่ยากที่สุดเท่านั้น ไม่ควรเปิดทิ้งไว้ กินโควตามากที่สุด', rank: 5, risk: 'high', confirm: COST_CONFIRM },
     },
   })),
   permissionMode: z.enum(PERMISSION_MODES).default('manual').meta(m({

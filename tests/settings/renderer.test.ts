@@ -46,7 +46,8 @@ describe('every setting in the schema renders', () => {
     for (const l of s.leaves()) expect(WIDGETS).toContain(widgetOf(l))
     const w = (p: string) => widgetOf(s.leaf(p))
     expect(w('bot.model')).toBe('choice')
-    expect(w('bot.effort')).toBe('seg')
+    expect(w('bot.effort')).toBe('choice')
+    expect(w('delivery.chunkMode')).toBe('seg')
     expect(w('notify.online')).toBe('toggle')
     expect(w('listen.pollSeconds')).toBe('number')
     expect(w('delivery.ackReaction')).toBe('text')
@@ -312,6 +313,32 @@ describe('server rules the page relies on', () => {
     ]
     for (const [rule, broad] of table) expect([rule, !!broadWhy(rule)]).toEqual([rule, broad])
     expect(broadRules({ allow: ['Bash(git log:*)'], ask: ['Bash(npm:*)'] })).toEqual([{ rule: 'Bash(npm:*)', list: 'ask', why: expect.any(String) }])
+  })
+})
+
+describe('what people read', () => {
+  const CODE = /ADR-\d|ROADMAP|GAPS|HANDOFF|Stage \d|เฟส|\bS[1-9]\b|\bW[1-9]\b|\bC[1-9]\b|\bR-\d|\bD-\d|audit v/
+  const THAI = /[฀-๿]/
+  test('no internal document code in a setting\'s title, description, options or confirmation, a group or a page lead', () => {
+    for (const l of LEAVES) {
+      const m = l.meta
+      const options = Object.values(m.options ?? {}).flatMap(o => [o.label, o.help, o.confirm])
+      for (const t of [m.title, m.description, m.confirm, m.locked, ...options]) expect([l.path, CODE.test(t ?? '')]).toEqual([l.path, false])
+    }
+    for (const g of info().groups) expect([g.id, CODE.test(`${g.title} ${g.description}`)]).toEqual([g.id, false])
+    for (const n of NAV as any[]) expect([n.id, CODE.test(n.lead)]).toEqual([n.id, false])
+    expect(CODE.test('ดูรายละเอียดที่ ADR-003')).toBe(true) // the check itself works
+  })
+  test('every page opens with what it does and when to come here', () => {
+    for (const n of NAV as any[]) expect([n.id, THAI.test(n.lead ?? '')]).toEqual([n.id, true])
+    for (const tab of ['บอตใช้เครื่องมือ', 'การแก้ไขในแอป', 'devlog ของแอป']) expect((NAV as any[]).find(n => n.id === 'logs').lead).toContain(tab)
+  })
+  test('each thinking level says what it suits', () => {
+    for (const o of Object.values(LEAF.get('bot.effort')!.meta.options!)) expect(o.help).toMatch(THAI)
+  })
+  test('no field or notice points at something that is gone', () => {
+    const GONE = /ค่าด้านล่าง|เวลาด้านล่าง|ค่าที่ตั้งไว้|ต้องเปิด hook|หน้าระบบ|หน้า ระบบ/
+    for (const l of LEAVES) expect([l.path, GONE.test(`${l.meta.title} ${l.meta.description}`)]).toEqual([l.path, false])
   })
 })
 
