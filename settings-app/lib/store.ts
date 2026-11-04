@@ -182,7 +182,37 @@ export function migrateConfig(): void {
   syncOwners()
 }
 
-export const botDir = () => join(ROOT, readConfig().workspace ?? 'bot')
+// ---- Workspace profiles (pre-code: switching arrives with the / commands, HANDOFF §6D) ----
+// `workspace` stays the single source of truth for the bot's folder, because the guard and
+// discord-bot.ps1 already read it. A profile is a named bundle (folder + model + effort) that a
+// later switch applies by stopping the bot, writing those keys, and starting it again.
+// A plain relative folder under the repo only: "..", a drive, a leading slash or a hidden
+// segment would move the guard's root. The guard and the ps1 repeat this exact rule.
+const WORKSPACE_SEGMENT = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/
+export const validWorkspaceDir = (d: unknown): d is string =>
+  typeof d === 'string' && d.length > 0 && d.length <= 100 && d.split('/').every(s => WORKSPACE_SEGMENT.test(s))
+
+// Shape follows docs/research/panel-architecture.md §c: `workspaces.<id>.{label, home, bot}`.
+// Only relative homes under the repo are understood here; absolute homes under a
+// workspacesRoot come with W1 together with their own validator (shared with the guard).
+export type WorkspaceProfile = { label: string; home: string; model?: string; effort?: string; valid: boolean }
+export function workspaceProfiles(c: Config = readConfig()) {
+  const current = c.workspace ?? 'bot'
+  const raw = c.workspaces
+  const profiles: Record<string, WorkspaceProfile> = {}
+  if (raw && typeof raw === 'object') {
+    for (const [id, p] of Object.entries<any>(raw)) {
+      if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(id) || !p || typeof p !== 'object') continue
+      profiles[id] = { label: String(p.label ?? id).slice(0, 40), home: String(p.home ?? ''), model: p.bot?.model, effort: p.bot?.effort, valid: validWorkspaceDir(p.home) }
+    }
+  }
+  // The folder in use is always listed, so a config without workspaces behaves exactly as before.
+  let active = Object.keys(profiles).find(id => profiles[id].home === current)
+  if (!active) profiles[active = 'current'] = { label: current, home: current, valid: validWorkspaceDir(current) }
+  return { active, profiles, switchable: false }
+}
+
+export const botDir = () => { const w = readConfig().workspace; return join(ROOT, validWorkspaceDir(w) ? w : 'bot') }
 export const botSettingsFile = () => join(botDir(), '.claude', 'settings.json')
 export const botLocalSettingsFile = () => join(botDir(), '.claude', 'settings.local.json')
 export const rolesFile = () => join(botDir(), 'roles.json')

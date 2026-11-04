@@ -1,4 +1,4 @@
-# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-04, หลัง commit `12c7b1b`)
+# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-04, หลัง P3 `12c7b1b` + hand-off `c4013b8` + workspace pre-code — ดู `git log -4`)
 
 > **ถ้าคุณคือ Claude ที่เพิ่งเริ่ม session ใหม่ในโปรเจกต์นี้ ให้อ่านไฟล์นี้ก่อน** แล้วทำตาม skill `project-handoff` (โหลดเองอัตโนมัติ)
 > ไฟล์นี้คือ "สมองที่ส่งต่อ" ของโปรเจกต์ ทุก session ต้องอัปเดตก่อนจบงานหรือก่อน context เต็ม
@@ -220,13 +220,22 @@
   1. `claude-code-guide`: รายการ setting/flag ทั้งหมดของ Claude Code ที่ใช้กับบอตได้
   2. `general-purpose`: setting ทั้งหมดของ `access.json` ของ plugin + config ของแอป + ค่าที่ hard-code อยู่ในโค้ด
   3. `Plan`: สถาปัตยกรรมหน้า admin แบบ schema-driven + การคุมค่าใช้จ่าย + workspace profiles + แผนเป็นเฟส
-- **ผลที่ได้แล้ว**
-  - ข้อ 2 → [research/settings-catalogue.md](research/settings-catalogue.md) (ครบ: plugin, config, ค่าที่ hard-code พร้อมช่วงที่ปลอดภัย, ค่าที่ซ้ำหลายที่, บั๊กที่เจอ)
-  - ข้อ 1 และ 3: ถ้ายังไม่มีไฟล์ `research/claude-code-settings.md` / `research/panel-architecture.md` ให้สั่งใหม่
-- **ถ้าผลยังไม่อยู่ใน `docs/research/`** แปลว่า session ก่อนหน้า context เต็มก่อนผลมาถึง → **สั่งงานเดิมใหม่** ด้วย prompt ตามข้อ 6C/6D แล้วบันทึกผลลงไฟล์ทันทีที่ได้ (อย่าเก็บไว้ใน context อย่างเดียว)
-- **ผลที่ได้ → เขียน `docs/ADR-002-settings-schema-and-workspaces.md`**
-  - ทางเลือก + เหตุผล + แผนเฟส
-  - ให้ owner อนุมัติก่อนทำส่วนที่เปลี่ยนพฤติกรรมเยอะ
+- **ได้ผลครบทั้ง 3 ตัวแล้ว** (บันทึกลงไฟล์แล้ว **อ่านไฟล์ ไม่ต้องสั่งใหม่**)
+  - [research/settings-catalogue.md](research/settings-catalogue.md): plugin, config, ค่าที่ hard-code พร้อมช่วงที่ปลอดภัย, ค่าที่ซ้ำหลายที่, บั๊กที่เจอ
+  - [research/claude-code-settings.md](research/claude-code-settings.md): setting/flag/env ของ Claude Code จากเอกสารทางการ หัวข้อ "⚠ Findings" อ่านก่อน
+  - [research/panel-architecture.md](research/panel-architecture.md): สถาปัตยกรรม schema + projector + botctl + workspace + แผนเฟส P2→S1→S2→S3→W1→W2→C1→C2→C3→H **ใช้เป็นแผนหลักแทนร่างในข้อ 6C/6D**
+- **งานถัดไปทันที (เรียงแล้ว)**
+  1. **ตรวจ `onFailure: "block"` ของ hook** กับ CLI ที่ติดตั้ง
+     - grep `onFailure` ใน claude.exe + ดู `claude --version` ≥ 2.1.295
+     - ถ้ามี ให้เพิ่มในรายการ guard ของ `HOOKS` ใน store.ts เพื่อปิด GAPS ความปลอดภัย #6 (guard ไม่ทำงานเมื่อ bun crash)
+     - ต้องรีสตาร์ตบอตจึงมีผล → **ถาม owner ก่อน**
+  2. **เขียน `docs/ADR-002-settings-schema-and-workspaces.md`** จาก panel-architecture.md
+     - ให้ owner ตัดสินใจ: workspacesRoot, budget defaults, audit retention, ย้าย coordinator ออกจาก repo, ตรวจ Blender MCP, idle-reset default
+  3. **P2** (ตรวจ + pin Hono/zod) → **S1** schema core ตามตารางเฟส
+- **ข้อห้ามใหม่จากงานวิจัย**
+  - โฟลเดอร์ workspace ใหม่ต้อง **trust** ครั้งแรกแบบ interactive ไม่อย่างนั้น hook (รวม guard) ใน settings ของโปรเจกต์ไม่ทำงาน → W2 ต้องตรวจ trust ก่อนสลับ
+  - `cleanupPeriodDays` ค่าเริ่มต้น 30 วันลบ transcript เงียบ ๆ
+  - ห้ามมี `CLAUDE_CODE_EFFORT_LEVEL` ใน env ของบอต เพราะทับทุกอย่าง
 
 ### C. Rework หน้า admin ให้ครอบคลุมทุก setting (owner ขอ: "ครอบคลุมทุกอย่าง… รองรับ feature ในอนาคต… ห้าม hard")
 
@@ -315,12 +324,16 @@ owner อยากสลับ session หลักของบอตระห�
   - ห้ามติดตั้งแบบ user scope เพราะทุก session ของ Claude จะเปิด gateway ซ้อน
   - ตรวจกับเอกสารทางการก่อน
 - **Blender MCP:** ต้องตรวจว่าเป็นของจริง (repo ทางการ, OSV, อายุเวอร์ชัน, pin) ก่อนติดตั้ง และเปิดแบบสิทธิ์น้อยที่สุด
-- **pre-code ที่ควรทำก่อน (ไม่เปลี่ยนพฤติกรรม)**
-  - type + zod schema ของ workspace
-  - `activeWorkspace()` ใน store ที่คืน `bot` เมื่อไม่มีค่า
-  - แทนที่ทุกที่ที่ใช้ `$Config.workspace` / `BOT` แบบตายตัวด้วยฟังก์ชันนี้
-  - การ์ด "Workspace" แบบอ่านอย่างเดียว
-  - เทสต์ว่าไม่มี profile = พฤติกรรมเดิม 100%
+- **pre-code ที่ทำแล้ว (2026-11-04) ไม่เปลี่ยนพฤติกรรม**
+  - `store.ts`: `validWorkspaceDir()` (โฟลเดอร์แบบ relative ธรรมดาเท่านั้น ห้าม `..`, drive, `/` นำหน้า, segment ที่ขึ้นต้นด้วยจุด)
+  - `store.ts`: `workspaceProfiles()` อ่านรูปแบบ `workspaces.<id>.{label, home, bot.{model,effort}}` ตาม panel-architecture §c และแสดงอย่างเดียว (`switchable: false`)
+  - **`workspace` ยังเป็นแหล่งความจริงเดียวของโฟลเดอร์ที่ใช้**
+  - **กฎเดียวกันอยู่ 3 ที่ (ต้องแก้พร้อมกัน):** store.ts, `hooks/guard.ts` (ค่าผิด = บล็อกทุกอย่าง) และ `discord-bot.ps1` (ค่าผิด = throw)
+    - ทดสอบ 20 กรณีแล้ว
+  - การ์ด "Workspace (session หลักของบอต)" แบบอ่านอย่างเดียว ในหน้า บอต
+  - `discord-bot.ps1` start ตรวจค่าที่จะเข้า command line กับรายการตายตัวก่อนเริ่ม: channelPlugin, permissionMode (manual/dontAsk/auto), model, effort, sessionName
+    - **ปิดช่องที่ `bypassPermissions` ที่พิมพ์มือในไฟล์จะผ่านไปได้**
+  - **home แบบ absolute นอก repo:** ยังไม่รองรับ ทำใน W1 พร้อม validator ตัวใหม่ (ใช้ test vector ชุดเดียวกับ guard)
 
 ### E. P2 Hono + zod
 

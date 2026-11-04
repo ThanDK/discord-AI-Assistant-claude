@@ -37,6 +37,7 @@ const ICONS = {
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
   check: '<path d="M5 12.5 10 17 19 7"/>',
+  folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
   play: '<path d="M8 5v14l11-7z"/>',
@@ -313,6 +314,18 @@ function renderApp() {
 
 // ---------- pages ----------
 
+// Read-only for now: switching the bot's main session between projects (e.g. coordinator ↔
+// Blender) arrives together with the / commands. Profiles live in bot.config.json `workspaces`.
+function workspaceCard() {
+  const W = S.workspaces
+  if (!W) return ''
+  return html`<div class="card"><div class="card-head"><h2>Workspace (session หลักของบอต)</h2><span class="badge">เร็ว ๆ นี้</span></div><div class="card-body">
+    <p class="hint" style="margin:0 0 4px">บอตทำงานในโฟลเดอร์ของ workspace ที่เลือก (CLAUDE.md, สิทธิ์ และ MCP แยกกัน) · การสลับจะมาพร้อมคำสั่ง / ตอนนี้ดูได้อย่างเดียว</p>
+    ${Object.entries(W.profiles).map(([id, p]) => html`<div class="row">${icon(id === W.active ? 'check' : 'folder', id === W.active ? 'ok' : '')}<div class="main-text"><div class="title">${p.label}</div><div class="sub mono">${p.home}${p.model ? ` · ${p.model}` : ''}${p.effort ? ` · ${p.effort}` : ''}</div></div>
+      ${!p.valid ? html`<span class="badge danger">โฟลเดอร์ไม่ถูกต้อง</span>` : id === W.active ? html`<span class="badge dev">ใช้อยู่</span>` : ''}</div>`)}
+  </div></div>`
+}
+
 function warnings() {
   const w = []
   const st = botStatus()
@@ -503,7 +516,8 @@ const PAGES = {
     </div></div>
     <div class="card"><div class="card-head"><h2>อื่น ๆ</h2></div><div class="card-body">
       <div class="field"><label for="session-name">ชื่อเซสชัน</label><input type="text" id="session-name" value="${c.sessionName}" maxlength="40"><span class="hint">ใช้ A-Z, 0-9, . _ - · แสดงเป็นชื่อหน้าต่างบอต</span></div>
-    </div><div class="card-foot"><button class="btn primary" data-action="save-bot">${icon('check')}บันทึก</button></div></div>`
+    </div><div class="card-foot"><button class="btn primary" data-action="save-bot">${icon('check')}บันทึก</button></div></div>
+    ${workspaceCard()}`
   },
 
   people() {

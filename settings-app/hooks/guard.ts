@@ -79,7 +79,10 @@ try {
   if (SAFE_TOOLS.has(tool)) process.exit(0)
 
   let workspace = 'bot'
-  try { workspace = readJsonFile(join(CODE_ROOT, 'bot.config.json')).workspace || 'bot' } catch {}
+  try { workspace = String(readJsonFile(join(CODE_ROOT, 'bot.config.json')).workspace || 'bot') } catch {}
+  // Same rule as validWorkspaceDir() in lib/store.ts (the guard imports nothing from the app):
+  // a bad value must never move the allowed root, so it blocks everything instead.
+  if (workspace.length > 100 || !workspace.split('/').every(s => /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(s))) block('workspace in bot.config.json is not a plain folder')
   const BOT = slash(realOf(join(CODE_ROOT, workspace)))
   const INBOX = slash(realOf(join(STATE_DIR, 'inbox')))
   const inside = (p: string, dir: string) => p === dir || p.startsWith(dir + '/')

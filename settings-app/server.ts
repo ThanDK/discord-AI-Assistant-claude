@@ -9,6 +9,7 @@ import {
   SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner,
   CHANNEL_MODES, applyTriggers, channelModeOf, migrateTriggers, triggerPatterns,
   migrateChannelModes, readCache, syncHooks, wantsRequireMention, writeJson, EMAIL_RE, remoteEmails,
+  workspaceProfiles,
 } from './lib/store'
 import { clock, endWindow, listenWindows, pollFailures, postToChannel, startListening, startWindow } from './lib/listen'
 import * as auth from './lib/auth'
@@ -277,6 +278,7 @@ async function fullState(ctx: Ctx) {
       publicError,
     },
     notify: cfg.notify,
+    workspaces: workspaceProfiles(cfg), // read-only until switching ships (HANDOFF §6D)
     safe: SAFE,
     autostart: autostartEnabled(),
     sessions: sessions

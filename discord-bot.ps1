@@ -37,7 +37,11 @@ $ConfigFile = Join-Path $Root 'bot.config.json'
 if (-not (Test-Path $ConfigFile)) { Copy-Item (Join-Path $Root 'bot.config.example.json') $ConfigFile }
 # The settings app writes UTF-8 without BOM; PS 5.1 would read it as ANSI and mangle Thai text.
 $Config     = Get-Content $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
-$BotDir     = Join-Path $Root $Config.workspace
+# Same rule as validWorkspaceDir() in settings-app/lib/store.ts and the guard: a plain folder
+# under the repo, never "..", a drive, a leading slash or a hidden segment.
+$Workspace  = $(if ($Config.workspace) { "$($Config.workspace)" } else { 'bot' })
+if ($Workspace.Length -gt 100 -or @($Workspace -split '/' | Where-Object { $_ -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]*$' }).Count) { throw "bot.config.json: workspace '$Workspace' must be a plain folder under this repo" }
+$BotDir     = Join-Path $Root $Workspace
 $PidFile    = Join-Path $BotDir '.bot.pid'
 # DISCORD_STATE_DIR only for a safe-mode test instance: a variable leaked into a normal shell
 # must never send `setup` (the token) or a real bot to a test copy.
@@ -248,12 +252,21 @@ function Start-BotLocked([switch]$Foreground) {
     & $claude auth login
   }
 
-  # The SessionStart hook DMs the owner a link to the settings app, so bring it up first.
-  Start-SettingsApp
   # Discord senders can steer this session, so it never gets the user's Chrome, and
   # every tool call outside the allowlist waits for an owner's approval (manual mode).
-  $mode = $(if ($Config.permissionMode) { $Config.permissionMode } else { 'manual' })
-  $botArgs = @('--channels', $Config.channelPlugin, '--no-chrome', '--permission-mode', $mode)
+  # bot.config.json can be edited by hand, so every value that reaches the command line is
+  # checked against the same fixed lists the settings app enforces (server.ts), before anything
+  # starts: a hand-written bypassPermissions must never get through.
+  $plugin = $(if ($Config.channelPlugin) { "$($Config.channelPlugin)" } else { 'plugin:discord@claude-plugins-official' })
+  $mode   = $(if ($Config.permissionMode) { "$($Config.permissionMode)" } else { 'manual' })
+  if ($plugin -cne 'plugin:discord@claude-plugins-official') { throw "bot.config.json: channelPlugin must be plugin:discord@claude-plugins-official" }
+  if ($mode -cnotin 'manual', 'dontAsk', 'auto') { throw "bot.config.json: permissionMode '$mode' is not allowed (manual, dontAsk or auto)" }
+  if ($Config.model -and "$($Config.model)" -cnotin 'opus', 'sonnet', 'haiku', 'fable') { throw "bot.config.json: model '$($Config.model)' is not allowed" }
+  if ($Config.effort -and "$($Config.effort)" -cnotin 'low', 'medium', 'high', 'xhigh', 'max') { throw "bot.config.json: effort '$($Config.effort)' is not allowed" }
+  if ($Config.sessionName -and "$($Config.sessionName)" -cnotmatch '^[A-Za-z0-9._-]{1,40}$') { throw "bot.config.json: sessionName must be 1-40 of A-Z a-z 0-9 . _ -" }
+  # The SessionStart hook DMs the owner a link to the settings app, so bring it up first.
+  Start-SettingsApp
+  $botArgs = @('--channels', $plugin, '--no-chrome', '--permission-mode', $mode)
   if ($Config.model) { $botArgs += '--model', $Config.model }
   if ($Config.effort) { $botArgs += '--effort', $Config.effort }
   if ($Config.sessionName) { $botArgs += '-n', $Config.sessionName }
