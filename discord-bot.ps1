@@ -188,6 +188,10 @@ function Get-CleanEnv {
   # One shell for the bot: Git Bash. The PowerShell tool would be a second command language for
   # the guard hook to model (it evaluates "(expr)" arguments, for one).
   $vars['CLAUDE_CODE_USE_POWERSHELL_TOOL'] = '0'
+  # No background tasks: Claude Code otherwise runs every subagent (and long commands) in the
+  # background, past the end of the turn. The guard lets subagents through only when this is set
+  # (audit v0.5.0 security-4, its verifier).
+  $vars['CLAUDE_CODE_DISABLE_BACKGROUND_TASKS'] = '1'
   # Programs found by name never come from the current folder.
   $vars['NoDefaultCurrentDirectoryInExePath'] = '1'
   $vars
@@ -277,7 +281,7 @@ function Test-CleanEnv {
   $names = @(Get-ProbeNames)
   $redirected = @(Get-ProbeNames -Redirect)
   $spec = [IO.File]::ReadAllText((Join-Path $CodeRoot 'settings-app\lib\child-env.json')) | ConvertFrom-Json
-  $fixed = @('Path', 'CLAUDE_CODE_USE_POWERSHELL_TOOL', 'NoDefaultCurrentDirectoryInExePath')
+  $fixed = @('Path', 'CLAUDE_CODE_USE_POWERSHELL_TOOL', 'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS', 'NoDefaultCurrentDirectoryInExePath')
   $allowed = @($spec.windows) + @($spec.tools) + $fixed + @('PROMPT')
   # Case-sensitive: the child gets each name exactly as the allowlist spells it (Git Bash needs Path).
   $unexpected = @(@($names) + @($redirected) | Where-Object { $allowed -cnotcontains $_ } | Select-Object -Unique)
@@ -461,12 +465,14 @@ function Start-Bot([switch]$Foreground) {
   # check and launch two bots on one token: double replies and double Claude usage.
   $lock = Enter-BotLock 0
   if (-not $lock) { throw 'Another start or stop of the bot is already in progress.' }
-  $fg = $null
-  try { $fg = @(Start-BotLocked -Foreground:$Foreground) | Where-Object { $_ -is [Diagnostics.Process] } | Select-Object -First 1 }
+  # Not captured: `claude auth login` inside needs this console. The foreground bot comes back
+  # through a script variable instead.
+  $script:ForegroundBot = $null
+  try { Start-BotLocked -Foreground:$Foreground }
   finally { $lock.ReleaseMutex(); $lock.Dispose() }
   # `run` waits for the bot outside the lock, so a stop (the app, stop-bot.cmd) still works while
   # it runs (audit v0.5.0 ops-3).
-  if ($fg) { $fg.WaitForExit() }
+  if ($script:ForegroundBot) { $script:ForegroundBot.WaitForExit() }
 }
 
 function Start-BotLocked([switch]$Foreground) {
@@ -479,27 +485,32 @@ function Start-BotLocked([switch]$Foreground) {
   $claude = (Get-Command claude -ErrorAction Stop).Source
   $null = Get-Command bun -ErrorAction Stop # the plugin's MCP server runs on Bun
 
-  # Discord senders can steer this session, so it never gets the user's Chrome, and
-  # every tool call outside the allowlist waits for an owner's approval (manual mode).
-  $spec = Get-LaunchSpec -Consume
-  foreach ($w in $spec.Warnings) { Write-Warning $w }
+  # The folder this start is for, read without taking the app's launch request yet: a start the
+  # checks below refuse leaves the request for the next one.
+  $dir = (Get-LaunchSpec).Dir
 
   # Checked with the same clean environment the bot gets, in the folder it runs in, so the answer
   # is the bot's (audit v0.5.0 cost-truth-4).
-  $auth = (Invoke-Clean $claude 'auth status' $spec.Dir) | ConvertFrom-Json
+  $auth = (Invoke-Clean $claude 'auth status' $dir) | ConvertFrom-Json
   if (-not $auth.loggedIn) {
     # The settings app runs this hidden, where an interactive login would hang.
     if ($env:DISCORD_BOT_NONINTERACTIVE) { throw 'Claude Code CLI is not logged in. Run start-bot.cmd once to log in.' }
     Write-Host 'Claude Code CLI is not logged in; starting login (a browser window will open).' -ForegroundColor Yellow
     & $claude auth login
     # Checked again: the login may have been with an API key (audit v0.5.0 ops-1).
-    $auth = (Invoke-Clean $claude 'auth status' $spec.Dir) | ConvertFrom-Json
+    $auth = (Invoke-Clean $claude 'auth status' $dir) | ConvertFrom-Json
     if (-not $auth.loggedIn) { throw 'Claude Code CLI is still not logged in; the bot was not started.' }
   }
   if ("$($auth.authMethod)" -cne 'claude.ai') {
     # Free must stay free: an API key or another provider bills per token (audit R-2).
     throw "Claude Code is signed in with '$($auth.authMethod)', not a claude.ai subscription. The bot only runs on the subscription."
   }
+
+  # Discord senders can steer this session, so it never gets the user's Chrome, and
+  # every tool call outside the allowlist waits for an owner's approval (manual mode).
+  # -Consume takes the app's launch request: one request, one start.
+  $spec = Get-LaunchSpec -Consume
+  foreach ($w in $spec.Warnings) { Write-Warning $w }
 
   # The SessionStart hook DMs the owner a link to the settings app, so bring it up first. Not
   # when the app itself asked for this start: it is up (it called us), and a slow /health answer
@@ -508,7 +519,8 @@ function Start-BotLocked([switch]$Foreground) {
   if ($Foreground) {
     # Run inside the current console (e.g. the Claude app's Terminal panel) instead of a new
     # window; Start-Bot waits for it after releasing the start/stop lock.
-    return [Diagnostics.Process]::Start((New-CleanStartInfo $claude ($spec.Args -join ' ') $spec.Dir))
+    $script:ForegroundBot = [Diagnostics.Process]::Start((New-CleanStartInfo $claude ($spec.Args -join ' ') $spec.Dir))
+    return
   }
   $botPid = Start-Clean $claude $spec.Args $spec.Dir 'Normal'
   [void][IO.Directory]::CreateDirectory((Split-Path $PidFile))

@@ -133,6 +133,8 @@ const overlaps = (a: string, b: string) => a === b || a.startsWith(b + '/') || b
 // written by the app from bot settings; audit v0.5.0 security-4). Missing = none.
 type Policy = { home: string; logs: string; tools: string[]; models: string[] }
 const SUBAGENT_MODELS = /^(haiku|sonnet|opus|fable)$/
+const AGENT_KEYS = new Set(['description', 'prompt', 'subagent_type', 'model', 'run_in_background'])
+const BUILTIN_AGENTS = new Set(['general-purpose', 'Explore', 'Plan'])
 // The policy file is written by the settings app (lib/project.ts guardPolicy); this re-checks
 // what a damaged or hand-edited file could get wrong (docs/research/panel-architecture.md "Guard
 // policy per workspace"). It never widens what the guard allows beyond the bot's own home: the
@@ -212,9 +214,11 @@ function privateHost(hostname: string): boolean {
   if (kind === 6) return privateV6(h)
   // localhost, mDNS (.local), cloud and company (.internal) and tailnet (.ts.net) names, the names
   // home routers and offices serve over DNS (.lan, .home.arpa, .home, .localdomain, .corp,
-  // .intranet; audit v0.5.0 security-5), and names without a dot, which Windows resolves on the
-  // LAN (LLMNR/NetBIOS) or through the Tailscale MagicDNS search domain.
-  return !h.includes('.') || /(^|\.)(localhost|local|internal|ts\.net|lan|home\.arpa|home|localdomain|corp|intranet)$/.test(h)
+  // .intranet, AVM's fritz.box; audit v0.5.0 security-5 and its verifier), Windows connection
+  // sharing (.mshome.net), the reserved .test (hosts-file development names), and names without a
+  // dot, which Windows resolves on the LAN (LLMNR/NetBIOS) or through the Tailscale MagicDNS
+  // search domain.
+  return !h.includes('.') || /(^|\.)(localhost|local|internal|ts\.net|lan|home\.arpa|home|localdomain|corp|intranet|fritz\.box|mshome\.net|test)$/.test(h)
 }
 
 const input = await Bun.stdin.text().then(t => JSON.parse(t)).catch(() => block('unreadable hook input'))
@@ -313,14 +317,26 @@ try {
     }
     case 'Task':
     case 'Agent':
-      // `isolation` would have Claude Code itself create a git worktree outside the bot folder.
-      // (Whether a subagent's own tool calls reach this hook is checked on the real bot, R-36.)
-      if (args.isolation !== undefined) block('subagents in their own worktree are not allowed')
-      // Audit v0.5.0 security-4: a subagent on a dearer model than the owner chose, or one left
-      // running in the background, spends the shared Max quota past the app's cost confirmation.
-      // Without `model` a subagent uses the session's own model.
+      // A subagent is a second session on the shared Max quota, and its input can ask for a dearer
+      // model or effort, another permission mode (`mode`), a team, the background, or a git
+      // worktree outside the bot folder (`isolation`). Only the keys below pass (Claude Code's
+      // AgentInput, sdk-tools.d.ts 2.1.310; audit v0.5.0 security-4 and its verifier, 2026-11-05).
+      for (const k of Object.keys(args)) if (!AGENT_KEYS.has(k)) block(`subagent option ${k} is not allowed`)
+      // Claude Code runs subagents in the background by default, and in a terminal session always,
+      // unless background tasks are off. discord-bot.ps1 starts the bot with
+      // CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 and this hook runs with the session's environment,
+      // so a session started any other way gets no subagents.
+      if (process.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS !== '1') block('subagents need the bot started with background tasks off (discord-bot.ps1 start)')
       if (args.run_in_background !== undefined && args.run_in_background !== false) block('background subagents are not allowed')
-      if (args.model !== undefined && !(typeof args.model === 'string' && (policy?.models ?? []).includes(args.model.toLowerCase()))) {
+      // A built-in agent only: a plugin's or the user's own definition sets its own model, effort
+      // and background. (Whether a subagent's own tool calls reach this hook is checked on the real
+      // bot, R-36.)
+      if (args.subagent_type !== undefined && !(typeof args.subagent_type === 'string' && BUILTIN_AGENTS.has(args.subagent_type))) {
+        block(`subagent type ${String(args.subagent_type)} is not allowed (built-in agents only: ${[...BUILTIN_AGENTS].join(', ')})`)
+      }
+      // The model: the bot's own or a cheaper one, as the app lists them in the policy. Without
+      // `model`, general-purpose runs on the session's model (Claude Code docs, sub-agents).
+      if (args.model !== undefined && !(typeof args.model === 'string' && (policy?.models ?? []).includes(args.model))) {
         block(`subagent model ${String(args.model)} is not allowed here (allowed: ${(policy?.models ?? []).join(', ') || 'the bot model only'})`)
       }
       break

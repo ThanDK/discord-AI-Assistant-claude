@@ -37,7 +37,7 @@ const P_OTHER = policyFile('other', policy({ home: OTHER }))
 const P_INSIDE = join(OTHER, 'guard.json')
 writeFileSync(P_INSIDE, JSON.stringify(policy({ home: OTHER })))
 
-const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string?, string[]?][] = [
+const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string?, string[]?, Record<string, string | null>?][] = [
   // files
   ['read roles.json', 'Read', { file_path: join(BOT, 'roles.json') }, 'allow'],
   ['read bot token', 'Read', { file_path: `${HOME}/.claude/channels/discord/.env` }, 'block'],
@@ -137,6 +137,10 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['fetch x.localdomain', 'WebFetch', page('http://printer.localdomain/'), 'block'],
   ['fetch wiki.corp', 'WebFetch', page('https://wiki.corp/'), 'block'],
   ['fetch portal.intranet.', 'WebFetch', page('https://portal.intranet./'), 'block'],
+  ['fetch fritz.box', 'WebFetch', page('http://fritz.box/'), 'block'],
+  ['fetch a .test name', 'WebFetch', page('http://myapp.test/'), 'block'],
+  ['fetch an mshome.net name', 'WebFetch', page('http://desktop-1.mshome.net/'), 'block'],
+  ['fetch a public .box name', 'WebFetch', page('https://example.box/'), 'allow'],
   ['fetch a public .homes name', 'WebFetch', page('https://example.homes/'), 'allow'],
   ['fetch dotless name', 'WebFetch', page('http://aperture/'), 'block'],
   ['fetch decimal loopback', 'WebFetch', page('http://2130706433/'), 'block'],
@@ -239,10 +243,23 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['Task', 'Task', { prompt: 'x', description: 'y' }, 'allow'],
   ['Agent in a worktree', 'Agent', { prompt: 'x', isolation: 'worktree' }, 'block'],
   ['Task in a worktree, policy', 'Task', { prompt: 'x', isolation: 'worktree' }, 'block', BOT, P],
-  // audit v0.5.0 security-4: a subagent's model only from the policy's list (the bot model and
-  // cheaper, written by the app); never in the background
+  // audit v0.5.0 security-4 and its verifier: only Claude Code's own subagent keys that cannot
+  // raise the cost or widen the rights pass; background tasks must be off for the session; the
+  // model only from the policy's list (the bot model and cheaper, written by the app), exactly
+  ['Agent, background tasks on', 'Agent', { prompt: 'x' }, 'block', BOT, [], { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: null }],
+  ['Agent, background tasks 0', 'Task', { prompt: 'x' }, 'block', BOT, [], { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '0' }],
+  ['Agent, effort', 'Agent', { prompt: 'x', effort: 'max' }, 'block', BOT, P],
+  ['Agent, low effort', 'Agent', { prompt: 'x', effort: 'low' }, 'block'],
+  ['Agent, permission mode', 'Agent', { prompt: 'x', mode: 'bypassPermissions' }, 'block'],
+  ['Agent, team', 'Agent', { prompt: 'x', name: 'n', team_name: 't' }, 'block'],
+  ['Agent, unknown key', 'Agent', { prompt: 'x', Model: 'opus' }, 'block'],
+  ['Agent, plugin agent', 'Agent', { prompt: 'x', subagent_type: 'pr-review-toolkit:code-reviewer' }, 'block'],
+  ['Agent, custom agent', 'Agent', { prompt: 'x', subagent_type: 'security-reviewer' }, 'block'],
+  ['Agent, type not a string', 'Agent', { prompt: 'x', subagent_type: ['Explore'] }, 'block'],
+  ['Agent, Explore', 'Agent', { description: 'd', prompt: 'x', subagent_type: 'Explore' }, 'allow'],
+  ['Agent, Plan', 'Agent', { prompt: 'x', subagent_type: 'Plan' }, 'allow'],
   ['Agent, model listed', 'Agent', { prompt: 'x', model: 'haiku' }, 'allow', BOT, policyFile('models', policy({ models: ['haiku', 'sonnet'] }))],
-  ['Agent, model listed (case)', 'Agent', { prompt: 'x', model: 'Sonnet' }, 'allow', BOT, policyFile('models2', policy({ models: ['haiku', 'sonnet'] }))],
+  ['Agent, model listed (case)', 'Agent', { prompt: 'x', model: 'Sonnet' }, 'block', BOT, policyFile('models2', policy({ models: ['haiku', 'sonnet'] }))],
   ['Agent, dearer model', 'Agent', { prompt: 'x', model: 'opus' }, 'block', BOT, policyFile('models3', policy({ models: ['haiku', 'sonnet'] }))],
   ['Task, dearer model', 'Task', { prompt: 'x', model: 'fable' }, 'block', BOT, policyFile('models4', policy({ models: ['haiku', 'sonnet'] }))],
   ['Agent, model, policy without models', 'Agent', { prompt: 'x', model: 'haiku' }, 'block', BOT, P],
@@ -257,8 +274,12 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
 ]
 
 let pass = 0
-for (const [name, tool, tool_input, want, cwd = BOT, argv = []] of cases) {
-  const p = Bun.spawnSync(['bun', GUARD, ...argv], { stdin: Buffer.from(JSON.stringify({ tool_name: tool, tool_input, cwd })), cwd: BOT, env: { ...process.env, GUARD_NO_LOG: '1' } })
+for (const [name, tool, tool_input, want, cwd = BOT, argv = [], envOver = {}] of cases) {
+  // The bot's own environment (discord-bot.ps1 Get-CleanEnv): background tasks off. A case may
+  // change a variable, or remove it with null.
+  const env: Record<string, string | undefined> = { ...process.env, GUARD_NO_LOG: '1', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' }
+  for (const [k, v] of Object.entries(envOver)) { if (v === null) delete env[k]; else env[k] = v }
+  const p = Bun.spawnSync(['bun', GUARD, ...argv], { stdin: Buffer.from(JSON.stringify({ tool_name: tool, tool_input, cwd })), cwd: BOT, env })
   const got = p.exitCode === 2 ? 'block' : p.exitCode === 0 ? 'allow' : `exit ${p.exitCode}`
   const ok = got === want
   if (ok) pass++
