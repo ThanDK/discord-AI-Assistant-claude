@@ -38,7 +38,7 @@ The goal is [VISION.md](VISION.md): a software house whose director is Claude. E
 
 ## Owner checklist (any time, the sooner the better)
 
-1. claude.ai → Settings → Usage: extra usage limit **0** (the model is on Opus now)
+1. claude.ai → Settings → Usage: ~~extra usage limit 0~~ ไม่ต้องทำ: บัญชีของ owner (Claude Max) ไม่มีตัวเลือก extra usage เมื่อโควตาหมดจะแค่หยุดรอรอบใหม่ (owner ยืนยัน 2026-11-04)
 2. 2FA on the Discord accounts of both owners and on the Tailscale login
 3. `winget upgrade Git.Git`
 4. `git -C "C:\Discord Project" config core.hooksPath .githooks`
