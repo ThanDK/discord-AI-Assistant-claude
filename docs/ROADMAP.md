@@ -45,9 +45,16 @@ The owner's `/code-review ultra` stays at 1.7 (v0.5 close), after 0.4 has pushed
 
 The owner lets the work run unattended on the dev PC, coordinated by one Claude session, aiming at Stage 2. Every session in this run follows these rules.
 
-**Order:** 1.1 → 1.2 → 1.3 → 1.4 → 1.5 → 2.1 → 2.2 → 2.3 → 2.5 → 2.4 → 1.6. Stage 3 is not part of this run.
+**Order:** 1.1 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 2.1 → 2.2 → 2.3 → 2.5 → 2.4, then stop. Stage 3 is not part of this run.
 - One ROADMAP item per fresh session (token budget).
 - Sessions run one at a time, all on branch `claude/ankidun-v0.5`.
+- **1.6 is the v0.5 audit.** It uses the creator's `pre-release-audit` skill (owner, 2026-11-04: "use his skills"). It runs steps 0–5 there. Instead of the deploy in step 5, the steps for production go on the check list below. Steps 6 and 7 wait for the owners: `/code-review ultra`, the tag, the artifact and the push.
+- **Stage 2's audit (v0.6) is not part of this run.** The owners will add Stage 2 features of their own (agreed by ANKIDUN and the creator, controlled by ANKIDUN). The v0.6 audit runs once, after those features, before the single PR.
+- **Every session loads the creator's skills.** `project-handoff` covers the start and the end of the session. `coordinator-working-style` covers the work.
+
+**Stage 2 boundary:**
+- Build only what this file and ADR-003 describe. Do not invent extra features.
+- Keep the new parts easy to extend, such as new schema groups and one entry per admin page, so the owners' features fit in later.
 
 **Each item:**
 1. Read HANDOFF, this file and the ADRs it touches.
@@ -68,10 +75,10 @@ The owner lets the work run unattended on the dev PC, coordinated by one Claude 
 |---|---|
 | 1.1 | Release copies in `%USERPROFILE%\DiscordBotReleases\<commit>`, keeping the last 3. They are private by default, like `workspacesRoot` (audit C-1) |
 | 2.4 | Built with budgets off |
-| 1.6 | Runs once, last, over everything on the branch, because the single PR is the release step. LOW/INFO items and the artifact stay at that step |
+| 1.6 | Base `v0.4.0`, version `v0.5.0`. The report goes in `docs/review/v0.5.0-audit/` and the fixes are committed on the branch. There is no tag yet |
 
 **Never during the run:**
-- push or open the PR
+- push or open the PR. The PR waits until ANKIDUN has reviewed the night's work.
 - start or restart the bot, or send any DM or post
 - turn on anything that costs money
 - run `/code-review ultra`
@@ -88,6 +95,11 @@ The owner lets the work run unattended on the dev PC, coordinated by one Claude 
 1. Take the safest reversible option.
 2. Record it under "Decisions to review" below.
 3. Go on to the next part. Do not stop the run.
+
+**An item that is blocked** (failing for a reason outside the item, or an owner step it cannot do without):
+1. Record the blocker and what was tried in "Decisions to review".
+2. Commit what is done and tested.
+3. Start the next item, unless the next item depends on this one. The goal is to stall as little as possible.
 
 ### Decisions to review (filled during the run)
 
