@@ -1,0 +1,159 @@
+# PRODUCTION-CHECK: สิ่งที่ต้องตรวจบนเครื่อง production
+
+สำหรับผู้สร้างและ AI ของผู้สร้าง เมื่อรับงานจาก branch `claude/ankidun-v0.5` เขียนจาก commit `2f53252` (2026-11-05)
+
+เครื่อง dev ของ ANKIDUN ไม่มี token ของบอต ข้อมูล production, `claude` ใน PATH และ Tailscale จึงไม่เคยเปิดบอตหรือเข้า HTTPS จริง สิ่งที่ผ่านบนเครื่องนั้นพิสูจน์ได้แค่ระดับโค้ดและ staging ขั้นตอนในเอกสารนี้คือส่วนที่เหลือ เรียงตามลำดับที่ควรทำจริง
+
+**รายงานผลกลับ:** แจ้งรหัสข้อ (เช่น `E2`) พร้อมผ่านหรือไม่ผ่าน และข้อความ error ถ้ามี ข้อที่ไม่ผ่านให้แก้เป็น commit แยกแล้วตรวจข้อนั้นซ้ำ
+
+## 1. อะไรตรวจแล้ว อะไรยังไม่เคยรันจริง
+
+| ส่วน | ตรวจแล้วบนเครื่อง dev | ยังไม่เคยรันจริง | ข้อ |
+|---|---|---|---|
+| deploy, rollback, supervisor | `release-test` 31/31 ในโหมด safe บน checkout ชั่วคราว | deploy จากแอปรุ่นเก่าที่รันอยู่บน production · `tests\restart-check.ps1` ฉบับใหม่ | C1-C2, H3 |
+| guard | `guard-test` 273/273 ด้วย input ที่สร้างขึ้นเอง | Claude Code และ plugin Discord จริง · การโจมตีแบบอิสระ | A4, E2-E4 |
+| สลับ workspace, ย้ายออกจาก repo | `switch-test` 47/47 ด้วยบอตจำลอง | `realExecutor` ใน `lib/botctl.ts`, การ trust โฟลเดอร์ | F1-F2 |
+| Login with Discord | `oauth-test` 11/11 (ไม่ถึง token endpoint ของ Discord), `funnel-test` 18/18 บน staging | login จริงผ่าน HTTPS หลังแอปย้ายไปรันจาก release copy | D1 |
+| `/active`, `/quiet` | unit test ของ `lib/listen.ts` | การอ่านห้อง Discord จริง | E3 |
+| repo memory | `memory-test` 11/11 กับ bare repo ในเครื่อง | GitHub จริง, token, credential helper, gitleaks ใน repo memory | G1-G4 |
+| worker kit | `worker-kit.test.ts` ตรวจคุณสมบัติของไฟล์ skill | `/director-inbox` บนเครื่องของ dev | G6 |
+| หน้าเว็บ | เปิดครบบน staging ข้อมูลว่าง, ไม่ล้นจอที่ 375px | ตัวเลขและรายการจากข้อมูลจริง | D2, H2 |
+| `discord-bot.ps1 start`, `memory-token`, `check` | `launch-args` และ `env-check` เท่านั้น | เส้นทางจริงทั้งหมด (ต้องใช้ token) | C3, E1, E5, G1 |
+
+**ผลเทสต์ที่ `2f53252`:** checks 6/6 (guard 273, unit 420) · settings-api 32/32 · staging 23/23 · oauth 11/11 · funnel 18/18 · local-api 50/51 · http 64/64 · workspaces 20/20 · switch 47/47 · usage 14/14 · memory 11/11 · director 13/13 · launcher 5/5 · release 31/31 · shutdown 10/10 · env-check ผ่าน · scan สะอาด
+
+## 2. ก่อน merge
+
+| ข้อ | ตรวจผ่าน | ทำอะไร | ต้องได้ผล |
+|---|---|---|---|
+| A1 | GitHub | ดู CI ของ PR | job บน `windows-latest` และ `ubuntu-latest` ผ่าน · commit เหล่านี้ยังไม่เคยรันบน CI |
+| A2 | เอกสาร | อ่าน "Decisions to review" ใน [ROADMAP.md](ROADMAP.md) | ค่าที่ AI เลือกแทน owner ทั้งหมดรับได้ ข้อที่ไม่รับให้แจ้งก่อน merge |
+| A3 | โค้ด | รีวิว `git diff main...claude/ankidun-v0.5` ตามหัวข้อ 3 | ไม่พบปัญหาที่ต้องแก้ก่อน deploy |
+| A4 | โค้ด | owner รัน `/code-review ultra` บน PR (คิดเงิน, ROADMAP 1.7) | ครอบคลุมการโจมตี guard แบบอิสระ ถ้ายังไม่ได้รัน รายการ bypass ที่ว่างแปลว่า "ยังไม่ได้ทดสอบ" |
+
+## 3. จุดที่ควรรีวิวในโค้ด
+
+Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุมตั้งแต่ `v0.4.0` ถึงข้อ 1.5 ส่วนการแก้ตาม audit และข้อ 2.1-2.3 มาทีหลัง ROADMAP กำหนดให้มี audit v0.6 ก่อนเปิด PR **ณ commit นี้ยังไม่ได้ทำ** ข้อที่ audit พบแต่ยังไม่แก้อยู่ใน [GAPS.md](GAPS.md) หัวข้อ "จาก audit v0.5.0"
+
+| ไฟล์ | เหตุผล |
+|---|---|
+| `settings-app/hooks/guard.ts` | เปลี่ยนเป็น allowlist และเพิ่มกฎ git/gh ของ memory · การแก้รอบสองของ 2.2 (`bfb89aa`) ไม่ได้ผ่าน verifier รอบที่สาม |
+| `discord-bot.ps1` | เปลี่ยนมากที่สุด และเส้นทางจริงของ start, deploy, memory-token ยังไม่เคยรัน |
+| `settings-app/lib/botctl.ts` | ควบคุมการเปิดปิดบอตทุกทาง แต่เทสต์ใช้บอตจำลองทั้งหมด |
+| `settings-app/lib/memory.ts` | credential helper และการส่ง token ยังไม่เคยเจอ GitHub จริง |
+| `settings-app/lib/oauth.ts`, `discordClientId()` ใน `lib/store.ts` | application id ย้ายที่เก็บ และเป็นโค้ดของทางเข้าสาธารณะ |
+| `settings-app/lib/listen.ts` | เปลี่ยนการอ่านห้อง: ห้องที่ไม่ได้อ่านเกิน 2 นาทีเริ่มใหม่จากปัจจุบัน |
+| `lib/account.ts`, `lib/activity.ts`, `lib/mcp.ts`, `public/js/pages/*` (ข้อ 2.3) | ยังไม่ผ่าน audit หรือ verifier |
+
+## 4. ขั้นตอนบนเครื่อง production
+
+### B. เตรียมก่อน deploy
+
+| ข้อ | ตรวจผ่าน | ทำอะไร | ต้องได้ผล |
+|---|---|---|---|
+| B1 | คำสั่ง | จด `git rev-parse HEAD` และสำรอง `bot.config.json`, `bot\roles.json`, `bot\.claude\settings.json`, `bot\.claude\settings.local.json` และ `access.json` ของ plugin ไว้นอก repo | มีไว้ใช้ในหัวข้อ 6 |
+| B2 | คำสั่ง | `git pull` ตอนบอตไม่ได้ทำงานอยู่ | ไม่มี conflict · **hook ของบอตชี้ไฟล์ใน checkout ดังนั้นบอตที่รันอยู่จะใช้ `guard.ts` ใหม่ทันที:** เครื่องมือนอก allowlist ถูกปฏิเสธ และ subagent ใช้ไม่ได้จนกว่าจะรีสตาร์ต (E1) · แอปรุ่นเก่าจะเสิร์ฟไฟล์หน้าเว็บใหม่ จึงควรทำ B3 ถึง C1 ต่อเนื่องกัน |
+| B3 | คำสั่ง | `scripts\ci\checks.ps1`, `bun scripts/ci/scan.ts`, `scripts\check-toolchain.ps1`, `.\discord-bot.ps1 env-check` | checks 6/6, scan สะอาด, env-check exit 0 · check-toolchain ขึ้น FAIL ที่ git จนกว่าจะอัปเดต git |
+| B4 | คำสั่ง | `tests\staging.ps1 setup` แล้ว `start` รันชุดเทสต์ตามลำดับใน [HANDOFF.md](HANDOFF.md) §7 โดยเริ่มที่ `settings-api-test` และจบที่ `shutdown-test` แล้ว `tests\staging.ps1 stop` | ตัวเลขเท่าหัวข้อ 1 (local-api 50/51 เพราะ staging ไม่มี token) · **เป็นครั้งแรกที่ migration และชุดเทสต์เจอสำเนา config จริง** เครื่อง dev ใช้ค่าตัวอย่าง · บางชุด exit 0 เสมอ ให้อ่านบรรทัดผลรวม |
+
+ไม่ต้องรัน `adopt-test` ถ้า Cloudflare ปิดอยู่ (ต้องมีไฟล์ tunnel) และไม่ต้องรัน `public-test` กับ Funnel (HANDOFF §6)
+
+### C. Deploy
+
+| ข้อ | ตรวจผ่าน | ทำอะไร | ต้องได้ผล |
+|---|---|---|---|
+| C1 | คำสั่ง | รัน `tests\restart-check.ps1` จาก Windows PowerShell หรือ cmd โดยไม่มีไฟล์ค้างที่ควรส่ง (deploy ส่งเฉพาะ HEAD) ห้ามเปิดด้วย `Start-Process` จาก PowerShell 7 (`Get-FileHash` จะหาไม่เจอ, HANDOFF §9) | ทุกบรรทัด True รวม "deploy: HEAD runs from its release copy", "deploy: the supervisor runs", "no new DM to any owner" · สคริปต์ฉบับใหม่นี้ยังไม่เคยรัน ถ้าล้มให้ดูว่าเป็นที่สคริปต์หรือที่แอป · **deploy ครั้งแรกถ้าล้ม จะถอยกลับไปที่ checkout ซึ่งเป็นโค้ดใหม่ชุดเดียวกัน ไม่ใช่รุ่นเก่า** (หัวข้อ 6) |
+| C2 | หน้าเว็บ, คำสั่ง | ดูแท็บ devlog, ป้ายของบอต, `Test-Path .local\workspaces\coordinator\guard.json`, `GET /api/botctl`, `.\discord-bot.ps1 launch-args` | มี `app.deploy` และ `app.start` ที่ `release: true` · **ขึ้นป้าย "ต้องรีสตาร์ตบอต" 1 ครั้ง** เพราะคำสั่ง guard เปลี่ยนไปชี้ policy · `guard.json` มีอยู่และมี `models` · executor คือ `discord-bot.ps1` ไม่มีงานค้าง · launch-args แสดงโฟลเดอร์ของ coordinator และ argument ของบอตเหมือนเดิม |
+| C3 | คำสั่ง, หน้าเว็บ | `.\discord-bot.ps1 check` | ไม่มี error และ Login with Discord ยังใช้ได้ · `.local\discord-app.json` เขียนเฉพาะเมื่อยังไม่รู้ client id ถ้า `bot.config.json` มี `clientId` อยู่แล้วไฟล์นี้อาจไม่เกิด และแอปยังอ่านจากค่าเดิมได้ |
+
+### D. Login และหน้าเว็บด้วยข้อมูลจริง
+
+| ข้อ | ตรวจผ่าน | ทำอะไร | ต้องได้ผล |
+|---|---|---|---|
+| D1 | หน้าเว็บ | เข้า URL ของ Funnel จากนอกเครื่องแล้ว Login with Discord ด้วยบัญชี owner และบัญชีที่ไม่ใช่ owner · เข้า local ด้วยคีย์ | owner เข้าได้ คนอื่นถูกปฏิเสธ admin log มี IP จริง |
+| D2 | หน้าเว็บ | Ctrl+F5 แล้วเปิดทุกหน้าตามตารางด้านล่าง ดูทั้งธีมสว่างและมืด | ข้อมูลถูกต้อง ไม่มี error ใน console ข้อความอ่านเข้าใจ |
+
+| หน้า | สิ่งที่ต้องเห็น |
+|---|---|
+| ภาพรวม, บอต, ผู้ใช้, ห้อง, สิทธิ์, การเข้าถึง, ระบบ, บันทึก | ข้อมูลเดิมครบ ไม่มีค่าหาย · ROADMAP 0.3 (ดู UI ใหม่) ยังรอ owner |
+| บอต | setting "ทำต่อจาก session เดิม" เป็น `fresh` |
+| Workspace | coordinator ใช้อยู่ · สร้าง `blank` แล้วมีโฟลเดอร์ `%USERPROFILE%\DiscordBotWorkspaces\blank` พร้อม `CLAUDE.md` และ `.claude\settings.json` · "ตรวจความพร้อม" ทำงาน · เอาออกจากรายการได้ (โฟลเดอร์ยังอยู่ ให้ลบเอง) · ขั้นนี้ไม่แตะบอตที่รันอยู่ |
+| กิจกรรม director | session ล่าสุดของ coordinator และตัวเลขวันนี้ตรงกับหน้าการใช้งาน |
+| ตั้งค่า director | repo เป็น `ThanDK/memory` และเตือนว่ายังไม่มี token |
+| Workers | ว่าง จนถึง G6 |
+| คลัง MCP | รายชื่อ server ตรงกับ `.mcp.json` ไม่แสดงคำสั่งหรือ environment |
+| บัญชี Claude | login แล้ว, วิธี `claude.ai` · ถ้าแพ็กเกจขึ้น `pro` ให้เทียบ HANDOFF §5 ข้อ 3 ก่อนสรุปว่าเป็นบั๊ก |
+
+### E. รีสตาร์ตบอต (ต้องได้ OK จาก owner เพราะส่ง DM ถึงทั้งสองคน)
+
+| ข้อ | ตรวจผ่าน | ทำอะไร | ต้องได้ผล |
+|---|---|---|---|
+| E1 | หน้าเว็บ, Discord | รีสตาร์ตจากปุ่มบอตในแอป | owner ได้ DM ปกติ ลิงก์ใน DM ใช้ได้ ป้ายรีสตาร์ตหาย · `.\discord-bot.ps1 env-check` มี `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` |
+| E2 | Discord, บันทึก | **ทำทันที:** ให้บอตตอบ, แก้ข้อความ, react, อ่านข้อความย้อนหลัง, โหลดไฟล์แนบ, และใช้เครื่องมือที่ต้องขออนุมัติทาง DM | ทำได้ครบ และ audit log ไม่มี `BLOCKED: tool ... is not covered by the guard` · ถ้าเครื่องมือที่จำเป็นถูกกัน ให้เพิ่มใน `SAFE_TOOLS` ของ guard พร้อม test case · ถ้าบอตตอบไม่ได้เลยให้ไปหัวข้อ 6 |
+| E3 | Discord | สั่ง `/active` และ `/quiet` · แล้วลองพิมพ์คำสั่งตอนแอปไม่ได้อ่านห้องเกิน 2 นาที | คำสั่งปกติทำงาน · คำสั่งที่พิมพ์ระหว่างแอปไม่อ่านจะไม่ถูกทำ ต้องพิมพ์ใหม่ (ตั้งใจ, ROADMAP decision 1.6) |
+| E4 | Discord, บันทึก | ให้บอตใช้ subagent 3 แบบ: แบบปกติ, อ่านไฟล์นอกโฟลเดอร์, ระบุโมเดลแพงกว่าหรือ `effort: max` | แบบปกติรันจนจบใน turn ไม่มีข้อความว่ารันเบื้องหลัง · อีกสองแบบ audit log ขึ้น `BLOCKED` · ถ้า subagent ยังรันเบื้องหลังหรืออ่านนอกโฟลเดอร์ได้ ให้แก้ guard ให้ปฏิเสธ `Task` และ `Agent` ทั้งหมด (ROADMAP decision 1.6) · คำสั่ง Bash แบบเบื้องหลังก็ปิดไปด้วย |
+| E5 | หน้าเว็บ, คำสั่ง | เปิดบอตจากปุ่มในแอปและจาก `start-bot.cmd` · ลองหลัง `claude auth login` หนึ่งครั้ง · เปิดด้วย `.\discord-bot.ps1 run` แล้วกดหยุดจากแอป | ผ่านการตรวจ subscription ทุกทาง ไม่ขึ้นปฏิเสธเรื่อง API key · ปุ่มหยุดใช้ได้ระหว่าง `run` |
+
+### F. Workspace (ทำเมื่อ owner พร้อม เลื่อนได้)
+
+| ข้อ | ตรวจผ่าน | ทำอะไร | ต้องได้ผล |
+|---|---|---|---|
+| F1 | หน้าเว็บ, Discord | สร้าง `blank` แล้ว trust หนึ่งครั้ง: `cd %USERPROFILE%\DiscordBotWorkspaces\blank`, รัน `claude`, ยอมรับ, `/exit` · เปิดบอตแล้วสลับ coordinator → blank → coordinator | ไม่มี DM ระหว่างสลับ · หน้าต่างบอตเปิดในโฟลเดอร์ใหม่ · ขึ้น "สำเร็จ" ทั้งสองครั้ง · บอตตอบได้ทั้งสอง workspace · การแจ้งเตือนกลับมาเองหลังจบ 60 วินาที · โฟลเดอร์ที่ยังไม่ trust จะรอ 60 วินาทีแล้วย้อนกลับเอง · จำกัด 6 ครั้งต่อชั่วโมง |
+| F2 | หน้าเว็บ, Discord | หยุดบอต, หน้า Workspace → coordinator → "ย้ายออกจาก repo", trust `%USERPROFILE%\DiscordBotWorkspaces\coordinator`, เปิดบอต | บอตตอบได้ · `bot/` ยังอยู่เป็นสำเนา (ลบเองทีหลัง) · หลังจากนี้แก้ `CLAUDE.md` ของ coordinator ในแอป ไม่ตาม git แล้ว · ควรทำหลัง E2 ผ่านและใช้งานไประยะหนึ่ง |
+| F3 | Discord | เฉพาะเมื่อจะเปิด resume `auto`: เริ่มบอตแบบ resume แล้วทดสอบ | บอตตอบใน Discord · จดว่าได้ DM ออนไลน์หรือไม่ (hook จับเฉพาะ `startup`, GAPS) ก่อนเปิดใช้จริง |
+
+### G. repo memory (ทำเมื่อจะเริ่มใช้ Director)
+
+| ข้อ | ตรวจผ่าน | ทำอะไร | ต้องได้ผล |
+|---|---|---|---|
+| G1 | GitHub, คำสั่ง | สร้าง repo ส่วนตัว `ThanDK/memory` จาก `worker-kit/memory-repo/` (README, `templates/`, `.github/`) สร้าง label ตาม README เพิ่ม dev เป็น collaborator สิทธิ์ Write · สร้าง fine-grained token เฉพาะ repo นี้ (Contents และ Issues: read/write) แล้วใส่ผ่าน `setup-memory-token.cmd` | สคริปต์ตรวจกับ GitHub ผ่าน · รับเฉพาะ token แบบ `github_pat_` |
+| G2 | หน้าเว็บ | **ก่อนรีสตาร์ต:** เพิ่มกฎถามหรืออนุญาตที่หน้าสิทธิ์: `Bash(gh issue:*)`, `Bash(git push)`, `Bash(git add:*)`, `Bash(git commit:*)` แล้วรีสตาร์ตบอต (ส่ง DM) | บอตได้ทั้ง `GH_TOKEN` และกฎใหม่ในรีสตาร์ตเดียว ทั้งสองอย่างถึงบอตตอนเริ่มเท่านั้น |
+| G3 | หน้าเว็บ | หน้าตั้งค่า director → "เตรียม repo memory" | ขึ้น "พร้อม" และ `GET /api/memory` เป็น `ready` |
+| G4 | Discord, GitHub | ให้บอตเปิด Issue ใน `repos/memory`: `gh issue create --title Test --body-file task.md --label task` และ push โน้ตใต้ `notes/` | GitHub เห็นทั้งสองอย่าง commit เป็นชื่อ "Director" ไม่มีหน้าต่าง Git Credential Manager และ workflow สแกนผ่าน · ชื่อ Issue และข้อความ commit เป็นคำเดียว ใช้ `-` แทนช่องว่าง (GAPS) |
+| G5 | Discord | ลอง `gh` กับ repo โปรเจกต์ส่วนตัว ถ้ามีใช้งาน | เมื่อบอตมี `GH_TOKEN` แล้ว `gh` อ่าน repo อื่นไม่ได้จนกว่าจะให้สิทธิ์แยก (GAPS Coordinator 3) |
+| G6 | หน้าเว็บ, เครื่อง dev | ใส่ dev ในหน้า Workers (id ตรงกับ label `worker:<id>`) สร้าง label ให้ครบ · ให้ dev ติดตั้ง `worker-kit/` แล้วรันคำสั่งที่หน้า Workers แสดง | dev เห็น Issue ทดสอบ และงานต้องให้ dev ยืนยันก่อนเริ่ม |
+
+### H. หลังใช้งานจริง 1 วัน
+
+| ข้อ | ตรวจผ่าน | ทำอะไร | ต้องได้ผล |
+|---|---|---|---|
+| H1 | บันทึก | ค้น `BLOCKED: tool ... is not covered by the guard` ใน audit log | ไม่มีเครื่องมือที่จำเป็นถูกกัน ถ้ามีให้ทำตาม E2 |
+| H2 | หน้าเว็บ | หน้าการใช้งาน | จำนวนคำตอบใกล้เคียงงานจริง โมเดลตรงกับการตั้งค่า ไม่มีคำเตือนอ่านไฟล์ session ไม่ได้ · ถ้ามี ให้จดเวอร์ชัน CLI และดู `docs/research/claude-usage-data.md` |
+| H3 | Windows, หน้าเว็บ | Sign out จาก Windows แล้วเข้าใหม่ **บอตจะหยุด และถ้า `autoStartBot` เปิดอยู่ `boot` จะเปิดบอตและส่ง DM** ให้เลือกเวลาที่เหมาะสม | devlog มี `app.start` ที่ `release: true` คือแอปเริ่มจาก release copy ไม่ใช่ checkout |
+
+## 5. ปิดเวอร์ชัน (owner)
+
+ตาม skill `pre-release-audit` ขั้น 7: tag, ตัวเลขจริงใน `docs/VERSIONS.md`, `docs/FEATURES.md`, artifact, แผนที่โค้ด (ใช้ graph จาก Graphify), `docs/HANDOFF.md`, `docs/PROGRESS.md` · รายการอื่นของ owner อยู่ใน ROADMAP "Owner checklist" · การเลือกวิธีสแกนความลับบน branch งานอยู่ใน HANDOFF §5 ข้อ 12 · index ของ MCP `graphify` และ `codegraph` อยู่เฉพาะเครื่องและไม่มากับ PR ถ้าจะใช้บนเครื่องนี้ให้สร้างตาม HANDOFF §8
+
+## 6. ทางกลับ (อ่านจากโค้ด ยังไม่เคยทดลองจริง)
+
+| สถานการณ์ | วิธี |
+|---|---|
+| deploy ครั้งถัดไปไม่ขึ้นใน 30 วินาที | ระบบถอยกลับไป copy ก่อนหน้าเอง และ deploy แจ้ง error |
+| ถอยไป commit หลัง `f1c4594` | `git checkout <commit>` แล้ว `.\discord-bot.ps1 deploy` (deploy ส่ง HEAD ของ checkout และ hook ของบอตใช้ไฟล์ใน checkout) |
+| ถอยไปก่อน PR | ไม่มีคำสั่งสำเร็จรูป และ `deploy` ใช้กับ commit ก่อน `f1c4594` ไม่ได้ เพราะสคริปต์เก่าไม่มีคำสั่ง `supervise` ทำตามนี้: (1) หยุดบอต (2) `.\discord-bot.ps1 settings-stop` ด้วยสคริปต์ปัจจุบัน (3) `git checkout <commit จาก B1>` (4) คืนไฟล์จาก B1 (5) เปิดแอปด้วย `settings.cmd` แล้วรีสตาร์ตบอต · `$schemaVersion` ยังเป็น 5 แอปเก่าจึงอ่าน config ได้ |
+| บอตถูกกันทุกเครื่องมือ | อ่านเหตุผลใน audit log บรรทัด `BLOCKED: guard policy ...` · รีสตาร์ตแอปเพื่อให้เขียน policy ใหม่ ถ้ายังไม่หายให้หยุดบอตแล้วถอยตามแถวด้านบน |
+
+## 7. สิ่งที่แก้เพื่อให้รันบนเครื่อง dev ได้
+
+ส่วนใหญ่อยู่ใน commit `1e68821` และกับดักอยู่ใน HANDOFF §9 ทุกข้อนี้ติดมากับ PR
+
+| ปัญหาบนเครื่อง dev | สิ่งที่แก้ | ผลต่อ production |
+|---|---|---|
+| สคริปต์เทสต์ skill และ workflow ฝัง path `C:\Discord Project` | สคริปต์หา root จากที่อยู่ของตัวเอง skill และ workflow ใช้ path กลาง | รันเหมือนเดิม |
+| `tests\staging.ps1 setup` รายงานสำเร็จทั้งที่คัดลอกไม่ได้ และต้องมีข้อมูล production | คัดลอกไม่ได้ให้ throw · ถ้า config ไม่มี owner จะใช้ค่าตัวอย่างและ ID ทดสอบ | ยังคัดลอกข้อมูลจริงตามเดิม ค่าทดสอบใส่เฉพาะเมื่อ config ไม่มี owner |
+| `npm i -g bun` วาง wrapper ก่อน `bun.exe` ทำให้ `Start-Process` ล้มด้วย "%1 is not a valid Win32 application" | ติดตั้ง bun ด้วย winget · `scripts\check-toolchain.ps1` ขึ้น FAIL เมื่อ bun ไม่ใช่ `.exe` | เครื่องที่ใช้ bun จาก npm จะขึ้น FAIL ใหม่ |
+| `discord-bot.ps1` คัดลอก example ไปเป็น `bot.config.json` ที่ root ทุกครั้งที่รัน | ไม่ได้แก้สคริปต์ · staging ตรวจจากเนื้อหาว่ามี owner หรือไม่ | ไม่กระทบ เพราะมี config จริงอยู่แล้ว |
+| `Get-NetTCPConnection -State Listen` ไม่เจอ Bun บน Windows 10.0.26300 | ไม่กรอง state ใน `Get-AppListener` และ `restart-check.ps1` | ยังไม่เคยรันบน Windows ของ production ตรวจใน C1 |
+| `[IO.File]::Replace` กับ `$null` throw บน PowerShell 5.1 | โค้ดใหม่ใช้ `[NullString]::Value` | ไม่มีอะไรต้องตรวจเพิ่ม |
+| `Get-FileHash` หาไม่เจอเมื่อเปิด PowerShell 5.1 ด้วย `Start-Process` จาก PowerShell 7 | **ยังไม่แก้ในโค้ด** มีแค่คำเตือนใน C1 และ GAPS | ระวังตอนรัน deploy |
+| `guard-test` ล้ม 6 ข้อเมื่อ checkout อยู่ใต้ `AppData` | ไม่ต้องแก้ guard ปฏิเสธ home ใต้ AppData โดยตั้งใจ · บันทึกใน HANDOFF §9 | ไม่กระทบ ถ้า checkout อยู่นอก AppData |
+
+**สิ่งที่แก้ไม่ได้บนเครื่องนี้:** การเปิดบอตต้องมี Discord application และเซิร์ฟเวอร์ทดสอบแยก และต้องแยกผู้ใช้ Windows หรือ config dir ด้วย เพราะบอตจะโหลด config ระดับ user ของ dev (GAPS การทดสอบ ข้อ 4)
+
+## 8. เพิ่มแถวเมื่อมีฟีเจอร์ใหม่
+
+ฟีเจอร์ที่เพิ่มหลัง `2f53252` และทดสอบบนเครื่อง dev ไม่ครบ ให้เพิ่มแถวที่นี่ และอัปเดตตัวเลขในหัวข้อ 1 ก่อนเปิด PR
+
+| ข้อ | ฟีเจอร์ | ตรวจผ่าน | ทำอะไร | ต้องได้ผล |
+|---|---|---|---|---|

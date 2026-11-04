@@ -57,7 +57,7 @@
 | 🟡 | ขั้นต่ำของเวอร์ชันเครื่องมือ | git ต่ำกว่าขั้นต่ำ | **owner** รัน `winget upgrade Git.Git` |
 | ✅ | staging + ชุดเทสต์ (หลัง 2.3: unit 420, guard 273, memory 11/11, director 13/13, http 64, staging 23, funnel 18, oauth 11, settings-api 32, workspaces 20, switch 47, usage 14, shutdown 10, launcher 5, release 31) | — | — |
 | ✅ | ตัวจริงรันจากสำเนา release (deploy ที่ไม่ขึ้นย้อนกลับเอง), `settings-stop` หยุดเฉพาะตัวที่ระบุ (R-19) และตัวดูแล (supervisor) | `f1c4594` (branch `claude/ankidun-v0.5`) · release-test 31/31 บนเครื่อง dev · ส่วน log `5408433` · autostart ตอน login มีอยู่แล้ว | ยังไม่ deploy ที่ production: ROADMAP "Production check list" (1.1) |
-| ❌ | แผนที่โค้ดแบบคลิกได้ | — | ขั้น release กับ owner (ต้องสร้างกราฟ Graphify บนเครื่องคนสร้าง: เครื่อง dev ไม่มี Graphify) |
+| ❌ | แผนที่โค้ดแบบคลิกได้ | — | ขั้น release กับ owner (ใช้กราฟ Graphify ที่ไม่อยู่ใน git ต้องสร้างบนเครื่องที่จะใช้, HANDOFF §8) |
 | ✅ | ระบบส่งต่องาน: HANDOFF, skill, memory, ROADMAP | `aa77e6c` | — |
 
 ## ผลตรวจ

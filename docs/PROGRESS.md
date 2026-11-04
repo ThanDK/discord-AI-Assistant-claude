@@ -1,4 +1,4 @@
-# งานที่ค้างอยู่ / วิธีทำต่อ (อัปเดต 2026-11-04 หลัง audit v0.5.0 = ROADMAP 1.6)
+# งานที่ค้างอยู่ / วิธีทำต่อ (อัปเดต 2026-11-05 หลังจบ ROADMAP 2.3)
 
 > **เริ่ม session ใหม่:** บอก Claude ว่า "อ่าน docs/HANDOFF.md แล้วทำต่อ"
 > - [HANDOFF.md](HANDOFF.md) คือเอกสารส่งต่อหลัก มีสถานะ งานค้าง กฎ และกับดักครบ
@@ -48,7 +48,7 @@
 
 กติกา (owner, 2026-11-04): ระหว่างทำฟีเจอร์ เขียนเทสต์ของฟีเจอร์นั้นแล้วรันชุดอัตโนมัติที่มีอยู่ 1 รอบก่อน commit/deploy ไม่มีรีวิวแบบหลาย agent · full audit ทำครั้งเดียวตอน pre-release (ROADMAP 1.6/1.7) ด้วย skill `pre-release-audit` (subagent พอประมาณ) · `/code-review ultra` owner สั่งเอง
 
-ดู [HANDOFF.md §7](HANDOFF.md) · ผลล่าสุด (2026-11-04, หลังแก้ตาม audit 1.6 บนเครื่อง dev)
+ดู [HANDOFF.md §7](HANDOFF.md) · ผลล่าสุด (`2f53252` บนเครื่อง dev, coordinator รันซ้ำทุกชุด 2026-11-05) · ส่วนที่เครื่อง dev ตรวจไม่ได้: [PRODUCTION-CHECK.md](PRODUCTION-CHECK.md)
 
 | ชุด | ผล |
 |---|---|
@@ -70,4 +70,4 @@
 | shutdown | 10/10 |
 | launcher (Start-Clean เก็บ output) | 5/5 |
 | scan (OSV + gitleaks) | สะอาด |
-| restart-check | deploy devlog: สคริปต์ค้างใน launcher เดิม (แก้แล้ว) · ตรวจหลังแอปขึ้น 7/7 True ไม่มี DM |
+| restart-check | ผลครั้งล่าสุดบน production ก่อน run นี้: deploy devlog, สคริปต์ค้างใน launcher เดิม (แก้แล้ว) · ตรวจหลังแอปขึ้น 7/7 True ไม่มี DM · ฉบับใหม่ (1.1) ยังไม่เคยรัน: PRODUCTION-CHECK C1 |

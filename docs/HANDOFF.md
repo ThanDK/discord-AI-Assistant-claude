@@ -11,7 +11,8 @@
 | 2 | `.claude/skills/coordinator-working-style/SKILL.md` | วิธีทำงานที่ owner บังคับ รวม "Token budget" (โหลดเองเมื่อทำงานในโปรเจกต์นี้) |
 | 3 | [ROADMAP.md](ROADMAP.md) | **ลำดับงานที่ตกลงแล้ว** (Stage 0-3) + checklist ของ owner · งานถัดไปอยู่ที่นี่ |
 | 4 | [VISION.md](VISION.md) | เป้าหมาย: software house ที่ director คือ Claude (owner ยืนยันแล้ว) |
-| 5 | [FEATURES.md](FEATURES.md) · [PROGRESS.md](PROGRESS.md) | ความสามารถทั้งหมด ทำแล้ว / บางส่วน / ยังขาด (✅ 21 · 🟡 5 · ❌ 11) พร้อมงานถัดไปของแต่ละข้อ · ตารางสถานะสั้น |
+| 5 | [FEATURES.md](FEATURES.md) · [PROGRESS.md](PROGRESS.md) | ความสามารถทั้งหมด ทำแล้ว / บางส่วน / ยังขาด (✅ 23 · 🟡 7 · ❌ 7) พร้อมงานถัดไปของแต่ละข้อ · ตารางสถานะสั้น |
+| 5.1 | [PRODUCTION-CHECK.md](PRODUCTION-CHECK.md) | สิ่งที่เครื่อง dev ตรวจไม่ได้ และขั้นตอนบนเครื่อง production เรียงตามลำดับจริง |
 | 6 | [review/v0.5-delta/REPORT.md](review/v0.5-delta/REPORT.md) | delta audit ตั้งแต่ `fba9d88`: 6 medium + รายการต้องแก้ก่อนเปิดบอต (§4 ของ report = ขั้น 0.2) |
 | 7 | [review/v0.5-audit/REPORT.md](review/v0.5-audit/REPORT.md) | full audit 69 ข้อ แผนแก้ 4 กลุ่ม (กลุ่ม 1 เสร็จ ยกเว้น guard attack อิสระ) |
 | 8 | [DEVOPS.md](DEVOPS.md) | CI, scan, toolchain, Dependabot, pre-push hook, สิ่งที่ owner ตั้งบน GitHub |
@@ -21,7 +22,7 @@
 | 12 | [VERSIONS.md](VERSIONS.md) | ประวัติเวอร์ชัน (อ่านเฉพาะเมื่อต้องการ) |
 
 **ประหยัด context:**
-- อย่าอ่าน `server.ts` (~1,140 บรรทัด) หรือ `discord-bot.ps1` (~780 บรรทัด) ทั้งไฟล์ · หน้าเว็บแยกเป็นโมดูลใน `public/js/` แล้ว (S2)
+- อย่าอ่าน `server.ts` (~1,220 บรรทัด) หรือ `discord-bot.ps1` (~1,300 บรรทัด) ทั้งไฟล์ · หน้าเว็บแยกเป็นโมดูลใน `public/js/` แล้ว (S2)
 - ใช้ Grep หาชื่อฟังก์ชัน/route แล้ว Read เฉพาะช่วง
 - ถ้าต้องการภาพรวมการเรียกกัน ใช้ Graphify (ข้อ 8)
 
@@ -149,7 +150,7 @@
 
 | ไฟล์ | บรรทัด | หน้าที่ |
 |---|---|---|
-| `settings-app/server.ts` | ~1,140 | **Hono** (P2): middleware `secureHeaders` → no-store → host check + `makeCtx` → `bodyLimit`; route `app.get/post(...)` ของ auth, `api(method, path, fn)` ของ `/api/*`; `afterChange`/`saveLegacy` (S1); 2 listener ส่ง `viaPublic` เข้า `app.fetch` |
+| `settings-app/server.ts` | ~1,220 | **Hono** (P2): middleware `secureHeaders` → no-store → host check + `makeCtx` → `bodyLimit`; route `app.get/post(...)` ของ auth, `api(method, path, fn)` ของ `/api/*`; `afterChange`/`saveLegacy` (S1); 2 listener ส่ง `viaPublic` เข้า `app.fetch` |
 | `lib/settings/` | ~1,020 | **S1** schema เดียว: `meta.ts` (`m()`, `SCHEMA_VERSION`, `newerLayout()` กฎเดียวของไฟล์จากแอปที่ใหม่กว่า), `schema/*.ts` (49 ค่า 11 กลุ่ม ณ 1.6 + `locked.ts`), `leaves.ts`, `migrations.ts` (v1-v5), `service.ts` (`settings()`, `applyChanges`, `riskGate`, `schemaInfo`) |
 | `lib/store.ts` | ~500 | อ่าน/เขียนไฟล์ทั้งหมด, defaults (มาจาก schema แล้ว), presets สิทธิ์, HOOKS, roles · import schema ได้ (pure) แต่ห้าม import `settings/service` (วน) |
 | `lib/auth.ts` | 179 | sessions, key, one-time link, rate limit, cookie |
@@ -163,7 +164,7 @@
 | `hooks/guard.ts` | 371 | allowlist ทุกเครื่องมือของบอต (ไม่พึ่งไฟล์อื่น) |
 | `hooks/audit.ts`, `notify.ts` | 22, 39 | log, DM online/offline |
 | `public/js/` | ~2,020 | **S2** ES modules ไม่ต้อง build (`app.js` = entry 6 บรรทัด): `core/` (html, api, state, ui, icons), `forms/` (schema, render, store, save, placement = การ์ดที่สร้างจาก `GET /api/schema`), `pages/*.js` (การ์ดที่เขียนมือ) |
-| `discord-bot.ps1` | ~780 | ทุกคำสั่งจัดการ (ดู `ValidateSet`) รวม `funnel-*`, `env-check` · env ของ child มาจาก allowlist `lib/child-env.json` (R-2) |
+| `discord-bot.ps1` | ~1,300 | ทุกคำสั่งจัดการ (ดู `ValidateSet`) รวม `funnel-*`, `env-check` · env ของ child มาจาก allowlist `lib/child-env.json` (R-2) |
 | `scripts/ci/`, `.github/workflows/ci.yml`, `.githooks/pre-push`, `toolchain.json` | — | DevOps (`f92a7bf`) ดู [DEVOPS.md](DEVOPS.md) |
 
 **route ของ API** (`/api/...`, รายการ ณ S1 · S2 `28f3de5` ใส่ confirm gate ให้ทุกการเขียน setting · ดูของจริงด้วย Grep `api(` ใน server.ts)
@@ -199,7 +200,7 @@
 | C1 การใช้งาน (ROADMAP 1.5) | **ทำแล้วบนเครื่อง dev (`059ab9a`) ยังไม่ deploy:** `lib/usage.ts` + `GET /api/usage` + หน้า "การใช้งาน" · อ่านไฟล์ session ของ Claude Code (`%USERPROFILE%\.claude\projects\<โฟลเดอร์ของ workspace>`) ทีละส่วนที่เพิ่มขึ้น นับคำตอบละครั้งตาม message id · เงินเป็นค่าประมาณเทียบราคา Claude API (ตารางราคา 2026-10-06, `docs/research/claude-usage-data.md`) ไม่ใช่โควตา Max · ส่งแต่ตัวเลข ไม่มีข้อความแชต · ยังไม่ได้เห็นกับข้อมูลจริง: ROADMAP check list 1.5 |
 | W2 สลับ workspace (ROADMAP 1.4) | **ทำแล้วบนเครื่อง dev (`a295400`) ยังไม่ deploy:** `lib/botctl.ts` คุมการสลับ การย้าย และปุ่ม เปิด/ปิด/รีสตาร์ต ของ owner ทีละงาน (journal `.local/botctl.json`) · สลับ = quiet → หยุดบอต → เปลี่ยน `activeWorkspace` → สร้างไฟล์ + ตรวจ lockdown → เปิด → รอ Discord server ขึ้น 60 วินาที ไม่สำเร็จย้อนกลับเอง · บอตปิดอยู่ = เปลี่ยนอย่างเดียว · แอปดับกลางทาง = งานค้าง รอ owner เลือก ทำต่อ/ย้อนกลับ/ปิดแจ้งเตือน · `discord-bot.ps1` หาโฟลเดอร์ด้วยกฎเดียวกับแอป (`Get-ActiveHome`), คำสั่งใหม่ `launch-args`, `stop -Quiet` · resume เฉพาะ session ในโฟลเดอร์ของ workspace นั้นด้วย path (ค่าเริ่มต้น fresh) · ปุ่ม "ย้ายออกจาก repo" (ต้องปิดบอต แล้ว trust โฟลเดอร์ใหม่) · **ขั้นบน production:** ROADMAP check list 1.4 |
 | W1 workspace (ROADMAP 1.3) | **ทำแล้วบนเครื่อง dev (`d52d4d0`) ยังไม่ deploy:** แอปสร้าง workspace จาก template (blank, coordinator, blender) ใน `%USERPROFILE%\DiscordBotWorkspaces\<id>` พร้อม CLAUDE.md, `.claude/settings.json` ที่ lock แล้วและ guard policy ของตัวเอง · API `/api/workspaces` (สร้าง, เปลี่ยนชื่อ, เอาออกจากรายการโดยเก็บโฟลเดอร์ไว้, อ่าน/เขียน CLAUDE.md ไม่เกิน 20 KB และกันข้อความรูปแบบ secret, preflight) · หน้า Workspace ใน settings app · `bot/CLAUDE.md` ของ coordinator อยู่ใน git จึงแก้จากแอปไม่ได้ · ปุ่มสลับยังปิดจนถึง W2 |
-| HEAD / push | `main` = `d47949d` (`git log --oneline -25`) · GitHub มีถึง `5408433` อีก 2 commit (`e608f44`, `d47949d`) อยู่ในเครื่อง push วันนี้ · **push ต้องได้ "yes" จาก owner** |
+| HEAD / push | GitHub `main` = `2fd22ad` (ตรวจ 2026-11-05) · งานของ autonomous run อยู่บน `claude/ankidun-v0.5` ในเครื่อง dev ยังไม่ push (`git log --oneline main..HEAD`) · **push ต้องได้ "yes" จาก owner** |
 | ยังไม่ commit | must-fix commit แล้ว (`3f7ea79`) · ที่ยังไม่ track: `.claude/skills/pre-release-audit/`, `.claude/workflows/` (ใหม่) และ `bot/.bot.pid` |
 | `bot.config.json` | layout v5 (`$schemaVersion: 5`, `workspaces.coordinator` home `bot`, `activeWorkspace`) · สำรองก่อน migrate ที่ `.local/backups/bot.config.2026-11-04T04-12-20-197Z.v4.json` |
 | owners | `300861432600330240` + ANKIDUN `421631328803356672` (owner คนแรกตั้งเอง 03:43Z) · `667670291333382145` บัญชีทดสอบ ลบแล้วโดยตั้งใจ |
@@ -266,7 +267,7 @@
 11. อนุมัติการรีสตาร์ตบอตเมื่อถึงขั้นที่ต้องใช้ (ROADMAP 1.2, 1.4) และ trust โฟลเดอร์ workspace ใหม่ (1.4)
 12. เลือกวิธีสแกนความลับของ push บน branch งาน (audit v0.5.0 cost-truth-5, GAPS การทดสอบ 6): สแกนทุก push ใน CI หรือให้ `pre-push` รัน `scan.ts`
 13. **ดูผล autonomous run (1.1 → 2.3, จบ 2026-11-05):** ROADMAP "Decisions to review" (ค่าที่เลือกแทน owner ทั้งหมดย้อนได้) แล้วเปิด PR เดียวจาก `claude/ankidun-v0.5`
-14. หลัง merge: ทำ ROADMAP "Production check list" ตามลำดับ · แถว 2.2 = สร้าง repo `ThanDK/memory` + token (`setup-memory-token.cmd`) + กฎสิทธิ์ของคำสั่ง memory · แถว 2.3 = ใส่รายชื่อ worker และสร้าง label `worker:<id>`
+14. ก่อนและหลัง merge: ทำตาม [PRODUCTION-CHECK.md](PRODUCTION-CHECK.md) ตามลำดับ · รวม CI, ชุดเทสต์บนสำเนาข้อมูลจริง, deploy, login จริง, รีสตาร์ตบอต และ repo `ThanDK/memory` + token + กฎสิทธิ์ + รายชื่อ worker
 
 ## 6. งานค้างของ Claude: **ทำตาม [ROADMAP.md](ROADMAP.md)**
 
@@ -323,12 +324,12 @@
 
 **เครื่อง dev (clone ใหม่ ไม่มีข้อมูล production, 2026-11-04):** ได้ตัวเลขเท่ากับ production ทุกชุด: checks 6/6 (guard 126, unit 312), settings-api 32/32, staging 23/23, oauth 11/11, funnel 18/18, local-api 50/51 (ข้อ lookup owner ต้องใช้ token จริง), http 64/64, launcher 5/5, shutdown 10/10, env-check exit 0 · **หลัง 1.1 (`f1c4594`):** unit 326, release 31/31, ชุดอื่นเท่าเดิม, scan สะอาด · **หลัง 1.2 (`10b250e`):** guard 179, unit 337, ชุดอื่นเท่าเดิม · **หลัง 1.3 (`d52d4d0`):** unit 349, workspaces 20/20, ชุดอื่นเท่าเดิม · **หลัง 1.4 (`a295400`):** unit 373, switch 46/46, ชุดอื่นเท่าเดิม · **หลัง 1.5 (`059ab9a`):** unit 384, usage 14/14, ชุดอื่นเท่าเดิม · **หลัง audit 1.6:** guard 215 (199 + 16 จากตัวตรวจ), unit 392, switch 47/47, ชุดอื่นเท่าเดิม · `staging.ps1 setup` เริ่มจาก `*.example.json` + ID ทดสอบ (§9) · สคริปต์ทั้งหมดหา root จากที่อยู่ของตัวเอง จึงรันจากโฟลเดอร์ไหนก็ได้ · ชุดที่ใช้ production (`restart-check`, `public-test`, `adopt-test`, `-Production`) รันบนเครื่องที่มีข้อมูลจริงเท่านั้น
 
-ตัวเลขล่าสุด (หลัง audit 1.6 บนเครื่อง dev, 2026-11-05): checks.ps1 6/6 (guard **215/215**, settings unit **392/392**), settings-api 32/32, staging 23/23, oauth 11/11, funnel 18/18, http 64/64, local-api 50/51 (lookup owner ต้องใช้ token จริง), workspaces 20/20, switch 47/47, usage 14/14, launcher 5/5, release 31/31, shutdown 10/10 (หลัง 2.1: unit 397 รวม worker-kit 5), env-check ไม่มีชื่อนอก allowlist (36 ชื่อ: เพิ่ม `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`) · deploy ล่าสุดที่ตรวจบน production (devlog): 7/7 True ไม่มี DM · **settings-api-test ต้องรันบน staging ที่เพิ่ง setup ใหม่** ถ้ารันต่อจากชุดที่แก้สำเนา staging จะได้ 22/24 (ขึ้นกับลำดับ ไม่ใช่ regression) · ตาม token budget: แก้ให้ครบก่อน แล้วรันทุกชุดครั้งเดียว · ระหว่างทำ feature: เทสต์ของ feature + ชุดที่มีอยู่ครั้งเดียวก่อน commit/deploy ไม่มี multi-agent review (full audit ครั้งเดียวตอน pre-release §2 ข้อ 14)
+ตัวเลขล่าสุด (`2f53252` บนเครื่อง dev, coordinator รันซ้ำทุกชุด 2026-11-05): checks.ps1 6/6 (guard **273/273**, settings unit **420/420**), settings-api 32/32, staging 23/23, oauth 11/11, funnel 18/18, http 64/64, local-api 50/51 (lookup owner ต้องใช้ token จริง), workspaces 20/20, switch 47/47, usage 14/14, memory 11/11, director 13/13, launcher 5/5, release 31/31, shutdown 10/10, env-check ไม่มีชื่อนอก allowlist (36 ชื่อ: เพิ่ม `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`) · deploy ล่าสุดที่ตรวจบน production (devlog): 7/7 True ไม่มี DM · **settings-api-test ต้องรันบน staging ที่เพิ่ง setup ใหม่** ถ้ารันต่อจากชุดที่แก้สำเนา staging จะได้ 22/24 (ขึ้นกับลำดับ ไม่ใช่ regression) · ตาม token budget: แก้ให้ครบก่อน แล้วรันทุกชุดครั้งเดียว · ระหว่างทำ feature: เทสต์ของ feature + ชุดที่มีอยู่ครั้งเดียวก่อน commit/deploy ไม่มี multi-agent review (full audit ครั้งเดียวตอน pre-release §2 ข้อ 14)
 
 ```powershell
 scripts\ci\checks.ps1                   # 6/6 (guard, settings unit, build ทุก entry, parse .ps1, launcher ใช้ path เต็ม, parse .json) = ชุดเดียวกับ CI และ pre-push, exit 1 เมื่อล้ม
-bun tests/guard-test.ts                 # 215 (1.2: R-8 allowlist ของเครื่องมือ + กรณี --policy · 1.6: key/model/agent/background ของ subagent, ชื่อ LAN)
-bun test ./tests/settings/              # 392 ใน 18 ไฟล์ (schema-lint, defaults, migration, service, notices, log retention, renderer, workspace, childenv, botctl, usage, listen, ...) บนโฟลเดอร์ชั่วคราว ไม่แตะไฟล์จริง
+bun tests/guard-test.ts                 # 273 (1.2: R-8 allowlist ของเครื่องมือ + กรณี --policy · 1.6: key/model/agent/background ของ subagent, ชื่อ LAN)
+bun test ./tests/settings/              # 420 ใน 21 ไฟล์ (schema-lint, defaults, migration, service, notices, log retention, renderer, workspace, childenv, botctl, usage, listen, ...) บนโฟลเดอร์ชั่วคราว ไม่แตะไฟล์จริง
 bun scripts/ci/scan.ts                  # OSV (--no-resolve) + gitleaks: สะอาด
 scripts\check-toolchain.ps1             # FAIL ที่ git จนกว่า owner อัปเดต
 tests\staging.ps1 setup                 # คัดลอกข้อมูลไป tests/staging (ไม่มี token/key/sessions)
@@ -363,13 +364,24 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 
 ## 8. เครื่องมือประหยัด context
 
-- **Graphify**
+- **Graphify** (MCP `graphify` ใช้ได้เมื่อมี `graphify-out/graph.json` แล้ว)
   ```powershell
   $env:GRAPHIFY_BACKEND='none'; & "$env:USERPROFILE\.venvs\graphify\Scripts\graphify.exe" extract . --code-only
   ```
-  - ผลอยู่ใน `graphify-out/` (graph.json + รายงาน) ใช้ดูว่าใครเรียกใคร ก่อนเปิดไฟล์
-  - รันใหม่หลังแก้โค้ดเยอะ
-  - offline, ไม่เรียก LLM, ไม่มีค่าใช้จ่าย
+  - เครื่อง dev ของ ANKIDUN ไม่มี venv ที่ pin 0.9.93 ใช้ `graphify` ระดับ user (`graphifyy` 0.9.97) แทน: `graphify extract . --code-only` · สร้างแล้วเมื่อ 2026-11-05 ที่ `2f53252`
+  - ผลอยู่ใน `graphify-out/` (graph.json + รายงาน) ใช้ดูว่าใครเรียกใคร ก่อนเปิดไฟล์ · ไม่อยู่ใน git จึงต้องสร้างแยกทุกเครื่อง
+  - รันใหม่หลังแก้โค้ดเยอะ (`graphify update .`)
+  - offline, ไม่เรียก LLM, ไม่มีค่าใช้จ่าย · ทำตาม `.gitignore` และอ่าน `.ps1` ได้
+  - ห้ามรัน `graphify install`: เขียน `CLAUDE.md` และ hook (§2)
+- **codegraph** (`@colbymchenry/codegraph` 1.6.2 ระดับ user, เครื่องมือเสริม ไม่อยู่ใน `toolchain.json`)
+  ```powershell
+  codegraph init -y .
+  ```
+  - ผลอยู่ใน `.codegraph/` ไม่อยู่ใน git ต้องสร้างแยกทุกเครื่อง · MCP `codegraph_explore` ต้องส่ง `projectPath` · สร้างแล้วบนเครื่อง dev เมื่อ 2026-11-05
+  - ทำตาม `.gitignore` และ sync เองเมื่อไฟล์เปลี่ยน ถ้าสงสัยให้ดู `codegraph status .`
+  - **ไม่อ่าน `.ps1`:** `discord-bot.ps1` และ `tests\*.ps1` ต้องใช้ Graphify หรือ Grep
+  - ใช้แค่ `init` ห้ามรัน installer ของมัน เพราะเขียน `CLAUDE.md` และ config ของ agent (§2)
+  - ตรวจ 2026-11-05: ออกเมื่อ 2026-10-03, repo `colbymchenry/codegraph`, OSV ไม่พบรายการ · ไม่ใช่ของทางการ เครื่องอื่นต้องผ่านกฎ §2 ข้อ 7 ก่อนติดตั้ง
 - **Grep ก่อน Read:** เช่น `case 'PUT ` ใน server.ts, `^  async '` ใน app.js (ACTIONS), `function ` ใน ps1
 - **subagent สำหรับงานอ่านกว้าง**
   - สั่งให้ "เขียนผลลงไฟล์ `docs/research/<ชื่อ>.md`" แทนการส่งกลับมาใน context อย่างเดียว
