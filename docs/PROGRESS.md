@@ -3,6 +3,7 @@
 > **เริ่ม session ใหม่:** บอก Claude ว่า "อ่าน docs/HANDOFF.md แล้วทำต่อ"
 > - [HANDOFF.md](HANDOFF.md) คือเอกสารส่งต่อหลัก มีสถานะ งานค้าง กฎ และกับดักครบ
 > - [ROADMAP.md](ROADMAP.md) คือลำดับงานที่ตกลงแล้ว · [VISION.md](VISION.md) คือเป้าหมาย
+> - [FEATURES.md](FEATURES.md) คือความสามารถทั้งหมด ทำแล้ว / บางส่วน / ยังขาด · หน้าสรุปแบบเว็บ: https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy
 > - skill `project-handoff` กับ `coordinator-working-style` โหลดเองอัตโนมัติ
 
 ## สถานะ

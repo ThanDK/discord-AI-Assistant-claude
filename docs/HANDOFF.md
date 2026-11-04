@@ -11,7 +11,7 @@
 | 2 | `.claude/skills/coordinator-working-style/SKILL.md` | วิธีทำงานที่ owner บังคับ รวม "Token budget" (โหลดเองเมื่อทำงานในโปรเจกต์นี้) |
 | 3 | [ROADMAP.md](ROADMAP.md) | **ลำดับงานที่ตกลงแล้ว** (Stage 0-3) + checklist ของ owner · งานถัดไปอยู่ที่นี่ |
 | 4 | [VISION.md](VISION.md) | เป้าหมาย: software house ที่ director คือ Claude (owner ยืนยันแล้ว) |
-| 5 | [PROGRESS.md](PROGRESS.md) | ตารางสถานะสั้น |
+| 5 | [FEATURES.md](FEATURES.md) · [PROGRESS.md](PROGRESS.md) | ความสามารถทั้งหมด ทำแล้ว / บางส่วน / ยังขาด (✅ 18 · 🟡 6 · ❌ 13) พร้อมงานถัดไปของแต่ละข้อ · ตารางสถานะสั้น |
 | 6 | [review/v0.5-delta/REPORT.md](review/v0.5-delta/REPORT.md) | delta audit ตั้งแต่ `fba9d88`: 6 medium + รายการต้องแก้ก่อนเปิดบอต (§4 ของ report = ขั้น 0.2) |
 | 7 | [review/v0.5-audit/REPORT.md](review/v0.5-audit/REPORT.md) | full audit 69 ข้อ แผนแก้ 4 กลุ่ม (กลุ่ม 1 เสร็จ ยกเว้น guard attack อิสระ) |
 | 8 | [DEVOPS.md](DEVOPS.md) | CI, scan, toolchain, Dependabot, pre-push hook, สิ่งที่ owner ตั้งบน GitHub |
@@ -408,7 +408,7 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
   - `reply-in-thai.md`
   - `no-discord-side-effects-in-tests.md`
 - **skill:** `.claude/skills/coordinator-working-style/` (วิธีทำงาน), `.claude/skills/project-handoff/` (เริ่ม session / ส่งต่อ)
-- **artifact รายงาน v0.4.0:** https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy
+- **artifact สถานะ v0.5** (ความสามารถ, ผลตรวจ 3 รอบ, งานถัดไป, สิ่งที่ owner ต้องทำ; อัปเดต 2026-11-04 จาก `FEATURES.md`, version 2): https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy · อัปเดตครั้งถัดไปตอน release (ROADMAP 1.6) ให้ตรงกับ `FEATURES.md` เสมอ
 - **ผลรีวิว v0.4.0:** `docs/review/FIXED-SO-FAR.md`, มุมมองรีวิว `docs/review/ANGLES.md`
 - **งานวิจัยเก่า:** `docs/RESEARCH.md` (Quick Tunnel, Funnel, plugin)
 - **transcript ของ session นี้** (ถ้าต้องการรายละเอียดเก่า ใช้ Grep ห้ามอ่านทั้งไฟล์): `C:\Users\potat\.claude\projects\C--Discord-Project\c99e4404-90da-423a-9527-14d22c3924fd.jsonl`

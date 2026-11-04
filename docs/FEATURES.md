@@ -1,0 +1,69 @@
+# FEATURES: ทำแล้ว / บางส่วน / ยังขาด (2026-11-04, HEAD `e608f44`)
+
+หน้านี้รวบรวมความสามารถทั้งหมดไว้ที่เดียว เทียบกับเป้าหมายใน [VISION.md](VISION.md) ลำดับงานที่ต้องทำดูได้ที่ [ROADMAP.md](ROADMAP.md) และ artifact สรุปอยู่ที่ https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy
+**รวม: ✅ 18 · 🟡 6 · ❌ 13**
+
+## Director (บอต)
+
+| | ความสามารถ | สถานะ / หลักฐาน | ต่อไป |
+|---|---|---|---|
+| ✅ | บอต Discord บน plugin ทางการ (Claude Code + channels) | v0.1+ | — |
+| ✅ | ใช้แพ็กเกจ Max เท่านั้น ไม่ใช้ API | env allowlist R-2 (`df91f2d`); ตอนเริ่มตรวจว่า `authMethod` เป็น claude.ai | — |
+| ✅ | กฎการปลุกบอต: mention, คำเรียก, regex แบบปลอดภัย | `d00946a` | — |
+| ✅ | โหมดฟัง `/active` ปิดเองเมื่อสั่งหยุดตามแผน | R-5 (`df91f2d`) | กรณี crash ต้องรอตัวดูแลใน 1.1 |
+| ✅ | อนุมัติเครื่องมือทาง DM; การจับคู่ต้องยืนยันก่อนได้สิทธิ์อนุมัติ | R-4 | — |
+| 🟡 | สลับ workspace (เช่น Blender) | มี pre-code และ schema แล้ว | W1/W2 |
+| ❌ | คลัง MCP แยกตาม workspace | — | ต้องมี R-8 (S3) ก่อน แล้วค่อยทำ W1/W2 |
+| ❌ | push ความจำลง repo `memory` | — | ADR-003 · owner สร้าง repo และ token |
+| ❌ | สั่งงาน worker dev A/B แล้วรับผลและรูปกลับ | — | ADR-003 |
+| ❌ | คำสั่ง Director `/progress-record` `/progress-next` `/conflicts` | — | Stage 3 |
+| ❌ | รายงานตามเวลา และคุยผ่านแอปแชตอื่น (ไอเดียจาก OpenClaw) | — | ROADMAP 2.5 |
+
+## ความปลอดภัย
+
+| | ความสามารถ | สถานะ / หลักฐาน | ต่อไป |
+|---|---|---|---|
+| ✅ | guard แบบ allowlist ครอบคลุม path, shell, git/gh, WebFetch ไปช่วง private, รูปแบบ `files` และกฎ workspace | 126 เทสต์ (`e0fce5e`) | — |
+| 🟡 | ให้คนนอกลองเจาะ guard แบบอิสระ | ยังไม่ได้ทำ เพราะ classifier หยุด agent ที่ใช้โจมตี | owner สั่ง `/code-review ultra` (1.7) |
+| ❌ | allowlist ของเครื่องมือ (R-8) และ `onFailure: block` (R-35) | — | S3 ต้องรีสตาร์ตบอต ให้ถาม owner ก่อน |
+| ✅ | env ของบอตมาจาก allowlist; `env-check` ตรวจแบบเข้ม | R-2, OPS-1 | — |
+| ✅ | launcher เรียก PowerShell ด้วย path เต็ม | R-21 + ตรวจใน CI | — |
+| ✅ | audit log ของเครื่องมือที่บอตใช้ เก็บ 90 วัน | ADR-002 | — |
+| ✅ | devlog ของแอป + โหมด debug เฉพาะ owner (ปิดเองหลัง 4 ชม.) | `5408433` | — |
+| ❌ | ล็อก ACL ของโฟลเดอร์ repo (R-1) | — | **owner** |
+| ❌ | 2FA ของ Discord ทั้ง 2 owner และของ Tailscale | — | **owner** |
+
+## แอปตั้งค่า (admin)
+
+| | ความสามารถ | สถานะ / หลักฐาน | ต่อไป |
+|---|---|---|---|
+| ✅ | Login with Discord (OAuth2 + PKCE) | P1 · ใช้งานจริงแล้ว | — |
+| ✅ | ที่อยู่ Funnel คงที่ และทางนี้เข้าได้ด้วย Discord เท่านั้น | P3 · ปิด Cloudflare แล้ว | — |
+| ✅ | หน้าตั้งค่าสร้างจาก schema: setting ทั้งหมด 46 ตัว | S1/S2 + devlog | — |
+| ✅ | แถบบันทึก, 409 เมื่อแก้ชนกัน, 428 ยืนยันค่าเสี่ยง, ค่าวิกฤตแก้ได้เฉพาะบนคอมนี้ | FRONTEND-1 แก้แล้ว (`3f7ea79`) | — |
+| 🟡 | การ์ดสิทธิ์และ hooks ยังไม่อยู่ใน store (ค่าที่ยังไม่บันทึกหายได้) | FRONTEND-2 | S3 |
+| 🟡 | อ่านค่าตั้งผ่านทางเดียว | SETTINGS-1 | S3 |
+| ✅ | โปรไฟล์บอตตาม Discord (รีเฟรช 10 นาที, ใช้โปรไฟล์ของเซิร์ฟเวอร์ก่อน) | `8dba90e` | — |
+| ❌ | หน้าสำหรับ Director: activity, บัญชี Claude, ตั้งค่า Director, คลัง MCP, workers | — | Stage 2 |
+| ❌ | dashboard การใช้งาน | — | C1 |
+| ❌ | คุมค่าใช้จ่าย: งบ, idle reset | — | C2/C3 |
+
+## Ops / DevOps
+
+| | ความสามารถ | สถานะ / หลักฐาน | ต่อไป |
+|---|---|---|---|
+| ✅ | CI (Windows checks + Linux OSV/gitleaks), Dependabot ที่ cooldown 14 วัน | `f92a7bf` · push แล้ว | ดูผล CI ครั้งแรก |
+| 🟡 | hook ก่อน push | ไฟล์พร้อมแล้ว | **owner** รัน `git config core.hooksPath .githooks` |
+| 🟡 | ขั้นต่ำของเวอร์ชันเครื่องมือ | git ต่ำกว่าขั้นต่ำ | **owner** รัน `winget upgrade Git.Git` |
+| ✅ | staging + ชุดเทสต์ (unit 312, guard 126, http 64, staging 23, funnel 18, oauth 11, settings-api 32, shutdown 10, launcher 5) | — | — |
+| ❌ | ตัวจริงรันจากสำเนา release + ตัวดูแล (supervisor) | ส่วน log เสร็จแล้วใน `5408433` | ROADMAP 1.1 |
+| ❌ | แผนที่โค้ดแบบคลิกได้ | — | release 1.6 |
+| ✅ | ระบบส่งต่องาน: HANDOFF, skill, memory, ROADMAP | `aa77e6c` | — |
+
+## ผลตรวจ
+
+| รอบ | ผล | สถานะ |
+|---|---|---|
+| v0.4.0 (12 มุมมอง) | พบ ~130 ข้อ | แก้แล้ว 31/32 |
+| v0.5 audit ([REPORT](review/v0.5-audit/REPORT.md)) | 69 ข้อ: critical 0 · high 5 · medium 23 | กลุ่ม 1 เสร็จทั้งหมด ยกเว้นการลองเจาะ guard แบบอิสระ |
+| v0.5 delta ([REPORT](review/v0.5-delta/REPORT.md)) | 65 ข้อ: high 0 · medium 6 | medium แก้แล้ว 4 ข้อ (`3f7ea79`) อีก 2 ข้อย้ายไป S3 |
