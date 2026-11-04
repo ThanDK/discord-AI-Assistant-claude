@@ -20,7 +20,9 @@ export type Restart = (typeof RESTARTS)[number]
 export type Risk = (typeof RISKS)[number]
 export type Store = (typeof STORES)[number]
 
-export type OptionMeta = { label: string; help?: string; cost?: number; risk?: Risk; confirm?: string }
+// rank (or cost when rank is not given) orders values by how much quota they use: an option's own
+// risk asks for confirmation only when the rank goes up, never on a downgrade (audit D-14).
+export type OptionMeta = { label: string; help?: string; cost?: number; rank?: number; risk?: Risk; confirm?: string }
 
 export type Meta = {
   title: string // Thai

@@ -19,7 +19,7 @@ export const Bot = z.object({
     scope: 'workspace', restart: 'bot', risk: 'medium', store: 'config', at: 'model', legacy: true, since: '0.1.0',
     options: {
       sonnet: { label: 'Sonnet', help: 'สมดุลระหว่างความเร็วกับความฉลาด · กินโควตา 1× (แนะนำ)', cost: 1 },
-      haiku: { label: 'Haiku', help: 'เร็วและประหยัดที่สุด · ประมาณ 1/20 ของ Sonnet', cost: 0.05 },
+      haiku: { label: 'Haiku', help: 'เร็วและประหยัดที่สุด · ประมาณ 1/20 ของ Sonnet (เมื่อ context ไม่เกิน 100K token · เกินแล้วประมาณ 1/4)', cost: 0.05 },
       opus: { label: 'Opus', help: 'ฉลาดกว่า เหมาะกับงานวางแผนและวิเคราะห์ · ประมาณ 2× ของ Sonnet', cost: 2, risk: 'high', confirm: COST_CONFIRM },
       fable: { label: 'Fable', help: 'รุ่นสูงสุด คิดตลอดเวลาปิดไม่ได้ · ประมาณ 5× ของ Sonnet', cost: 5, risk: 'high', confirm: COST_CONFIRM },
     },
@@ -28,9 +28,9 @@ export const Bot = z.object({
     title: 'ระดับความคิด', description: 'ยิ่งสูงยิ่งคิดนานและกินโควตามากขึ้น (มีผลเมื่อเริ่มบอตใหม่)',
     scope: 'workspace', restart: 'bot', risk: 'medium', store: 'config', at: 'effort', legacy: true, since: '0.1.0',
     options: {
-      low: { label: 'ต่ำ' }, medium: { label: 'กลาง' }, high: { label: 'สูง' },
-      xhigh: { label: 'สูงมาก', risk: 'high', confirm: COST_CONFIRM },
-      max: { label: 'สูงสุด', risk: 'high', confirm: COST_CONFIRM },
+      low: { label: 'ต่ำ', rank: 1 }, medium: { label: 'กลาง', rank: 2 }, high: { label: 'สูง', rank: 3 },
+      xhigh: { label: 'สูงมาก', rank: 4, risk: 'high', confirm: COST_CONFIRM },
+      max: { label: 'สูงสุด', rank: 5, risk: 'high', confirm: COST_CONFIRM },
     },
   })),
   permissionMode: z.enum(PERMISSION_MODES).default('manual').meta(m({

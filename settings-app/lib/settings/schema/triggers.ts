@@ -78,11 +78,11 @@ const unique = (list: string[]) => new Set(list).size === list.length
 
 export const Triggers = z.object({
   slash: z.boolean().default(false).meta(m({
-    title: 'คำสั่งขึ้นต้นด้วย /', description: 'ข้อความที่ขึ้นต้นด้วย / (เช่น /progress-record) ปลุกบอตได้โดยไม่ต้อง @mention',
+    title: 'คำสั่งขึ้นต้นด้วย /', description: 'ข้อความที่ขึ้นต้นด้วย / (เช่น /status) ปลุกบอตได้โดยไม่ต้อง @mention · คำสั่งทีม เช่น /progress-record ยังไม่เปิดใช้ · ถ้าเปิดไว้ /active และ /quiet ก็ปลุกบอตด้วย 1 ครั้ง (กินโควตา)',
     scope: 'app', restart: 'live', risk: 'medium', store: 'config', at: 'triggers.slash', since: '0.2.0',
   })),
   bang: z.boolean().default(false).meta(m({
-    title: 'คำสั่งขึ้นต้นด้วย !', description: 'ข้อความที่ขึ้นต้นด้วย ! ปลุกบอตได้โดยไม่ต้อง @mention',
+    title: 'คำสั่งขึ้นต้นด้วย !', description: 'ข้อความที่ขึ้นต้นด้วย ! ปลุกบอตได้โดยไม่ต้อง @mention และไม่ชนกับเมนูคำสั่งของ Discord · ถ้าเปิดไว้ !active และ !quiet ก็ปลุกบอตด้วย 1 ครั้ง',
     scope: 'app', restart: 'live', risk: 'medium', store: 'config', at: 'triggers.bang', since: '0.2.0',
   })),
   keywords: z.array(z.string().trim()

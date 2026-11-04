@@ -21,23 +21,23 @@ export function badBaseUrl(v: string): string | null {
 
 export const Remote = z.object({
   enabled: z.boolean().default(false).meta(m({
-    title: 'เข้าถึงจากทุกที่ (Cloudflare)', description: 'เปิด Cloudflare quick tunnel ให้เข้าแอปจากนอกบ้านได้ · เปิดครั้งแรกได้ที่อยู่ใหม่และ DM ถึง owner',
+    title: 'เข้าถึงจากทุกที่ (Cloudflare)', description: 'เปิด Cloudflare quick tunnel (ฟรี ไม่ต้องมีบัญชี) ให้ owner เข้าแอปจากนอกบ้านด้วยลิงก์จาก DM · ที่อยู่เปลี่ยนเมื่อ tunnel เริ่มใหม่ (รีบูตคอม, tunnel หลุด, กดขอที่อยู่ใหม่ หรือแก้ด่านอีเมล) · แอปส่งที่อยู่ใหม่ทาง DM ถ้าเปิด "แจ้งเมื่อที่อยู่สาธารณะเปลี่ยน" ไว้ (ไม่เกิน 6 ครั้ง/ชม.)',
     scope: 'app', restart: 'tunnel', risk: 'high', store: 'config', at: 'remoteAccess', legacy: true, since: '0.2.0',
-    confirm: 'การเปลี่ยนนี้เปิดหรือปิดทางเข้าจากอินเทอร์เน็ต (ถ้าใช้งานผ่านทางนั้นอยู่จะหลุด) ยืนยันหรือไม่',
+    confirm: 'การเปลี่ยนนี้เปิดหรือปิดทางเข้าแอปจากอินเทอร์เน็ตทาง Cloudflare ยืนยันหรือไม่',
   })),
   emails: z.array(z.string().trim().toLowerCase().regex(EMAIL_RE, { error: 'อีเมลไม่ถูกต้อง' }))
     .max(10, { error: 'ใส่อีเมลได้ไม่เกิน 10 รายการ' })
     .refine(list => new Set(list).size === list.length, { error: 'มีอีเมลซ้ำกัน' })
     .default([]).meta(m({
-      title: 'ด่านอีเมลของ Cloudflare', description: 'ต้องยืนยันรหัสจากอีเมลเหล่านี้ก่อนถึงหน้า login · เปลี่ยนแล้ว tunnel เริ่มใหม่และได้ที่อยู่ใหม่ (DM ถึง owner)',
+      title: 'ด่านอีเมลของ Cloudflare', description: 'ระบบสำเร็จรูปของ Cloudflare (ฟรี): ก่อนถึงหน้าแอปต้องกรอกรหัสที่ส่งไปอีเมลเหล่านี้ เป็นด่านที่สองนอกจากลิงก์ทาง DM · บันทึกแล้ว tunnel เริ่มใหม่และได้ที่อยู่ใหม่ · ถ้าอีเมลผิดจะเข้าทาง Cloudflare ไม่ได้จนกว่าจะแก้บนคอมหรือทาง Funnel · ว่าง = ปิดด่าน',
       scope: 'app', restart: 'tunnel', risk: 'high', store: 'config', at: 'remoteEmails', widget: 'list', since: '0.4.0',
-      confirm: 'ที่อยู่สาธารณะจะเปลี่ยน และถ้าพิมพ์อีเมลผิดจะเข้าจากข้างนอกไม่ได้จนกว่าจะแก้บนคอม ยืนยันหรือไม่',
+      confirm: 'ที่อยู่ Cloudflare จะเปลี่ยน และถ้าพิมพ์อีเมลผิดจะเข้าทาง Cloudflare ไม่ได้จนกว่าจะแก้บนคอมหรือทาง Funnel ยืนยันหรือไม่',
     })),
   oauthBaseUrl: z.string().trim().superRefine((v, ctx) => {
     const why = badBaseUrl(v)
     if (why) ctx.addIssue({ code: 'custom', message: why })
   }).default('').meta(m({
-    title: 'ที่อยู่สำหรับ Login with Discord', description: 'https ที่ลงทะเบียนเป็น redirect ใน Discord Developer Portal (เปิด Funnel แล้วแอปตั้งให้เอง) · เว้นว่าง = ใช้ได้เฉพาะบนคอมนี้',
+    title: 'ที่อยู่สำหรับ Login with Discord', description: 'https ที่ลงทะเบียนเป็น redirect ใน Discord Developer Portal (เปิด Funnel แล้วแอปตั้งให้เอง) · ที่อยู่ Quick Tunnel ใช้ไม่ได้ · เว้นว่าง = ปุ่ม "เข้าสู่ระบบด้วย Discord" ใช้ได้เฉพาะบนคอมนี้ และทาง Funnel จะใช้ไม่ได้ (ถ้ากำลังเข้าทาง Funnel จะหลุดทันที)',
     scope: 'app', restart: 'live', risk: 'high', store: 'config', at: 'oauthBaseUrl', emptyUnset: true, since: '0.5.0',
     confirm: 'ที่อยู่นี้คือทางเข้าจากอินเทอร์เน็ตของ Login with Discord ยืนยันหรือไม่',
   })),

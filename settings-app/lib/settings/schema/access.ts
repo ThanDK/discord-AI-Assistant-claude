@@ -13,14 +13,14 @@ export const Access = z.object({
       pairing: { label: 'เปิดรับคำขอจับคู่', help: 'ใครที่อยู่เซิร์ฟเวอร์เดียวกันก็ DM ขอรหัสจับคู่ได้ ใช้ชั่วคราวตอนเพิ่มคน', risk: 'high', confirm: 'คนแปลกหน้าในเซิร์ฟเวอร์จะ DM ขอรหัสจับคู่ได้ ยืนยันหรือไม่' },
       // The plugin still relays permission prompts to the DM allowlist in this mode
       // (docs/research/settings-catalogue.md A4.2): a full stop is stopping the bot.
-      disabled: { label: 'ปิดรับข้อความ', help: 'บอตทิ้งทุกข้อความทั้ง DM และในห้อง แต่ปุ่มอนุมัติเครื่องมือยังส่งถึงคนในรายชื่อ DM · หยุดทุกอย่างจริง = ปิดบอต' },
+      disabled: { label: 'ปิดรับข้อความ', help: 'บอตไม่รับข้อความใหม่ทั้ง DM และในห้อง แต่ไม่ใช่ปุ่มหยุดฉุกเฉิน: งานที่ค้างอยู่ยังขอสิทธิ์ได้ และปุ่มอนุมัติยังส่งถึงทุกคนที่คุย DM ได้และกดได้ · หยุดจริงให้กด "ปิดบอต"', risk: 'high', confirm: 'บอตจะไม่รับข้อความใหม่ทั้ง DM และในห้อง แต่ปุ่มอนุมัติสิทธิ์ยังทำงาน · ถ้าต้องการหยุดทุกอย่างให้กด "ปิดบอต" แทน ยืนยันหรือไม่' },
     },
   })),
 })
 
 export const Delivery = z.object({
   ackReaction: z.string().trim().max(64, { error: 'อีโมจิยาวเกินไป' }).default('').meta(m({
-    title: 'อีโมจิรับทราบ', description: 'บอตกดอีโมจินี้ใต้ข้อความทันทีที่ได้รับ · เว้นว่าง = ไม่ใช้',
+    title: 'อีโมจิรับทราบ', description: 'บอตกดอีโมจินี้ใต้ข้อความที่บอตรับ · ใช้อีโมจิ Unicode หรือ <:ชื่อ:id> (ถ้าผิด บอตจะไม่กดโดยไม่แจ้ง) · เว้นว่าง = ไม่ใช้',
     scope: 'app', restart: 'live', risk: 'low', store: 'access', at: 'ackReaction', emptyUnset: true, since: '0.2.0',
   })),
   replyToMode: z.enum(['first', 'all', 'off']).default('first').meta(m({

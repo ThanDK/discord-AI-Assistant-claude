@@ -33,6 +33,8 @@ $r = Send POST "$local/auth/key" $null $null @{ key = $key } $local
 $sid = (($r.Cookies | Where-Object { $_ -like 'sid=*' } | Select-Object -First 1) -split ';')[0]
 Check 'local login on staging' ($r.Status -eq 200 -and $sid) $r.Status
 $r = Send PUT "$local/api/oauth" $null $sid @{ baseUrl = "https://$fake" } $local
+Check 'public address without confirmation asks first (428, audit R-12)' ($r.Status -eq 428 -and ($r.Text | ConvertFrom-Json).confirm[0].path -eq 'remote.oauthBaseUrl') $r.Status
+$r = Send PUT "$local/api/oauth" $null $sid @{ baseUrl = "https://$fake"; confirm = @('remote.oauthBaseUrl') } $local
 Check 'save the public address' ($r.Status -eq 200) $r.Status
 
 $r = Send GET "$pub/health" $fake
@@ -67,7 +69,7 @@ Check 'funnel status readable in safe mode' ($null -ne $f.installed) "installed=
 $r = Send PUT "$local/api/funnel" $null $sid @{ enabled = $true } $local
 Check 'funnel refused without a client secret' ($r.Status -eq 400) $r.Status
 
-$r = Send PUT "$local/api/oauth" $null $sid @{ baseUrl = '' } $local
+$r = Send PUT "$local/api/oauth" $null $sid @{ baseUrl = ''; confirm = @('remote.oauthBaseUrl') } $local
 Check 'clean up the public address' ($r.Status -eq 200) $r.Status
 $results | Format-Table -AutoSize | Out-String -Width 200
 "pass: $(@($results | Where-Object Result -eq 'PASS').Count) / $($results.Count)"

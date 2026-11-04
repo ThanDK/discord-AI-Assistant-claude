@@ -28,7 +28,8 @@ Check 'login to staging' ((Login) -eq 200) 'key from staging copy'
 $st = (Req GET '/api/state').Json
 # The copy mirrors production, where remote access may be off; the tunnel checks below need it
 # on. In safe mode that only edits the copy and never starts cloudflared.
-if (-not $st.config.remoteAccess) { [void](Req PUT '/api/remote' @{ enabled = $true }); $st = (Req GET '/api/state').Json }
+# remote.enabled is high risk: the old endpoint answers 428 until the path is in `confirm` (audit R-12, R-48).
+if (-not $st.config.remoteAccess) { [void](Req PUT '/api/remote' @{ enabled = $true; confirm = @('remote.enabled') }); $st = (Req GET '/api/state').Json }
 Check 'state says safe mode' ($st.safe -eq $true) "safe=$($st.safe)"
 Check 'notify defaults all on' ($st.notify.online -and $st.notify.offline -and $st.notify.url) ($st.notify | ConvertTo-Json -Compress)
 Check 'safe mode never opens a tunnel' ($st.remote.status -eq 'error' -and $st.remote.error -match '^\S') "status=$($st.remote.status)"
@@ -55,8 +56,10 @@ Check 'safe: bot start refused' ((Req POST '/api/bot/start' @{}).Status -eq 409)
 Check 'safe: autostart refused' ((Req PUT '/api/autostart' @{ enabled = $true }).Status -eq 409) '-'
 Check 'safe: rotate tunnel refused' ((Req POST '/api/remote/rotate' @{}).Status -eq 409) '-'
 $r = Req PUT '/api/remote' @{ enabled = $false }
+Check 'remote off without confirmation asks first (428)' ($r.Status -eq 428 -and $r.Json.confirm[0].path -eq 'remote.enabled') $r.Status
+$r = Req PUT '/api/remote' @{ enabled = $false; confirm = @('remote.enabled') }
 Check 'safe: remote off only edits the copy' ($r.Status -eq 200 -and $r.Json.remote.status -eq 'off') $r.Status
-$r = Req PUT '/api/remote' @{ enabled = $true }
+$r = Req PUT '/api/remote' @{ enabled = $true; confirm = @('remote.enabled') }
 Check 'safe: remote on does not start cloudflared' ($r.Status -eq 200) $r.Status
 Start-Sleep -Seconds 2
 $prodTunnelAfter = @(Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" | ForEach-Object ProcessId) -join ','

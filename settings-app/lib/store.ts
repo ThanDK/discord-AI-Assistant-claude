@@ -302,6 +302,9 @@ export function migrateChannelModes(): void {
 
 export const COMMANDS = ['chat', '/help', '/status', '/progress-record', '/progress-next', '/next', '/conflicts', '/resolve',
   '/docs', '/diff', '/graph', '/skills', '/approve', '/replan', '/pause', '/resume']
+// Team commands the bot is told about but that are not built yet (bot/CLAUDE.md: "planned
+// commands are not built yet"): the page marks them "ยังไม่เปิดใช้" (audit R-22, D-4).
+export const PLANNED_COMMANDS = COMMANDS.filter(c => !['chat', '/help', '/status'].includes(c))
 export const ROLE_DEFAULTS: Record<string, string[]> = {
   owner: ['*'],
   dev: ['chat', '/help', '/status', '/progress-record', '/next', '/conflicts', '/docs', '/diff', '/graph', '/skills'],

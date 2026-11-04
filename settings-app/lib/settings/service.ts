@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { ACCESS_FILE, CONFIG_FILE, HttpError, assertConfigWritable, readJson, writeJson } from '../store'
 import { GROUPS, LOCKED, Root, type Settings } from './schema'
 import { LEAF, LEAVES, defaults, deleteAt, getAt, leafFor, setAt, skeleton, type Leaf } from './leaves'
-import { SCHEMA_VERSION, maxRisk, type Restart, type Store } from './meta'
+import { SCHEMA_VERSION, maxRisk, type OptionMeta, type Restart, type Store } from './meta'
 
 z.config(z.locales.th())
 
@@ -119,6 +119,9 @@ export type ApplyOptions = {
   gate: boolean // ask for confirmation of high-risk values (the old endpoints confirm in the page instead)
   local: boolean // the request came from this PC: required for critical settings
   confirm?: readonly string[] // paths the owner already confirmed
+  // Why this change would cut off the connection the request came through (server.ts knows the
+  // door); such a change needs confirmation whatever its risk.
+  cutoff?: (a: Applied) => string | null
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -179,16 +182,23 @@ export function applyChanges(changes: Change[], opts: ApplyOptions): Applied[] {
 }
 
 // The risk of a change is the setting's own or that of the value chosen (e.g. model = fable).
-// critical: only from this PC, always. high: the owner confirms first, unless the caller (an old
-// endpoint whose page already asked) turned the gate off.
-export function riskGate(applied: Applied[], opts: Pick<ApplyOptions, 'gate' | 'local' | 'confirm'>): void {
+// critical: only from this PC, always. high (or a change that cuts off the caller's own door):
+// the owner confirms first, unless the gate is off (tests and internal writes only).
+export function riskGate(applied: Applied[], opts: Pick<ApplyOptions, 'gate' | 'local' | 'confirm' | 'cutoff'>): void {
   const need: { path: string; title: string; text: string }[] = []
   for (const a of applied) {
     const option = a.leaf.meta.options?.[String(a.to)]
-    const risk = maxRisk(a.leaf.meta.risk, option?.risk)
+    // A cheaper value than before (fable → opus, max → xhigh) is not the risk its option names.
+    const rankOf = (o?: OptionMeta) => o?.rank ?? o?.cost
+    const was = rankOf(a.leaf.meta.options?.[String(a.from)])
+    const downgrade = rankOf(option) !== undefined && was !== undefined && rankOf(option)! <= was
+    const risk = maxRisk(a.leaf.meta.risk, downgrade ? undefined : option?.risk)
     if (risk === 'critical' && !opts.local) throw new HttpError(403, `${a.leaf.meta.title}: แก้ได้เฉพาะบนคอมที่รันบอต`)
-    if (opts.gate && (risk === 'high' || risk === 'critical') && !opts.confirm?.includes(a.path)) {
-      need.push({ path: a.path, title: a.leaf.meta.title, text: option?.confirm ?? a.leaf.meta.confirm ?? `ยืนยันการเปลี่ยน "${a.leaf.meta.title}"` })
+    const cut = opts.cutoff?.(a) ?? null
+    const risky = opts.gate && (risk === 'high' || risk === 'critical')
+    if ((risky || cut) && !opts.confirm?.includes(a.path)) {
+      const text = risky ? (downgrade ? undefined : option?.confirm) ?? a.leaf.meta.confirm ?? `ยืนยันการเปลี่ยน "${a.leaf.meta.title}"` : null
+      need.push({ path: a.path, title: a.leaf.meta.title, text: [cut, text].filter(Boolean).join(' · ') })
     }
   }
   if (need.length) throw new HttpError(428, 'ค่าบางอย่างต้องยืนยันก่อนบันทึก', { confirm: need })

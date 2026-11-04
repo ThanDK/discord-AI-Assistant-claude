@@ -15,9 +15,11 @@ import {
   SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner,
   CHANNEL_MODES, applyTriggers, channelModeOf, triggerPatterns,
   migrateChannelModes, readCache, syncHooks, wantsRequireMention, writeJson, remoteEmails,
-  workspaceProfiles,
+  workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, PLANNED_COMMANDS,
 } from './lib/store'
 import { runMigrations } from './lib/settings/migrations'
+import { cutoffText } from './lib/settings/cutoff'
+import { broadRules } from './lib/rules'
 import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from './lib/settings/service'
 import { clock, endWindow, listenWindows, pollFailures, postToChannel, startListening, startWindow, suspendWindows } from './lib/listen'
 import * as auth from './lib/auth'
@@ -27,7 +29,7 @@ import { runScript } from './lib/script'
 import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
 import { adminLog, pruneAuditLogs, readAdminLog, readAuditLog } from './lib/logs'
 import { noticeText, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, statSync, writeFileSync } from 'node:fs'
 
 // Sessions, the local key and the logs (which quote Discord messages) are owner-only.
 restrictDirToOwner(LOCAL_DIR)
@@ -51,6 +53,9 @@ const STATIC: Record<string, string> = {
   '/': 'index.html', '/index.html': 'index.html', '/auth/link': 'index.html',
   '/app.js': 'app.js', '/app.css': 'app.css', '/favicon.svg': 'favicon.svg',
 }
+// The page's ES modules (public/js, no build step): listed once at start, so only files that
+// exist then are served and a request path is never joined onto the folder.
+for (const f of new Bun.Glob('js/**/*.js').scanSync(PUBLIC_DIR)) STATIC[`/${f.replace(/\\/g, '/')}`] = f
 const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml' }
 
 const MAX_BODY = 64 * 1024 // every request body here is a small JSON object
@@ -116,6 +121,8 @@ function mutationAllowed(ctx: Ctx): boolean {
 
 const baseUrl = (ctx?: Ctx) => (ctx?.local ? LOCAL_ORIGIN : publicOrigin() ?? LOCAL_ORIGIN)
 const actorOf = (ctx: Ctx) => ctx.session!.userId
+// Which way in this request used, for the page's cut-off wording (audit D-12).
+const doorOf = (ctx: Ctx) => (ctx.local ? 'local' : ctx.viaPublic ? 'funnel' : 'cloudflare')
 // Per-IP and per-owner limits (security.rateLimits; tighten-only). Login windows are 10 minutes.
 const limits = () => settings().security.rateLimits
 const TEN_MIN = 600_000
@@ -190,27 +197,40 @@ function pruneAudit(): void {
   if (removed.length) adminLog('system', 'ลบ audit log ที่เก่ากว่าอายุเก็บ', removed.join(', '))
 }
 
+// What a saved setting set in motion, so the page says what really happens (audit R-45, D-9):
+// tunnel = 'starting' | 'stopped' | 'rotating' | null, and whether owners get the new address by DM.
+type Effects = { tunnel: 'starting' | 'stopped' | 'rotating' | null; willNotify: boolean }
+const willNotifyUrl = () => !SAFE && settings().notify.url
+
 // What a saved setting sets in motion; the service itself only validates and writes files.
-async function afterChange(applied: Applied[]): Promise<void> {
+async function afterChange(applied: Applied[]): Promise<Effects> {
   const changed = (path: string) => applied.some(a => a.path === path || a.path.startsWith(path + '.'))
+  const fx: Effects = { tunnel: null, willNotify: false }
   if (restartsOf(applied).includes('bot')) markRestartNeeded()
   if (changed('triggers')) applyTriggers()
   if (changed('logs.auditRetentionDays')) pruneAudit()
   if (changed('remote.enabled')) {
-    if (settings().remote.enabled) enableTunnel(onTunnelUrl)
-    else await disableTunnel()
+    if (settings().remote.enabled) { enableTunnel(onTunnelUrl); fx.tunnel = 'starting'; fx.willNotify = willNotifyUrl() }
+    else { await disableTunnel(); fx.tunnel = 'stopped' }
   } else if (changed('remote.emails') && settings().remote.enabled && !SAFE) {
     // The gate is set when cloudflared starts: the running tunnel is replaced with one that has it.
     void rotateTunnel().catch(e => console.error(`email gate: ${(e as Error).message}`))
+    fx.tunnel = 'rotating'
+    fx.willNotify = willNotifyUrl()
   }
+  return fx
 }
 
-// The old per-card endpoints save through the same schema, but without the confirmation step:
-// the current page asks before it sends (critical settings still need this PC).
-async function saveLegacy(ctx: Ctx, changes: Change[]): Promise<Applied[]> {
-  const applied = applyChanges(changes, { checkFrom: false, gate: false, local: ctx.local })
-  await afterChange(applied)
-  return applied
+// The door a request came through, for the cut-off check (lib/settings/cutoff.ts).
+const cutoffOf = (ctx: Ctx) => (a: Applied) => cutoffText({ local: ctx.local, viaPublic: ctx.viaPublic, origin: ctx.url.origin }, settings(), a)
+const confirmOf = (body: any): string[] => (Array.isArray(body?.confirm) ? body.confirm.filter((p: unknown) => typeof p === 'string') : [])
+
+// The old per-card endpoints save through the same schema and the same gate as PATCH (audit
+// R-12, R-48): high-risk values and changes that cut off the caller answer 428 until the request
+// lists their paths in `confirm`. Only `from` is not checked (these bodies never carried it).
+async function saveLegacy(ctx: Ctx, changes: Change[], confirm: string[]): Promise<{ applied: Applied[]; effects: Effects }> {
+  const applied = applyChanges(changes, { checkFrom: false, gate: true, local: ctx.local, confirm, cutoff: cutoffOf(ctx) })
+  return { applied, effects: await afterChange(applied) }
 }
 
 // ---------- validation helpers ----------
@@ -259,8 +279,8 @@ async function fullState(ctx: Ctx) {
   const [status, bot] = await Promise.all([botState(), botUser()])
   return {
     me: me === auth.LOCAL_USER
-      ? { id: me, name: 'เจ้าของเครื่อง (บนคอมนี้)', avatar: null, local: true }
-      : { id: me, name: infos[me]?.name ?? me, avatar: infos[me]?.avatar ?? null, local: ctx.local },
+      ? { id: me, name: 'เจ้าของเครื่อง (บนคอมนี้)', avatar: null, local: true, door: doorOf(ctx) }
+      : { id: me, name: infos[me]?.name ?? me, avatar: infos[me]?.avatar ?? null, local: ctx.local, door: doorOf(ctx) },
     bot,
     status,
     needsRestart: needsRestart(status),
@@ -301,6 +321,7 @@ async function fullState(ctx: Ctx) {
     permissions: {
       presets: Object.fromEntries(Object.entries(PRESETS).map(([k, p]) => [k, { label: p.label, rules: p.rules, mode: presetState(settings.permissions ?? {})[k] }])),
       custom: customRules(settings.permissions ?? {}),
+      broad: broadRules(customRules(settings.permissions ?? {})),
     },
     hooks: Object.fromEntries(Object.entries(HOOKS).map(([k, h]) => [k, { label: h.label, on: hookState(settings)[k] }])),
     lockdown: lockdownState(),
@@ -314,6 +335,8 @@ async function fullState(ctx: Ctx) {
       publicError,
     },
     notify: cfg.notify,
+    // What owners will really get (audit R-47, D-11): the online/offline DMs need the notify hook.
+    notifyEffective: { online: hookState(settings).notify && cfg.notify.online !== false, offline: hookState(settings).notify && cfg.notify.offline !== false, url: cfg.notify.url !== false },
     workspaces: workspaceProfiles(cfg), // read-only until switching ships (HANDOFF §6D)
     safe: SAFE,
     autostart: autostartEnabled(),
@@ -322,7 +345,15 @@ async function fullState(ctx: Ctx) {
       .map(s => ({ id: s.id, userId: s.userId, name: s.userId === auth.LOCAL_USER ? 'บนคอมนี้ (key)' : infos[s.userId]?.name ?? s.userId, via: s.via, ip: s.ip, ua: s.ua, created: s.created, lastSeen: s.lastSeen, current: s.id === ctx.session!.id })),
     roleDefaults: ROLE_DEFAULTS,
     commands: COMMANDS,
+    commandsPlanned: PLANNED_COMMANDS,
   }
+}
+
+// Changes on disk the page should reload for (pairing requests, another owner's save, the
+// plugin's own writes): one cheap stamp of the files the state is built from (audit R-50, D-16).
+function stateVersion(): string {
+  const stamp = (f: string) => { try { const s = statSync(f); return `${s.mtimeMs}:${s.size}` } catch { return '-' } }
+  return [CONFIG_FILE, ACCESS_FILE, rolesFile(), botSettingsFile(), RESTART_FILE].map(stamp).join('|')
 }
 
 // ---------- mutations ----------
@@ -706,16 +737,16 @@ function api(method: 'GET' | 'PUT' | 'PATCH' | 'POST' | 'DELETE', path: string, 
 
 api('GET', 'me', async ({ ctx }) => {
   const me = ctx.session!.userId
-  if (me === auth.LOCAL_USER) return json({ id: me, name: 'เจ้าของเครื่อง (บนคอมนี้)', avatar: null, local: true })
+  if (me === auth.LOCAL_USER) return json({ id: me, name: 'เจ้าของเครื่อง (บนคอมนี้)', avatar: null, local: true, door: doorOf(ctx) })
   const info = await userInfo(me)
-  return json({ id: me, name: info?.name ?? me, avatar: info?.avatar ?? null, local: ctx.local })
+  return json({ id: me, name: info?.name ?? me, avatar: info?.avatar ?? null, local: ctx.local, door: doorOf(ctx) })
 })
 api('GET', 'state', async ({ ctx }) => json(await fullState(ctx)))
 api('GET', 'lookup/:id', async ({ id }) => {
   const info = await userInfo(snowflake(id, 'User ID'))
   return info ? json(info) : json({ error: 'ไม่พบผู้ใช้ Discord ที่มี ID นี้' }, 404)
 })
-api('GET', 'status', async () => json({ bot: await botState(), remote: { enabled: readConfig().remoteAccess, emails: remoteEmails(), ...tunnelState() } }))
+api('GET', 'status', async () => json({ bot: await botState(), remote: { enabled: readConfig().remoteAccess, emails: remoteEmails(), ...tunnelState() }, stateVersion: stateVersion() }))
 api('GET', 'logs', async ({ ctx }) => {
   const q = ctx.url.searchParams
   const limit = Math.min(500, Math.max(1, Number(q.get('limit')) || 100))
@@ -747,17 +778,17 @@ api('PATCH', 'settings', async ({ ctx, body, log }) => {
     return { path: (c as any).path, from: (c as any).from, to: (c as any).to }
   })
   const confirm = Array.isArray(body.confirm) ? body.confirm.filter((p: unknown) => typeof p === 'string') : []
-  const applied = applyChanges(changes, { checkFrom: true, gate: true, local: ctx.local, confirm })
-  await afterChange(applied)
+  const applied = applyChanges(changes, { checkFrom: true, gate: true, local: ctx.local, confirm, cutoff: cutoffOf(ctx) })
+  const effects = await afterChange(applied)
   for (const a of applied) log('แก้ตั้งค่า', `${a.path}: ${JSON.stringify(a.from)} → ${JSON.stringify(a.to)}`)
-  return json({ ok: true, applied: applied.map(({ path, from, to }) => ({ path, from, to })), restart: restartsOf(applied), ...readSettings() })
+  return json({ ok: true, applied: applied.map(({ path, from, to }) => ({ path, from, to })), restart: restartsOf(applied), effects, ...readSettings() })
 })
 
 api('PUT', 'config', async ({ ctx, body, log }) => {
   const changes: Change[] = (['model', 'effort', 'permissionMode', 'sessionName'] as const)
     .filter(k => body[k] != null).map(k => ({ path: `bot.${k}`, to: body[k] }))
   if (typeof body.autoStartBot === 'boolean') changes.push({ path: 'bot.autoStartBot', to: body.autoStartBot })
-  await saveLegacy(ctx, changes)
+  await saveLegacy(ctx, changes, confirmOf(body))
   log('แก้ตั้งค่าบอต', JSON.stringify(body))
   return json({ ok: true, restart: true })
 })
@@ -771,7 +802,7 @@ api('POST', 'bot/:id', async ({ id, log }) => {
 })
 
 api('PUT', 'dm-policy', async ({ ctx, body, log }) => {
-  await saveLegacy(ctx, [{ path: 'access.dmPolicy', to: body.dmPolicy }])
+  await saveLegacy(ctx, [{ path: 'access.dmPolicy', to: body.dmPolicy }], confirmOf(body))
   log('เปลี่ยนนโยบาย DM', settings().access.dmPolicy)
   return json({ ok: true })
 })
@@ -807,42 +838,63 @@ api('POST', 'channels/:id/active', async ({ id, body, actor, log }) => {
   const mins = Math.min(m.activeMax, minutes(body.minutes, m.activeDefault, 'เวลาฟัง'))
   const until = startWindow(id, mins, actor)
   log('เปิดโหมดฟังทุกข้อความ (จากแอป)', `${id} · ${mins} นาที`)
-  await postToChannel(id, `👂 owner เปิดให้บอตฟังทุกข้อความในห้องนี้ ${mins} นาที ถึง ${clock(until)}\nไม่ต้อง @mention ระหว่างนี้`).catch(() => {})
-  return json({ ok: true, until })
+  const posted = await postToChannel(id, `👂 owner เปิดให้บอตฟังทุกข้อความในห้องนี้ ${mins} นาที ถึง ${clock(until)}\nไม่ต้อง @mention ระหว่างนี้`).then(() => !SAFE, () => false)
+  return json({ ok: true, until, posted })
 })
 api('DELETE', 'channels/:id/active', async ({ id, log }) => {
   if (!endWindow(snowflake(id, 'Channel ID'))) throw new HttpError(404, 'ห้องนี้ไม่ได้อยู่ในโหมดฟัง')
   log('หยุดโหมดฟัง (จากแอป)', id)
-  await postToChannel(id, '🔇 owner หยุดโหมดฟังแล้ว กลับไปโหมดต้องเรียกบอตก่อน').catch(() => {})
-  return json({ ok: true })
+  const posted = await postToChannel(id, '🔇 owner หยุดโหมดฟังแล้ว กลับไปโหมดต้องเรียกบอตก่อน').then(() => !SAFE, () => false)
+  return json({ ok: true, posted })
 })
 api('PUT', 'triggers', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.triggers);
   // Re-applied even when nothing changed, as before: saving again repairs mentionPatterns.
-  if (!(await saveLegacy(ctx, triggerChanges(body))).length) applyTriggers()
+  if (!(await saveLegacy(ctx, triggerChanges(body), confirmOf(body))).applied.length) applyTriggers()
   log('แก้วิธีเรียกบอต', JSON.stringify(readConfig().triggers))
   return json({ ok: true })
 })
-api('PUT', 'delivery', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.delivery); await saveLegacy(ctx, deliveryChanges(body)); log('แก้การส่งข้อความ'); return json({ ok: true }) })
+api('PUT', 'delivery', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.delivery); await saveLegacy(ctx, deliveryChanges(body), confirmOf(body)); log('แก้การส่งข้อความ'); return json({ ok: true }) })
 
-api('PUT', 'permissions', ({ body, log }) => { need(body, ROUTE_FIELDS.permissions); savePermissionsBody(body); markRestartNeeded(); log('แก้สิทธิ์เครื่องมือ'); return json({ ok: true, restart: true }) })
-api('PUT', 'hooks', ({ body, log }) => { need(body, ROUTE_FIELDS.hooks); saveHooks(body ?? {}); markRestartNeeded(); log('แก้ hooks', JSON.stringify(body)); return json({ ok: true, restart: true }) })
+// The bot reads its settings.json at start: a restart is asked for only when the file really changed (audit R-44).
+function botSettingsChanged(write: () => void): boolean {
+  const before = JSON.stringify(readBotSettings())
+  write()
+  const changed = JSON.stringify(readBotSettings()) !== before
+  if (changed) markRestartNeeded()
+  return changed
+}
+api('PUT', 'permissions', ({ body, log }) => { need(body, ROUTE_FIELDS.permissions)
+  // A newly added rule that amounts to arbitrary code (allow or ask) is confirmed first (audit R-24).
+  const saved = customRules(readBotSettings().permissions ?? {})
+  const added = broadRules({ allow: body.custom?.allow, ask: body.custom?.ask }).filter(b => !saved[b.list].includes(b.rule))
+  if (added.length && !confirmOf(body).includes('permissions')) {
+    const text = `${added.map(b => `${b.rule} (${b.list === 'allow' ? 'อนุญาต' : 'ถามก่อน'}): ${b.why}`).join(' · ')} · ใครที่สั่งบอตได้หรือกดปุ่มอนุมัติได้ก็ใช้สิทธิ์นี้ได้`
+    return json({ error: 'กฎกว้างมาก ต้องยืนยันก่อนบันทึก', confirm: [{ path: 'permissions', title: 'กฎกว้างมาก', text }] }, 428)
+  }
+  const restart = botSettingsChanged(() => savePermissionsBody(body))
+  log('แก้สิทธิ์เครื่องมือ')
+  return json({ ok: true, restart })
+})
+api('PUT', 'hooks', ({ body, log }) => { need(body, ROUTE_FIELDS.hooks)
+  const restart = botSettingsChanged(() => saveHooks(body ?? {}))
+  log('แก้ hooks', JSON.stringify(body))
+  return json({ ok: true, restart })
+})
 
 api('PUT', 'remote', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.enabled);
   const enabled = body.enabled === true
-  if (!enabled && !ctx.local && body.confirmCutoff !== true) {
-    return json({ error: 'คุณกำลังใช้งานผ่านอินเทอร์เน็ต ถ้าปิดจะหลุดทันที', needsConfirm: true }, 409)
-  }
   // Unchanged still re-runs the tunnel switch, as before: "on" again retries a tunnel that failed.
-  if (!(await saveLegacy(ctx, [{ path: 'remote.enabled', to: enabled }])).length) {
+  const { applied, effects } = await saveLegacy(ctx, [{ path: 'remote.enabled', to: enabled }], confirmOf(body))
+  if (!applied.length) {
     if (enabled) enableTunnel(onTunnelUrl)
     else await disableTunnel()
   }
   log(enabled ? 'เปิดการเข้าถึงจากทุกที่' : 'ปิดการเข้าถึงจากทุกที่')
-  return json({ ok: true, remote: tunnelState() })
+  return json({ ok: true, remote: tunnelState(), effects })
 })
 api('PUT', 'oauth', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.oauth);
   const v = String(body.baseUrl ?? '').trim().replace(/\/+$/, '')
-  await saveLegacy(ctx, [{ path: 'remote.oauthBaseUrl', to: v }])
+  await saveLegacy(ctx, [{ path: 'remote.oauthBaseUrl', to: v }], confirmOf(body))
   log('ตั้งที่อยู่สำหรับ Login with Discord', v || 'ลบ')
   return json({ ok: true, baseUrl: oauthBase() })
 })
@@ -857,7 +909,7 @@ api('PUT', 'funnel', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.ena
   // Only opened once Login with Discord works, because that door offers nothing else.
   const enabled = body.enabled === true
   if (enabled && !oauthReady()) throw new HttpError(400, 'ตั้ง Client Secret ก่อน (ดับเบิลคลิก setup-discord-login.cmd บนคอม)')
-  if (!enabled && ctx.viaPublic && body.confirmCutoff !== true) return json({ error: 'คุณกำลังเข้าผ่าน Funnel อยู่ ปิดแล้วหน้านี้จะหลุดทันที', needsConfirm: true }, 409)
+  if (!enabled && ctx.viaPublic && body.confirmCutoff !== true) return json({ error: 'คุณกำลังเข้าผ่าน Funnel อยู่ ปิดแล้วหน้านี้จะหลุดทันที', needsConfirm: true, title: 'ปิด Tailscale Funnel?' }, 409)
   await runScript(enabled ? 'funnel-start' : 'funnel-stop')
   const st = await funnelStatus()
   // tailscale must really be in the state asked for: "ok" on a no-op would leave the owner wrong
@@ -869,9 +921,10 @@ api('PUT', 'funnel', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.ena
     // A renamed machine or tailnet: the public listener answers only the saved address, and
     // Discord redirects only to the registered one, so the owner confirms and re-registers.
     if (oauthBase() && body.confirmCutoff !== true) {
-      return json({ error: `ชื่อเครื่องใน Tailscale เปลี่ยนเป็น ${st.url} (เดิม ${oauthBase()}) · ยืนยันเพื่อใช้ที่อยู่ใหม่ แล้วเพิ่ม ${st.url}${CALLBACK_PATH} เป็น Redirect ใน Discord Developer Portal`, needsConfirm: true, funnel: st }, 409)
+      return json({ error: `ชื่อเครื่องใน Tailscale เปลี่ยนเป็น ${st.url} (เดิม ${oauthBase()}) · ยืนยันเพื่อใช้ที่อยู่ใหม่ แล้วเพิ่ม ${st.url}${CALLBACK_PATH} เป็น Redirect ใน Discord Developer Portal`, needsConfirm: true, title: 'ใช้ที่อยู่ Funnel ใหม่?', funnel: st }, 409)
     }
-    await saveLegacy(ctx, [{ path: 'remote.oauthBaseUrl', to: st.url }])
+    // Confirmed above (rename) or nothing was saved yet: this is the only value the listener can serve.
+    await saveLegacy(ctx, [{ path: 'remote.oauthBaseUrl', to: st.url }], ['remote.oauthBaseUrl'])
   }
   log(enabled ? 'เปิด Tailscale Funnel' : 'ปิด Tailscale Funnel', st.url ?? '')
   return json({ ok: true, funnel: st, baseUrl: oauthBase() })
@@ -879,28 +932,26 @@ api('PUT', 'funnel', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.ena
 api('PUT', 'remote-emails', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.emails);
   const list = cleanList((Array.isArray(body.emails) ? body.emails : []).map((e: unknown) => String(e).toLowerCase()))
   const cfg = readConfig()
-  if (list.join(',') === remoteEmails(cfg).join(',')) return json({ ok: true, emails: list }) // unchanged: keep the tunnel
-  if (cfg.remoteAccess && !ctx.local && body.confirmCutoff !== true) {
-    return json({ error: 'ที่อยู่สาธารณะจะเปลี่ยน (ลิงก์ใหม่ส่งทาง DM) และต้องยืนยันรหัสจากอีเมลก่อนเข้าแอป ถ้าพิมพ์อีเมลผิดจะเข้าจากข้างนอกไม่ได้จนกว่าจะแก้บนคอม', needsConfirm: true }, 409)
-  }
-  await saveLegacy(ctx, [{ path: 'remote.emails', to: list }]) // a running tunnel restarts with the gate (afterChange)
+  if (list.join(',') === remoteEmails(cfg).join(',')) return json({ ok: true, emails: list, rotated: false, willNotify: false }) // unchanged: keep the tunnel
+  const { effects } = await saveLegacy(ctx, [{ path: 'remote.emails', to: list }], confirmOf(body)) // a running tunnel restarts with the gate (afterChange)
   log('ตั้งด่านอีเมลของ Cloudflare', list.join(', ') || 'ปิด')
-  return json({ ok: true, emails: list })
+  return json({ ok: true, emails: list, rotated: effects.tunnel === 'rotating', willNotify: effects.willNotify })
 })
 api('PUT', 'notify', async ({ ctx, body, log }) => {
-  await saveLegacy(ctx, (['online', 'offline', 'url'] as const).filter(k => typeof body[k] === 'boolean').map(k => ({ path: `notify.${k}`, to: body[k] })))
+  await saveLegacy(ctx, (['online', 'offline', 'url'] as const).filter(k => typeof body[k] === 'boolean').map(k => ({ path: `notify.${k}`, to: body[k] })), confirmOf(body))
   const notify = readConfig().notify
   log('แก้การแจ้งเตือนทาง DM', JSON.stringify(notify))
   return json({ ok: true, notify })
 })
 api('POST', 'remote/rotate', ({ ctx, body, log }) => {
   if (!readConfig().remoteAccess) throw new HttpError(400, 'ยังไม่ได้เปิดการเข้าถึงจากทุกที่')
-  if (!ctx.local && body.confirmCutoff !== true) return json({ error: 'ที่อยู่ปัจจุบันจะใช้ไม่ได้ทันที ลิงก์ใหม่จะส่งไปทาง DM', needsConfirm: true }, 409)
+  // Only a session that came in through Cloudflare loses its connection (audit D-12).
+  if (!ctx.local && !ctx.viaPublic && body.confirmCutoff !== true) return json({ error: 'คุณกำลังเข้าผ่าน Cloudflare: ที่อยู่นี้จะใช้ไม่ได้ทันที', needsConfirm: true, title: 'ขอที่อยู่ใหม่?' }, 409)
   if (SAFE) throw new HttpError(409, 'โหมดทดสอบ: ไม่เปลี่ยน tunnel')
   // Fire and forget: when this request came through the tunnel, its connection ends with it.
   void rotateTunnel().catch(e => console.error(`rotate: ${(e as Error).message}`))
   log('เปลี่ยนที่อยู่สาธารณะใหม่')
-  return json({ ok: true })
+  return json({ ok: true, willNotify: willNotifyUrl() })
 })
 api('PUT', 'autostart', async ({ body, log }) => { need(body, ROUTE_FIELDS.enabled);
   await runScript(body.enabled === true ? 'autostart-on' : 'autostart-off')
