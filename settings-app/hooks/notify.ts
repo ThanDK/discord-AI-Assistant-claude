@@ -5,13 +5,14 @@
 // Claude's context, so nothing secret is ever printed.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LOCAL_DIR, readConfig } from '../lib/store'
+import { LOCAL_DIR, quietActive, readConfig } from '../lib/store'
 import { sendDM } from '../lib/discord'
 
 const mode = process.argv[2] === 'offline' ? 'offline' : 'online'
 const config = readConfig()
-// The owner's on/off switches in the settings app apply to this path too.
-if (config.notify[mode] === false) process.exit(0)
+// The owner's on/off switches in the settings app apply to this path too, and so does the quiet
+// window of a workspace switch (lib/botctl.ts): checked here too, for when the app is down.
+if (config.notify[mode] === false || quietActive()) process.exit(0)
 
 const keyFile = join(LOCAL_DIR, 'settings.key')
 const key = existsSync(keyFile) ? readFileSync(keyFile, 'utf8').trim() : ''

@@ -46,6 +46,25 @@ export const Bot = z.object({
     title: 'ชื่อเซสชัน', description: 'ชื่อที่ Claude Code แสดงสำหรับ session ของบอต',
     scope: 'workspace', restart: 'bot', risk: 'low', store: 'config', at: 'sessionName', legacy: true, since: '0.1.0',
   })),
+  // W2 (ROADMAP 1.4): applies when the app starts the bot (the bot card, a workspace switch).
+  // A start from start-bot.cmd or at Windows sign-in is always fresh. Resumed only by the session
+  // file's path inside that workspace's own folder (lib/botctl.ts resumeCandidate).
+  resumePolicy: z.enum(['fresh', 'auto']).default('fresh').meta(m({
+    title: 'ทำต่อจาก session เดิม', description: 'เมื่อแอปเปิดบอตหรือสลับ workspace: เริ่ม session ใหม่ หรือทำต่อจาก session ล่าสุดของ workspace นั้น (เฉพาะเมื่อยังใหม่และ context ไม่ใหญ่เกินค่าด้านล่าง) · การเปิดจาก start-bot.cmd หรือตอนเปิดคอมเริ่มใหม่เสมอ',
+    scope: 'workspace', restart: 'live', risk: 'low', store: 'config', since: '0.5.0',
+    options: {
+      fresh: { label: 'เริ่มใหม่ทุกครั้ง', help: 'เหมือนเดิม: บอตจำบทสนทนาก่อนหน้าไม่ได้ แต่ใช้โควตาต่อข้อความน้อยที่สุด (แนะนำ)' },
+      auto: { label: 'ทำต่อถ้าเพิ่งใช้', help: 'ทำต่อจาก session ล่าสุดของ workspace นั้นเมื่อยังใหม่และไม่ใหญ่เกิน · context ที่ใหญ่ขึ้นทำให้ทุกข้อความใช้โควตามากขึ้น' },
+    },
+  })),
+  resumeMaxAgeHours: z.int().min(1).max(168).default(24).meta(m({
+    title: 'ทำต่อได้ถ้า session ล่าสุดเก่าไม่เกิน', description: 'นับจากครั้งสุดท้ายที่ session นั้นถูกเขียน · ใช้เมื่อเลือก "ทำต่อถ้าเพิ่งใช้"',
+    scope: 'workspace', restart: 'live', risk: 'low', store: 'config', unit: 'ชั่วโมง', since: '0.5.0',
+  })),
+  resumeMaxContextTokens: z.int().min(10_000).max(200_000).default(60_000).meta(m({
+    title: 'ทำต่อได้ถ้า context ไม่เกิน', description: 'ขนาด context ของคำตอบล่าสุดใน session นั้น · ใหญ่กว่านี้เริ่มใหม่ (ทุกข้อความต้องส่ง context ทั้งหมดไปด้วย) · ใช้เมื่อเลือก "ทำต่อถ้าเพิ่งใช้"',
+    scope: 'workspace', restart: 'live', risk: 'low', store: 'config', unit: 'token', since: '0.5.0',
+  })),
   autoStartBot: z.boolean().default(false).meta(m({
     title: 'เปิดบอตเองเมื่อเปิดคอม', description: 'เมื่อแอปเริ่มพร้อม Windows ให้เปิดบอตด้วย (การเปิดบอตส่ง DM "ออนไลน์" ถึง owner)',
     scope: 'app', restart: 'live', risk: 'medium', store: 'config', at: 'autoStartBot', legacy: true, since: '0.2.0',

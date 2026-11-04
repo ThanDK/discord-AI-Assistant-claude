@@ -15,10 +15,11 @@ import {
   SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner,
   CHANNEL_MODES, applyTriggers, channelModeOf, triggerPatterns,
   migrateChannelModes, readCache, syncHooks, wantsRequireMention, writeJson, remoteEmails,
-  workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, PLANNED_COMMANDS, CODE_ROOT, RELEASE,
+  workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, PLANNED_COMMANDS, CODE_ROOT, RELEASE, quietActive,
 } from './lib/store'
 import { runMigrations } from './lib/settings/migrations'
 import { createWorkspace, listWorkspaces, preflight, readClaudeMd, removeWorkspace, renameWorkspace, writeClaudeMd } from './lib/workspaces'
+import { botctlStatus, manual, recoverJournal, requestMove, requestSwitch, resolveInterrupted } from './lib/botctl'
 import { cutoffText } from './lib/settings/cutoff'
 import { broadRules } from './lib/rules'
 import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from './lib/settings/service'
@@ -68,6 +69,8 @@ ensureLockdown()
 syncHooks()
 syncOwners()
 applyTriggers()
+// A switch or move this app was in the middle of when it stopped waits for an owner (never resumed).
+recoverJournal()
 // The running bot read the old file when it started; it only gets the new hooks/rules on restart.
 if (JSON.stringify(readBotSettings()) !== settingsBefore) writeJson(join(LOCAL_DIR, 'restart.json'), { changedAt: Date.now() })
 
@@ -216,10 +219,6 @@ function needsRestart(status: any): boolean {
   const since = Date.parse(status?.since ?? '')
   return !!status?.running && changedAt > (Number.isNaN(since) ? 0 : since)
 }
-
-// One start/stop/restart at a time: two overlapping starts both pass the script's "already
-// running?" check and launch two bots on one token (double replies, double usage).
-let botBusy = false
 
 // ---------- settings (lib/settings: one schema, docs/ADR-002) ----------
 
@@ -419,7 +418,7 @@ async function fullState(ctx: Ctx) {
     notify: cfg.notify,
     // What owners will really get (audit R-47, D-11): the online/offline DMs need the notify hook.
     notifyEffective: { online: hookState(settings).notify && cfg.notify.online !== false, offline: hookState(settings).notify && cfg.notify.offline !== false, url: cfg.notify.url !== false },
-    workspaces: workspaceProfiles(cfg), // read-only until switching ships (HANDOFF §6D)
+    workspaces: workspaceProfiles(cfg), // switched on the Workspace page (lib/botctl.ts)
     safe: SAFE,
     autostart: autostartEnabled(),
     sessions: sessions
@@ -641,6 +640,8 @@ async function handleInternal(ctx: Ctx, body: any): Promise<Response> {
   if (!ctx.local || !auth.checkKey(ctx.req.headers.get('x-settings-key'))) return json({ error: 'forbidden' }, 403)
   // 'paired' is sent only to the newly paired person from the approve route, never from here.
   const kind = oneOf(body.mode, ['online', 'offline'] as const, 'mode')
+  // A workspace switch is under way (lib/botctl.ts): its stop and start are not news for owners.
+  if (quietActive()) return json({ ok: true, sent: 0, quiet: true })
   return json({ ok: true, sent: await notifyOwners(kind) })
 }
 
@@ -917,11 +918,12 @@ api('PUT', 'config', async ({ ctx, body, log }) => {
   log('แก้ตั้งค่าบอต', JSON.stringify(body))
   return json({ ok: true, restart: true })
 })
-api('POST', 'bot/:id', async ({ id, log }) => {
+// One start/stop/restart at a time, and never during a workspace switch (lib/botctl.ts): two
+// overlapping starts both pass the script's "already running?" check and launch two bots on one
+// token (double replies, double usage).
+api('POST', 'bot/:id', async ({ id, actor, log }) => {
   const action = oneOf(id, ['start', 'stop', 'restart'] as const, 'คำสั่ง')
-  if (botBusy) throw new HttpError(409, 'กำลังสั่งบอตอยู่ รอให้เสร็จก่อน')
-  botBusy = true
-  try { await runScript(action, false) } finally { botBusy = false }
+  await manual(action, actor)
   log({ start: 'เปิดบอต', stop: 'ปิดบอต', restart: 'รีสตาร์ตบอต' }[action])
   return json({ ok: true, bot: await botState(true) })
 })
@@ -1102,7 +1104,7 @@ api('POST', 'key/rotate', ({ ctx, log }) => {
   return json({ ok: true, signedOut: ctx.session!.userId === auth.LOCAL_USER })
 })
 
-// ---- workspaces (W1, ROADMAP 1.3): prepare folders the bot can be switched to (switching is W2) ----
+// ---- workspaces (W1, ROADMAP 1.3): prepare folders the bot can be switched to ----
 api('GET', 'workspaces', () => json(listWorkspaces()))
 api('POST', 'workspaces', ({ body, log }) => {
   need(body, { id: z.string(), template: z.string() })
@@ -1129,6 +1131,25 @@ api('PUT', 'workspaces/:id/claude-md', ({ id, body, log }) => {
   return json({ ok: true, ...r })
 })
 api('GET', 'workspaces/:id/preflight', ({ id }) => json(preflight(id)))
+
+// ---- switching (W2, ROADMAP 1.4): lib/botctl.ts runs it in the background; the page polls /api/botctl ----
+api('POST', 'workspaces/:id/activate', async ({ id, body, actor, log }) => {
+  const op = await requestSwitch(id, body, actor)
+  log('สลับ workspace', `${op.from} → ${op.to} (${op.wasRunning ? 'บอตเปิดอยู่' : 'บอตปิดอยู่'}, ${op.resume === 'auto' ? 'ทำต่อถ้าได้' : 'เริ่มใหม่'})`)
+  return json({ ok: true, op }, 202)
+})
+api('POST', 'workspaces/:id/move', async ({ id, actor, log }) => {
+  const op = await requestMove(id, actor)
+  log('ย้าย workspace ออกจาก repo', id)
+  return json({ ok: true, op }, 202)
+})
+api('GET', 'botctl', () => json(botctlStatus()))
+api('POST', 'botctl/resolve', async ({ body, actor, log }) => {
+  need(body, { action: z.enum(['continue', 'rollback', 'dismiss']) })
+  const op = await resolveInterrupted(body.action, actor)
+  log('จัดการงานสลับที่ค้าง', String(body.action))
+  return json({ ok: true, op }, op ? 202 : 200)
+})
 
 // /api and /auth answer in JSON (the page reads `error`); anything else is plain text.
 app.notFound(c => (/^\/(api|auth)\//.test(c.req.path) ? json({ error: 'not found' }, 404) : c.text('not found', 404)))

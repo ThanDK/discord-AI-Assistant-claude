@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import * as oauth from 'oauth4webapi'
-import { HttpError, LOCAL_DIR, readConfig } from './store'
+import { HttpError, LOCAL_DIR, discordClientId } from './store'
 
 // Discord's published metadata (https://discord.com/.well-known/oauth-authorization-server,
 // checked 2026-11-04), pinned so a login never depends on fetching it at runtime.
@@ -29,7 +29,7 @@ type Tx = { state: string; verifier: string; redirectUri: string; expires: numbe
 const pending = new Map<string, Tx>()
 
 const clientSecret = () => (existsSync(SECRET_FILE) ? readFileSync(SECRET_FILE, 'utf8').trim() : '')
-export const oauthStatus = () => ({ clientId: readConfig().clientId ?? '', secretSet: !!clientSecret() })
+export const oauthStatus = () => ({ clientId: discordClientId(), secretSet: !!clientSecret() })
 export const oauthReady = () => { const s = oauthStatus(); return !!s.clientId && s.secretSet }
 
 // Step 1: remember a fresh state + PKCE verifier for this browser and send it to Discord.
@@ -43,7 +43,7 @@ export async function startLogin(redirectUri: string): Promise<{ txId: string; u
   const txId = randomBytes(24).toString('base64url')
   pending.set(txId, { state, verifier, redirectUri, expires: now + TX_TTL })
   const url = new URL(AS.authorization_endpoint!)
-  url.searchParams.set('client_id', readConfig().clientId)
+  url.searchParams.set('client_id', discordClientId())
   url.searchParams.set('response_type', 'code')
   url.searchParams.set('redirect_uri', redirectUri)
   url.searchParams.set('scope', 'identify')
@@ -59,7 +59,7 @@ export async function finishLogin(txId: string | null, callbackUrl: URL): Promis
   const tx = txId ? pending.get(txId) : undefined
   if (txId) pending.delete(txId)
   if (!tx || tx.expires < Date.now()) throw new HttpError(400, 'การเข้าสู่ระบบหมดเวลาแล้ว เริ่มใหม่อีกครั้ง')
-  const client: oauth.Client = { client_id: readConfig().clientId }
+  const client: oauth.Client = { client_id: discordClientId() }
   const auth = oauth.ClientSecretBasic(clientSecret())
   const params = oauth.validateAuthResponse(AS, client, callbackUrl, tx.state)
   const response = await oauth.authorizationCodeGrantRequest(AS, client, auth, params, tx.redirectUri, tx.verifier, { signal: AbortSignal.timeout(15_000) })

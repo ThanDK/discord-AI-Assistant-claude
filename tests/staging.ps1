@@ -30,7 +30,9 @@ switch ($Action) {
       @("$repo\bot.config.json", "$repo\bot.config.example.json", "$root\bot.config.json"),
       @("$repo\bot\roles.json", "$repo\bot\roles.example.json", "$root\bot\roles.json"),
       @("$repo\bot\.claude\settings.json", $null, "$root\bot\.claude\settings.json"),
-      @("$repo\bot\.claude\settings.local.json", $null, "$root\bot\.claude\settings.local.json")
+      @("$repo\bot\.claude\settings.local.json", $null, "$root\bot\.claude\settings.local.json"),
+      # The coordinator's standing instructions (committed): a workspace switch back to it checks it is there.
+      @("$repo\bot\CLAUDE.md", $null, "$root\bot\CLAUDE.md")
     )
     foreach ($c in $copies) {
       $src = if (Test-Path $c[0]) { $c[0] } elseif ($c[1]) { $c[1] } else { throw "staging setup: $($c[0]) is missing" }

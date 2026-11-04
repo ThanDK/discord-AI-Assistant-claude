@@ -152,12 +152,13 @@ describe('CLAUDE.md', () => {
 })
 
 describe('preflight (read-only)', () => {
-  test('a new workspace is ready; the bot-side checks wait for W2', () => {
+  test('a new workspace is ready; trust is a note the app cannot check', () => {
     fresh()
     createWorkspace({ id: 'art', template: 'blender' })
     const p = preflight('art')
     expect(p.ready).toBe(true)
-    expect(p.checks.find(c => c.id === 'switch')?.ok).toBeNull()
+    expect(p.checks.find(c => c.id === 'trust')?.ok).toBeNull()
+    expect(p.checks.find(c => c.id === 'target')?.ok).toBe(true)
     expect(p.checks.filter(c => c.ok === false)).toEqual([])
   })
 

@@ -110,7 +110,7 @@
 | **C3** budget, overlay, idle reset | overlay engine (ปิดเสียงชั่วคราวใน access.json แล้วคืนตรงเดิม), ⏳ feedback, audience owners-only, ตัวตั้งเวลา idle-reset | overlay unit test รวมกรณี plugin เขียนพร้อมกัน | ไม่ |
 | **H** hardening | `--settings`, `--setting-sources`/`--restricted`, `--strict-mcp-config` กับ plugin, `blockWritesOutsideWorkingDirectories` | รีสตาร์ตตรวจทีละตัว บันทึกใน VERSIONS | **ใช่ ถามก่อน** |
 
-ลำดับ: P2 → S1 → S2 → S3 → W1 → W2 → C1 → C2 → C3 → H (P3, P2, S1, S2 เสร็จแล้ว) · ลำดับที่ใช้จริงอยู่ใน [ROADMAP.md](ROADMAP.md): Stage 1 ทำ 1.1 (release copy + rollback, R-19, supervisor) ก่อน S3 และ C2/C3 อยู่ใน Stage 2 (2.4)
+ลำดับ: P2 → S1 → S2 → S3 → W1 → W2 → C1 → C2 → C3 → H (P3, P2, S1, S2 เสร็จแล้ว) · ลำดับที่ใช้จริงอยู่ใน [ROADMAP.md](ROADMAP.md): Stage 1 ทำ 1.1 (release copy + rollback, R-19, supervisor) ก่อน S3 และ C2/C3 อยู่ใน Stage 2 (2.4) · W1 (ROADMAP 1.3) และ W2 (1.4) ทำบนเครื่อง dev แล้ว ยังไม่ deploy · W2 ต่างจากแผนข้อเดียว: `.local/launch.json` เก็บแค่คำขอเปิดครั้งเดียว (workspace + session ที่จะ resume) ส่วนโฟลเดอร์และค่าบอตมาจาก bot.config.json ตามเดิม (เหตุผลใน ROADMAP "Decisions to review")
 
 ## การตัดสินใจของ owner
 

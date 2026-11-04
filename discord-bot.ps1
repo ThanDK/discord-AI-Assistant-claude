@@ -7,8 +7,11 @@
              in ~/.claude/channels/discord/.env with an owner-only ACL.
     check    Validate token, intents, server membership; list text channels. Never prints the token.
     invite   Print the OAuth2 URL that adds the bot to the configured server.
-    start    Launch `claude --channels plugin:discord@claude-plugins-official` in its own window.
-    stop     Stop the bot session and its Bun MCP server.
+    start    Launch `claude --channels plugin:discord@claude-plugins-official` in its own window, in
+             the folder of the workspace in use (resuming a session only when the settings app
+             asked for it in .local\launch.json right before).
+    launch-args  Print, as JSON, what `start` would run (folder, arguments, resume); starts nothing.
+    stop     Stop the bot session and its Bun MCP server. -Quiet: no offline notice (a switch).
     restart  stop + start.
     status   Show whether the bot is running and the current access policy.
     logs     Show the tail of the newest Discord MCP server log.
@@ -26,8 +29,12 @@
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check')]
-  [string]$Command = 'status'
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check')]
+  [string]$Command = 'status',
+  # stop: no offline notice (the settings app's workspace switch, lib/botctl.ts).
+  [switch]$Quiet,
+  # launch-args in safe mode only: read this file instead of .local\launch.json (tests).
+  [string]$LaunchFile = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -45,9 +52,12 @@ if (Test-Path -LiteralPath $ReleaseInfo) {
     throw "$ReleaseInfo must name the commit (40 hex digits) and an existing data folder (full path)"
   }
 }
-$Root       = $(if ($Release) { [IO.Path]::GetFullPath($Release.dataRoot).TrimEnd('\') } else { $CodeRoot })
 # Safe mode (SETTINGS_SAFE=1): a test instance that cannot reach Discord or control the bot.
 $Safe       = $env:SETTINGS_SAFE -eq '1'
+# A safe-mode test instance (tests\staging.ps1) runs the read-only commands on its own data copy,
+# named by SETTINGS_ROOT; a variable leaked into a normal shell never moves production's data.
+$Root       = $(if ($Safe -and $env:SETTINGS_ROOT) { [IO.Path]::GetFullPath($env:SETTINGS_ROOT).TrimEnd('\') }
+  elseif ($Release) { [IO.Path]::GetFullPath($Release.dataRoot).TrimEnd('\') } else { $CodeRoot })
 $ConfigFile = Join-Path $Root 'bot.config.json'
 # A fresh clone has only the example (the real file holds owner IDs and is git-ignored).
 if (-not (Test-Path $ConfigFile)) { Copy-Item (Join-Path $CodeRoot 'bot.config.example.json') $ConfigFile }
@@ -59,12 +69,64 @@ $Config     = Get-Content $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
 function Test-WorkspaceDir([object]$Dir) {
   ($Dir -is [string]) -and $Dir.Length -le 100 -and $Dir -cmatch '^bot(/[A-Za-z0-9_-][A-Za-z0-9._-]*)?\z'
 }
-# No key means the default folder; a value that is there must pass the rule.
-$Workspace  = $Config.workspace
-if ($null -eq $Workspace) { $Workspace = 'bot' }
-if (-not (Test-WorkspaceDir $Workspace)) { throw "bot.config.json: workspace '$Workspace' must be bot or bot/<folder>" }
-$BotDir     = Join-Path $Root $Workspace
-$PidFile    = Join-Path $BotDir '.bot.pid'
+# W1/W2: a workspace the app created lives in exactly <WorkspacesRoot>\<id> (settings-app/lib/store.ts
+# WORKSPACES_ROOT); a safe-mode test instance keeps them inside its data copy.
+$WorkspacesRoot = $(if ($Safe) { Join-Path $Root 'workspaces' } else { Join-Path $env:USERPROFILE 'DiscordBotWorkspaces' })
+$WorkspaceIdRule = '^[a-z0-9][a-z0-9-]{0,31}\z'
+$PidFile    = Join-Path $Root '.local\bot.pid'
+# Written by the settings app right before it starts the bot (lib/botctl.ts), read and removed here.
+$LaunchJson = Join-Path $Root '.local\launch.json'
+# Where Claude Code keeps each folder's sessions (settings-app/lib/transcripts.ts, same rule).
+$ProjectsDir = $(if ($Safe) { Join-Path $Root 'claude-projects' } else { Join-Path $env:USERPROFILE '.claude\projects' })
+# The Discord application id (W2: this script no longer writes bot.config.json, which the app owns).
+$DiscordAppFile = Join-Path $Root '.local\discord-app.json'
+
+# True when no part of the path is a junction or symbolic link (a home must really be where it
+# says; settings-app/lib/store.ts compares the real path for the same reason).
+function Test-NoReparse([string]$Path) {
+  $p = [IO.Path]::GetFullPath($Path)
+  while ($p) {
+    if ((Test-Path -LiteralPath $p) -and ((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $false }
+    $parent = Split-Path $p -Parent
+    if (-not $parent -or $parent -eq $p) { break }
+    $p = $parent
+  }
+  $true
+}
+
+# validWorkspaceHome() in settings-app/lib/store.ts: the repo's bot folder, or exactly
+# <WorkspacesRoot>\<id> given as a full path, with no junction on the way when it exists.
+function Test-WorkspaceHome([string]$Id, [object]$HomeDir) {
+  if (Test-WorkspaceDir $HomeDir) { return $true }
+  if (-not ($HomeDir -is [string]) -or $HomeDir -notmatch '^[A-Za-z]:[\\/]' -or $Id -cnotmatch $WorkspaceIdRule) { return $false }
+  if ($HomeDir.IndexOfAny([IO.Path]::GetInvalidPathChars()) -ge 0) { return $false }
+  if (-not (Test-SamePath $HomeDir (Join-Path $WorkspacesRoot $Id))) { return $false }
+  (-not (Test-Path -LiteralPath $HomeDir)) -or (Test-NoReparse $HomeDir)
+}
+
+# The workspace in use: the same rule as workspaceProfiles() in settings-app/lib/store.ts, so the
+# app and this script always mean the same folder. activeWorkspace when it names a listed
+# workspace with a valid home, otherwise the legacy `workspace` folder. Valid is false only for a
+# broken legacy key: start refuses it, stop still works.
+function Get-ActiveHome {
+  $legacy = $Config.workspace
+  if ($null -eq $legacy) { $legacy = 'bot' }
+  $profiles = @()
+  if ($Config.workspaces -is [pscustomobject]) {
+    $profiles = @($Config.workspaces.PSObject.Properties | Where-Object { $_.Name -cmatch $WorkspaceIdRule -and $_.Value -is [pscustomobject] })
+  }
+  $wanted = $(if ($Config.activeWorkspace -is [string]) { $Config.activeWorkspace } else { '' })
+  $named = @($profiles | Where-Object { $_.Name -ceq $wanted })
+  if ($named.Count -and (Test-WorkspaceHome $named[0].Name $named[0].Value.home)) { $id = $named[0].Name; $dir = $named[0].Value.home }
+  else {
+    $match = @($profiles | Where-Object { $_.Value.home -is [string] -and $_.Value.home -ceq "$legacy" })
+    $id = $(if ($match.Count) { $match[0].Name } else { 'current' })
+    $dir = $legacy
+    if (-not (Test-WorkspaceDir $dir)) { return [pscustomobject]@{ Id = $id; Dir = $null; Valid = $false } }
+  }
+  $full = $(if (Test-WorkspaceDir $dir) { Join-Path $Root ($dir -replace '/', '\') } else { [IO.Path]::GetFullPath($dir).TrimEnd('\') })
+  [pscustomobject]@{ Id = $id; Dir = $full; Valid = $true }
+}
 # DISCORD_STATE_DIR only for a safe-mode test instance: a variable leaked into a normal shell
 # must never send `setup` (the token) or a real bot to a test copy.
 $StateDir   = $(if ($env:DISCORD_STATE_DIR -and $Safe) { $env:DISCORD_STATE_DIR } else { Join-Path $env:USERPROFILE '.claude\channels\discord' })
@@ -245,18 +307,24 @@ function Get-HttpStatus($ErrorRecord) {
   return $ErrorRecord.Exception.Message
 }
 
-function Save-Config {
-  # Re-read first so a change the settings app made meanwhile isn't overwritten, then write
-  # UTF-8 without BOM to a temp file and swap it in (the app never sees a half-written file).
-  $fresh = Get-Content $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
-  $fresh | Add-Member -NotePropertyName clientId -NotePropertyValue $Config.clientId -Force
-  $tmp = "$ConfigFile.$PID.tmp"
-  [IO.File]::WriteAllText($tmp, ($fresh | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false))
-  # File.Replace swaps in one step; Move-Item -Force on PS 5.1 deletes the target first, and in
-  # that gap the settings app would read a missing config as defaults (no owners).
-  # [NullString]::Value, not $null: PowerShell passes $null to a .NET string parameter as "", and
-  # Replace then throws "The path is not of a legal form" (no backup file is wanted).
-  [IO.File]::Replace($tmp, $ConfigFile, [NullString]::Value)
+# The Discord application id: .local\discord-app.json, written here, else the key older versions
+# wrote into bot.config.json. W2: this script no longer writes bot.config.json, which the settings
+# app owns (it reads the id through lib/store.ts discordClientId).
+function Get-ClientId {
+  $id = ''
+  try { $id = "$(([IO.File]::ReadAllText($DiscordAppFile) | ConvertFrom-Json).clientId)" } catch { $id = '' }
+  if ($id -cmatch '^\d{17,20}\z') { return $id }
+  "$($Config.clientId)"
+}
+function Save-ClientId([string]$Id) {
+  if ($Id -cnotmatch '^\d{17,20}\z') { throw "Not a Discord application id: $Id" }
+  [void][IO.Directory]::CreateDirectory((Split-Path $DiscordAppFile))
+  $tmp = "$DiscordAppFile.$PID.tmp"
+  [IO.File]::WriteAllText($tmp, (ConvertTo-Json -Compress -InputObject @{ clientId = $Id }), (New-Object Text.UTF8Encoding $false))
+  # File.Replace swaps in one step. [NullString]::Value, not $null: PowerShell passes $null to a
+  # .NET string parameter as "", and Replace then throws "The path is not of a legal form".
+  if (Test-Path -LiteralPath $DiscordAppFile) { [IO.File]::Replace($tmp, $DiscordAppFile, [NullString]::Value) }
+  else { [IO.File]::Move($tmp, $DiscordAppFile) }
 }
 
 function Protect-EnvFile {
@@ -306,7 +374,7 @@ function Invoke-Check {
   $guilds = @(Invoke-Discord '/users/@me/guilds' $token)
   $guild  = $guilds | Where-Object { $_.id -eq $Config.guildId } | Select-Object -First 1
 
-  if (-not $Config.clientId) { $Config.clientId = $app.id; Save-Config }
+  if (-not (Get-ClientId)) { Save-ClientId $app.id }
 
   $channels = @()
   if ($guild) {
@@ -320,7 +388,7 @@ function Invoke-Check {
     bot                  = $me.username
     botUserId            = $me.id
     clientId             = $app.id
-    clientIdMatches      = ($app.id -eq $Config.clientId)
+    clientIdMatches      = ($app.id -eq (Get-ClientId))
     messageContentIntent = (([int64]$app.flags -band $MessageContentFlags) -ne 0)
     publicBot            = $app.bot_public
     guildId              = $Config.guildId
@@ -334,12 +402,12 @@ function Invoke-Check {
 }
 
 function Get-InviteUrl {
-  $clientId = $Config.clientId
+  $clientId = Get-ClientId
   if (-not $clientId) {
     $token = Get-Token
-    if (-not $token) { throw 'No clientId in bot.config.json and no token to look it up. Run setup first.' }
+    if (-not $token) { throw 'No Discord application id saved yet and no token to look it up. Run setup first.' }
     $clientId = (Invoke-Discord '/oauth2/applications/@me' $token).id
-    $Config.clientId = $clientId; Save-Config
+    Save-ClientId $clientId
   }
   "https://discord.com/oauth2/authorize?client_id=$clientId&scope=bot&permissions=$Permissions&integration_type=0&guild_id=$($Config.guildId)&disable_guild_select=true"
 }
@@ -417,32 +485,95 @@ function Start-BotLocked([switch]$Foreground) {
 
   # Discord senders can steer this session, so it never gets the user's Chrome, and
   # every tool call outside the allowlist waits for an owner's approval (manual mode).
-  # bot.config.json can be edited by hand, so every value that reaches the command line is
-  # checked against the same fixed lists the settings app enforces (server.ts), before anything
-  # starts: a hand-written bypassPermissions must never get through.
+  $spec = Get-LaunchSpec -Consume
+  foreach ($w in $spec.Warnings) { Write-Warning $w }
+  # The SessionStart hook DMs the owner a link to the settings app, so bring it up first.
+  Start-SettingsApp
+  if ($Foreground) {
+    # Run inside the current console (e.g. the Claude app's Terminal panel) instead of a new window.
+    $p = [Diagnostics.Process]::Start((New-CleanStartInfo $claude ($spec.Args -join ' ') $spec.Dir))
+    $p.WaitForExit()
+    return
+  }
+  $botPid = Start-Clean $claude $spec.Args $spec.Dir 'Normal'
+  [void][IO.Directory]::CreateDirectory((Split-Path $PidFile))
+  Set-Content -Path $PidFile -Value $botPid
+  Write-Host "Bot started in a new window in $($spec.Dir) (workspace $($spec.Workspace), PID $botPid). Keep that window open; closing it takes the bot offline." -ForegroundColor Green
+}
+
+# W2 (ROADMAP 1.4): what `start` runs, and what `launch-args` prints. The folder is the workspace
+# in use (Get-ActiveHome). bot.config.json can be edited by hand, so every value that reaches the
+# command line is checked against the same fixed lists the settings app enforces (server.ts),
+# before anything starts: a hand-written bypassPermissions must never get through.
+# .local\launch.json, written by the app right before it starts the bot (lib/botctl.ts), may ask to
+# resume that workspace's newest session. It is honoured only for the workspace in use, within 10
+# minutes of being written, and only for a session file in that folder's own Claude Code project
+# folder (never a name or a bare id: --resume <id> searches every project on this PC). Anything
+# else starts a fresh session, with a warning. -Consume removes the file: one request, one start.
+function Get-LaunchSpec([string]$File = $LaunchJson, [switch]$Consume) {
+  $ws = Get-ActiveHome
+  if (-not $ws.Valid) { throw "bot.config.json: workspace '$($Config.workspace)' must be bot or bot/<folder>" }
+  if (-not (Test-Path -LiteralPath $ws.Dir -PathType Container)) { throw "The folder of workspace '$($ws.Id)' does not exist: $($ws.Dir)" }
+  # Start-Process passes the folder as it is; cmd-style expansion or a quote would change it.
+  if ($ws.Dir.IndexOfAny([char[]]'"%') -ge 0) { throw "The folder of workspace '$($ws.Id)' has a quote or % in its path" }
   $plugin = $(if ($Config.channelPlugin) { "$($Config.channelPlugin)" } else { 'plugin:discord@claude-plugins-official' })
   $mode   = $(if ($Config.permissionMode) { "$($Config.permissionMode)" } else { 'manual' })
   if ($plugin -cne 'plugin:discord@claude-plugins-official') { throw "bot.config.json: channelPlugin must be plugin:discord@claude-plugins-official" }
   if ($mode -cnotin 'manual', 'dontAsk', 'auto') { throw "bot.config.json: permissionMode '$mode' is not allowed (manual, dontAsk or auto)" }
   if ($Config.model -and "$($Config.model)" -cnotin 'opus', 'sonnet', 'haiku', 'fable') { throw "bot.config.json: model '$($Config.model)' is not allowed" }
   if ($Config.effort -and "$($Config.effort)" -cnotin 'low', 'medium', 'high', 'xhigh', 'max') { throw "bot.config.json: effort '$($Config.effort)' is not allowed" }
-  if ($Config.sessionName -and "$($Config.sessionName)" -cnotmatch '^[A-Za-z0-9._-]{1,40}$') { throw "bot.config.json: sessionName must be 1-40 of A-Z a-z 0-9 . _ -" }
-  # The SessionStart hook DMs the owner a link to the settings app, so bring it up first.
-  Start-SettingsApp
+  if ($Config.sessionName -and "$($Config.sessionName)" -cnotmatch '^[A-Za-z0-9._-]{1,40}\z') { throw "bot.config.json: sessionName must be 1-40 of A-Z a-z 0-9 . _ -" }
+  # The values in $botArgs are checked against fixed lists above, so none holds a space or quote.
   $botArgs = @('--channels', $plugin, '--no-chrome', '--permission-mode', $mode)
   if ($Config.model) { $botArgs += '--model', $Config.model }
   if ($Config.effort) { $botArgs += '--effort', $Config.effort }
   if ($Config.sessionName) { $botArgs += '-n', $Config.sessionName }
-  # The values in $botArgs were checked against fixed lists above, so none holds a space or quote.
-  if ($Foreground) {
-    # Run inside the current console (e.g. the Claude app's Terminal panel) instead of a new window.
-    $p = [Diagnostics.Process]::Start((New-CleanStartInfo $claude ($botArgs -join ' ') $BotDir))
-    $p.WaitForExit()
-    return
+  $resume = $null
+  $warnings = @()
+  if (Test-Path -LiteralPath $File) {
+    $l = $null
+    try { $l = [IO.File]::ReadAllText($File) | ConvertFrom-Json } catch { $warnings += 'launch.json is not valid JSON: starting a fresh session' }
+    if ($Consume) { Remove-Item -LiteralPath $File -Force -ErrorAction SilentlyContinue }
+    if ($l) {
+      $created = 0L
+      $age = $(if ([long]::TryParse("$($l.created)", [ref]$created)) { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $created } else { -1 })
+      if ($l.v -ne 1) { $warnings += 'launch.json has an unknown version: starting a fresh session' }
+      elseif ("$($l.workspace)" -cne $ws.Id) { $warnings += "launch.json is for workspace '$($l.workspace)', not '$($ws.Id)': starting a fresh session" }
+      elseif ($age -lt 0 -or $age -gt 600000) { $warnings += 'launch.json is older than 10 minutes: starting a fresh session' }
+      elseif ($null -ne $l.resume) {
+        $resume = Test-ResumePath "$($l.resume)" $ws.Dir
+        if (-not $resume) { $warnings += 'launch.json names no session file of this workspace: starting a fresh session' }
+      }
+    }
   }
-  $botPid = Start-Clean $claude $botArgs $BotDir 'Normal'
-  Set-Content -Path $PidFile -Value $botPid
-  Write-Host "Bot started in a new window (PID $botPid). Keep that window open; closing it takes the bot offline." -ForegroundColor Green
+  # Start-Process joins arguments with spaces and no quotes, so the one path argument is quoted
+  # here (Test-ResumePath refused a quote or % in it).
+  if ($resume) { $botArgs += '--resume', ('"' + $resume + '"') }
+  [pscustomobject]@{ Workspace = $ws.Id; Dir = $ws.Dir; Args = $botArgs; Resume = $resume; Warnings = $warnings }
+}
+
+# A session file of the folder the bot runs in: a full path directly inside <ProjectsDir>\<that
+# folder's full path with every character other than A-Z a-z 0-9 as "-"> (how Claude Code names
+# it; settings-app/lib/transcripts.ts), named <session id>.jsonl, and there.
+function Test-ResumePath([string]$Path, [string]$Dir) {
+  if (-not $Path -or $Path -notmatch '^[A-Za-z]:\\' -or $Path.IndexOfAny([char[]]'"%') -ge 0 -or $Path.IndexOfAny([IO.Path]::GetInvalidPathChars()) -ge 0) { return $null }
+  $full = [IO.Path]::GetFullPath($Path)
+  $folder = Join-Path $ProjectsDir ([regex]::Replace([IO.Path]::GetFullPath($Dir).TrimEnd('\'), '[^A-Za-z0-9]', '-'))
+  if (-not (Test-SamePath (Split-Path $full -Parent) $folder)) { return $null }
+  if ((Split-Path $full -Leaf) -cnotmatch '^[A-Za-z0-9-]{1,80}\.jsonl\z') { return $null }
+  if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { return $null }
+  $full
+}
+
+function Show-LaunchArgs {
+  # JSON only (the settings app parses it). Starts nothing and leaves launch.json in place.
+  $file = $LaunchJson
+  if ($LaunchFile) {
+    if (-not $Safe) { throw '-LaunchFile is only for a safe-mode test instance (SETTINGS_SAFE=1)' }
+    $file = $LaunchFile
+  }
+  $s = Get-LaunchSpec $file
+  ConvertTo-Json -Compress -InputObject ([ordered]@{ workspace = $s.Workspace; cwd = $s.Dir; args = @($s.Args); resume = $s.Resume; warnings = @($s.Warnings) })
 }
 
 function Enter-BotLock([int]$WaitMs) {
@@ -464,8 +595,11 @@ function Stop-BotLocked {
   $procs = Get-BotProcesses
   $targets = @($procs.Roots + $procs.Orphans)
   if (-not $targets.Count) { Write-Host 'Bot is not running.'; Remove-Item $PidFile -ErrorAction SilentlyContinue; return }
-  $botSettings = Join-Path $BotDir '.claude\settings.json'
-  $notify = $procs.Roots.Count -and (Test-Path $botSettings) -and ((Get-Content $botSettings -Raw) -match 'hooks/notify\.ts')
+  # The workspace in use has the notify hook on: then the owners hear the bot went offline, unless
+  # this stop is part of a switch (-Quiet).
+  $ws = Get-ActiveHome
+  $botSettings = $(if ($ws.Valid) { Join-Path $ws.Dir '.claude\settings.json' } else { '' })
+  $notify = (-not $Quiet) -and $procs.Roots.Count -and $botSettings -and (Test-Path -LiteralPath $botSettings) -and ((Get-Content -LiteralPath $botSettings -Raw) -match 'hooks/notify\.ts')
   foreach ($t in $targets) {
     # /T takes the Bun MCP server down with its claude parent.
     $null = & taskkill.exe /PID $t.ProcessId /T /F
@@ -1058,6 +1192,7 @@ switch ($Command) {
   'status'  { Show-Status }
   'logs'    { Show-Logs }
   'state'   { Get-BotState }
+  'launch-args' { Show-LaunchArgs } # JSON only: what start would run (W2); allowed in safe mode
   'settings'      { Open-SettingsApp }
   'settings-start' { Start-SettingsApp } # app only: never starts the bot, opens no browser
   'oauth-setup'    { Set-OAuthSecret }

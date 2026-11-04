@@ -1,7 +1,8 @@
 // W1 (ROADMAP 1.3, ADR-002 §4): the workspaces the bot can work in. A new one is a folder the app
 // creates as <WORKSPACES_ROOT>\<id> from a template: its own CLAUDE.md, .claude/settings.json
 // (permissions, lockdown, hooks naming its own guard policy) and the progress/, data/, repos/
-// folders. Switching the bot to one is W2 (ROADMAP 1.4); until then this only prepares them.
+// folders. Switching the bot to one, and moving the coordinator out of the repo, run in
+// lib/botctl.ts (W2, ROADMAP 1.4).
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,6 +12,7 @@ import {
   writeFileAtomic, writeGuardPolicy, writeJson,
 } from './store'
 import { WORKSPACE_ID } from './settings/schema/workspace'
+import { botctlStatus } from './botctl'
 
 export const TEMPLATES = ['coordinator', 'blank', 'blender'] as const
 export type Template = (typeof TEMPLATES)[number]
@@ -35,13 +37,13 @@ export type WorkspaceInfo = {
   id: string; label: string; template: string | null; home: string; path: string
   legacy: boolean; valid: boolean; exists: boolean; active: boolean
 }
-export function listWorkspaces(): { root: string; active: string; switchable: false; workspaces: WorkspaceInfo[] } {
-  const { active, profiles } = workspaceProfiles()
+export function listWorkspaces(): { root: string; active: string; switchable: boolean; workspaces: WorkspaceInfo[] } {
+  const { active, profiles, switchable } = workspaceProfiles()
   const workspaces = Object.entries(profiles).map(([id, p]) => {
     const path = workspaceHomePath(p.home)
     return { id, label: p.label, template: p.template ?? null, home: p.home, path, legacy: validWorkspaceDir(p.home), valid: p.valid, exists: existsSync(path), active: id === active }
   })
-  return { root: WORKSPACES_ROOT, active, switchable: false, workspaces }
+  return { root: WORKSPACES_ROOT, active, switchable, workspaces }
 }
 
 function workspace(id: string): WorkspaceInfo {
@@ -140,10 +142,13 @@ export function writeClaudeMd(id: string, text: unknown, from: unknown): { hash:
   return { hash: hashOf(text) }
 }
 
-// Read-only checks before a switch (W2 runs them again and adds the bot-side ones).
+// Read-only checks before a switch; lib/botctl.ts checks again when it runs. ok null = cannot be
+// checked from here (shown as a note).
 export type Check = { id: string; ok: boolean | null; text: string }
 export function preflight(id: string): { id: string; ready: boolean; checks: Check[] } {
   const w = workspace(id)
+  const ctl = botctlStatus()
+  const interrupted = ctl.current?.state === 'interrupted'
   const settingsFile = join(w.path, '.claude', 'settings.json')
   const s = existsSync(settingsFile) ? readJson<any>(settingsFile, {}) : null
   const policy = existsSync(guardPolicyFile(id)) ? readJson<any>(guardPolicyFile(id), {}) : null
@@ -154,7 +159,15 @@ export function preflight(id: string): { id: string; ready: boolean; checks: Che
     { id: 'claudeMd', ok: existsSync(claudeMdOf(w.path)), text: 'มี CLAUDE.md (คำสั่งประจำของบอต)' },
     { id: 'lockdown', ok: !!s && s.disableAllHooks === false && s.permissions?.blockReadsOutsideWorkingDirectories === true && s.disableClaudeAiConnectors === true, text: 'settings.json ล็อกครบ (hook เปิด อ่านได้เฉพาะในโฟลเดอร์ ไม่มี connector)' },
     { id: 'guard', ok: guardOn && !!policy && typeof policy.home === 'string' && policy.home.toLowerCase() === w.path.toLowerCase(), text: 'guard ชี้ไปที่ policy ของ workspace นี้ และ policy ชี้กลับมาที่โฟลเดอร์นี้' },
-    { id: 'switch', ok: null, text: 'การสลับ การ trust โฟลเดอร์ และ plugin Discord แบบ project scope ตรวจในเฟส W2' },
+    { id: 'target', ok: !w.active, text: w.active ? 'บอตใช้ workspace นี้อยู่แล้ว' : 'ยังไม่ใช่ workspace ที่บอตใช้อยู่' },
+    { id: 'botctl', ok: !ctl.busy && !interrupted, text: ctl.busy ? 'กำลังสั่งบอตอยู่ รอให้เสร็จก่อน' : interrupted ? 'มีงานค้างจากครั้งก่อน: เลือก ทำต่อ ย้อนกลับ หรือปิดแจ้งเตือนก่อน' : 'ไม่มีงานสลับค้างอยู่' },
+    { id: 'limit', ok: ctl.limit.used < ctl.limit.max, text: `สลับหรือย้ายได้อีก ${Math.max(0, ctl.limit.max - ctl.limit.used)} ครั้งในชั่วโมงนี้ (สูงสุด ${ctl.limit.max})` },
+    // Claude Code keeps trust in its own files; the app does not read them. An untrusted folder
+    // shows its prompt in the bot's window, the Discord server does not come up, and the switch
+    // goes back by itself.
+    w.legacy
+      ? { id: 'trust', ok: true, text: 'โฟลเดอร์ bot/ ของ repo บอตใช้มาตั้งแต่แรก' }
+      : { id: 'trust', ok: null, text: 'ครั้งแรกที่บอตใช้โฟลเดอร์นี้ Claude Code ต้อง trust ก่อน: บนคอม เปิด claude ในโฟลเดอร์นี้หนึ่งครั้งแล้วกดยอมรับ (แอปตรวจเองไม่ได้ ถ้ายังไม่ trust บอตจะไม่ขึ้นและการสลับย้อนกลับเอง)' },
   ]
   return { id, ready: checks.every(c => c.ok !== false), checks }
 }

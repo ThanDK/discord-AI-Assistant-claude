@@ -4,7 +4,10 @@ import { settings } from './settings/service'
 import CHILD_ENV from './child-env.json'
 import { devlog } from './devlog'
 
-const SAFE_COMMANDS = new Set(['state', 'tunnel-status', 'funnel-status'])
+// launch-args only reads (W2: what `start` would run), so a safe-mode switch can check it.
+const SAFE_COMMANDS = new Set(['state', 'tunnel-status', 'funnel-status', 'launch-args'])
+// The only switch a caller may add: `stop -Quiet` (lib/botctl.ts: no offline notice).
+const FLAGS = new Set(['-Quiet'])
 
 // discord-bot.ps1 starts the bot, so it gets only the allowlisted variables (child-env.json,
 // shared with the script): this app may itself have been started from a shell or a Claude Code
@@ -22,7 +25,7 @@ export function childEnv(src: Record<string, string | undefined> = process.env):
 
 // Every run in the devlog: debug when it worked, warn when it failed or timed out (always written).
 // Only the command, exit code and time: the script's output may hold anything.
-export async function runScript(command: string, capture = true): Promise<string> {
+export async function runScript(command: string, capture = true, flags: string[] = []): Promise<string> {
   const t0 = performance.now()
   const info = { exit: null as number | null }
   const done = (result: string, exit: number | null, error?: string) => {
@@ -31,7 +34,7 @@ export async function runScript(command: string, capture = true): Promise<string
     else devlog.warn('script.run', fields)
   }
   try {
-    const out = await run(command, capture, info)
+    const out = await run(command, capture, info, flags)
     done('ok', 0)
     return out
   } catch (e) {
@@ -41,9 +44,10 @@ export async function runScript(command: string, capture = true): Promise<string
   }
 }
 
-async function run(command: string, capture: boolean, info: { exit: number | null }): Promise<string> {
+async function run(command: string, capture: boolean, info: { exit: number | null }, flags: string[]): Promise<string> {
   if (SAFE && !SAFE_COMMANDS.has(command)) throw new HttpError(409, `โหมดทดสอบ: ไม่รันคำสั่ง ${command}`)
-  const proc = Bun.spawn(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, command], {
+  if (flags.some(f => !FLAGS.has(f))) throw new HttpError(500, `ไม่รู้จักตัวเลือก ${flags.join(' ')}`)
+  const proc = Bun.spawn(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, command, ...flags], {
     stdin: 'ignore',
     // Commands that start long-lived processes (the bot window, the tunnel) must not capture:
     // the child can inherit the pipe and keep the read open for its whole lifetime.

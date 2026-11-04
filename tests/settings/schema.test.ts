@@ -65,7 +65,12 @@ test('JSON Schema keeps the x-* metadata (catches a zod upgrade that drops it)',
 
 test('defaults are exactly the values the app used before settings existed', () => {
   expect(defaults()).toEqual({
-    bot: { model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'discord-coordinator', autoStartBot: false },
+    // resumePolicy 'fresh' is what every start did before W2 (ROADMAP 1.4); the two limits only
+    // apply once an owner picks 'auto'.
+    bot: {
+      model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'discord-coordinator',
+      resumePolicy: 'fresh', resumeMaxAgeHours: 24, resumeMaxContextTokens: 60_000, autoStartBot: false,
+    },
     access: { dmPolicy: 'pairing' },
     delivery: { ackReaction: '', replyToMode: 'first', textChunkLimit: 2000, chunkMode: 'length' },
     triggers: { slash: false, bang: false, keywords: [], custom: [] },

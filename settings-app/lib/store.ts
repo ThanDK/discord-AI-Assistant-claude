@@ -233,10 +233,11 @@ export const validWorkspaceDir = (d: unknown): d is string =>
 // %USERPROFILE%\DiscordBotWorkspaces, private by default). Nobody types a path. A test instance
 // (safe mode, always on a copy of the data) keeps its workspaces inside that copy.
 export const WORKSPACES_ROOT = SAFE ? join(ROOT, 'workspaces') : join(homedir(), 'DiscordBotWorkspaces')
-const samePath = (a: string, b: string) => resolve(a).toLowerCase() === resolve(b).toLowerCase()
+export const samePath = (a: string, b: string) => resolve(a).toLowerCase() === resolve(b).toLowerCase()
 export function validWorkspaceHome(id: string, home: unknown): boolean {
   if (validWorkspaceDir(home)) return true
-  if (typeof home !== 'string' || !WORKSPACE_ID.test(id) || !samePath(home, join(WORKSPACES_ROOT, id))) return false
+  // A full path only: a relative one would depend on the folder the app happens to run in.
+  if (typeof home !== 'string' || !/^[A-Za-z]:[\\/]/.test(home) || !WORKSPACE_ID.test(id) || !samePath(home, join(WORKSPACES_ROOT, id))) return false
   // A folder that is there must really be there, not a junction to somewhere else.
   try { return !existsSync(home) || samePath(realpathSync.native(home), home) } catch { return false }
 }
@@ -255,16 +256,42 @@ export function workspaceProfiles(c: Config = readConfig()) {
       profiles[id] = { label: String(p.label ?? id).slice(0, 40), home: String(p.home ?? ''), template: typeof p.template === 'string' ? p.template : undefined, model: p.bot?.model, effort: p.bot?.effort, valid: validWorkspaceHome(id, p.home) }
     }
   }
+  // W2: `activeWorkspace` names the workspace in use when it is on the list with a valid home;
+  // otherwise the legacy `workspace` folder decides, exactly as before W2. Get-ActiveHome in
+  // discord-bot.ps1 repeats this rule, so the app and the script always mean the same folder.
   // The folder in use is always listed, so a config without workspaces behaves exactly as before.
-  let active = Object.keys(profiles).find(id => profiles[id].home === current)
+  const named = typeof c.activeWorkspace === 'string' ? c.activeWorkspace : ''
+  let active = Object.hasOwn(profiles, named) && profiles[named].valid ? named : Object.keys(profiles).find(id => profiles[id].home === current)
   if (!active) profiles[active = 'current'] = { label: current, home: current, valid: validWorkspaceDir(current) }
-  return { active, profiles, switchable: false }
+  return { active, profiles, switchable: true }
 }
 
-export const botDir = () => { const w = readConfig().workspace; return join(ROOT, validWorkspaceDir(w) ? w : 'bot') }
+// The folder of the workspace in use (a broken legacy key falls back to bot/, as before W2).
+export const botDir = () => {
+  const { active, profiles } = workspaceProfiles()
+  const p = profiles[active]
+  return p.valid ? workspaceHomePath(p.home) : join(ROOT, 'bot')
+}
 export const botSettingsFile = () => join(botDir(), '.claude', 'settings.json')
 export const botLocalSettingsFile = () => join(botDir(), '.claude', 'settings.local.json')
 export const rolesFile = () => join(botDir(), 'roles.json')
+
+// W2 (ADR-002 §3): while lib/botctl.ts stops and starts the bot for a switch, the online/offline
+// notices stay quiet (hooks/notify.ts, /internal/notify). The file holds an expiry, so a crash
+// in the middle of a switch never silences them for good.
+export const QUIET_FILE = join(LOCAL_DIR, 'quiet.json')
+export function quietActive(now = Date.now()): boolean {
+  try { return Number(JSON.parse(readFileSync(QUIET_FILE, 'utf8')).until) > now } catch { return false }
+}
+
+// The Discord application id. discord-bot.ps1 records it in .local/discord-app.json (W2: the
+// script no longer writes bot.config.json, which the app owns); older configs still carry it.
+export function discordClientId(): string {
+  const saved = readCache<{ clientId?: unknown }>(join(LOCAL_DIR, 'discord-app.json'), {}).clientId
+  if (typeof saved === 'string' && SNOWFLAKE.test(saved)) return saved
+  const legacy = readConfig().clientId
+  return typeof legacy === 'string' ? legacy : ''
+}
 
 // ---------- access.json (owned by the official plugin; only its documented keys are edited) ----------
 

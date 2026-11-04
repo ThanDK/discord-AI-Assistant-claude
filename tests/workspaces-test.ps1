@@ -37,7 +37,7 @@ $r = Send POST '/api/workspaces' @{ id = $id; template = 'blank' } -NoApp
 Check 'create without the CSRF headers: 403' ($r.Status -eq 403 -and -not (Test-Path (Join-Path $wsRoot $id))) $r.Status
 
 $r = Send GET '/api/workspaces'
-Check 'list: the root is inside the staging copy' ($r.Status -eq 200 -and $r.Json.root -eq $wsRoot -and $r.Json.switchable -eq $false) "$($r.Status) $($r.Json.root)"
+Check 'list: the root is inside the staging copy' ($r.Status -eq 200 -and $r.Json.root -eq $wsRoot -and $r.Json.switchable -eq $true) "$($r.Status) $($r.Json.root)"
 Check 'list: the workspace in use is the bot folder, in the repo' (@($r.Json.workspaces | Where-Object { $_.active -and $_.legacy -and $_.home -eq 'bot' }).Count -eq 1) (@($r.Json.workspaces | ForEach-Object id) -join ',')
 
 $r = Send POST '/api/workspaces' @{ id = $id; label = 'Test room'; template = 'blank' }
@@ -66,7 +66,7 @@ $r = Send PUT '/api/workspaces/coordinator/claude-md' @{ text = 'x'; from = 'x' 
 Check 'CLAUDE.md of the bot folder in the repo: read-only (409)' ($r.Status -eq 409) $r.Status
 
 $r = Send GET "/api/workspaces/$id/preflight"
-Check 'preflight: ready, the switch checks wait for W2' ($r.Status -eq 200 -and $r.Json.ready -eq $true -and @($r.Json.checks | Where-Object { $_.ok -eq $false }).Count -eq 0) "$($r.Status) ready=$($r.Json.ready)"
+Check 'preflight: ready (trust is a note the app cannot check)' ($r.Status -eq 200 -and $r.Json.ready -eq $true -and @($r.Json.checks | Where-Object { $_.ok -eq $false }).Count -eq 0) "$($r.Status) ready=$($r.Json.ready)"
 
 $r = Send PATCH "/api/workspaces/$id" @{ label = 'Renamed' }
 Check 'rename' ($r.Status -eq 200 -and ([IO.File]::ReadAllText("$root\bot.config.json") | ConvertFrom-Json).workspaces.$id.label -eq 'Renamed') $r.Status

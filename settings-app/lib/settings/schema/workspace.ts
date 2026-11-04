@@ -1,6 +1,9 @@
 // Workspace profiles (HANDOFF §6D, ADR-002 §4). Migration v5 records today's bot folder as the
-// profile `coordinator`; switching and editing arrive in W1/W2, so both are read-only here.
-// The legacy `workspace` key stays the folder the bot, the guard and discord-bot.ps1 really use.
+// profile `coordinator`. Both entries are read-only in the settings form: workspaces are created
+// on the Workspace page (W1) and switched there through lib/botctl.ts (W2), which stops the bot,
+// flips `activeWorkspace`, regenerates the files and starts it again; a plain write would skip all
+// of that. `activeWorkspace` decides the folder in use (store.ts workspaceProfiles), the legacy
+// `workspace` key only when it names no valid workspace.
 import { z } from 'zod'
 import { m } from '../meta'
 
@@ -16,11 +19,11 @@ export const Workspace = z.object({
   profiles: z.record(z.string().regex(WORKSPACE_ID), Profile).default({}).meta(m({
     title: 'Workspace ทั้งหมด', description: 'แต่ละ workspace = โฟลเดอร์ของบอต + ค่าของตัวเอง',
     scope: 'app', restart: 'bot', risk: 'high', store: 'config', at: 'workspaces', since: '0.5.0',
-    locked: 'สร้างและแก้ได้ในเฟส W1',
+    locked: 'สร้างและแก้ที่หน้า Workspace',
   })),
   active: z.string().regex(WORKSPACE_ID).default('coordinator').meta(m({
     title: 'Workspace ที่ใช้อยู่', description: 'session หลักของบอตทำงานใน workspace นี้',
     scope: 'app', restart: 'bot', risk: 'high', store: 'config', at: 'activeWorkspace', since: '0.5.0',
-    locked: 'สลับได้ในเฟส W2 (หยุดบอต → สร้างไฟล์ → เริ่มใหม่)',
+    locked: 'สลับที่หน้า Workspace (หยุดบอต → สร้างไฟล์ → เริ่มใหม่ ย้อนกลับเองถ้าไม่สำเร็จ)',
   })),
 })
