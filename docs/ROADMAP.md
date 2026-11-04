@@ -17,7 +17,7 @@ The owner's `/code-review ultra` stays at 1.7 (v0.5 close), after 0.4 has pushed
 
 | # | Work | Phase | Notes |
 |---|---|---|---|
-| 1.1 | **Do first in Stage 1:** production runs from a release copy, not the dev working tree; the app logs its own stdout/stderr to `logs/` so a crash leaves a trace; a supervisor restarts it | DevOps | Production was found down twice on 2026-11-04 (13:24 and again before the 3f7ea79 deploy, cause unknown, no app log to read). Also stops "a deploy picks up another session's unfinished files" and "settings-stop kills everything" (R-19) |
+| 1.1 | **Do first in Stage 1:** production runs from a release copy, not the dev working tree; the app logs its own stdout/stderr to `logs/` so a crash leaves a trace; a supervisor restarts it | DevOps | Production was found down twice on 2026-11-04 (13:24 and again before the 3f7ea79 deploy, cause unknown, no app log to read). Also stops "a deploy picks up another session's unfinished files" and "settings-stop kills everything" (R-19) | · **owner (2026-11-04): บางครั้งที่แอปดับเกิดจาก owner กดทดสอบเอง** ส่วนที่เหลือยังไม่ทราบสาเหตุ เพราะยังไม่มี log (ROADMAP 1.1)
 | 1.2 | Guard: tool allowlist (R-8), `onFailure: block` (R-35), `disableAllHooks:false`, projectors, fsync (R-17) | S3 | Needs one bot restart, so **ask the owner** first |
 | 1.3 | Workspace storage and API, `workspacesRoot` = `%USERPROFILE%\DiscordBotWorkspaces` | W1 | |
 | 1.4 | Switch flow (botctl), resume policy, move the coordinator out of the repo | W2 | Bot restart + owner trusts the new folder |

@@ -187,7 +187,7 @@
 | เรื่อง | สถานะ |
 |---|---|
 | บอต | **ปิดอยู่** · must-fix (0.2) commit + deploy แล้ว (`3f7ea79`) · การเปิดส่ง DM ถึง owner ทั้ง 2 คน · การเปิดจริงครั้งแรกหลัง R-2 คือการตรวจสุดท้าย (**ถาม owner ก่อน**) · แนะนำทำ ROADMAP 1.1 (แอปดับเอง 2 ครั้งวันนี้) ก่อนเปิดบอตใช้งานจริง |
-| แอปตั้งค่า (production) | 7878 + 7879 รันอยู่ (netstat 07:58Z) · deploy ล่าสุด = S2 (`bf4a968`) · **เคยพบแอปหยุดเองตอน 13:24 ต้นเหตุยังไม่รู้** (§10) · รันจาก working tree เดียวกับที่ dev แก้อยู่ (§9) |
+| แอปตั้งค่า (production) | 7878 + 7879 รันอยู่ (netstat 07:58Z) · deploy ล่าสุด = S2 (`bf4a968`) · **เคยพบแอปหยุดเองตอน 13:24 ต้นเหตุยังไม่รู้** (§10) · รันจาก working tree เดียวกับที่ dev แก้อยู่ (§9) | · **owner (2026-11-04): บางครั้งที่แอปดับเกิดจาก owner กดทดสอบเอง** ส่วนที่เหลือยังไม่ทราบสาเหตุ เพราะยังไม่มี log (ROADMAP 1.1)
 | staging | 7979 + 7980 รันอยู่ (workflow must-fix ใช้) |
 | HEAD / push | `main` = `331e9ef` (`git log --oneline -25`) · GitHub มีถึง `f92a7bf` อีก 11 commit อยู่ในเครื่อง · **push ต้องได้ "yes" จาก owner** (ROADMAP 0.4) |
 | ยังไม่ commit | workflow must-fix (SETTINGS-3/4/5, FRONTEND-1, OPS-1, ข้อความที่อ้างเกินจริง) กำลังแก้ใน working tree: `discord-bot.ps1`, `public/js/forms/{render,save,store}.js`, `tests/settings/store-from.test.ts`, skill working-style · **อย่าเขียนทับ** |
@@ -247,7 +247,7 @@
 
 ## 6. งานค้างของ Claude: **ทำตาม [ROADMAP.md](ROADMAP.md)**
 
-**ตำแหน่งตอนนี้:** Stage 0 · 0.1 เสร็จ (`331e9ef`) · **0.2 เสร็จ (`3f7ea79`, deploy แล้ว)** · 0.3 รอ owner ดู UI · 0.4 รอ "yes" เพื่อ push · จากนั้น Stage 1 เริ่มที่ **1.1** (แอปตัวจริงดับเอง 2 ครั้งวันนี้: 13:24 และอีกครั้งก่อน deploy `3f7ea79` ไม่มี log ให้หาสาเหตุ) · แต่ละ stage เริ่มใน session ใหม่
+**ตำแหน่งตอนนี้:** Stage 0 · 0.1 เสร็จ (`331e9ef`) · **0.2 เสร็จ (`3f7ea79`, deploy แล้ว)** · 0.3 รอ owner ดู UI · 0.4 รอ "yes" เพื่อ push · จากนั้น Stage 1 เริ่มที่ **1.1** (แอปตัวจริงดับเอง 2 ครั้งวันนี้: 13:24 และอีกครั้งก่อน deploy `3f7ea79` ไม่มี log ให้หาสาเหตุ) · แต่ละ stage เริ่มใน session ใหม่ · **owner (2026-11-04): บางครั้งที่แอปดับเกิดจาก owner กดทดสอบเอง** ส่วนที่เหลือยังไม่ทราบสาเหตุ เพราะยังไม่มี log (ROADMAP 1.1)
 
 ### 0.2 must-fix (delta REPORT §4)
 
@@ -371,7 +371,7 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 | dependency "OSV สะอาด" แต่มีช่องโหว่ (Hono 4.13.13, 2026-11-04) | OSV ตาม advisory ของ repo ต้นทางไม่ทันหลายวัน | อ่าน Security advisories ของ repo + release notes ตั้งแต่เวอร์ชันที่ pin ทุกครั้ง (เพิ่มในกฎของ skill working-style แล้ว) · GitHub API แบบไม่ login โดน rate limit ง่าย และเครื่องนี้ไม่มี `gh` → ยืนยันด้วยการทดลองซ้ำบน staging ได้ |
 | `api.github.com` ตอบ 403 rate limit | session อื่นใช้โควตา 60 ครั้ง/ชม. ของ IP เดียวกันไปแล้ว | อย่าวนยิงซ้ำ ใช้หน้าเว็บ (browser/web-fetch) หรือหลักฐานจากการทดลอง |
 | deploy แล้วหน้าเว็บ production พังครึ่ง ๆ หรือได้โค้ดที่ยังไม่ commit (2026-11-04) | production รันจาก working tree เดียวกับที่ dev แก้ deploy จึงโหลดไฟล์ที่ session อื่นยังแก้ไม่เสร็จ และ `public/*` อ่านจากดิสก์ทุก request หน้าที่แก้ครึ่งเดียวจึงขึ้นจริงทันที | ก่อน deploy ดู `git status` ว่าไม่มีงานค้างของ session อื่น · แก้เชิงโครงสร้าง: production รันจาก release copy (ROADMAP 1.1) |
-| แอปตั้งค่าหายทั้ง staging และ production (พบหยุดตอน 13:24 ต้นเหตุยังไม่รู้ §10) | `discord-bot.ps1 settings-stop` ฆ่าทุก bun ของแอป ระบุ process ด้วย substring ของ command line (R-19) · ตรวจแล้วว่า S2 และ workflow guard ไม่ใช่ต้นเหตุ | อย่าใช้ `settings-stop` ระหว่างที่ session อื่นใช้แอป ใช้ `tests\staging.ps1 stop` สำหรับ staging · แก้จริงใน ROADMAP 1.1 |
+| แอปตั้งค่าหายทั้ง staging และ production (พบหยุดตอน 13:24 ต้นเหตุยังไม่รู้ §10) | `discord-bot.ps1 settings-stop` ฆ่าทุก bun ของแอป ระบุ process ด้วย substring ของ command line (R-19) · ตรวจแล้วว่า S2 และ workflow guard ไม่ใช่ต้นเหตุ | อย่าใช้ `settings-stop` ระหว่างที่ session อื่นใช้แอป ใช้ `tests\staging.ps1 stop` สำหรับ staging · แก้จริงใน ROADMAP 1.1 | · **owner (2026-11-04): บางครั้งที่แอปดับเกิดจาก owner กดทดสอบเอง** ส่วนที่เหลือยังไม่ทราบสาเหตุ เพราะยังไม่มี log (ROADMAP 1.1)
 | subagent / agent ของ workflow เขียนไฟล์ใหม่ไม่ได้ ("Subagents should return findings as text") | นโยบายของ harness ปฏิเสธ Write ไฟล์ใหม่ของ agent | บันทึกรายงานจากไฟล์ task output หรือ journal ของ workflow ด้วย bun script เล็ก ๆ **ห้ามพิมพ์ซ้ำผ่าน context หลัก** |
 | agent ที่ตั้งเป็นผู้โจมตีไม่ได้ probe อะไรเลย แต่คืนรายการ bypass ว่าง | safety classifier หยุด agent ที่ถูกวางบทเป็นผู้โจมตีก่อน probe | รายการ bypass ว่าง = **"ยังไม่ได้ทดสอบ"** ไม่ใช่ "ปลอดภัย" · ห้ามเลี่ยง ให้ owner ตัดสิน (ตอนนี้: `/code-review ultra` ตอนปิด v0.5) |
 | agent ล้มด้วย "OAuth token revoked" | การเปลี่ยนแผน (Pro → Max) เพิกถอน OAuth token เดิม | owner รัน `claude auth login` · ป้ายใน `claude auth status` อาจยังเป็น "Pro" อย่าเชื่อป้าย |
@@ -383,7 +383,7 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 ## 10. คำถามที่ยังไม่ได้ตรวจ (อย่าเดา ตรวจจากเอกสารทางการหรือของจริง)
 
 1. **แพ็กเกจจริงคือ Max หรือไม่:** owner บอก Max แต่ `claude auth status` ยังพิมพ์ "Claude Pro account" → owner ดู `/status` หรือหน้า billing (§5.3) · อย่าเชื่อป้ายนี้ และอย่าให้ ps1 ตรวจป้าย (ตรวจแค่ `authMethod == claude.ai`)
-2. **แอปตั้งค่าหยุดเองตอน 13:24:** ยังไม่รู้ต้นเหตุ · ตรวจแล้วว่าไม่ใช่ S2 และไม่ใช่ workflow guard · ทางที่เป็นไปได้ (ยังไม่ยืนยัน): `settings-stop` จาก session อื่นซึ่งฆ่าทุก bun ของแอป (R-19) · ทางแก้เชิงโครงสร้าง = ROADMAP 1.1
+2. **แอปตั้งค่าหยุดเองตอน 13:24:** ยังไม่รู้ต้นเหตุ · ตรวจแล้วว่าไม่ใช่ S2 และไม่ใช่ workflow guard · ทางที่เป็นไปได้ (ยังไม่ยืนยัน): `settings-stop` จาก session อื่นซึ่งฆ่าทุก bun ของแอป (R-19) · ทางแก้เชิงโครงสร้าง = ROADMAP 1.1 · **owner (2026-11-04): บางครั้งที่แอปดับเกิดจาก owner กดทดสอบเอง** ส่วนที่เหลือยังไม่ทราบสาเหตุ เพราะยังไม่มี log (ROADMAP 1.1)
 3. **guard ยังไม่เคยโดนโจมตีแบบอิสระ:** agent ที่ตั้งเป็นผู้โจมตีถูก classifier หยุดก่อน probe รายการ bypass ที่ว่างจึงแปลว่า "ยังไม่ได้ทดสอบ" · owner รับผลเทสต์ไว้ก่อนและจะรัน `/code-review ultra` ตอนปิด v0.5 (ROADMAP 1.7)
 4. **`memory` repo (ROADMAP 2.1-2.2, ADR-003):** โครงสร้างและสิ่งที่ push (docs, artifact, memory) ยังไม่ออกแบบ · owner สร้าง repo private + fine-grained token เฉพาะ repo นั้น ใส่ผ่านสคริปต์บนเครื่อง · guard ยอม `git push` เฉพาะ repo นี้ + gitleaks
 5. **ช่องทาง director ↔ worker (ADR-003):** GitHub Issues / ห้อง Discord ต่อ worker / tailnet ยังไม่ตัดสินใจ · backend แบบ "Claude API + Agent SDK" ในภาพร่าง ChatGPT **ไม่ใช่แผน** (คิดเงินต่อ token)
