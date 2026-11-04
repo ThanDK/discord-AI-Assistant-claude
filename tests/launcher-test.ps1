@@ -27,7 +27,7 @@ $bun = (Get-Command bun).Source
 $job = Start-Job -ArgumentList (($defs -join "`n"), $p, $bun, $child, $dir, $out, $err) -ScriptBlock {
   param($code, $root, $bun, $child, $dir, $out, $err)
   $ErrorActionPreference = 'Stop'
-  $Root = $root
+  $Root = $root; $CodeRoot = $root; $Safe = $false
   Invoke-Expression $code
   $t = [Diagnostics.Stopwatch]::StartNew()
   $id = Start-Clean $bun @('"' + $child + '"') $dir 'Hidden' $out $err

@@ -15,7 +15,7 @@ import {
   SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner,
   CHANNEL_MODES, applyTriggers, channelModeOf, triggerPatterns,
   migrateChannelModes, readCache, syncHooks, wantsRequireMention, writeJson, remoteEmails,
-  workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, PLANNED_COMMANDS, CODE_ROOT,
+  workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, PLANNED_COMMANDS, CODE_ROOT, RELEASE,
 } from './lib/store'
 import { runMigrations } from './lib/settings/migrations'
 import { cutoffText } from './lib/settings/cutoff'
@@ -42,6 +42,8 @@ installProcessHooks()
 const previous = previousRun()
 captureConsole()
 function gitCommit(): string | null {
+  // A release copy has no .git: its release.json names the commit it was made from.
+  if (RELEASE) return RELEASE.commit.slice(0, 7)
   try {
     const head = readFileSync(join(CODE_ROOT, '.git', 'HEAD'), 'utf8').trim()
     if (!head.startsWith('ref: ')) return head.slice(0, 7)
@@ -51,7 +53,7 @@ function gitCommit(): string | null {
     return packed ? packed.slice(0, 7) : null
   } catch { return null }
 }
-devlog.info('app.start', { pid: process.pid, commit: gitCommit(), bun: Bun.version, safe: SAFE, previous: previous.last })
+devlog.info('app.start', { pid: process.pid, commit: gitCommit(), release: RELEASE !== null, bun: Bun.version, safe: SAFE, previous: previous.last })
 if (previous.last === 'no-stop-event' || previous.last === 'killed' || previous.stderr) devlog.warn('app.previous-run', { ...previous })
 
 // Sessions, the local key and the logs (which quote Discord messages) are owner-only.

@@ -14,7 +14,9 @@
     logs     Show the tail of the newest Discord MCP server log.
     state    Machine-readable status (JSON) for the settings app.
     settings Start the local settings app (127.0.0.1 only) and open it in the browser.
-    settings-stop  Stop the settings app.
+    settings-stop  Stop the settings app (only the one that serves this folder) and its supervisor.
+    deploy   Make a copy of this checkout's HEAD in %USERPROFILE%\DiscordBotReleases and run the
+             settings app from it; when it does not come up, go back to the copy that ran before.
     boot     Start the settings app, and the bot too when autoStartBot is on (run at Windows sign-in).
     autostart-on / autostart-off  Add or remove the Startup-folder shortcut that runs `boot`.
     tunnel-start / tunnel-stop / tunnel-status  The settings app's Cloudflare quick tunnel, run as
@@ -24,17 +26,31 @@
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'settings', 'settings-start', 'settings-stop', 'oauth-setup', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check')]
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check')]
   [string]$Command = 'status'
 )
 
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$Root       = $PSScriptRoot
+# $CodeRoot holds this script and the settings app's code; $Root holds the data (bot.config.json,
+# .local, logs, the bot's folder). They are one folder, except in a release copy (ROADMAP 1.1, made
+# by `deploy`), whose release.json names the data folder it serves: the checkout it was made from.
+$CodeRoot   = $PSScriptRoot
+$Release    = $null
+$ReleaseInfo = Join-Path $CodeRoot 'release.json'
+if (Test-Path -LiteralPath $ReleaseInfo) {
+  $Release = [IO.File]::ReadAllText($ReleaseInfo) | ConvertFrom-Json
+  if ("$($Release.commit)" -cnotmatch '^[0-9a-f]{40}\z' -or -not ($Release.dataRoot -is [string]) -or $Release.dataRoot -notmatch '^[A-Za-z]:\\' -or -not (Test-Path -LiteralPath $Release.dataRoot -PathType Container)) {
+    throw "$ReleaseInfo must name the commit (40 hex digits) and an existing data folder (full path)"
+  }
+}
+$Root       = $(if ($Release) { [IO.Path]::GetFullPath($Release.dataRoot).TrimEnd('\') } else { $CodeRoot })
+# Safe mode (SETTINGS_SAFE=1): a test instance that cannot reach Discord or control the bot.
+$Safe       = $env:SETTINGS_SAFE -eq '1'
 $ConfigFile = Join-Path $Root 'bot.config.json'
 # A fresh clone has only the example (the real file holds owner IDs and is git-ignored).
-if (-not (Test-Path $ConfigFile)) { Copy-Item (Join-Path $Root 'bot.config.example.json') $ConfigFile }
+if (-not (Test-Path $ConfigFile)) { Copy-Item (Join-Path $CodeRoot 'bot.config.example.json') $ConfigFile }
 # The settings app writes UTF-8 without BOM; PS 5.1 would read it as ANSI and mangle Thai text.
 $Config     = Get-Content $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
 # The bot's folder: exactly "bot" or one plain folder inside it. Same rule as validWorkspaceDir()
@@ -51,11 +67,12 @@ $BotDir     = Join-Path $Root $Workspace
 $PidFile    = Join-Path $BotDir '.bot.pid'
 # DISCORD_STATE_DIR only for a safe-mode test instance: a variable leaked into a normal shell
 # must never send `setup` (the token) or a real bot to a test copy.
-$StateDir   = $(if ($env:DISCORD_STATE_DIR -and $env:SETTINGS_SAFE -eq '1') { $env:DISCORD_STATE_DIR } else { Join-Path $env:USERPROFILE '.claude\channels\discord' })
+$StateDir   = $(if ($env:DISCORD_STATE_DIR -and $Safe) { $env:DISCORD_STATE_DIR } else { Join-Path $env:USERPROFILE '.claude\channels\discord' })
 $EnvFile    = Join-Path $StateDir '.env'
 $AccessFile = Join-Path $StateDir 'access.json'
 $Api        = 'https://discord.com/api/v10'
-$SettingsServer = Join-Path $Root 'settings-app\server.ts'
+# The bot's hooks run from the data folder's checkout, also when the app runs from a release copy
+# (settings-app/lib/store.ts hooksDir).
 $NotifyHook     = Join-Path $Root 'settings-app\hooks\notify.ts'
 $KeyFile        = Join-Path $Root '.local\settings.key'
 $SettingsPort   = $(if ($Config.settingsPort) { [int]$Config.settingsPort } else { 7878 })
@@ -68,6 +85,12 @@ $TunnelLog       = Join-Path $Root '.local\tunnel.log'
 $LogDir          = Join-Path $Root 'logs'
 $AppOut          = Join-Path $LogDir 'app-stdout.log'
 $AppErr          = Join-Path $LogDir 'app-stderr.log'
+# Release copies (ROADMAP 1.1). A safe-mode test keeps its own in DISCORD_RELEASES_DIR; a variable
+# leaked into a normal shell never moves production's (same rule as DISCORD_STATE_DIR above).
+$ReleasesDir     = $(if ($Safe -and $env:DISCORD_RELEASES_DIR) { $env:DISCORD_RELEASES_DIR } else { Join-Path $env:USERPROFILE 'DiscordBotReleases' })
+$ReleasePointer  = Join-Path $Root '.local\release.json'
+$SupervisorFile  = Join-Path $Root '.local\supervisor.json'
+$AppPidFile      = Join-Path $Root '.local\settings.pid'
 # View Channels | Send Messages | Send Messages in Threads | Read Message History | Attach Files | Add Reactions
 $Permissions = 274878008384
 # Application flags: GATEWAY_MESSAGE_CONTENT (1<<18) or GATEWAY_MESSAGE_CONTENT_LIMITED (1<<19)
@@ -85,9 +108,13 @@ function Update-SessionPath {
 # channel), ANTHROPIC_BASE_URL or an API key, which would change how the bot runs or who pays.
 # Nothing here assigns $env:, because `& .\discord-bot.ps1` runs inside the caller's own session.
 function Get-CleanEnv {
-  $spec = [IO.File]::ReadAllText((Join-Path $Root 'settings-app\lib\child-env.json')) | ConvertFrom-Json
+  $spec = [IO.File]::ReadAllText((Join-Path $CodeRoot 'settings-app\lib\child-env.json')) | ConvertFrom-Json
   $vars = @{}
-  foreach ($name in @($spec.windows) + @($spec.tools)) {
+  # A safe-mode test instance also passes its own data folders on (tests\release-test.ps1), so the
+  # app it starts stays in safe mode on the test's copy.
+  $names = @($spec.windows) + @($spec.tools)
+  if ($Safe) { $names += @($spec.app) }
+  foreach ($name in $names) {
     $v = [Environment]::GetEnvironmentVariable($name)
     if ($null -ne $v) { $vars[$name] = $v }
   }
@@ -183,7 +210,7 @@ function Get-ProbeNames([switch]$Redirect) {
 function Test-CleanEnv {
   $names = @(Get-ProbeNames)
   $redirected = @(Get-ProbeNames -Redirect)
-  $spec = [IO.File]::ReadAllText((Join-Path $Root 'settings-app\lib\child-env.json')) | ConvertFrom-Json
+  $spec = [IO.File]::ReadAllText((Join-Path $CodeRoot 'settings-app\lib\child-env.json')) | ConvertFrom-Json
   $fixed = @('Path', 'CLAUDE_CODE_USE_POWERSHELL_TOOL', 'NoDefaultCurrentDirectoryInExePath')
   $allowed = @($spec.windows) + @($spec.tools) + $fixed + @('PROMPT')
   # Case-sensitive: the child gets each name exactly as the allowlist spells it (Git Bash needs Path).
@@ -227,7 +254,9 @@ function Save-Config {
   [IO.File]::WriteAllText($tmp, ($fresh | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false))
   # File.Replace swaps in one step; Move-Item -Force on PS 5.1 deletes the target first, and in
   # that gap the settings app would read a missing config as defaults (no owners).
-  [IO.File]::Replace($tmp, $ConfigFile, $null)
+  # [NullString]::Value, not $null: PowerShell passes $null to a .NET string parameter as "", and
+  # Replace then throws "The path is not of a legal form" (no backup file is wanted).
+  [IO.File]::Replace($tmp, $ConfigFile, [NullString]::Value)
 }
 
 function Protect-EnvFile {
@@ -492,37 +521,277 @@ function Test-SettingsApp {
 
 function Start-SettingsApp {
   if (Test-SettingsApp) { return }
+  $lock = Enter-AppLock
+  try {
+    if (Test-SettingsApp) { return }
+    # Nothing of this folder's may be left half running: a supervisor waiting to restart a crashed
+    # app, or an app that hangs before it listens, would end up next to the new one.
+    if (-not (Stop-SettingsApp)) { throw "Port $SettingsPort is held by another program; the settings app was not started." }
+    $r = Start-AppFrom (Get-AppDir)
+    if (-not $r.ok) { throw "Settings app did not come up on port $SettingsPort ($($r.reason)). Last lines of $($AppErr):`n$($r.stderr)" }
+  } finally { Exit-AppLock $lock }
+}
+
+# ---------- release copies, targeted stop and the supervisor (ROADMAP 1.1) ----------
+# Production runs the settings app from a copy of one commit, <releases>\<first 12 hex of it>,
+# made by `deploy` from the checkout with git archive: committed files only, so a deploy never
+# picks up another session's unfinished edits. <data root>\.local\release.json names the copy that
+# runs now and the one before it; boot, settings and settings-start run the current one (the
+# checkout itself before the first deploy, and on a dev clone).
+
+# One lock per data folder around settings-start, settings-stop and deploy: two starts at once (the
+# sign-in boot and a double-clicked settings.cmd) would otherwise leave two supervisors. A mutex is
+# re-entrant on one thread, so deploy can take it and then call the other two.
+function Enter-AppLock {
+  $sha = [Security.Cryptography.SHA256]::Create()
+  try { $hash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Root.ToLowerInvariant()))[0..7] | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
+  $m = New-Object System.Threading.Mutex($false, "Local\DiscordCoordinatorApp-$hash")
+  try { $got = $m.WaitOne(120000) } catch [System.Threading.AbandonedMutexException] { $got = $true } # holder was killed
+  if (-not $got) { $m.Dispose(); throw 'Another start, stop or deploy of the settings app is still running; try again in a moment.' }
+  $m
+}
+function Exit-AppLock($Lock) { $Lock.ReleaseMutex(); $Lock.Dispose() }
+
+function Read-PidFile([string]$File) {
+  $n = 0
+  if ((Test-Path -LiteralPath $File) -and [int]::TryParse(([IO.File]::ReadAllText($File)).Trim(), [ref]$n)) { return $n }
+  0
+}
+
+function Test-SamePath([string]$A, [string]$B) {
+  if (-not $A -or -not $B) { return $false }
+  [string]::Equals([IO.Path]::GetFullPath($A).TrimEnd('\'), [IO.Path]::GetFullPath($B).TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Read-ReleasePointer {
+  if (-not (Test-Path -LiteralPath $ReleasePointer)) { return $null }
+  try { [IO.File]::ReadAllText($ReleasePointer) | ConvertFrom-Json } catch { $null }
+}
+
+function Write-ReleasePointer($Value) {
+  New-Item -ItemType Directory -Force (Split-Path $ReleasePointer) | Out-Null
+  $tmp = "$ReleasePointer.tmp"
+  [IO.File]::WriteAllText($tmp, (ConvertTo-Json -Depth 4 -InputObject $Value), (New-Object Text.UTF8Encoding($false)))
+  # Replace, not Move-Item -Force: the old pointer stays whole until the new one is complete.
+  if (Test-Path -LiteralPath $ReleasePointer) { [IO.File]::Replace($tmp, $ReleasePointer, [NullString]::Value) } else { [IO.File]::Move($tmp, $ReleasePointer) }
+}
+
+# A finished copy (packages installed) made for this data folder, and for $Commit when given.
+function Test-ReleaseDir([string]$Dir, [string]$Commit = '') {
+  if (-not $Dir -or -not (Test-Path -LiteralPath (Join-Path $Dir 'settings-app\node_modules\.installed-lock.sha256'))) { return $false }
+  try { $r = [IO.File]::ReadAllText((Join-Path $Dir 'release.json')) | ConvertFrom-Json } catch { return $false }
+  (($Commit -eq '') -or ($r.commit -ceq $Commit)) -and (Test-SamePath $r.dataRoot $Root)
+}
+
+# The code that serves this data folder: a release copy runs itself; the checkout runs the current
+# copy when one is deployed, else its own files.
+function Get-AppDir {
+  if ($Release) { return $CodeRoot }
+  $ptr = Read-ReleasePointer
+  if ($ptr -and $ptr.current) {
+    if (Test-ReleaseDir $ptr.current.dir $ptr.current.commit) { return [string]$ptr.current.dir }
+    Write-AppLogLine 'warn' 'app.release-missing' @{ dir = "$($ptr.current.dir)"; result = 'started the checkout instead' }
+  }
+  $CodeRoot
+}
+
+# The app depends on pinned packages (package.json + bun.lock). Install exactly the locked versions,
+# never newer ones, whenever bun.lock differs from the one last installed in that folder: a fresh
+# clone or copy, and also a pull that added a package to an existing node_modules.
+function Install-AppPackages([string]$AppDir) {
   Update-SessionPath
   $bun = (Get-Command bun -ErrorAction Stop).Source
-  # The app depends on pinned packages (package.json + bun.lock). Install exactly the locked
-  # versions, never newer ones, whenever bun.lock differs from the one last installed: a fresh
-  # clone, and also a pull that added a package to an existing node_modules (the app would not start).
-  $appDir = Split-Path $SettingsServer
-  $lockHash = (Get-FileHash (Join-Path $appDir 'bun.lock') -Algorithm SHA256).Hash
-  $stamp = Join-Path $appDir 'node_modules\.installed-lock.sha256'
-  $installed = if (Test-Path $stamp) { ([IO.File]::ReadAllText($stamp)).Trim() } else { '' }
-  if ($installed -ne $lockHash) {
-    # bun prints progress on stderr; under 'Stop' a redirected stderr line would throw, so the
-    # exit code alone decides.
-    Push-Location $appDir
-    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    try { & $bun install --frozen-lockfile 2>&1 | Out-Null; $code = $LASTEXITCODE } finally { $ErrorActionPreference = $eap; Pop-Location }
-    if ($code -ne 0) { throw 'bun install --frozen-lockfile failed' }
-    [IO.File]::WriteAllText($stamp, $lockHash)
+  $lockHash = (Get-FileHash -LiteralPath (Join-Path $AppDir 'bun.lock') -Algorithm SHA256).Hash
+  $stamp = Join-Path $AppDir 'node_modules\.installed-lock.sha256'
+  $installed = if (Test-Path -LiteralPath $stamp) { ([IO.File]::ReadAllText($stamp)).Trim() } else { '' }
+  if ($installed -eq $lockHash) { return }
+  # bun prints progress on stderr; under 'Stop' a redirected stderr line would throw, so the
+  # exit code alone decides.
+  Push-Location -LiteralPath $AppDir
+  $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { & $bun install --frozen-lockfile 2>&1 | Out-Null; $code = $LASTEXITCODE } finally { $ErrorActionPreference = $eap; Pop-Location }
+  if ($code -ne 0) { throw "bun install --frozen-lockfile failed in $AppDir" }
+  [IO.File]::WriteAllText($stamp, $lockHash)
+}
+
+# The bun that listens on this data folder's port, when it is a settings app (bun running server.ts).
+# No -State Listen: Windows 10.0.26300 reports Bun's listening sockets with state 0, so that filter
+# finds nothing. Every live connection on this local port (listening or accepted) belongs to the
+# process that serves it; closed ones show owner 0.
+function Get-AppListener {
+  foreach ($id in @(Get-NetTCPConnection -LocalPort $SettingsPort -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -gt 0 } | ForEach-Object OwningProcess | Select-Object -Unique)) {
+    $p = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+    if ($p -and $p.Name -eq 'bun.exe' -and "$($p.CommandLine)".Contains('server.ts')) { return $p }
   }
-  # Full path in the command line keeps it distinguishable from the plugin's own `bun server.ts`.
-  # Clean environment: the app passes it on to this script, and so to the bot (audit R-2).
-  # Its stdout/stderr go to logs\ (ROADMAP 1.1), so a crash or a failed start leaves a trace.
-  $out = Step-AppConsoleLogs
-  $null = Start-Clean $bun @('"' + $SettingsServer + '"') (Split-Path $SettingsServer) 'Hidden' $out[0] $out[1]
-  # Up to 30 s: right after Windows sign-in (cold disk, antivirus scanning bun) 5 s was not enough
-  # and the hidden autostart gave up before starting the bot.
+  $null
+}
+
+# .local\supervisor.json: the supervisor's pid, and the cmd.exe it last started the app with
+# (launcher) together with the server.ts it runs.
+function Read-Supervisor { try { [IO.File]::ReadAllText($SupervisorFile) | ConvertFrom-Json } catch { $null } }
+function Write-Supervisor([int]$Launcher, [string]$Server) {
+  [IO.File]::WriteAllText($SupervisorFile, (ConvertTo-Json -Compress -InputObject @{ pid = $PID; launcher = $Launcher; server = $Server }))
+}
+
+# Ends this data folder's supervisor so nothing starts the app again, and returns the cmd.exe it
+# started the app with when that is still the one (else $null). Only a PowerShell running this
+# script's supervise command, and only a cmd.exe running that server.ts: a stale pid may belong to
+# anything by now.
+function Stop-Supervisor {
+  $s = Read-Supervisor
+  if ($s -and $s.pid) {
+    $p = Get-CimInstance Win32_Process -Filter "ProcessId=$([int]$s.pid)" -ErrorAction SilentlyContinue
+    if ($p -and $p.Name -eq 'powershell.exe' -and "$($p.CommandLine)".Contains('discord-bot.ps1') -and "$($p.CommandLine)" -match ' supervise\s*$') {
+      $null = & taskkill.exe /PID ([int]$s.pid) /F
+    }
+  }
+  Remove-Item -LiteralPath $SupervisorFile -ErrorAction SilentlyContinue
+  if (-not ($s -and $s.launcher -and $s.server)) { return $null }
+  $l = Get-CimInstance Win32_Process -Filter "ProcessId=$([int]$s.launcher)" -ErrorAction SilentlyContinue
+  if ($l -and $l.Name -eq 'cmd.exe' -and "$($l.CommandLine)".IndexOf([string]$s.server, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $l } else { $null }
+}
+
+# Starts the app from $Dir under its supervisor and waits for it, up to 30 s (right after Windows
+# sign-in, a cold disk and antivirus scanning bun made 5 s too short). Up = /health answers and the
+# process that wrote .local\settings.pid runs $Dir's server.ts, not an older copy on the same port.
+function Start-AppFrom([string]$Dir) {
+  Install-AppPackages (Join-Path $Dir 'settings-app')
+  $server = Join-Path $Dir 'settings-app\server.ts'
+  $ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+  $sup = Start-Clean $ps @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $Dir 'discord-bot.ps1') + '"'), 'supervise') $Dir 'Hidden'
+  $reason = 'not up after 30 s'
   for ($i = 0; $i -lt 120; $i++) {
     Start-Sleep -Milliseconds 250
-    if (Test-SettingsApp) { return }
+    if (Test-SettingsApp) {
+      $p = Get-CimInstance Win32_Process -Filter "ProcessId=$(Read-PidFile $AppPidFile)" -ErrorAction SilentlyContinue
+      if ($p -and "$($p.CommandLine)".IndexOf($server, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return @{ ok = $true } }
+    }
+    # The supervisor leaves when the app ends within its first 30 s: the start failed.
+    if (-not (Get-Process -Id $sup -ErrorAction SilentlyContinue)) { $reason = 'the app ended while starting'; break }
   }
-  $tail = if (Test-Path $out[1]) { (Get-Content $out[1] -Tail 15 -Encoding UTF8) -join "`n" } else { '' }
-  throw "Settings app did not come up on port $SettingsPort. Last lines of $($out[1]):`n$tail"
+  $tail = if (Test-Path $AppErr) { (Get-Content -LiteralPath $AppErr -Tail 15 -Encoding UTF8) -join "`n" } else { '' }
+  @{ ok = $false; reason = $reason; stderr = $tail }
+}
+
+# The settings app's supervisor, started hidden by Start-AppFrom. It starts the app and starts it
+# again when it ends with an error after being up for 30 s or more (a crash, or a kill by anything
+# but settings-stop): at most 3 times in 30 minutes, waiting 5, 15, then 45 s. Left alone: a clean
+# stop (exit 0: the shutdown request settings-stop sends, a signal) and a failed start (gone within
+# 30 s: the same code and config would fail again). settings-stop ends this process first.
+function Invoke-Supervisor {
+  New-Item -ItemType Directory -Force (Split-Path $SupervisorFile) | Out-Null
+  Write-Supervisor 0 ''
+  # Full path in the command line keeps it distinguishable from the plugin's own `bun server.ts`.
+  $server = Join-Path $CodeRoot 'settings-app\server.ts'
+  $restarts = @()
+  try {
+    while ($true) {
+      Update-SessionPath
+      $bun = (Get-Command bun -ErrorAction Stop).Source
+      # Clean environment: the app passes it on to this script, and so to the bot (audit R-2).
+      # Its stdout/stderr go to logs\, so a crash or a failed start leaves a trace.
+      $out = Step-AppConsoleLogs
+      $began = [DateTime]::UtcNow
+      $id = Start-Clean $bun @('"' + $server + '"') (Split-Path $server) 'Hidden' $out[0] $out[1]
+      # $id is the cmd.exe that holds the output files; it ends with the app and returns its exit code.
+      Write-Supervisor $id $server
+      $code = $null
+      try { $p = [Diagnostics.Process]::GetProcessById($id); $null = $p.Handle; $p.WaitForExit(); $code = $p.ExitCode } catch {}
+      $upSec = [int]([DateTime]::UtcNow - $began).TotalSeconds
+      if ($code -eq 0) { break }
+      if ($upSec -lt 30) { Write-AppLogLine 'error' 'app.supervisor' @{ result = 'start failed, not restarted'; exit = $code; upSec = $upSec }; break }
+      $cut = [DateTime]::UtcNow.AddMinutes(-30)
+      $restarts = @($restarts | Where-Object { $_ -ge $cut })
+      if ($restarts.Count -ge 3) { Write-AppLogLine 'error' 'app.supervisor' @{ result = 'gave up: 3 restarts in 30 minutes'; exit = $code; upSec = $upSec }; break }
+      $wait = 5 * [int][math]::Pow(3, $restarts.Count)
+      Write-AppLogLine 'warn' 'app.supervisor' @{ result = 'restarting'; exit = $code; upSec = $upSec; attempt = $restarts.Count + 1; waitSec = $wait }
+      $restarts += [DateTime]::UtcNow
+      Start-Sleep -Seconds $wait
+    }
+  } finally {
+    # Only our own file: a newer supervisor may have written its own since.
+    if ((Read-Supervisor).pid -eq $PID) { Remove-Item -LiteralPath $SupervisorFile -ErrorAction SilentlyContinue }
+  }
+}
+
+# Makes <releases>\<12 hex> from $Commit: git archive (committed files only), release.json, then
+# the locked packages, all in a temporary folder that becomes the copy only when it is complete.
+function New-Release([string]$Git, [string]$Commit, [string]$Dir) {
+  if (Test-Path -LiteralPath $Dir) { throw "$Dir exists but is not a finished copy of $Commit for $Root; remove it by hand and deploy again" }
+  New-Item -ItemType Directory -Force $ReleasesDir | Out-Null
+  $tmp = Join-Path $ReleasesDir ('.tmp-' + [guid]::NewGuid().ToString('N').Substring(0, 12))
+  $tar = "$tmp.tar"
+  New-Item -ItemType Directory $tmp | Out-Null
+  try {
+    & $Git -C $CodeRoot archive --format=tar -o $tar $Commit
+    if ($LASTEXITCODE -ne 0) { throw "git archive $Commit failed" }
+    & (Join-Path ([Environment]::SystemDirectory) 'tar.exe') -x -f $tar -C $tmp
+    if ($LASTEXITCODE -ne 0) { throw "tar could not unpack $tar" }
+    $info = [ordered]@{ commit = $Commit; dataRoot = [IO.Path]::GetFullPath($Root); created = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture) }
+    [IO.File]::WriteAllText((Join-Path $tmp 'release.json'), (ConvertTo-Json -InputObject $info), (New-Object Text.UTF8Encoding($false)))
+    Install-AppPackages (Join-Path $tmp 'settings-app')
+    # Antivirus may still be reading the new files for a moment; a folder rename waits for that.
+    for ($i = 1; ; $i++) {
+      try { [IO.Directory]::Move($tmp, $Dir); break } catch { if ($i -ge 10) { throw }; Start-Sleep -Seconds 1 }
+    }
+  } catch {
+    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    throw
+  } finally { Remove-Item -LiteralPath $tar -Force -ErrorAction SilentlyContinue }
+}
+
+# Keeps the 3 newest copies of this data folder, and always the current and the previous one.
+function Remove-OldReleases {
+  $ptr = Read-ReleasePointer
+  $keep = @(@($ptr.current.dir, $ptr.previous.dir) | Where-Object { $_ })
+  $mine = @(Get-ChildItem -LiteralPath $ReleasesDir -Directory | Where-Object { $_.Name -cmatch '^[0-9a-f]{12}\z' } | ForEach-Object {
+      try { $r = [IO.File]::ReadAllText((Join-Path $_.FullName 'release.json')) | ConvertFrom-Json } catch { return }
+      if (Test-SamePath $r.dataRoot $Root) { [pscustomobject]@{ dir = $_.FullName; created = "$($r.created)" } }
+    } | Sort-Object created -Descending)
+  foreach ($old in @($mine | Select-Object -Skip 3)) {
+    if (@($keep | Where-Object { Test-SamePath $_ $old.dir }).Count) { continue }
+    # A file still open is left for the next deploy.
+    Remove-Item -LiteralPath $old.dir -Recurse -Force -ErrorAction SilentlyContinue
+  }
+  # Temporary folders of builds that were cut off.
+  Get-ChildItem -LiteralPath $ReleasesDir -Directory -Filter '.tmp-*' | Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-1) } |
+    ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+# deploy: this checkout's HEAD becomes the running copy. The copy is made before anything stops;
+# then the app is restarted from it. When it does not come up, the app goes back to the copy that
+# ran before (or the checkout, before the first deploy) and the command fails.
+function Invoke-Deploy {
+  if ($Release) { throw 'deploy runs from the checkout (the data folder), not from a release copy' }
+  if ($Safe -and -not $env:DISCORD_RELEASES_DIR) { throw 'deploy in safe mode needs DISCORD_RELEASES_DIR (a test folder)' }
+  $lock = Enter-AppLock
+  try {
+    Update-SessionPath
+    $git = (Get-Command git -ErrorAction Stop).Source
+    $commit = "$(& $git -C $CodeRoot rev-parse HEAD)".Trim()
+    if ($LASTEXITCODE -ne 0 -or $commit -cnotmatch '^[0-9a-f]{40}\z') { throw 'deploy: git rev-parse HEAD failed' }
+    $short = $commit.Substring(0, 12)
+    $dir = Join-Path $ReleasesDir $short
+    if (-not (Test-ReleaseDir $dir $commit)) { New-Release $git $commit $dir }
+    $ptr = Read-ReleasePointer
+    $before = $null
+    if ($ptr -and $ptr.current -and (Test-ReleaseDir $ptr.current.dir $ptr.current.commit)) { $before = $ptr.current }
+    $backDir = $(if ($before) { [string]$before.dir } else { $CodeRoot })
+    if (-not (Stop-SettingsApp)) { throw "deploy: port $SettingsPort is held by another program; nothing was changed" }
+    $r = Start-AppFrom $dir
+    if ($r.ok) {
+      $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
+      Write-ReleasePointer ([ordered]@{ current = [ordered]@{ commit = $commit; dir = $dir }; previous = $before; deployedAt = $now })
+      Write-AppLogLine 'info' 'app.deploy' @{ commit = $short; previous = $(if ($before) { "$($before.commit)".Substring(0, 12) } else { 'checkout' }) }
+      Remove-OldReleases
+      Write-Host "Deployed $short (running from $dir)." -ForegroundColor Green
+      return
+    }
+    $null = Stop-SettingsApp
+    $back = Start-AppFrom $backDir
+    Write-AppLogLine 'error' 'app.rollback' @{ commit = $short; reason = $r.reason; back = $(if ($before) { "$($before.commit)".Substring(0, 12) } else { 'checkout' }); backUp = [bool]$back.ok }
+    throw "deploy of $short failed ($($r.reason)); went back to $backDir, which is $(if ($back.ok) { 'up' } else { 'NOT up either' }). Last lines of its stderr:`n$($r.stderr)"
+  } finally { Exit-AppLock $lock }
 }
 
 # Moves the last run's non-empty stdout/stderr to .1 (and .1 to .2) and returns the two files the
@@ -567,28 +836,55 @@ function Open-SettingsApp {
   Write-Host "Settings app: http://127.0.0.1:$SettingsPort (opened in your browser)" -ForegroundColor Green
 }
 
+# Stops the app that serves this data folder, and only that one (R-19: no longer every bun whose
+# command line looks like the app, which took staging copies down too). First its supervisor, so
+# nothing starts it again. Then the app is asked to stop with this folder's key, which no other
+# instance accepts; that also puts listen windows back to "mention first" (audit R-5: killed
+# outright, a channel inside a window keeps hearing every message until the app is back). What is
+# still running is killed only when it is this folder's: the cmd.exe the supervisor started the
+# app with (also an app that hangs before it listens), or the bun on this folder's port that wrote
+# this folder's settings.pid. True when the port is free afterwards.
 function Stop-SettingsApp {
-  # Ask the app to put listen windows back to "mention first" before it goes (audit R-5): killed
-  # outright, a channel inside a window keeps hearing every message until the app is back.
-  if ((Test-SettingsApp) -and (Test-Path $KeyFile)) {
-    try {
-      $key = ([IO.File]::ReadAllText($KeyFile)).Trim()
-      $null = Invoke-WebRequest -Uri "http://127.0.0.1:$SettingsPort/internal/shutdown" -Method Post -Headers @{ 'x-settings-key' = $key } -UseBasicParsing -TimeoutSec 5
-      for ($i = 0; $i -lt 20 -and (Test-SettingsApp); $i++) { Start-Sleep -Milliseconds 250 }
-    } catch { Write-Host 'The settings app did not answer the shutdown request; stopping it anyway.' -ForegroundColor Yellow }
-  }
-  $procs = @(Get-CimInstance Win32_Process -Filter "Name='bun.exe'" | Where-Object { $_.CommandLine -like '*settings-app*server.ts*' })
-  $killed = @()
-  # No 2> on taskkill: under 'Stop', PS 5.1 turns a redirected stderr line into a thrown error.
-  foreach ($p in $procs) { $null = & taskkill.exe /PID $p.ProcessId /T /F; if ($LASTEXITCODE -eq 0) { $killed += [int]$p.ProcessId } }
-  # Killed outright = no stop line of their own: say who did it. This kills every app process,
-  # a staging copy too (R-19), which is how an outage can come from another session's command.
-  if ($killed.Count) {
-    $me = Get-CimInstance Win32_Process -Filter "ProcessId=$PID" -ErrorAction SilentlyContinue
-    $parent = if ($me) { Get-CimInstance Win32_Process -Filter "ProcessId=$($me.ParentProcessId)" -ErrorAction SilentlyContinue } else { $null }
-    Write-AppLogLine 'warn' 'app.killed' @{ source = 'discord-bot.ps1 settings-stop'; pids = $killed; caller = "$($parent.Name) (pid $($me.ParentProcessId))" }
-  }
-  Write-Host "Stopped settings app ($($procs.Count) process)."
+  $lock = Enter-AppLock
+  try {
+    $launcher = Stop-Supervisor
+    $wasUp = Test-SettingsApp
+    if ($wasUp -and (Test-Path $KeyFile)) {
+      try {
+        $key = ([IO.File]::ReadAllText($KeyFile)).Trim()
+        $null = Invoke-WebRequest -Uri "http://127.0.0.1:$SettingsPort/internal/shutdown" -Method Post -Headers @{ 'x-settings-key' = $key } -UseBasicParsing -TimeoutSec 5
+        for ($i = 0; $i -lt 40 -and (Test-SettingsApp); $i++) { Start-Sleep -Milliseconds 250 }
+      } catch { Write-Host 'The settings app did not accept the shutdown request.' -ForegroundColor Yellow }
+    }
+    $killed = @()
+    # No 2> on taskkill: under 'Stop', PS 5.1 turns a redirected stderr line into a thrown error.
+    if ($launcher -and (Get-Process -Id $launcher.ProcessId -ErrorAction SilentlyContinue)) {
+      $killed += @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($launcher.ProcessId)" -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'bun.exe' } | ForEach-Object { [int]$_.ProcessId })
+      $null = & taskkill.exe /PID $launcher.ProcessId /T /F
+    }
+    $app = Get-AppListener
+    if ($app) {
+      $mine = Read-PidFile $AppPidFile
+      if ([int]$app.ProcessId -ne $mine) {
+        Write-Host "Port $SettingsPort is held by bun pid $($app.ProcessId), which is not this folder's settings app (its settings.pid says $mine); left running." -ForegroundColor Yellow
+        return $false
+      }
+      $null = & taskkill.exe /PID $app.ProcessId /T /F
+      $killed += [int]$app.ProcessId
+    }
+    if ($killed.Count) {
+      # Killed outright = no stop line of its own: say who did it.
+      $me = Get-CimInstance Win32_Process -Filter "ProcessId=$PID" -ErrorAction SilentlyContinue
+      $parent = if ($me) { Get-CimInstance Win32_Process -Filter "ProcessId=$($me.ParentProcessId)" -ErrorAction SilentlyContinue } else { $null }
+      Write-AppLogLine 'warn' 'app.killed' @{ source = 'discord-bot.ps1 settings-stop'; pids = @($killed | Select-Object -Unique); caller = "$($parent.Name) (pid $($me.ParentProcessId))" }
+      foreach ($k in $killed) { Wait-Process -Id $k -Timeout 10 -ErrorAction SilentlyContinue }
+    }
+    $free = $null -eq (Get-AppListener)
+    if (-not $free) { Write-Host 'The settings app is still on its port.' -ForegroundColor Yellow }
+    elseif ($killed.Count) { Write-Host "Settings app killed (pid $($killed -join ', '))." }
+    elseif ($wasUp) { Write-Host 'Settings app stopped.' }
+    $free
+  } finally { Exit-AppLock $lock }
 }
 
 function Set-Autostart([bool]$On) {
@@ -598,7 +894,9 @@ function Set-Autostart([bool]$On) {
   # in the current folder or earlier on PATH, and this shortcut runs at every sign-in (audit R-21).
   # SystemDirectory comes from Windows itself (not PATH or env), and $PSHOME would be pwsh 7's folder there.
   $lnk.TargetPath = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
-  $lnk.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`" boot"
+  # The checkout's own script, also when a release copy's script (the app's toggle) writes it: boot
+  # then starts whichever copy is current, and a copy removed by a later deploy is never the target.
+  $lnk.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$(Join-Path $Root 'discord-bot.ps1')`" boot"
   $lnk.WorkingDirectory = $Root
   $lnk.WindowStyle = 7 # minimized
   $lnk.Description = 'Start the Discord coordinator settings app (and bot)'
@@ -763,7 +1061,9 @@ switch ($Command) {
   'settings'      { Open-SettingsApp }
   'settings-start' { Start-SettingsApp } # app only: never starts the bot, opens no browser
   'oauth-setup'    { Set-OAuthSecret }
-  'settings-stop' { Stop-SettingsApp }
+  'settings-stop' { if (-not (Stop-SettingsApp)) { exit 1 } }
+  'deploy'        { Invoke-Deploy }
+  'supervise'     { Invoke-Supervisor } # internal: started hidden by settings-start, boot and deploy
   'boot' {
     Start-SettingsApp
     if ($Config.autoStartBot) { $env:DISCORD_BOT_NONINTERACTIVE = '1'; Start-Bot }

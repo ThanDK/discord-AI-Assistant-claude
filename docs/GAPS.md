@@ -58,10 +58,11 @@
    - audit log ไม่ตาม `SETTINGS_ROOT`
    - topic ไม่จำกัดความยาว
 5. **devlog (ROADMAP 1.1 ส่วน log ทำแล้ว) ที่ยังขาด:**
-   - **ยังไม่มี supervisor:** แอปที่ล้ม (uncaught exception / unhandled rejection = exit 1 แบบเดิมของ Bun 1.4.4) ยังดับจนกว่าจะมีคนเปิดใหม่ ตอนนี้แค่มีร่องรอยใน `logs/app-<วัน>.jsonl` + `logs/app-stderr.1.log` · ส่วนที่เหลือของ 1.1 ตามลำดับ = release copy + rollback → แก้ R-19 → supervisor (ทำหลังสุด เพราะยังไม่มีหลักฐานว่าแอป crash: ตรวจ 2026-11-04 ไม่มี stop/crash ตั้งแต่เริ่ม devlog และไม่มี bun crash ใน Windows Application log 2 วัน)
+   - **supervisor (ROADMAP 1.1 ทำแล้ว):** `discord-bot.ps1 supervise` เปิดแอปใหม่เมื่อแอปจบด้วย exit ≠ 0 หลังขึ้นมาแล้ว ≥ 30 วินาที สูงสุด 3 ครั้งใน 30 นาที (รอ 5/15/45 วินาที) · ที่ยังขาด: ตัว supervisor เองไม่มีใครดูแล (ถ้ามันตาย แอปยังรันต่อแต่ไม่มีคนเปิดใหม่ถ้าล้มภายหลัง), staging ไม่มี supervisor (ตั้งใจ), แอปที่ค้างโดยยังไม่ฟังพอร์ตหยุดด้วย `settings-stop` ไม่ได้ (ระบุตัวจาก pid file + พอร์ตเท่านั้น)
+   - **release copy (ROADMAP 1.1 ทำแล้ว):** `deploy` ส่งเฉพาะสิ่งที่ commit แล้ว (ตั้งใจ) · hook ของบอต (guard/audit/notify) ยังรันจาก checkout ของโฟลเดอร์ข้อมูล เพราะ guard หาไฟล์ข้อมูลจากที่อยู่ของตัวเอง และการเปลี่ยน path ของ hook ต้องรีสตาร์ตบอต → ย้ายใน S3 (ROADMAP 1.2) · สำเนาแต่ละชุดติดตั้ง `node_modules` ของตัวเอง (เก็บ 3 ชุดล่าสุด)
    - `logs/app-stdout.log` / `app-stderr.log` ไม่มีเพดานขนาดระหว่างแอปรัน (หมุนเป็น `.1` `.2` ตอนเริ่มเท่านั้น) · เก็บเฉพาะเมื่อเริ่มผ่าน `discord-bot.ps1` (staging ใช้ redirect ของตัวเอง)
    - การกันความลับ = ออกแบบให้ event มีแต่ field ที่เลือกเอง + `redact()` (ชื่อ field, รูปแบบ token, พารามิเตอร์ URL, string ทึบยาว ≥ 20 ที่มีตัวเลข หรือ ≥ 32) · ความลับรูปแบบอื่นที่สั้นกว่าและอยู่ใน field ชื่อธรรมดาจะไม่ถูกจับ (เช่น ข้อความ error ของไลบรารีที่ยกค่าลับมา) · เทสต์ครอบคลุมทุกความลับที่แอปนี้มีจริง
-   - `settings-stop` ยังฆ่าทุกโปรเซสของแอปรวม staging (R-19) แต่ตอนนี้เขียน `app.killed` (pid + ผู้เรียก) ลง devlog ของ production · `tests\restart-check.ps1` เรียก `settings-stop` ด้วย · แก้เป็นขั้นที่ 2 ของ 1.1: หยุดเฉพาะตัวที่ระบุด้วย pid file หรือ port ไม่ใช่รูปแบบ command line
+   - ~~`settings-stop` ฆ่าทุกโปรเซสของแอปรวม staging (R-19)~~ **แก้แล้ว (ROADMAP 1.1):** หยุดเฉพาะแอปของโฟลเดอร์นั้น (ขอให้หยุดด้วย key ของโฟลเดอร์ ซึ่งแอปอื่นไม่รับ · ฆ่าเฉพาะเมื่อยังฟังพอร์ตของโฟลเดอร์และ pid ตรงกับ `.local/settings.pid`) · `tests\release-test.ps1` ตรวจว่า staging ไม่ดับ
 4. **ค่าที่ยัง hard-code และยังไม่อยู่ใน schema:** เวลาตรวจ tunnel 20 วินาที + backoff, เวลารอ URL ของ tunnel, อายุ OAuth tx 10 นาที (2 ที่ต้องตรงกัน)
 
 ## การใช้งาน / UI
