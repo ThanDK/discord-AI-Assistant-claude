@@ -15,6 +15,7 @@ import * as auth from './lib/auth'
 import { botUser, guildChannels, sendDM, userInfo, usersInfo } from './lib/discord'
 import { disableTunnel, enableTunnel, publicHost, publicOrigin, rotateTunnel, tunnelState } from './lib/tunnel'
 import { runScript } from './lib/script'
+import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
 import { adminLog, readAdminLog, readAuditLog } from './lib/logs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
@@ -52,6 +53,8 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Strict-Transport-Security': 'max-age=31536000',
 }
 
+const redirectTo = (location: string, extra: Record<string, string> = {}) =>
+  new Response(null, { status: 302, headers: { ...SECURITY_HEADERS, Location: location, ...extra } })
 const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', ...extra } })
 
@@ -77,9 +80,18 @@ function authorized(s: auth.Session, local: boolean): boolean {
   return readConfig().owners.includes(s.userId)
 }
 
+// The stable public address the owner registered as a Discord redirect (e.g. a Tailscale Funnel
+// https://<machine>.<tailnet>.ts.net). Quick Tunnel addresses change, so they can't host OAuth.
+function oauthBase(): string | null {
+  const v = String(readConfig().oauthBaseUrl ?? '')
+  try { const u = new URL(v); return u.protocol === 'https:' && u.origin === v ? v : null } catch { return null }
+}
+
 function hostAllowed(req: Request): boolean {
   const host = req.headers.get('host') ?? ''
   if (LOCAL_HOSTS.includes(host)) return true
+  const ob = oauthBase()
+  if (ob && host === new URL(ob).host) return true
   const ph = publicHost()
   return !!ph && host === ph
 }
@@ -89,7 +101,7 @@ function hostAllowed(req: Request): boolean {
 function mutationAllowed(ctx: Ctx): boolean {
   if (ctx.req.headers.get('x-requested-with') !== 'settings-app') return false
   const origin = ctx.req.headers.get('origin')
-  return !!origin && [LOCAL_ORIGIN, `http://localhost:${PORT}`, publicOrigin()].includes(origin)
+  return !!origin && [LOCAL_ORIGIN, `http://localhost:${PORT}`, publicOrigin(), oauthBase()].includes(origin)
 }
 
 const baseUrl = (ctx?: Ctx) => (ctx?.local ? LOCAL_ORIGIN : publicOrigin() ?? LOCAL_ORIGIN)
@@ -250,6 +262,12 @@ async function fullState(ctx: Ctx) {
     hooks: Object.fromEntries(Object.entries(HOOKS).map(([k, h]) => [k, { label: h.label, on: hookState(settings)[k] }])),
     lockdown: lockdownState(),
     remote: { enabled: cfg.remoteAccess, emails: remoteEmails(cfg), ...tunnelState() },
+    oauth: {
+      ...oauthStatus(),
+      baseUrl: oauthBase(),
+      // Exactly what the owner registers under OAuth2 → Redirects in the Discord Developer Portal.
+      redirectUris: [`http://localhost:${PORT}${CALLBACK_PATH}`, ...(oauthBase() ? [oauthBase() + CALLBACK_PATH] : [])],
+    },
     notify: cfg.notify,
     safe: SAFE,
     autostart: autostartEnabled(),
@@ -468,6 +486,47 @@ async function handleAuth(ctx: Ctx): Promise<Response | null> {
   const { req, url } = ctx
   const route = `${req.method} ${url.pathname}`
 
+  // ---- Login with Discord (OAuth2 + PKCE, lib/oauth.ts) ----
+  // Only where the redirect is registered: this PC as http://localhost:<port>, or the stable
+  // public address. GETs by design (browser redirects); CSRF is covered by state + the tx cookie.
+  const base = ctx.local ? `http://localhost:${PORT}` : oauthBase() && url.origin === oauthBase() ? oauthBase()! : null
+  if (route === 'GET /auth/methods') return json({ discord: oauthReady() && !!base })
+  if (route === 'GET /auth/discord/start') {
+    if (!auth.allow(`oauth-ip:${ctx.ip}`, 20, 600_000)) return redirectTo('/?login=slow')
+    if (!base) return redirectTo('/?login=failed')
+    // The tx cookie must be set on the same host Discord sends the browser back to.
+    if (ctx.local && req.headers.get('host') !== `localhost:${PORT}`) return redirectTo(`http://localhost:${PORT}/auth/discord/start`)
+    try {
+      const { txId, url: to } = await startLogin(base + CALLBACK_PATH)
+      return redirectTo(to, { 'Set-Cookie': `${TX_COOKIE}=${txId}; Path=/auth/discord; HttpOnly; SameSite=Lax; Max-Age=600${base.startsWith('https:') ? '; Secure' : ''}` })
+    } catch (e) {
+      console.error(`oauth start: ${(e as Error).message}`)
+      return redirectTo('/?login=failed')
+    }
+  }
+  if (route === 'GET /auth/discord/callback') {
+    const clearTx = `${TX_COOKIE}=; Path=/auth/discord; HttpOnly; SameSite=Lax; Max-Age=0`
+    if (!auth.allow(`oauth-ip:${ctx.ip}`, 20, 600_000)) return redirectTo('/?login=slow', { 'Set-Cookie': clearTx })
+    if (!base) return redirectTo('/?login=failed', { 'Set-Cookie': clearTx })
+    let userId: string
+    try {
+      userId = await finishLogin(auth.readCookie(req.headers.get('cookie'), TX_COOKIE), url)
+    } catch (e) {
+      console.error(`oauth callback: ${(e as Error).message}`)
+      return redirectTo('/?login=failed', { 'Set-Cookie': clearTx })
+    }
+    if (!readConfig().owners.includes(userId)) {
+      adminLog(userId, 'เข้าสู่ระบบด้วย Discord ไม่สำเร็จ (ไม่ใช่ owner)', `IP ${ctx.ip}`)
+      return redirectTo('/?login=denied', { 'Set-Cookie': clearTx })
+    }
+    const token = auth.createSession(userId, 'discord-oauth', ctx.ip, req.headers.get('user-agent') ?? '')
+    adminLog(userId, 'เข้าสู่ระบบ', `Discord OAuth · ${ctx.local ? 'บนคอมนี้' : 'ผ่านอินเทอร์เน็ต'} · IP ${ctx.ip}`)
+    const headers = new Headers({ ...SECURITY_HEADERS, Location: '/' })
+    headers.append('Set-Cookie', auth.sessionCookie(token, base.startsWith('https:')))
+    headers.append('Set-Cookie', clearTx)
+    return new Response(null, { status: 302, headers })
+  }
+
   if (!route.startsWith('POST /auth/')) return null
   if (!mutationAllowed(ctx)) return json({ error: 'คำขอไม่ถูกต้อง' }, 403)
   const body: any = await req.json().catch(() => ({}))
@@ -634,6 +693,20 @@ async function handleApi(ctx: Ctx): Promise<Response> {
       else await disableTunnel()
       log(enabled ? 'เปิดการเข้าถึงจากทุกที่' : 'ปิดการเข้าถึงจากทุกที่')
       return json({ ok: true, remote: tunnelState() })
+    }
+    case 'PUT oauth': {
+      const v = String(body.baseUrl ?? '').trim().replace(/\/+$/, '')
+      if (v) {
+        let u: URL
+        try { u = new URL(v) } catch { throw new HttpError(400, 'ที่อยู่ไม่ถูกต้อง') }
+        if (u.protocol !== 'https:' || u.origin !== v) throw new HttpError(400, 'ต้องเป็น https://ชื่อโฮสต์ อย่างเดียว (ไม่มี path) เช่น https://my-pc.tail1234.ts.net')
+        if (/\.trycloudflare\.com$/i.test(u.hostname)) throw new HttpError(400, 'ที่อยู่ Quick Tunnel เปลี่ยนทุกครั้ง ใช้เป็น redirect ของ Discord ไม่ได้')
+      }
+      const cfg = readConfig()
+      cfg.oauthBaseUrl = v || undefined
+      writeConfig(cfg)
+      log('ตั้งที่อยู่สำหรับ Login with Discord', v || 'ลบ')
+      return json({ ok: true, baseUrl: oauthBase() })
     }
     case 'PUT remote-emails': {
       const list = [...new Set((Array.isArray(body.emails) ? body.emails : []).map((e: unknown) => String(e).trim().toLowerCase()).filter(Boolean))] as string[]

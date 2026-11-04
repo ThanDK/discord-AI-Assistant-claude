@@ -22,7 +22,7 @@
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'settings', 'settings-start', 'settings-stop', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status')]
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'settings', 'settings-start', 'settings-stop', 'oauth-setup', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status')]
   [string]$Command = 'status'
 )
 
@@ -382,6 +382,20 @@ function Set-Autostart([bool]$On) {
   $lnk.Save()
 }
 
+function Set-OAuthSecret {
+  # The Discord application's OAuth2 Client Secret for "Login with Discord". Typed here, hidden,
+  # and stored only in the owner-only .local folder: it never goes through a chat or into git.
+  Write-Host 'Discord Developer Portal -> your application -> OAuth2 -> Client Secret (Reset Secret if you never copied it).'
+  $secure = Read-Host -AsSecureString 'Paste the Client Secret (input is hidden)'
+  $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+  try { $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+  if ($plain -notmatch '^[A-Za-z0-9_-]{20,64}$') { throw 'That does not look like a Discord client secret (20-64 letters, digits, - or _).' }
+  $dir = Join-Path $Root '.local'
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  [IO.File]::WriteAllText((Join-Path $dir 'discord-oauth-secret'), $plain, (New-Object Text.UTF8Encoding $false))
+  Write-Host 'Saved to .local\discord-oauth-secret (owner-only folder, git-ignored). Login with Discord is ready once the redirect is registered.' -ForegroundColor Green
+}
+
 function Find-Cloudflared {
   $c = Get-Command cloudflared -ErrorAction SilentlyContinue
   if ($c) { return $c.Source }
@@ -460,6 +474,7 @@ switch ($Command) {
   'state'   { Get-BotState }
   'settings'      { Open-SettingsApp }
   'settings-start' { Start-SettingsApp } # app only: never starts the bot, opens no browser
+  'oauth-setup'    { Set-OAuthSecret }
   'settings-stop' { Stop-SettingsApp }
   'boot' {
     Start-SettingsApp

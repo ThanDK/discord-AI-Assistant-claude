@@ -588,8 +588,16 @@ const PAGES = {
 
   access() {
     const N = S.notify
+    const O = S.oauth
     return html`
     ${remoteCard(true)}
+    <div class="card"><div class="card-head"><h2>เข้าสู่ระบบด้วย Discord</h2><span class="grow"></span>${O.clientId && O.secretSet ? html`<span class="pill on">พร้อมใช้</span>` : html`<span class="pill off">ยังไม่ได้ตั้งค่า</span>`}</div><div class="card-body stack">
+      <p class="hint" style="margin:0">ปุ่ม "เข้าสู่ระบบด้วย Discord" ใช้ OAuth2 ของ Discord (PKCE) แทนการพิมพ์ชื่อแล้วรอลิงก์ทาง DM · ต้องลงทะเบียนที่อยู่ด้านล่างใน Discord Developer Portal → แอป → OAuth2 → Redirects ให้ตรงทุกตัวอักษร</p>
+      ${notice(O.secretSet ? 'ok' : 'warn', O.secretSet ? 'ตั้ง Client Secret แล้ว (เก็บในเครื่องนี้ ไม่ขึ้น git)' : 'ยังไม่มี Client Secret: ดับเบิลคลิก setup-discord-login.cmd บนคอมที่รันบอต แล้ววาง Client Secret จาก Developer Portal → OAuth2')}
+      <div class="field"><span class="field-label">Redirect ที่ต้องลงทะเบียน</span>${O.redirectUris.map(u => html`<div class="url-box"><span class="mono grow">${u}</span><button class="icon-btn" data-action="copy" data-text="${u}" title="คัดลอก" aria-label="คัดลอก">${icon('copy')}</button></div>`)}</div>
+      <div class="field"><label for="oauth-base">ที่อยู่ถาวรสำหรับเข้าจากข้างนอก</label><span class="hint">เช่น https://my-pc.tail1234.ts.net (Tailscale Funnel) · ที่อยู่ Quick Tunnel เปลี่ยนทุกครั้งจึงใช้ไม่ได้ · เว้นว่าง = ใช้ได้เฉพาะบนคอมนี้</span>
+        <div class="input-row"><input type="url" id="oauth-base" value="${O.baseUrl ?? ''}" placeholder="https://..." autocomplete="off" spellcheck="false"><button type="button" class="btn" data-action="save-oauth-base">${icon('check')}บันทึก</button></div></div>
+    </div></div>
     <div class="card"><div class="card-head"><h2>การแจ้งเตือนทาง DM</h2><span class="badge dev">มีผลทันที</span></div><div class="card-body">
       <p class="hint" style="margin:0 0 4px">ส่งถึง owner ทุกคน · ลิงก์เข้าสู่ระบบที่กดขอเองจะส่งเสมอ</p>
       <label class="switch-row"><span><b>บอตออนไลน์</b><span class="hint">พร้อมลิงก์เข้าแอป ส่งทุกครั้งที่บอตเริ่มหรือรีสตาร์ต</span></span>${toggle({ change: 'notify', id: 'n-online', on: N.online })}</label>
@@ -723,20 +731,32 @@ function showLogin(reason) {
     slow: 'เข้าบ่อยเกินไป รอสักครู่แล้วลองใหม่',
     key: 'key ของคอมนี้ถูกเปลี่ยนแล้ว เปิดแอปใหม่ผ่าน settings.cmd หรือเข้าสู่ระบบด้วย Discord',
     out: 'ออกจากระบบแล้ว',
+    denied: 'บัญชี Discord นี้ไม่ใช่ owner ของบอต ให้ owner เพิ่มคุณที่หน้า "ผู้ใช้" ก่อน',
+    failed: 'เข้าสู่ระบบด้วย Discord ไม่สำเร็จ ลองใหม่อีกครั้ง หรือขอลิงก์ทาง DM ด้านล่าง',
   }[reason]
   document.title = 'เข้าสู่ระบบ · ตั้งค่าบอต'
+  // "Login with Discord" (OAuth) when this address is registered for it; the DM link stays as
+  // the fallback until OAuth is set up everywhere.
   $('#app').innerHTML = frag(html`<div class="login"><div class="card login-card">
     <div class="login-logo">${icon('bot')}</div>
     <h1>แอปตั้งค่าบอต</h1>
     <p class="muted" style="margin:0">สำหรับ owner ของบอตเท่านั้น</p>
     ${msg ? notice(reason === 'out' ? 'info' : 'warn', msg) : ''}
-    <form class="login-form" data-submit="login">
-      <input type="text" id="login-who" placeholder="ชื่อผู้ใช้ Discord หรือ User ID" autocomplete="username" autocapitalize="off" spellcheck="false" required>
-      <button type="submit" class="btn discord">${icon('message')}เข้าสู่ระบบด้วย Discord</button>
-    </form>
-    <div id="login-result"></div>
-    <p class="hint">บอตจะส่งลิงก์เข้าสู่ระบบไปที่ DM ของคุณใน Discord · ใช้ได้ครั้งเดียว ภายใน 15 นาที</p>
+    <div class="login-form" id="oauth-login" hidden><a class="btn discord" href="/auth/discord/start">${icon('message')}เข้าสู่ระบบด้วย Discord</a>
+      <p class="hint" style="margin:0">Discord ยืนยันว่าเป็นบัญชีของคุณ แอปตรวจแค่ว่าเป็น owner หรือไม่</p></div>
+    <details class="advanced" id="dm-login"><summary>หรือขอลิงก์เข้าสู่ระบบทาง DM</summary>
+      <form class="login-form" data-submit="login" style="margin-top:10px">
+        <input type="text" id="login-who" placeholder="ชื่อผู้ใช้ Discord หรือ User ID" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+        <button type="submit" class="btn">${icon('message')}ส่งลิงก์ไปที่ DM</button>
+      </form>
+      <div id="login-result"></div>
+      <p class="hint">บอตจะส่งลิงก์ไปที่ DM ของคุณใน Discord · ใช้ได้ครั้งเดียว ภายใน 15 นาที</p>
+    </details>
   </div></div>`)
+  fetch('/auth/methods').then(r => r.json()).then(m => {
+    if (m.discord) $('#oauth-login').hidden = false
+    else $('#dm-login').open = true
+  }).catch(() => { const d = $('#dm-login'); if (d) d.open = true })
 }
 
 // ---------- actions ----------
@@ -990,6 +1010,12 @@ const ACTIONS = {
     setTimeout(() => reload().catch(() => {}), 7000)
   },
 
+  async 'save-oauth-base'() {
+    await api('PUT', '/api/oauth', { baseUrl: $('#oauth-base').value.trim() })
+    toast('บันทึกแล้ว อย่าลืมเพิ่ม redirect ใหม่ใน Discord Developer Portal', 'ok')
+    await reload()
+  },
+
   async 'save-remote-emails'() {
     const emails = $('#remote-emails').value.split(/[,\s]+/).map(s => s.trim()).filter(Boolean)
     const r = await withCutoffConfirm('PUT', '/api/remote-emails', { emails }, 'เปลี่ยนด่านอีเมลของ Cloudflare?')
@@ -1190,14 +1216,16 @@ async function boot() {
     return
   }
   const keyMatch = location.hash.match(/k=([0-9a-f]+)/)
-  if (keyMatch) history.replaceState(null, '', '/') // keep the key out of the address bar and history
+  // ?login=denied|failed|slow comes back from the Discord login callback.
+  const reason = new URLSearchParams(location.search).get('login')
+  if (keyMatch || reason) history.replaceState(null, '', '/') // keep the key out of the address bar and history
   if (keyMatch) {
     try { await api('POST', '/auth/key', { key: keyMatch[1] }) } catch (e) { toast(e.message, 'danger') }
   }
   try {
     ME = await api('GET', '/api/me')
   } catch {
-    showLogin()
+    showLogin(['denied', 'failed', 'slow'].includes(reason) ? reason : undefined)
     return
   }
   try {
