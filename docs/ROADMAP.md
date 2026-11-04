@@ -86,11 +86,15 @@ The owner lets the work run unattended on the dev PC, coordinated by one Claude 
 - use multi-agent reviews outside 1.6
 - add a dependency that does not fully pass HANDOFF rule 7. A dependency that passes is recorded in `docs/VERSIONS.md`.
 
-**Quota:**
-- The production bot shares this Max quota.
-- The coordinator checks usage before starting each item.
-- If the 5-hour window is above 80%, it waits for the reset.
-- At 60% of the weekly limit, it starts no new item.
+**Quota** (owner, 2026-11-04). The production bot shares this Max quota.
+
+The 5-hour window is watched by the coordinator only. The working session never stops for it by itself.
+- **Normal:** the coordinator checks about every 20 minutes. From 80% it checks more often.
+- **At about 92%:** the coordinator tells the working session to commit its current work and keep HANDOFF's "next step" exact.
+- **At about 98%:** the coordinator stops the working session after it commits. It records how to resume, waits for the reset, then sends the resume message. The last 2% is kept for the coordinator to do this.
+- **When the owner is back:** the owner decides instead.
+
+The weekly limit: at 60%, no new item starts.
 
 **A question only an owner can answer:**
 1. Take the safest reversible option.
