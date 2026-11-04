@@ -100,7 +100,7 @@ export function render() {
   const skipped = skippedTriggers()
   return html`
   ${S.channelError ? notice('danger', `อ่านรายชื่อห้องไม่สำเร็จ: ${S.channelError}`) : ''}
-  <div class="card"><div class="card-head"><h2>ห้องในเซิร์ฟเวอร์</h2><span class="badge dev">มีผลทันที</span></div><div class="card-body">
+  <div class="card"><div class="card-head"><h2>ห้องในเซิร์ฟเวอร์</h2></div><div class="card-body">
     <p class="hint card-lead">ห้องที่เปิด บอตรับข้อความจากคนที่ได้รับอนุญาต (รวม thread ในห้องนั้น) · ถ้ามีคนสั่งให้อ่านย้อนหลัง บอตอ่านได้ 100 ข้อความล่าสุดของ<b>ทุกคน</b>ในห้อง</p>
     ${Object.entries(groups).map(([cat, list]) => html`<div class="group-label">${cat}</div>${list.map(c => {
       const who = c.allowFrom.length ? c.allowFrom.map(nameOf).join(', ') : 'ทุกคนในห้อง'

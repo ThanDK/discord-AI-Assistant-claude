@@ -11,7 +11,7 @@ import { cutoffText } from '../../settings-app/lib/settings/cutoff'
 import { broadRules, broadWhy } from '../../settings-app/lib/rules'
 import { defaults } from '../../settings-app/lib/settings/leaves'
 import { frag } from '../../settings-app/public/js/core/html.js'
-import { groupsOf, leavesOf, widgetOf, WIDGETS } from '../../settings-app/public/js/forms/schema.js'
+import { badgesOf, groupsOf, leavesOf, widgetOf, WIDGETS } from '../../settings-app/public/js/forms/schema.js'
 import { createStore } from '../../settings-app/public/js/forms/store.js'
 import { renderField, renderGroup } from '../../settings-app/public/js/forms/render.js'
 import { pageOfGroup, saveMessage } from '../../settings-app/public/js/forms/placement.js'
@@ -55,12 +55,11 @@ describe('every setting in the schema renders', () => {
     expect(w('system.settingsPort')).toBe('locked')
     expect(w('workspace.profiles')).toBe('locked')
   })
-  test('each field has its wrapper, input, badges and reset; locked ones are read-only with the reason', () => {
+  test('each field has its wrapper, input and reset; locked ones are read-only with the reason', () => {
     const s = store()
     for (const l of s.leaves()) {
       const out = field(s, l.path)
       expect(out).toContain(`data-field-wrap="${l.path}"`)
-      expect(out).toContain('class="fbadges"')
       if (l.meta.locked) {
         expect(out).not.toContain(`data-field="${l.path}"`)
         expect(out).toContain(l.meta.locked)
@@ -71,12 +70,39 @@ describe('every setting in the schema renders', () => {
       }
     }
   })
-  test('restart and risk badges come from x-restart / x-risk', () => {
+  test('labels come from x-restart / x-risk and say only what the owner must do or will be asked', () => {
     const s = store()
     expect(field(s, 'bot.model')).toContain('มีผลหลังรีสตาร์ตบอต')
     expect(field(s, 'remote.enabled')).toContain('ต้องยืนยันก่อนบันทึก')
     expect(field(s, 'remote.enabled')).toContain('ที่อยู่สาธารณะเปลี่ยน')
-    expect(field(s, 'listen.pollSeconds')).toContain('มีผลทันที')
+    expect(field(s, 'system.settingsPort')).toContain('ล็อกไว้')
+    expect(field(s, 'system.settingsPort')).toContain('แก้ได้เฉพาะบนคอม')
+    expect(badgesOf({ restart: 'app', risk: 'low', scope: 'app' }).map(([t]: string[]) => t)).toEqual(['มีผลหลังเปิดแอปใหม่'])
+    // A setting that applies at once and asks nothing has no labels at all, and no empty row.
+    expect(badgesOf({ restart: 'live', risk: 'low', scope: 'app' })).toEqual([])
+    expect(field(s, 'notify.online')).not.toContain('fbadges')
+    for (const l of s.leaves()) for (const gone of ['ทั้งแอป', 'ต่อ workspace', 'มีผลทันที', 'เสี่ยงต่ำ', 'เสี่ยงปานกลาง']) expect(badgesOf(l.meta).map(([t]: string[]) => t)).not.toContain(gone)
+  })
+  test('the fields on the page carry 8 labels', () => {
+    const s = store()
+    expect(FIELDS.flatMap(p => badgesOf(s.leaf(p)!.meta).map(([t]: string[]) => `${p}: ${t}`))).toEqual([
+      'bot.effort: มีผลหลังรีสตาร์ตบอต', 'bot.model: มีผลหลังรีสตาร์ตบอต', 'bot.permissionMode: มีผลหลังรีสตาร์ตบอต',
+      'director.memoryRepo: ต้องยืนยันก่อนบันทึก',
+      'remote.emails: ที่อยู่สาธารณะเปลี่ยน', 'remote.emails: ต้องยืนยันก่อนบันทึก',
+      'remote.enabled: ที่อยู่สาธารณะเปลี่ยน', 'remote.enabled: ต้องยืนยันก่อนบันทึก',
+    ])
+  })
+  test('hiding the labels changes nothing the risk gate asks', () => {
+    const a = (path: string, to: unknown): Applied => ({ path, from: undefined, to, leaf: LEAF.get(path)! })
+    for (const [path, to] of [['remote.enabled', true], ['remote.emails', ['a@b.co']], ['director.memoryRepo', 'o/r'], ['bot.model', 'fable'], ['logs.auditRetentionDays', 7]] as const) {
+      expect(() => riskGate([a(path, to)], { gate: true, local: true })).toThrow()
+      expect(() => riskGate([a(path, to)], { gate: true, local: true, confirm: [path] })).not.toThrow()
+    }
+    // logs.debug on: only from this PC, asked first, whatever the field shows.
+    expect(() => riskGate([{ ...a('logs.debug', true), from: false }], { gate: true, local: false, confirm: ['logs.debug'] })).toThrow()
+    expect(() => riskGate([{ ...a('logs.debug', true), from: false }], { gate: true, local: true })).toThrow()
+    expect(() => riskGate([{ ...a('logs.debug', true), from: false }], { gate: true, local: true, confirm: ['logs.debug'] })).not.toThrow()
+    expect(() => riskGate([{ ...a('logs.debug', false), from: true }], { gate: true, local: false })).not.toThrow()
   })
   test('a value from Discord or a file is escaped, never markup', () => {
     const s = store()

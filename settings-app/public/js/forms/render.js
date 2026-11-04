@@ -1,4 +1,4 @@
-// Turns schema leaves into form fields. Every field shows its badges (restart, risk, scope), a
+// Turns schema leaves into form fields. Every field shows its badges (when any), a
 // reset-to-default button, a dirty marker, the error of the last save, a value the file holds
 // that failed validation and a value someone saved while the edit was open. Pure: returns
 // html`` fragments; DOM work is in save.js.
@@ -82,9 +82,10 @@ export function renderField(store, leaf, opts = {}) {
   const err = store.errorOf(path)
   const bad = store.invalidOf(path)
   const meanwhile = store.savedMeanwhile(path)
+  const badges = badgesOf(meta)
   return html`<div class="sfield w-${kind}${dirty ? ' dirty' : ''}${locked ? ' locked' : ''}${err ? ' has-error' : ''}" data-field-wrap="${path}">
     <div class="sfield-head">${label}<span class="dirty-mark"${attr('hidden', !dirty)}>ยังไม่บันทึก</span><span class="grow"></span>${inline ? widget : ''}</div>
-    <div class="fbadges">${badgesOf(meta).map(([t, c]) => html`<span class="badge ${c}">${t}</span>`)}</div>
+    ${badges.length ? html`<div class="fbadges">${badges.map(([t, c]) => html`<span class="badge ${c}">${t}</span>`)}</div>` : ''}
     ${meta.description ? html`<p class="hint sfield-desc">${meta.description}</p>` : ''}
     ${inline ? '' : widget}
     ${opts.disabled ? html`<span class="hint field-why">${icon('info')}${opts.disabled}</span>` : ''}
