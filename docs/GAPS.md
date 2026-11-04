@@ -1,15 +1,25 @@
-# สิ่งที่ยังขาด (อัปเดต 2026-11-04 หลัง v0.4.0)
+# สิ่งที่ยังขาด (อัปเดต 2026-11-04 หลัง P3)
 
 เรียงจากสำคัญมากไปน้อย ข้อที่ **[รอ owner]** ต้องให้ owner ตัดสินใจหรือลงมือเอง
 
+**ปิดแล้วตั้งแต่ v0.4.0**
+- ANKIDUN เปิด DM ต่อได้: owner ตัดสินใจคงไว้ "เป็นเพื่อนไว้ใจกัน"
+- ด่าน OTP อีเมลเปิดแล้ว
+- Graphify ติดตั้งแล้ว
+- คำเรียก "นาย": owner ขอคงไว้
+- Login with Discord + Funnel: โค้ดเสร็จแล้ว (P1, P3) เหลือ owner ตั้ง secret และเปิด Funnel
+
 ## ความปลอดภัย
 
-1. **[รอ owner] ANKIDUN เป็น viewer แต่ยังเปิด DM อยู่ จึงกดปุ่มอนุมัติคำสั่งของบอตได้**
-   - plugin ส่งปุ่มให้ทุกคนใน DM allowlist ([#6535](https://github.com/anthropics/claude-plugins-official/issues/6535))
-   - แอปขึ้นคำเตือนสีแดงแล้ว แต่การตัดสินใจเป็นของ owner
-2. **[รอ owner] login ยังเป็นระบบเขียนเอง (ลิงก์ DM)** → ADR-001 เสนอ Discord OAuth2 + Tailscale Funnel
-3. **[รอ owner] ยังไม่ได้เปิดด่าน OTP อีเมลของ Cloudflare** (มีให้ใช้ใน v0.4.0 แล้ว: หน้า การเข้าถึง → ใส่อีเมล)
-4. **guard ยังแยกคำสั่ง shell ด้วยตัวเอง**
+1. **[รอ owner] login ผ่าน internet ยังเป็นลิงก์ DM** จนกว่าจะตั้ง Client Secret และเปิด Funnel
+   - หลังจากนั้นพิจารณาปิด Cloudflare tunnel
+2. **ข้อความ "ปิดทั้งหมด (ฉุกเฉิน)" ของ dmPolicy `disabled` ทำให้เข้าใจผิด**
+   - plugin ยังส่งปุ่มอนุมัติสิทธิ์และรับการกด แม้ตั้งเป็น disabled ([research](research/settings-catalogue.md) A4.2)
+   - ปุ่มฉุกเฉินจริงต้องปิดบอต หรือใช้ `dontAsk`
+3. **plugin ลบ key ที่ไม่รู้จักออกจาก access.json ทุกครั้งที่เขียน** ห้ามเก็บข้อมูลของแอปในไฟล์นั้น
+4. **ที่อยู่ state ของ plugin หาด้วยกฎ 4 แบบ** (plugin, store.ts, guard.ts, ps1) ต้องรวมเหลือแหล่งเดียว
+5. **ALWAYS_DENY ใช้ path ของ `.env` แบบตายตัว** ไม่ตาม state folder
+6. **guard ยังแยกคำสั่ง shell ด้วยตัวเอง**
    - ทางที่ลึกกว่าคือให้บอตใช้ git ผ่าน MCP แบบมีโครงสร้าง (เช่น `mcp-server-git`) แล้วปิด Bash ทั้งหมด
    - หรือย้ายบอตไปรันใน WSL2 เพื่อใช้ sandbox ของ Claude Code
 5. **ถ้า bun หาไม่เจอหรือ crash ก่อนรันโค้ด guard** Claude Code จะถือว่า "ผ่าน" (exit code ที่ไม่ใช่ 2 = ไม่บล็อก)
@@ -24,7 +34,7 @@
 ## ค่าใช้จ่าย
 
 1. **[รอ owner]** ตั้งเพดาน extra usage เป็น 0 ที่ claude.ai → Settings → Usage
-2. **[รอ owner]** คำเรียกบอต "นาย" ทำให้บอตตื่นบ่อย (แอปเตือนแล้ว แต่ไม่ได้ลบให้)
+2. **@everyone, @here และ role ที่บอตมี ปลุกบอตได้** เพราะ plugin ใช้ `mentions.has`
 3. **ไม่มีเพดานข้อความต่อคนต่อชั่วโมง** (plugin ไม่เปิดให้ดักข้อความ)
 4. **session ของบอตไม่เคยถูกล้าง** context จึงโตขึ้นเรื่อย ๆ ทำให้ข้อความหลังเงียบไปนานแพงขึ้น
    - ควรมีปุ่ม หรือรีสตาร์ตตามเวลาแบบไม่ส่ง DM
@@ -32,6 +42,20 @@
    - ควรเปลี่ยนเป็น reaction หรือแก้ข้อความเดิมแทนการโพสต์ใหม่
 6. **ห้องที่ฟังทุกข้อความรวม thread ด้วย** แต่ poller อ่านแค่ห้องหลัก จึงไม่เห็น `/quiet` ที่พิมพ์ใน thread
 7. **ไม่มีหน้าแสดงการใช้โควตา**
+
+## ดูแลระบบ (จากงานวิจัย setting)
+
+1. **`logs/` ไม่มีการลบของเก่า** และ `inbox/` ของ plugin (ไฟล์แนบที่โหลดมา) ไม่ถูกล้าง
+   - ควรเพิ่ม `logs.retentionDays` / `inbox.retentionDays`
+2. **ค่าหลายตัวประกาศซ้ำหลายที่:** port, TTL ของลิงก์, คำสั่ง /active, รายชื่อโมเดล ฯลฯ ([research](research/settings-catalogue.md) B4)
+   - ต้องรวมเป็น schema เดียวก่อนทำหน้า admin แบบ schema-driven
+3. **ความไม่สอดคล้องที่เจอ** (B5)
+   - ps1 ไม่สน `SETTINGS_PORT`
+   - `channelPlugin` ไม่มีค่า default
+   - `roleDefaults` ใน roles.json ถูกเขียนทับ
+   - type ของ Session ไม่มี `'discord-oauth'`
+   - audit log ไม่ตาม `SETTINGS_ROOT`
+   - topic ไม่จำกัดความยาว
 
 ## การใช้งาน / UI
 
@@ -44,9 +68,7 @@
 ## Coordinator (ยังไม่ได้สร้าง)
 
 1. `/progress-record`, `/progress-next` และโปรไฟล์แบ่งงาน dev A/B
-2. **[รอ owner] Graphify:** ระบบไม่อนุญาตให้ Claude ติดตั้งแพ็กเกจจากภายนอกเอง ให้ owner รัน:
-   - `pipx install graphifyy` (แพ็กเกจทางการชื่อ graphifyy มี y สองตัว)
-   - จากนั้น `GRAPHIFY_BACKEND=none graphify extract . --code-only` (ไม่เรียก LLM ไม่มีค่าใช้จ่าย)
+2. **Workspace profiles** (สลับ session หลักของบอต เช่นไปทำ Blender) มีแค่แบบร่างใน HANDOFF §6D
    - **ห้ามรัน `graphify install` ที่ root ของ repo** เพราะจะเขียนไฟล์ที่บอตโหลด
 3. GitHub MCP แบบ read-only ด้วย token สิทธิ์เฉพาะ repo โปรเจกต์
 4. clone repo โปรเจกต์ไว้ใน `bot/repos/` (guard อนุญาต git/gh เฉพาะในนั้น)
