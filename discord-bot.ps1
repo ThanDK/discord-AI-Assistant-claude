@@ -37,10 +37,16 @@ $ConfigFile = Join-Path $Root 'bot.config.json'
 if (-not (Test-Path $ConfigFile)) { Copy-Item (Join-Path $Root 'bot.config.example.json') $ConfigFile }
 # The settings app writes UTF-8 without BOM; PS 5.1 would read it as ANSI and mangle Thai text.
 $Config     = Get-Content $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
-# Same rule as validWorkspaceDir() in settings-app/lib/store.ts and the guard: a plain folder
-# under the repo, never "..", a drive, a leading slash or a hidden segment.
-$Workspace  = $(if ($Config.workspace) { "$($Config.workspace)" } else { 'bot' })
-if ($Workspace.Length -gt 100 -or @($Workspace -split '/' | Where-Object { $_ -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]*$' }).Count) { throw "bot.config.json: workspace '$Workspace' must be a plain folder under this repo" }
+# The bot's folder: exactly "bot" or one plain folder inside it. Same rule as validWorkspaceDir()
+# in settings-app/lib/store.ts and the guard; tests/workspace-vectors.json holds all three to it.
+# \z, not $: .NET's $ also matches before a final newline.
+function Test-WorkspaceDir([object]$Dir) {
+  ($Dir -is [string]) -and $Dir.Length -le 100 -and $Dir -cmatch '^bot(/[A-Za-z0-9_-][A-Za-z0-9._-]*)?\z'
+}
+# No key means the default folder; a value that is there must pass the rule.
+$Workspace  = $Config.workspace
+if ($null -eq $Workspace) { $Workspace = 'bot' }
+if (-not (Test-WorkspaceDir $Workspace)) { throw "bot.config.json: workspace '$Workspace' must be bot or bot/<folder>" }
 $BotDir     = Join-Path $Root $Workspace
 $PidFile    = Join-Path $BotDir '.bot.pid'
 # DISCORD_STATE_DIR only for a safe-mode test instance: a variable leaked into a normal shell

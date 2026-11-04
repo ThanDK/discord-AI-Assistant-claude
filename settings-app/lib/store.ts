@@ -185,11 +185,14 @@ export const remoteEmails = (c: Config = readConfig()): string[] =>
 // `workspace` stays the single source of truth for the bot's folder, because the guard and
 // discord-bot.ps1 already read it. A profile is a named bundle (folder + model + effort) that a
 // later switch applies by stopping the bot, writing those keys, and starting it again.
-// A plain relative folder under the repo only: "..", a drive, a leading slash or a hidden
-// segment would move the guard's root. The guard and the ps1 repeat this exact rule.
-const WORKSPACE_SEGMENT = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/
+// The bot's folder: exactly "bot" or one plain folder inside it ("bot/<name>"). Any other
+// folder of the repo (settings-app, docs, .git...) would become the guard's writable root, and
+// "..", a drive or a leading slash would move it out of the repo. The guard and
+// Test-WorkspaceDir in discord-bot.ps1 repeat this exact rule; tests/workspace-vectors.json
+// holds all three to the same answers.
+const WORKSPACE_DIR = /^bot(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)?$/
 export const validWorkspaceDir = (d: unknown): d is string =>
-  typeof d === 'string' && d.length > 0 && d.length <= 100 && d.split('/').every(s => WORKSPACE_SEGMENT.test(s))
+  typeof d === 'string' && d.length <= 100 && WORKSPACE_DIR.test(d)
 
 // Shape follows docs/research/panel-architecture.md §c: `workspaces.<id>.{label, home, bot}`.
 // Only relative homes under the repo are understood here; absolute homes under a

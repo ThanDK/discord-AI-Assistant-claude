@@ -5,14 +5,16 @@
 //            bot folder, never config (.claude/, CLAUDE.md anywhere, roles.json, .git/)
 //   shell  - only commands matching the Bash/PowerShell rules the owner set in the settings
 //            app, one plain command (no quotes, operators, sub-expressions or variables);
-//            git and gh only inside bot/repos/<project>, without flags that write files, read
-//            outside the repo or run programs
+//            git and gh only inside bot/repos/<project>; git only with the subcommands and
+//            options listed in GIT_OPTIONS, gh never on another repository or the browser
 //   reply  - no login links, keys or tokens in the text; attachments only from bot/ or inbox
+//   web    - WebFetch only to public http(s) hosts, never this PC, the LAN or the tailnet
 //   other  - tools not known to be safe that take a command, script or path are refused
 // Exit code 2 blocks the call and shows stderr to Claude. Any unexpected error blocks too.
 // Deliberately imports nothing from the app: a broken edit elsewhere must not crash the guard
 // into a non-2 exit, which Claude Code would treat as "allow".
 import { appendFileSync, readFileSync, realpathSync } from 'node:fs'
+import { isIP } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
@@ -60,16 +62,104 @@ function canonical(raw: string, cwd: string): string {
   return slash(realOf(abs))
 }
 
-// Flags that turn a read-only git command into a file write (--output), a read outside the
-// repo (--no-index, --git-dir), or a program run (--upload-pack, --ext-diff, --textconv).
-const GIT_FLAGS = /^(--output|--upload-pack|--receive-pack|--exec|--no-index|--ext-diff|--textconv|--git-dir|--work-tree|--config-env|--open-files-in-pager)(=|$)|^-O/
+// The bot's folder: exactly "bot" or one plain folder inside it. Any other folder of the repo
+// (settings-app, docs, .git...) would make the app's own code the bot's writable root.
+// Same rule as validWorkspaceDir() in lib/store.ts and Test-WorkspaceDir in discord-bot.ps1
+// (the guard imports nothing from the app); tests/workspace-vectors.json holds all three to it.
+const validWorkspaceDir = (d: unknown): d is string =>
+  typeof d === 'string' && d.length <= 100 && /^bot(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)?$/.test(d)
+
+// The git subcommands the guard can check, each with the only options it lets through. Anything
+// else is refused: --upload-pack, --output, --no-index, --ext-diff, --textconv, -O and friends
+// run programs, write files or read outside the repo, and a list of bad flags is never complete.
+// fetch and pull take no options at all. How an option's value is checked: 'flag' takes none,
+// 'num' digits only, 'text' anything that passes the argument checks, 'rev' the same without
+// rev:path; a list means one of those words (the value may also be left out).
+type Kind = 'flag' | 'num' | 'text' | 'rev' | readonly string[]
+const COMMIT_VIEW: Record<string, Kind> = {
+  '--oneline': 'flag', '--format': 'text', '--pretty': 'text', '--abbrev-commit': 'flag', '--date': 'text',
+  '--decorate': ['short', 'full', 'auto', 'no'], '--no-decorate': 'flag', '--stat': 'flag', '--shortstat': 'flag',
+  '--numstat': 'flag', '--name-only': 'flag', '--name-status': 'flag', '--patch': 'flag', '-p': 'flag',
+  '--no-patch': 'flag', '-s': 'flag', '--': 'flag',
+}
+const GIT_OPTIONS: Record<string, Record<string, Kind>> = {
+  fetch: {},
+  pull: {},
+  log: {
+    ...COMMIT_VIEW, '-n': 'num', '--max-count': 'num', '--skip': 'num', '--since': 'text', '--after': 'text',
+    '--until': 'text', '--before': 'text', '--author': 'text', '--committer': 'text', '--grep': 'text', '--all': 'flag',
+    '--graph': 'flag', '--reverse': 'flag', '--merges': 'flag', '--no-merges': 'flag', '--first-parent': 'flag', '--follow': 'flag',
+  },
+  show: COMMIT_VIEW,
+  diff: {
+    '--stat': 'flag', '--shortstat': 'flag', '--numstat': 'flag', '--name-only': 'flag', '--name-status': 'flag',
+    '--summary': 'flag', '--patch': 'flag', '-p': 'flag', '--cached': 'flag', '--staged': 'flag', '--merge-base': 'flag',
+    '--unified': 'num', '-U': 'num', '--ignore-all-space': 'flag', '-w': 'flag', '--ignore-space-change': 'flag', '-b': 'flag',
+    '--word-diff': ['plain', 'color', 'porcelain', 'none'], '--no-color': 'flag', '--': 'flag',
+  },
+  status: {
+    '--short': 'flag', '-s': 'flag', '--branch': 'flag', '-b': 'flag', '--porcelain': ['v1', 'v2'], '--long': 'flag',
+    '--show-stash': 'flag', '--untracked-files': ['no', 'normal', 'all'], '--ahead-behind': 'flag',
+    '--no-ahead-behind': 'flag', '--': 'flag',
+  },
+  'merge-tree': {
+    '--write-tree': 'flag', '--name-only': 'flag', '--messages': 'flag', '--no-messages': 'flag',
+    '--allow-unrelated-histories': 'flag', '--merge-base': 'rev', '-z': 'flag', '--quiet': 'flag',
+  },
+}
 const SECRET_TEXT = /auth\/link\?t=|\b[0-9a-f]{48}\b|[MNO][A-Za-z0-9_-]{23,28}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}|DISCORD_BOT_TOKEN/i
 // Tools that touch nothing on this PC beyond what the plugin and Claude Code already confine.
 const SAFE_TOOLS = new Set(['mcp__plugin_discord_discord__react', 'mcp__plugin_discord_discord__fetch_messages',
   'mcp__plugin_discord_discord__download_attachment', 'WebSearch', 'TodoWrite', 'Task', 'Agent'])
-// WebFetch may only reach the public web: not this PC, the LAN or file:// (the settings app,
-// local services and files would all be one approved fetch away).
-const PRIVATE_HOST = /^(localhost|.*\.localhost|.*\.local|0\.0\.0\.0|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[.*\])$/i
+// WebFetch may only reach the public web: not this PC, the LAN, the tailnet or file:// (the
+// settings app, local services and files would all be one approved fetch away). The WHATWG URL
+// parser has already turned decimal, hex, octal and short IPv4 (2130706433, 0x7f.1, 127.1) into
+// dotted form and IPv6 into its compressed form, so the address itself is what gets checked.
+// A hook sees only the URL: it cannot see what a public name resolves to (DNS rebinding) or
+// where a redirect goes. The lasting fix is a WebFetch(domain:...) allowlist in the bot's
+// permissions; this check stops literal private addresses and local names.
+const V4_PRIVATE = ['0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10' /* CGNAT: the Tailscale tailnet */, '127.0.0.0/8',
+  '169.254.0.0/16', '172.16.0.0/12', '192.168.0.0/16', '224.0.0.0/3' /* multicast, reserved, broadcast */]
+const v4Number = (ip: string) => ip.split('.').reduce((n, part) => n * 256 + Number(part), 0)
+const privateV4 = (ip: string) => V4_PRIVATE.some(range => {
+  const [base, bits] = range.split('/')
+  const size = 2 ** (32 - Number(bits))
+  return Math.floor(v4Number(ip) / size) === Math.floor(v4Number(base) / size)
+})
+// The 16 bytes of a valid IPv6 address (net.isIP has accepted it already).
+function v6Bytes(ip: string): number[] {
+  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(ip)
+  if (v4) {
+    const [a, b, c, d] = v4.slice(1).map(Number)
+    ip = ip.slice(0, v4.index) + ((a << 8) | b).toString(16) + ':' + ((c << 8) | d).toString(16)
+  }
+  const [head, tail] = ip.split('::')
+  const h = head ? head.split(':') : []
+  const t = tail ? tail.split(':') : []
+  const groups = tail === undefined ? h : [...h, ...Array(8 - h.length - t.length).fill('0'), ...t]
+  return groups.flatMap(g => { const n = parseInt(g, 16); return [n >> 8, n & 255] })
+}
+function privateV6(ip: string): boolean {
+  const b = v6Bytes(ip)
+  const zero = (from: number, to: number) => b.slice(from, to).every(x => x === 0)
+  const v4 = b.slice(12).join('.')
+  if (zero(0, 12)) return true // ::, ::1 and the old IPv4-compatible ::a.b.c.d
+  if (zero(0, 10) && b[10] === 0xff && b[11] === 0xff) return privateV4(v4) // IPv4-mapped ::ffff:a.b.c.d
+  if (b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && b[0] === 0 && zero(4, 12)) return privateV4(v4) // NAT64 64:ff9b::/96
+  // fc00::/7 unique local, fe80::/10 link-local and fec0::/10 site-local, ff00::/8 multicast
+  return (b[0] & 0xfe) === 0xfc || (b[0] === 0xfe && (b[1] & 0x80) === 0x80) || b[0] === 0xff
+}
+function privateHost(hostname: string): boolean {
+  // A trailing dot is the DNS root ("localhost." is localhost); IPv6 comes in brackets.
+  const h = hostname.toLowerCase().replace(/\.+$/, '').replace(/^\[(.*)\]$/, '$1').replace(/%.*$/, '')
+  const kind = isIP(h)
+  if (kind === 4) return privateV4(h)
+  if (kind === 6) return privateV6(h)
+  // localhost, mDNS (.local), cloud and company (.internal) and tailnet (.ts.net) names, and
+  // names without a dot, which Windows resolves on the LAN (LLMNR/NetBIOS) or through the
+  // Tailscale MagicDNS search domain.
+  return !h.includes('.') || /(^|\.)(localhost|local|internal|ts\.net)$/.test(h)
+}
 
 const input = await Bun.stdin.text().then(t => JSON.parse(t)).catch(() => block('unreadable hook input'))
 try {
@@ -78,14 +168,17 @@ try {
   const cwd: string = input.cwd ?? process.cwd()
   if (SAFE_TOOLS.has(tool)) process.exit(0)
 
-  let workspace = 'bot'
-  try { workspace = String(readJsonFile(join(CODE_ROOT, 'bot.config.json')).workspace || 'bot') } catch {}
-  // Same rule as validWorkspaceDir() in lib/store.ts (the guard imports nothing from the app):
-  // a bad value must never move the allowed root, so it blocks everything instead.
-  if (workspace.length > 100 || !workspace.split('/').every(s => /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(s))) block('workspace in bot.config.json is not a plain folder')
-  const BOT = slash(realOf(join(CODE_ROOT, workspace)))
-  const INBOX = slash(realOf(join(STATE_DIR, 'inbox')))
+  let config: any = {}
+  try { config = readJsonFile(join(CODE_ROOT, 'bot.config.json')) } catch {}
+  // No key means the default folder. A value that is there must pass the rule: a bad one must
+  // never move the allowed root, so it blocks everything instead.
+  const workspace: unknown = config?.workspace ?? 'bot'
+  if (!validWorkspaceDir(workspace)) block('workspace in bot.config.json must be bot or bot/<folder>')
   const inside = (p: string, dir: string) => p === dir || p.startsWith(dir + '/')
+  const BOT = slash(realOf(join(CODE_ROOT, workspace)))
+  // The spelling is checked above; a junction inside bot/ could still lead anywhere.
+  if (!inside(BOT, slash(realOf(join(CODE_ROOT, 'bot'))))) block('the workspace folder leads outside bot/')
+  const INBOX = slash(realOf(join(STATE_DIR, 'inbox')))
   // Below the bot folder only (the inbox itself lives under ~/.claude). CLAUDE.md anywhere,
   // because Claude Code loads nested ones as instructions.
   const isConfig = (p: string) => {
@@ -139,7 +232,9 @@ try {
     case 'mcp__plugin_discord_discord__edit_message':
       // The owners' one-time login links sit in DMs the bot can fetch; never let one be reposted.
       if (SECRET_TEXT.test(String(args.text ?? ''))) block('the message contains a login link, key or token')
-      for (const f of Array.isArray(args.files) ? args.files : []) {
+      // A `files` of any other shape (a string, an object) would skip the checks below.
+      if ('files' in args && !(Array.isArray(args.files) && args.files.every((f: unknown) => typeof f === 'string'))) block('files must be a list of file paths')
+      for (const f of args.files ?? []) {
         const p = canonical(String(f), cwd)
         if (!readable(p) || isConfig(p)) block(`attaching a file from outside the bot folder or inbox: ${f}`)
       }
@@ -147,7 +242,7 @@ try {
     case 'WebFetch': {
       let u: URL
       try { u = new URL(String(args.url ?? '')) } catch { block(`not a valid URL: ${args.url}`) }
-      if (!/^https?:$/.test(u.protocol) || PRIVATE_HOST.test(u.hostname)) block(`only public http(s) addresses can be fetched: ${args.url}`)
+      if (!/^https?:$/.test(u.protocol) || privateHost(u.hostname)) block(`only public http(s) addresses can be fetched: ${args.url}`)
       break
     }
     default:
@@ -186,28 +281,91 @@ function checkShell(tool: string, cmd: string, cwd: string, bot: string, rules: 
   })
   if (!ok) block('this shell command is not in the allowed rules of the settings app')
   for (const a of w.slice(1)) {
-    if (/^[a-z]:/i.test(a) || /^[\/~]/.test(a) || /(^|\/)\.\.(\/|$)/.test(a)) block(`paths outside the current folder are not allowed: ${a}`)
-    if (/[*?[\]]/.test(a)) block(`wildcards are not allowed: ${a}`)
-    if (/::|^[a-z]+:\/\/|@/i.test(a)) block(`URLs and remote addresses are not allowed: ${a}`)
+    checkArg(a)
+    // In "--name=value" the value is an argument too (--upload-pack=C:/x/evil.cmd).
+    const eq = a.startsWith('-') ? a.indexOf('=') : -1
+    if (eq > 0) checkArg(a.slice(eq + 1))
   }
   if (w[0] === 'git' || w[0] === 'gh') {
     // The coordinator's own folder sits inside the control-panel repo: git there would show
     // the panel's code and uncommitted changes, and gh would act with the owner's GitHub login.
     if (!cwd.startsWith(bot + '/repos/')) block(`${w[0]} only runs inside bot/repos/<project>`)
   }
-  if (w[0] === 'git') {
-    // Options before the subcommand (-c core.pager=..., -C <dir>) reconfigure git itself.
-    if (w[1]?.startsWith('-')) block('git options before the subcommand are not allowed')
-    const bad = w.find(a => GIT_FLAGS.test(a))
-    if (bad) block(`git option not allowed: ${bad}`)
-    // rev:path addresses files by object name (e.g. HEAD:../x); remote URLs are blocked above.
-    const objPath = w.slice(2).find(a => !a.startsWith('-') && a.includes(':'))
-    if (objPath) block(`git object paths are not allowed: ${objPath}`)
+  if (w[0] === 'git') checkGit(w.slice(1))
+  if (w[0] === 'gh') checkGh(w.slice(1))
+}
+
+function checkArg(a: string): void {
+  if (/^[a-z]:/i.test(a) || /^[\/~]/.test(a) || /(^|\/)\.\.(\/|$)/.test(a)) block(`paths outside the current folder are not allowed: ${a}`)
+  if (/[*?[\]]/.test(a)) block(`wildcards are not allowed: ${a}`)
+  if (/::|^[a-z]+:\/\/|@/i.test(a)) block(`URLs and remote addresses are not allowed: ${a}`)
+}
+
+function checkGit(args: string[]): void {
+  const sub = args[0] ?? ''
+  // Options before the subcommand (-c core.pager=..., -C <dir>) reconfigure git itself.
+  if (sub.startsWith('-')) block('git options before the subcommand are not allowed')
+  if (!Object.hasOwn(GIT_OPTIONS, sub)) block(`git ${sub} is not a subcommand the guard can check`)
+  const opts = GIT_OPTIONS[sub]
+  for (const a of args.slice(1)) {
+    if (!a.startsWith('-')) {
+      // rev:path addresses files by object name (e.g. HEAD:../x); remote URLs are blocked above.
+      if (a.includes(':')) block(`git object paths are not allowed: ${a}`)
+      continue
+    }
+    const [name, value] = gitOption(sub, opts, a)
+    const kind = opts[name]
+    if (value === undefined) continue
+    if (kind === 'flag') block(`git option ${name} takes no value (one short option per word): ${a}`)
+    if (kind === 'num' ? !/^\d+$/.test(value) : Array.isArray(kind) ? !kind.includes(value) : kind === 'rev' && value.includes(':')) block(`git option value not allowed: ${a}`)
+    checkArg(value)
   }
-  if (w[0] === 'gh') {
-    // OWNER/REPO arguments or -R would reach any repository the owner's GitHub account can see.
-    // --web/-w would open the owner's logged-in browser.
-    const bad = w.slice(1).find(a => a === '-R' || a.startsWith('--repo') || a === '--web' || a === '-w' || (!a.startsWith('-') && a.includes('/')))
-    if (bad) block(`gh can only act on the repository of the current folder: ${bad}`)
+}
+
+// The option a word means to git, and its value. git accepts any unique prefix of a long
+// option ("--upload=" is "--upload-pack=" to fetch and pull), so a word that is not an exact
+// name counts as the one allowed option it starts; none or several is refused. This reads a
+// word the way git does because every listed option is a real option of its subcommand and no
+// other real option is a prefix of a listed one: an abbreviation of a listed option that git
+// could also read as an unlisted one is a prefix of both, which git rejects as ambiguous.
+// (git 2.55 log, show and diff accept no abbreviations at all; status and merge-tree do.)
+function gitOption(sub: string, opts: Record<string, Kind>, a: string): [string, string | undefined] {
+  if (a === '--') {
+    if (!Object.hasOwn(opts, '--')) block(`git ${sub} takes no "--"`)
+    return ['--', undefined]
+  }
+  if (/^-\d+$/.test(a) && Object.hasOwn(opts, '-n')) return ['-n', a.slice(1)] // git log -5 = -n 5
+  if (!a.startsWith('--')) {
+    const name = a.slice(0, 2)
+    if (!Object.hasOwn(opts, name)) block(`git ${sub} option not allowed: ${a}`)
+    return [name, a.length > 2 ? a.slice(2) : undefined]
+  }
+  const eq = a.indexOf('=')
+  let name = eq < 0 ? a : a.slice(0, eq)
+  if (!/^--[a-z0-9][a-z0-9-]*$/.test(name)) block(`git ${sub} option not allowed: ${a}`)
+  if (!Object.hasOwn(opts, name)) {
+    const hits = Object.keys(opts).filter(o => o.startsWith(name))
+    if (hits.length !== 1) block(hits.length ? `ambiguous git option ${a} (could be ${hits.join(', ')})` : `git ${sub} option not allowed: ${a}`)
+    name = hits[0]
+  }
+  return [name, eq < 0 ? undefined : a.slice(eq + 1)]
+}
+
+function checkGh(args: string[]): void {
+  // OWNER/REPO arguments or -R would reach any repository the owner's GitHub account can see.
+  // --web/-w would open the owner's logged-in browser.
+  const refuse = (a: string) => block(`gh can only act on the repository of the current folder: ${a}`)
+  for (const a of args) {
+    if (!a.startsWith('-')) {
+      if (a.includes('/')) refuse(a)
+      continue
+    }
+    // gh's flag parser reads "-Rowner/repo" as -R owner/repo and "-cw" as -c -w, and takes
+    // "--web=true" for --web, so a short flag must stand alone and a long one is its name.
+    if (!a.startsWith('--') && a.length > 2) block(`gh short options must stand alone: ${a}`)
+    const eq = a.indexOf('=')
+    const name = eq < 0 ? a : a.slice(0, eq)
+    if (name === '-R' || name.startsWith('--repo') || name === '-w' || name === '--web') refuse(a)
+    if (eq >= 0 && a.slice(eq + 1).includes('/')) refuse(a)
   }
 }

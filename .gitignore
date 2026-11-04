@@ -22,3 +22,5 @@ node_modules/
 
 # Graphify code graph (rebuilt locally, never committed)
 graphify-out/
+# Project repos the bot clones (guard allows git/gh only here); never part of this repo.
+bot/repos/

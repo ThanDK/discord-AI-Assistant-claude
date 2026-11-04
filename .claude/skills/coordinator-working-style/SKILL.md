@@ -109,3 +109,13 @@ Rebuild the graph (offline, free):
 ```
 $env:GRAPHIFY_BACKEND='none'; & "$env:USERPROFILE\.venvs\graphify\Scripts\graphify.exe" extract . --code-only
 ```
+
+## Token budget (owner, 2026-11-04: "optimize, same quality, drop or postpone what is not needed")
+
+- Long sessions are the biggest cost. After each finished batch, update docs/HANDOFF.md and continue in a fresh session ("อ่าน docs/HANDOFF.md แล้วทำต่อ").
+- Agents write their full reports to files and return at most a short summary. Never paste a large report back through the main context.
+- Adversarial multi-agent verification only for security-critical code (guard, auth, login, anything a Discord message can reach). One check is enough for docs, UI text and low-risk code. Use lower effort for mechanical steps.
+- Batch the work: edit everything, then run all suites once in one command, deploy once (`tests\restart-check.ps1`), commit once. No full test run after every small edit.
+- Read narrowly: Grep plus line ranges, never whole large files. Don't poll other sessions; wait for their notification.
+- Keep replies short. Tables over prose, no repeated recaps.
+- Postpone to the release step: LOW/INFO findings (REPORT group 4), the UI text corrections (fold them into S2), the toolchain table, Graphify lock hashes, the v0.5.0 artifact and the clickable code map.

@@ -55,6 +55,13 @@ Step 'PowerShell scripts parse' {
   if ($bad.Count) { throw ($bad -join "`n") }
 }
 
+# cmd.exe looks in the current folder before PATH, so a bare "powershell" could run a planted
+# powershell.bat/.exe from the repo (audit R-21). Launchers must name the system binary.
+Step 'launchers call PowerShell by its full path' {
+  $bad = @(git ls-files '*.cmd' | ForEach-Object { $f = $_; Select-String -Path $f -Pattern '^\s*@?(powershell|pwsh)(\.exe)?\s' | ForEach-Object { "${f}:$($_.LineNumber): $($_.Line.Trim())" } })
+  if ($bad.Count) { throw ("bare PowerShell call:`n" + ($bad -join "`n")) }
+}
+
 Step 'tracked JSON files parse' {
   $bad = @()
   foreach ($f in @(git ls-files '*.json')) {
