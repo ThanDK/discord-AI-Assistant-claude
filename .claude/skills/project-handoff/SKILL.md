@@ -16,7 +16,7 @@ Always reply to the owner in Thai. Code, identifiers and commit messages stay in
 1. **Read `docs/HANDOFF.md` in full.** It holds:
    - the hard rules, which are the owner's own words and are non-negotiable;
    - the system map and trust model;
-   - the current state, the owner's pending steps, and the ordered task list;
+   - the current state and the owner's pending steps (the ordered task list is `docs/ROADMAP.md`, which HANDOFF §6 points to, and every capability's status is in `docs/FEATURES.md`);
    - the testing recipe and known traps.
 2. **Load the `coordinator-working-style` skill** if it is not already loaded. It defines how work must be done here.
 3. **Check what changed since HANDOFF.md was written.** Read-only, no Discord side effects:
@@ -33,7 +33,7 @@ Always reply to the owner in Thai. Code, identifiers and commit messages stay in
 4. **Re-check the owner's pending steps** (HANDOFF §5) against the real state.
    - Example: does the OAuth secret file exist now? Is Funnel on?
    - Tell the owner briefly, in Thai, which of their steps are still open. Only mention what they must do themselves.
-5. **Continue from the first unfinished item** in HANDOFF §6. Use the plan tool so the owner sees the steps.
+5. **Continue from the first unfinished item** in `docs/ROADMAP.md` (HANDOFF §6 points there). Use the plan tool so the owner sees the steps.
 
 ## 2. While working: keep knowledge out of the context window
 
@@ -66,9 +66,9 @@ Do these in order and commit them. A hand-off that exists only in chat is lost.
    - the header (date and newest commit);
    - §4 state;
    - §5 owner steps (remove the done ones);
-   - §6 tasks: mark what is done, add what you learned, and put the next concrete action first;
+   - §6 tasks and `docs/ROADMAP.md`: mark what is done, add what you learned, and put the next concrete action first;
    - §9 traps and §10 open questions.
-2. **Update `docs/PROGRESS.md`** (short status), and `docs/VERSIONS.md` / `docs/GAPS.md` if anything changed.
+2. **Update `docs/PROGRESS.md`** (short status), and `docs/VERSIONS.md` / `docs/GAPS.md` / `docs/FEATURES.md` if anything changed (the status artifact is rebuilt from FEATURES.md at release).
 3. **Update the project memory file:** `C:\Users\potat\.claude\projects\C--Discord-Project\memory\discord-bot-setup.md`.
    - Put a short "Latest" block at the top that points to HANDOFF.md. Don't duplicate the doc.
 4. **Commit** with `git commit -F <file>`, ending the message with the Co-Authored-By line. Push only when the owner says so.
@@ -81,10 +81,11 @@ Do these in order and commit them. A hand-off that exists only in chat is lost.
 
 These are repeated here because a fresh session is the most likely to slip:
 
-- **Discord:** no DMs or posts without asking. Restarting the bot, DM-link logins, a new tunnel, and `public-test.ps1` all DM the owners.
+- **Discord:** no DMs or posts without asking. Restarting the bot, DM-link logins and a new tunnel all DM the owners. (`public-test.ps1` does not: it asks for a login link for a name that is no owner.)
 - **Secrets:** never read or print `.local/*`, `logs/*` or the plugin's `.env`.
 - **Repo root:** no `CLAUDE.md`, and no `graphify install` there. The bot runs from `bot/` inside the repo and would load them.
 - **Classifier:** never work around an auto-mode denial. Tell the owner what they need to do instead.
-- **Ultrareview:** never run `/ultrareview`. The owner runs it, and it is billed.
+- **Ultrareview:** never run `/ultrareview` or `/code-review ultra`. The owner runs `/code-review ultra` at v0.5 close (ROADMAP 1.7), and it is billed.
+- **Audits:** no multi-agent review during feature work. The one full audit per version is the `pre-release-audit` skill at the release step (ROADMAP 1.6).
 - **Cost:** never turn a free thing into a paid one. No extra usage, no expensive model without asking, no paid services.
 - **Dependencies:** never install one unless it is official, OSV-checked, at least 14 days old (unless it is a security fix), exactly pinned, and has a lockfile.

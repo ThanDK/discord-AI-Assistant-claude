@@ -1,6 +1,6 @@
 # ADR-001: Login ด้วย Discord จริง + rework แอปตั้งค่า
 
-- สถานะ: **อนุมัติทางเลือก A** (owner, 2026-11-04) · P1 Login with Discord เสร็จแล้ว (commit 39a371a) รอ owner ตั้ง Client Secret + ลงทะเบียน redirect · P2-P4 ยังไม่เริ่ม
+- สถานะ: **อนุมัติทางเลือก A** (owner, 2026-11-04) · P1 Login with Discord เสร็จแล้ว (commit 39a371a) และใช้งานจริงแล้ว (owner ตั้ง Client Secret + ลงทะเบียน redirect แล้ว) · P2 Hono เสร็จ (`1403354`) · P3 Tailscale Funnel เสร็จ (`12c7b1b`, Cloudflare ปิดแล้ว) · rework ส่วนที่เหลือต่อใน [ADR-002](ADR-002-settings-schema-and-workspaces.md) (S1/S2 deploy แล้ว)
 - ผู้ขอ: owner ("ไม่ควรมานั่งก๊อบไอดีใส่ ล็อกอินด้วย discord จริงๆ", "rework app setting web")
 
 ## ปัญหา
@@ -14,7 +14,7 @@
 
 | | ทางเลือก | ใครยืนยันตัวตน | ค่าใช้จ่าย | ข้อเสีย |
 |---|---|---|---|---|
-| **A (แนะนำ)** | **Tailscale Funnel** (URL https คงที่ `*.ts.net`) + **Discord OAuth2 + PKCE** ผ่านไลบรารี `oauth4webapi` (panva) | **Discord** (บัญชีจริง + 2FA ของคนนั้น); แอปตรวจแค่ว่า user ID อยู่ในรายชื่อ owner | ฟรี (Tailscale Personal, ไม่ใช้เชิงพาณิชย์) **ต้องยืนยันว่าแผนฟรีใช้ Funnel ได้** | owner ต้องสมัคร Tailscale + ลงบนคอมนี้ + เพิ่ม redirect URI ใน Developer Portal |
+| **A (แนะนำ)** | **Tailscale Funnel** (URL https คงที่ `*.ts.net`) + **Discord OAuth2 + PKCE** ผ่านไลบรารี `oauth4webapi` (panva) | **Discord** (บัญชีจริง + 2FA ของคนนั้น); แอปตรวจแค่ว่า user ID อยู่ในรายชื่อ owner | ฟรี (Tailscale Personal, ไม่ใช้เชิงพาณิชย์) ~~ต้องยืนยันว่าแผนฟรีใช้ Funnel ได้~~ Funnel เปิดใช้อยู่แล้วบน tailnet ของ owner (P3) | owner ต้องสมัคร Tailscale + ลงบนคอมนี้ + เพิ่ม redirect URI ใน Developer Portal |
 | B | Quick Tunnel + หน้า relay บน GitHub Pages ที่ส่งต่อ code ไปยัง URL ปัจจุบัน | Discord | ฟรี ไม่ต้องสมัครอะไรเพิ่ม | ไม่ใช่รูปแบบมาตรฐาน มีหน้า redirect ที่ต้องดูแลเอง (ขัดกับหลัก "ไม่เขียนระบบความปลอดภัยเอง") |
 | C | คงลิงก์ DM ไว้ + เปิดด่าน OTP อีเมลของ Cloudflare (มีใน v0.4.0 แล้ว) | Cloudflare (อีเมล) + Discord DM | ฟรี | ยังต้องพิมพ์ชื่อ ไม่ใช่ "Login with Discord" |
 
@@ -35,14 +35,14 @@
 4. **ทางเข้าแบบ local:** ใช้ key บนเครื่องได้เหมือนเดิม และแยก listener ระหว่าง local กับ public เพื่อให้ความเชื่อใจมาจาก socket ไม่ใช่จาก header
 
 **ส่วนที่เปลี่ยนเป็นของสำเร็จรูป**
-- router + secure headers + CSRF → **Hono**
+- router + secure headers → **Hono** (CSRF ยังเป็นของเรา: `csrf()` ของ Hono ตรวจเฉพาะ content type แบบฟอร์ม ดู ADR-002 §5)
 - validation → **zod**
 - OAuth → **oauth4webapi**
 - ทั้งหมด pin เวอร์ชันและตรวจ diff ทุกครั้งที่อัปเดต
 
 **หน้าเว็บ**
 - คงแบบไม่ต้อง build
-- แยก `app.js` ที่ยาว 1,100 บรรทัดออกเป็นโมดูล
+- แยก `app.js` (ตอนนั้น 1,288 บรรทัด) ออกเป็นโมดูล: ทำแล้วใน S2 (`bf4a968`, `public/js/`)
 - state กลางจุดเดียว
 - ฟอร์มรู้ว่ามีการแก้ที่ยังไม่บันทึก
 
@@ -51,6 +51,8 @@
 - เพิ่มเทสต์ OAuth แบบ mock
 
 ## สิ่งที่ owner ต้องทำ (Claude ทำแทนไม่ได้)
+
+**ทำแล้ว (2026-11-04):** ติดตั้ง Tailscale + เปิด Funnel, เพิ่ม redirect, ตั้ง Client Secret (HANDOFF §5)
 
 1. สมัคร Tailscale และติดตั้งบนคอมเครื่องนี้ (`winget install Tailscale.Tailscale`) แล้วเปิด Funnel ใน admin console
 2. ใน Discord Developer Portal → OAuth2:
@@ -75,4 +77,4 @@
 - [arcticjs.dev](https://arcticjs.dev/)
 - [Tailscale plans](https://tailscale.com/plans/)
 - [Tailscale Serve / Funnel](https://tailscale.com/kb/1312/serve)
-- ข้อมูลเรื่อง PKCE + Public Client ของ Discord ยังมาจากแหล่งรอง ([rollout.com](https://rollout.com/integration-guides/discord/how-to-build-a-public-discord-integration-building-the-auth-flow), [pub.dev discord_oauth2](https://pub.dev/packages/discord_oauth2)) → ต้องยืนยันจากเอกสาร Discord ก่อนลงมือ
+- ข้อมูลเรื่อง PKCE + Public Client ของ Discord ยังมาจากแหล่งรอง ([rollout.com](https://rollout.com/integration-guides/discord/how-to-build-a-public-discord-integration-building-the-auth-flow), [pub.dev discord_oauth2](https://pub.dev/packages/discord_oauth2)) → P1 จึงใช้ client secret (`ClientSecretBasic`, เก็บใน `.local/`) + PKCE S256 และทดสอบกับ Discord จริงแล้ว (`1169d67`) · ยังไม่ได้ยืนยันว่า public client ใช้ได้ (HANDOFF §10.7)

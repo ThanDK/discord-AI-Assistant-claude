@@ -403,7 +403,7 @@ Each phase is committable and testable on `tests\staging.ps1`.
 7. **MCP supply chain and arbitrary code.** Pinned versions, OSV and age vetting, per-tool guard policy, Blender exec blocked. Paid APIs (Hyper3D) are cost flags.
 8. **Workspace roots can expose files.** Validator, hard deny roots, read-only by default.
 9. **New dependencies (Hono, zod).** Vetting, plus the schema-lint test.
-10. **Cost numbers are API-equivalent estimates;** subscription quota is not visible. The owner should still set extra usage to 0.
+10. **Cost numbers are API-equivalent estimates;** subscription quota is not visible. There is no extra usage to set: the owner moved to Claude Max, which has no such option (2026-11-04).
 11. **A bad migration.** Backups, newer-version refusal, run on the real copy in staging first.
 12. **CLAUDE.md edited from the web steers the bot.** High risk; the guard still enforces the limits.
 13. **Settings that can lock owners out** (port, remote off, owners). Keep their invariants; the port is local only.

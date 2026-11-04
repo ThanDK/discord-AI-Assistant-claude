@@ -1,4 +1,4 @@
-# สิ่งที่ยังขาด (อัปเดต 2026-11-04 หลัง P2 + S1)
+# สิ่งที่ยังขาด (อัปเดต 2026-11-04 หลัง S2 + devlog)
 
 เรียงจากสำคัญมากไปน้อย ข้อที่ **[รอ owner]** ต้องให้ owner ตัดสินใจหรือลงมือเอง
 
@@ -16,7 +16,7 @@
 2. **ข้อความ "ปิดทั้งหมด (ฉุกเฉิน)" ของ dmPolicy `disabled` ทำให้เข้าใจผิด**
    - plugin ยังส่งปุ่มอนุมัติสิทธิ์และรับการกด แม้ตั้งเป็น disabled ([research](research/settings-catalogue.md) A4.2)
    - ปุ่มฉุกเฉินจริงต้องปิดบอต หรือใช้ `dontAsk`
-   - ข้อความใน schema (S1) แก้ให้ถูกแล้ว หน้าเว็บเดิม (`app.js`) ยังใช้ข้อความเก่าจนถึง S2
+   - ข้อความใน schema (S1) แก้ให้ถูกแล้ว และหน้าเว็บ S2 ใช้ข้อความใหม่แล้ว ("ปิดรับข้อความ" ไม่ใช่ปุ่มหยุดฉุกเฉิน)
 3. **plugin ลบ key ที่ไม่รู้จักออกจาก access.json ทุกครั้งที่เขียน** ห้ามเก็บข้อมูลของแอปในไฟล์นั้น
 4. **ที่อยู่ state ของ plugin หาด้วยกฎ 4 แบบ** (plugin, store.ts, guard.ts, ps1) ต้องรวมเหลือแหล่งเดียว
 5. **ALWAYS_DENY ใช้ path ของ `.env` แบบตายตัว** ไม่ตาม state folder
@@ -48,7 +48,7 @@
 
 1. **audit log เก็บ 90 วันแล้ว** (owner อนุมัติ ADR-002 ข้อ 3, setting `logs.auditRetentionDays`) · ที่ยังไม่มีการลบ: admin log (**[รอ owner]** ข้อเสนอ 365 วัน ยังไม่อนุมัติ) และ `inbox/` ของ plugin (ไฟล์แนบที่โหลดมา)
 2. **ค่าหลายตัวประกาศซ้ำหลายที่** ([research](research/settings-catalogue.md) B4) · S1 รวมแล้ว: รายชื่อโมเดล/effort/โหมด (ฝั่ง TS), `EMAIL_RE`, ค่าเริ่มต้นของ config/triggers/notify/โหมดห้อง, อายุลิงก์ (รวมข้อความ DM), rate limit, 15/120
-   - ยังซ้ำ: port (store/server/ps1/notify.ts), คำ `/active` `/quiet` (listen.ts, app.js, `bot/CLAUDE.md`), รายการต่าง ๆ ใน `app.js` (S2 จะอ่านจาก `/api/schema`), ประเภทห้อง 0/5, path ของ cloudflared
+   - ยังซ้ำ: port (schema `system`/server/ps1/notify.ts), คำ `/active` `/quiet` (listen.ts, `public/js/pages/channels.js`, `bot/CLAUDE.md`), รายการในหน้าที่เขียนเอง (`public/js/pages/` เช่นโหมดห้อง · ช่องที่สร้างจาก schema อ่าน `/api/schema` แล้วใน S2), ประเภทห้อง 0/5, path ของ cloudflared
    - กฎที่ต้องอยู่ทั้ง TS และ PS โดยตั้งใจ: โหมดอนุมัติ, model, effort, sessionName, กฎโฟลเดอร์ (ps1 ตรวจซ้ำก่อนเริ่มบอต)
 3. **ความไม่สอดคล้องที่เจอ** (B5)
    - ps1 ไม่สน `SETTINGS_PORT`
@@ -58,17 +58,17 @@
    - audit log ไม่ตาม `SETTINGS_ROOT`
    - topic ไม่จำกัดความยาว
 5. **devlog (ROADMAP 1.1 ส่วน log ทำแล้ว) ที่ยังขาด:**
-   - **ยังไม่มี supervisor:** แอปที่ล้ม (uncaught exception / unhandled rejection = exit 1 แบบเดิมของ Bun 1.4.4) ยังดับจนกว่าจะมีคนเปิดใหม่ ตอนนี้แค่มีร่องรอยใน `logs/app-<วัน>.jsonl` + `logs/app-stderr.1.log` · ส่วนที่เหลือของ 1.1 = supervisor + release copy
+   - **ยังไม่มี supervisor:** แอปที่ล้ม (uncaught exception / unhandled rejection = exit 1 แบบเดิมของ Bun 1.4.4) ยังดับจนกว่าจะมีคนเปิดใหม่ ตอนนี้แค่มีร่องรอยใน `logs/app-<วัน>.jsonl` + `logs/app-stderr.1.log` · ส่วนที่เหลือของ 1.1 ตามลำดับ = release copy + rollback → แก้ R-19 → supervisor (ทำหลังสุด เพราะยังไม่มีหลักฐานว่าแอป crash: ตรวจ 2026-11-04 ไม่มี stop/crash ตั้งแต่เริ่ม devlog และไม่มี bun crash ใน Windows Application log 2 วัน)
    - `logs/app-stdout.log` / `app-stderr.log` ไม่มีเพดานขนาดระหว่างแอปรัน (หมุนเป็น `.1` `.2` ตอนเริ่มเท่านั้น) · เก็บเฉพาะเมื่อเริ่มผ่าน `discord-bot.ps1` (staging ใช้ redirect ของตัวเอง)
    - การกันความลับ = ออกแบบให้ event มีแต่ field ที่เลือกเอง + `redact()` (ชื่อ field, รูปแบบ token, พารามิเตอร์ URL, string ทึบยาว ≥ 20 ที่มีตัวเลข หรือ ≥ 32) · ความลับรูปแบบอื่นที่สั้นกว่าและอยู่ใน field ชื่อธรรมดาจะไม่ถูกจับ (เช่น ข้อความ error ของไลบรารีที่ยกค่าลับมา) · เทสต์ครอบคลุมทุกความลับที่แอปนี้มีจริง
-   - `settings-stop` ยังฆ่าทุกโปรเซสของแอปรวม staging (R-19) แต่ตอนนี้เขียน `app.killed` (pid + ผู้เรียก) ลง devlog ของ production
-4. **ค่าที่ยัง hard-code และยังไม่อยู่ใน schema:** เวลาตรวจ tunnel 20 วินาที + backoff, เวลารอ URL ของ tunnel, อายุ OAuth tx 10 นาที (2 ที่ต้องตรงกัน), cache โปรไฟล์บอต (ตลอดไป)
+   - `settings-stop` ยังฆ่าทุกโปรเซสของแอปรวม staging (R-19) แต่ตอนนี้เขียน `app.killed` (pid + ผู้เรียก) ลง devlog ของ production · `tests\restart-check.ps1` เรียก `settings-stop` ด้วย · แก้เป็นขั้นที่ 2 ของ 1.1: หยุดเฉพาะตัวที่ระบุด้วย pid file หรือ port ไม่ใช่รูปแบบ command line
+4. **ค่าที่ยัง hard-code และยังไม่อยู่ใน schema:** เวลาตรวจ tunnel 20 วินาที + backoff, เวลารอ URL ของ tunnel, อายุ OAuth tx 10 นาที (2 ที่ต้องตรงกัน)
 
 ## การใช้งาน / UI
 
 1. **แก้หลายการ์ดพร้อมกัน:** แก้แล้วใน S2 เฉพาะช่องที่สร้างจาก schema (save bar เดียวรวมทุกการแก้ที่ยังไม่บันทึกในทุกหน้า + เตือนตอนออกจากหน้า)
    - **ยังเป็นจริงที่หน้าสิทธิ์จนถึง S3:** preset, กฎที่เพิ่มเอง และสวิตช์ hooks อยู่แค่ใน DOM ไม่อยู่ใน store การกดบันทึกการ์ดหนึ่ง, poll ที่วาดหน้าใหม่ หรือการเปลี่ยนเมนู ทำให้การแก้ที่ยังไม่บันทึกในการ์ดเหล่านี้หายโดยไม่เตือน (ไม่มี save bar, ไม่มี beforeunload) ระหว่างนี้ต้องบันทึกทีละการ์ด (FRONTEND-2: ย้าย permissions/hooks เข้า schema ใน S3)
-2. **owner 2 คนแก้พร้อมกัน:** ฝั่ง server แก้แล้วใน S1 (`PATCH /api/settings` ส่ง `from` ต่อช่อง ชนกัน = 409 พร้อมค่าปัจจุบัน) · หน้าเว็บยังใช้ endpoint เดิมที่ทับกันได้จนถึง S2
+2. **owner 2 คนแก้พร้อมกัน:** ฝั่ง server แก้แล้วใน S1 (`PATCH /api/settings` ส่ง `from` ต่อช่อง ชนกัน = 409 พร้อมค่าปัจจุบัน) · หน้าเว็บ S2 ใช้ `PATCH` นี้แล้วกับช่องที่สร้างจาก schema (FRONTEND-1 แก้ใน `3f7ea79`) · การ์ดที่เขียนเอง (ห้อง, คน, สิทธิ์, hooks) ยังใช้ `PUT` เดิมที่ทับกันได้
 3. **ไม่มีปุ่มสำรอง/นำเข้า config** (ไฟล์ runtime ไม่อยู่ใน git)
 4. **`bot/.claude/settings.json` อยู่ใน git** และมี path ที่ผูกกับเครื่องนี้
    - ควร generate ตอนติดตั้งแทนการ track
@@ -76,12 +76,12 @@
 ## Coordinator (ยังไม่ได้สร้าง)
 
 1. `/progress-record`, `/progress-next` และโปรไฟล์แบ่งงาน dev A/B
-2. **Workspace profiles** (สลับ session หลักของบอต เช่นไปทำ Blender) มีแค่แบบร่างใน HANDOFF §6D
+2. **Workspace profiles** (สลับ session หลักของบอต เช่นไปทำ Blender) แบบร่างอยู่ใน HANDOFF §6 (Workspace) + ADR-002 และมี schema `workspace` แล้ว · สร้างจริงใน W1/W2 (ROADMAP 1.3/1.4)
    - **ห้ามรัน `graphify install` ที่ root ของ repo** เพราะจะเขียนไฟล์ที่บอตโหลด
 3. GitHub MCP แบบ read-only ด้วย token สิทธิ์เฉพาะ repo โปรเจกต์
 4. clone repo โปรเจกต์ไว้ใน `bot/repos/` (guard อนุญาต git/gh เฉพาะในนั้น)
 
 ## การทดสอบ
 
-1. ยังไม่มี CI (ทุกชุดรันมือบนเครื่องนี้)
+1. CI มีแล้ว (`f92a7bf`): `scripts\ci\checks.ps1` (guard, unit, build, parse) + OSV/gitleaks · ชุดที่ต้องรันแอปจริง (staging, http, oauth, funnel, settings-api, shutdown, launcher, restart-check) ยังรันมือบนเครื่องนี้
 2. ทดสอบ hook ของบอตกับ bot session จริงไม่ได้โดยไม่รีสตาร์ตบอต ซึ่งส่ง DM ทุกครั้ง

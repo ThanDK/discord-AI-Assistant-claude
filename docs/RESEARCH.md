@@ -7,11 +7,11 @@
 
 | ทางเลือก | ใครดูแลความปลอดภัย | ค่าใช้จ่าย | ข้อจำกัด | สถานะ |
 |---|---|---|---|---|
-| Quick Tunnel + ลิงก์ใช้ครั้งเดียวทาง DM Discord (ปัจจุบัน) | โค้ดเราเอง | ฟรี ไม่มีบัญชี | URL เปลี่ยนเมื่อ tunnel เริ่มใหม่ | ใช้อยู่ |
+| Quick Tunnel + ลิงก์ใช้ครั้งเดียวทาง DM Discord | โค้ดเราเอง | ฟรี ไม่มีบัญชี | URL เปลี่ยนเมื่อ tunnel เริ่มใหม่ | เคยใช้ (v0.2-v0.4) · ตอนนี้ Cloudflare ปิด (`remoteAccess: false`) · ลิงก์ DM ใช้ได้เฉพาะบนคอมนี้ (ทาง Funnel ใช้ Discord เท่านั้น) |
 | **Protected Quick Tunnel** (`cloudflared --allowed-mail`) | **Cloudflare** ส่ง OTP ทางอีเมลก่อนถึงแอป | ฟรี ไม่ต้องมีบัญชี | ต้องใช้ cloudflared ≥ 2026.9.3 (เครื่องนี้ 2026.10.7) · ใช้ได้กับเบราว์เซอร์เท่านั้น · เปลี่ยนรายชื่ออีเมลต้องเริ่ม tunnel ใหม่ (ได้ URL ใหม่) | v0.4.0 เพิ่มเป็นตัวเลือก (ปิดไว้จนกว่า owner ใส่อีเมล) |
-| Tailscale Serve + identity headers (`Tailscale-User-Login`) | **Tailscale** (WireGuard + SSO/MFA ของผู้ให้บริการ identity) | ฟรี (Personal plan) | ทุกอุปกรณ์ของ owner ต้องลง Tailscale และเข้า tailnet · ไม่เปิดสู่ internet เลย | แนะนำเป็นขั้นต่อไป ต้องให้ owner สมัครเอง |
+| Tailscale Serve + identity headers (`Tailscale-User-Login`) | **Tailscale** (WireGuard + SSO/MFA ของผู้ให้บริการ identity) | ฟรี (Personal plan) | ทุกอุปกรณ์ของ owner ต้องลง Tailscale และเข้า tailnet · ไม่เปิดสู่ internet เลย | ไม่ได้ใช้: เลือก Funnel + Login with Discord แทน (ADR-001 ทางเลือก A) · owner ลง Tailscale แล้ว |
 | Named Tunnel + Cloudflare Access | Cloudflare | ต้องมีโดเมน (เสียเงินรายปี) | URL คงที่ | ไม่เลือก: ไม่ฟรี |
-| Discord OAuth2 (ผ่านไลบรารีที่ตรวจสอบแล้ว) | Discord + ไลบรารี | ฟรี | ต้องมี redirect URI คงที่ ซึ่ง Quick Tunnel ให้ไม่ได้ | รอ URL คงที่ (Tailscale Funnel / Named Tunnel) |
+| Discord OAuth2 (ผ่านไลบรารีที่ตรวจสอบแล้ว) | Discord + ไลบรารี | ฟรี | ต้องมี redirect URI คงที่ ซึ่ง Quick Tunnel ให้ไม่ได้ | **ใช้อยู่** ผ่าน `oauth4webapi` บน Tailscale Funnel (P1 `39a371a`, P3 `12c7b1b`) |
 
 แหล่งอ้างอิง:
 [Cloudflare changelog: Protected Quick Tunnels](https://developers.cloudflare.com/changelog/post/2026-10-02-protected-quick-tunnels/) ·
@@ -26,6 +26,7 @@
 | [GitHub MCP server (ทางการ)](https://github.com/github/github-mcp-server) | อ่าน repo, issues, PR | ฟรีสำหรับบัญชี GitHub (ยังไม่ยืนยันเงื่อนไขบัญชีฟรี) · มีโหมด read-only (`X-MCP-Readonly` หรือ `/readonly`) และเลือก toolsets ได้ | ใช้แบบ read-only + toolsets `repos,issues,pull_requests` ด้วย token สิทธิ์อ่านอย่างเดียว |
 | [Serena](https://github.com/oraios/Serena) | เครื่องมือโค้ดระดับ symbol ผ่าน LSP | โอเพนซอร์ส ฟรี · ทับซ้อนกับเครื่องมือของ Claude Code | ใช้กับ session ของ dev ไม่จำเป็นกับบอต Discord |
 | Claude Code skills / subagents / hooks / MCP tool search | ความสามารถในตัว | รวมอยู่ในแผน Claude อยู่แล้ว · MCP tool search เปิดเป็นค่าเริ่มต้น ช่วยไม่ให้ MCP หลายตัวกิน context | ใช้เป็นแกนหลัก |
+| OpenClaw | gateway ที่ต่อแอปแชตหลายตัวเข้ากับ agent (multi-agent, skills จาก ClawHub, cron, memory) | ใช้กับ Claude น่าจะต้องใช้ API key ที่คิดเงินต่อ token (แหล่งรอง) · มี advisory ปี 2026 หลายตัว · ClawHub เคยมี skill อันตรายหลายร้อยตัว | **ไม่ใช้ตอนนี้**: เอาแนวคิดมาทำใน stack ทางการแทน (ROADMAP 2.5) · รายละเอียด [research/openclaw.md](research/openclaw.md) |
 
 ข้อควรระวัง "auto update": อัปเดตอัตโนมัติ = รับโค้ดใหม่โดยไม่ผ่านการตรวจ (supply-chain risk)
 แนวทาง: pin เวอร์ชัน แล้วอัปเดตเป็นรอบ ๆ ผ่าน git (มี diff ให้ตรวจ) แทนการใช้ `@latest`
@@ -48,9 +49,8 @@
 
 ## 5. ค่าใช้จ่าย Claude
 
-- บอตใช้โควตาก้อนเดียวกับแผน Claude ของบัญชีที่ล็อกอิน
-- จะเสียเงินเพิ่มก็ต่อเมื่อเปิด "extra usage / usage credits" ไว้ที่ claude.ai → Settings → Usage
-- ควรตั้งเพดานเป็น 0 หรือปิดไว้ (มีรายงานว่าปิดแล้วอาจขึ้น rate limit เร็ว ให้ทดสอบหลังปิด)
+- บอตใช้โควตาก้อนเดียวกับแผน Claude ของบัญชีที่ล็อกอิน (Claude Max ของ owner)
+- บัญชี Max ของ owner ไม่มีตัวเลือก "extra usage" เมื่อโควตาหมดจะแค่หยุดรอรอบใหม่ (owner ยืนยัน 2026-11-04, `9cf59f3`) จึงไม่มีเพดานให้ตั้ง · `claude auth status` ยังพิมพ์ "Claude Pro account" (ป้ายนี้ยังไม่ยืนยัน owner ตรวจด้วย `/status`)
 - ราคา API ต่อ 1M token (ข้อมูล 2026-10-06) ใช้ดูสัดส่วนการกินโควตาคร่าว ๆ:
 
 | โมเดล | input | output | เทียบ Sonnet |

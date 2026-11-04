@@ -56,7 +56,7 @@
 | 🟡 | hook ก่อน push | ไฟล์พร้อมแล้ว | **owner** รัน `git config core.hooksPath .githooks` |
 | 🟡 | ขั้นต่ำของเวอร์ชันเครื่องมือ | git ต่ำกว่าขั้นต่ำ | **owner** รัน `winget upgrade Git.Git` |
 | ✅ | staging + ชุดเทสต์ (unit 312, guard 126, http 64, staging 23, funnel 18, oauth 11, settings-api 32, shutdown 10, launcher 5) | — | — |
-| ❌ | ตัวจริงรันจากสำเนา release + ตัวดูแล (supervisor) | ส่วน log เสร็จแล้วใน `5408433` | ROADMAP 1.1 |
+| ❌ | ตัวจริงรันจากสำเนา release (deploy ที่ไม่ขึ้นย้อนกลับเอง), `settings-stop` หยุดเฉพาะตัวที่ระบุ (R-19) และตัวดูแล (supervisor) | ส่วน log เสร็จแล้วใน `5408433` · autostart ตอน login (shortcut ใน Startup) มีแล้วและเปิดอยู่ | ROADMAP 1.1 ตามลำดับ: release copy → R-19 → supervisor |
 | ❌ | แผนที่โค้ดแบบคลิกได้ | — | release 1.6 |
 | ✅ | ระบบส่งต่องาน: HANDOFF, skill, memory, ROADMAP | `aa77e6c` | — |
 
@@ -67,3 +67,4 @@
 | v0.4.0 (12 มุมมอง) | พบ ~130 ข้อ | แก้แล้ว 31/32 |
 | v0.5 audit ([REPORT](review/v0.5-audit/REPORT.md)) | 69 ข้อ: critical 0 · high 5 · medium 23 | กลุ่ม 1 เสร็จทั้งหมด ยกเว้นการลองเจาะ guard แบบอิสระ |
 | v0.5 delta ([REPORT](review/v0.5-delta/REPORT.md)) | 65 ข้อ: high 0 · medium 6 | medium แก้แล้ว 4 ข้อ (`3f7ea79`) อีก 2 ข้อย้ายไป S3 |
+| pre-release v0.5.0 (ROADMAP 1.6/1.7) | full audit ครั้งเดียวด้วย skill `pre-release-audit` (suites, `/code-review high`, workflow 8 agent) + `/code-review ultra` ที่ owner สั่งเอง | ยังไม่ทำ · ระหว่างทำฟีเจอร์ไม่มีรีวิวแบบหลาย agent |

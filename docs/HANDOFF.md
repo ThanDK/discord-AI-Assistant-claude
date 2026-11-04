@@ -1,4 +1,4 @@
-# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-04, commit ล่าสุด = devlog (ROADMAP 1.1 ส่วน log, ต่อจาก `9084f3e`) · 0.3/0.4 รอ owner · ต่อไป 1.1 ส่วนที่เหลือ (supervisor + release copy) — ดู `git log --oneline -25`)
+# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-04, commit ล่าสุด = `d47949d` (FEATURES.md + artifact v0.5) · GitHub มีถึง `5408433` (`e608f44`, `d47949d` push วันนี้) · 0.3 รอ owner · ต่อไป 1.1 ส่วนที่เหลือตามลำดับใหม่: release copy + rollback → แก้ R-19 → supervisor — ดู `git log --oneline -25`)
 
 > **ถ้าคุณคือ Claude ที่เพิ่งเริ่ม session ใหม่ในโปรเจกต์นี้ ให้อ่านไฟล์นี้ก่อน** แล้วทำตาม skill `project-handoff` (โหลดเองอัตโนมัติ)
 > ไฟล์นี้คือ "สมองที่ส่งต่อ" ของโปรเจกต์ ทุก session ต้องอัปเดตก่อนจบงานหรือก่อน context เต็ม
@@ -21,7 +21,7 @@
 | 12 | [VERSIONS.md](VERSIONS.md) | ประวัติเวอร์ชัน (อ่านเฉพาะเมื่อต้องการ) |
 
 **ประหยัด context:**
-- อย่าอ่าน `server.ts` (~1,010 บรรทัด) หรือ `discord-bot.ps1` (~700 บรรทัด) ทั้งไฟล์ · หน้าเว็บแยกเป็นโมดูลใน `public/js/` แล้ว (S2)
+- อย่าอ่าน `server.ts` (~1,140 บรรทัด) หรือ `discord-bot.ps1` (~780 บรรทัด) ทั้งไฟล์ · หน้าเว็บแยกเป็นโมดูลใน `public/js/` แล้ว (S2)
 - ใช้ Grep หาชื่อฟังก์ชัน/route แล้ว Read เฉพาะช่วง
 - ถ้าต้องการภาพรวมการเรียกกัน ใช้ Graphify (ข้อ 8)
 
@@ -45,7 +45,7 @@
   - ภาพร่างจาก ChatGPT เป็นแค่ตัวอย่าง backend "Claude API + Agent SDK" ในนั้น **ไม่ใช่แผน** (คิดเงินต่อ token)
 - **repo:** private `ThanDK/discord-AI-Assistant-claude` (branch `main`)
   - tag: `v0.1.0` ถึง `v0.4.0`
-  - v0.5.0 กำลังทำ (ROADMAP Stage 0-1) · GitHub มีถึง `f92a7bf`
+  - v0.5.0 กำลังทำ (ROADMAP Stage 0-1) · GitHub มีถึง `5408433` (`e608f44`, `d47949d` push วันนี้)
 
 ## 2. กฎเหล็ก (ห้ามฝ่า ไม่มีข้อยกเว้น)
 
@@ -76,15 +76,15 @@
 12. **Commit ได้** (owner ให้ทำงานบน `main` ใน repo ตัวเอง)
     - commit message ที่มี quote ใช้ `git commit -F <file>` เสมอ (PowerShell 5.1 ทำ quote พัง) เขียนไฟล์ด้วย `[IO.File]::WriteAllText` + `UTF8Encoding($false)` (§9)
     - ท้าย commit ใส่ `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
-    - **push เฉพาะเมื่อ owner ตอบ "yes"** · GitHub มีถึง `f92a7bf` ที่เหลืออยู่ในเครื่อง (ROADMAP 0.4)
+    - **push เฉพาะเมื่อ owner ตอบ "yes"** · GitHub มีถึง `5408433` · `e608f44`, `d47949d` ยังอยู่ในเครื่อง (push วันนี้)
 13. **Token budget** (owner: "optimize ผลงานดีเหมือนเดิม แต่ต้องกำจัดขั้นตอนที่ไม่จำเป็นหรือเอาไว้ส่วนท้าย") รายละเอียดใน skill working-style หัวข้อ "Token budget"
     - session ใหม่ทุก stage ของ ROADMAP (อัปเดตไฟล์นี้ก่อนจบ)
     - agent เขียนรายงานลงไฟล์ ส่งกลับแค่สรุปสั้น
-    - adversarial multi-agent เฉพาะโค้ดความปลอดภัย (guard, auth, login, สิ่งที่ข้อความ Discord ไปถึง)
+    - **ระหว่างทำ feature ไม่มี multi-agent review** (owner 2026-11-04): เขียนเทสต์ของ feature + รันชุดอัตโนมัติที่มีอยู่ครั้งเดียวก่อน commit/deploy · full audit ครั้งเดียวตอน pre-release (ข้อ 14) · ข้อยกเว้นเดียว: แก้ guard หรือโค้ด login ให้มีตัวตรวจ **1 ตัว** บน diff ก่อน deploy (ตัวจริงรันโค้ดนี้และรับข้อความจาก Discord ก่อนถึงรอบ audit)
     - batch: แก้ให้ครบ → เทสต์ครั้งเดียว → deploy ครั้งเดียว → commit ครั้งเดียว
     - เลื่อนไปทำตอน release: ข้อ LOW/INFO, ข้อความ UI, ตาราง toolchain, artifact, แผนที่โค้ด
     - workflow: pipeline ต่อข้อ ห้ามให้ขั้นหนึ่งรองานที่ไม่เกี่ยวกัน
-14. **audit ก่อนงานใหญ่** (owner: "fully audit all code grapify + manual review deep before start") = Graphify + อ่านโค้ดจริงเชิงลึกก่อนเริ่ม stage ใหม่
+14. **full audit ครั้งเดียวตอน pre-release** (ROADMAP 1.6/1.7, owner 2026-11-04) ด้วย skill preset `.claude/skills/pre-release-audit/SKILL.md` (ชุดเทสต์อัตโนมัติ + `/code-review` ระดับ high + workflow ที่บันทึกไว้ 8 agent = subagent พอประมาณ ไม่ใช้ agent ฝูงใหญ่) · owner รัน `/code-review ultra` เอง (ข้อ 11) · ไม่มี audit ตอน deploy หรือก่อนเริ่ม stage แล้ว (แทนกฎเดิม "fully audit all code grapify + manual review deep before start")
 
 ## 3. แผนที่ระบบ
 
@@ -146,26 +146,26 @@
 
 | ไฟล์ | บรรทัด | หน้าที่ |
 |---|---|---|
-| `settings-app/server.ts` | ~1,010 | **Hono** (P2): middleware `secureHeaders` → no-store → host check + `makeCtx` → `bodyLimit`; route `app.get/post(...)` ของ auth, `api(method, path, fn)` ของ `/api/*`; `afterChange`/`saveLegacy` (S1); 2 listener ส่ง `viaPublic` เข้า `app.fetch` |
+| `settings-app/server.ts` | ~1,140 | **Hono** (P2): middleware `secureHeaders` → no-store → host check + `makeCtx` → `bodyLimit`; route `app.get/post(...)` ของ auth, `api(method, path, fn)` ของ `/api/*`; `afterChange`/`saveLegacy` (S1); 2 listener ส่ง `viaPublic` เข้า `app.fetch` |
 | `lib/settings/` | ~1,020 | **S1** schema เดียว: `meta.ts` (`m()`, `SCHEMA_VERSION`), `schema/*.ts` (41 ค่า 10 กลุ่ม + `locked.ts`), `leaves.ts`, `migrations.ts` (v1-v5), `service.ts` (`settings()`, `applyChanges`, `riskGate`, `schemaInfo`) |
 | `lib/store.ts` | ~500 | อ่าน/เขียนไฟล์ทั้งหมด, defaults (มาจาก schema แล้ว), presets สิทธิ์, HOOKS, roles · import schema ได้ (pure) แต่ห้าม import `settings/service` (วน) |
-| `lib/auth.ts` | 173 | sessions, key, one-time link, rate limit, cookie |
+| `lib/auth.ts` | 179 | sessions, key, one-time link, rate limit, cookie |
 | `lib/oauth.ts` | 80 | Discord OAuth2 + PKCE (oauth4webapi 3.8.8) |
-| `lib/tunnel.ts` | 153 | คุม cloudflared ผ่านสคริปต์, adopt หลังรีสตาร์ต, backoff |
-| `lib/listen.ts` | 178 | โหมด "ฟังทุกข้อความ" แบบมีเวลาหมด |
-| `lib/discord.ts` | 98 | REST ของ Discord (users, channels, DM) |
-| `lib/script.ts` | 45 | `runScript` (safe mode ยอมแค่ `state` `tunnel-status` `funnel-status`) |
+| `lib/tunnel.ts` | 165 | คุม cloudflared ผ่านสคริปต์, adopt หลังรีสตาร์ต, backoff |
+| `lib/listen.ts` | 182 | โหมด "ฟังทุกข้อความ" แบบมีเวลาหมด |
+| `lib/discord.ts` | 127 | REST ของ Discord (users, channels, DM) |
+| `lib/script.ts` | 68 | `runScript` (safe mode ยอมแค่ `state` `tunnel-status` `funnel-status`) |
 | `lib/logs.ts` | 71 | admin log, อ่าน audit log, prune audit |
-| `lib/devlog.ts` | ~390 | **devlog** (ROADMAP 1.1): JSON lines `logs/app-YYYY-MM-DD.jsonl`, ระดับ debug/info/warn/error, `redact()`/`scrub()`, เพดานต่อวัน, retention, หน้าต่าง debug ที่ปิดเอง, `previousRun()`, process hooks, จับ `console.error/warn` · เทสต์ `tests/settings/devlog.test.ts` |
+| `lib/devlog.ts` | ~360 | **devlog** (ROADMAP 1.1): JSON lines `logs/app-YYYY-MM-DD.jsonl`, ระดับ debug/info/warn/error, `redact()`/`scrub()`, เพดานต่อวัน, retention, หน้าต่าง debug ที่ปิดเอง, `previousRun()`, process hooks, จับ `console.error/warn` · เทสต์ `tests/settings/devlog.test.ts` |
 | `hooks/guard.ts` | 371 | allowlist ทุกเครื่องมือของบอต (ไม่พึ่งไฟล์อื่น) |
 | `hooks/audit.ts`, `notify.ts` | 22, 39 | log, DM online/offline |
 | `public/js/` | ~2,020 | **S2** ES modules ไม่ต้อง build (`app.js` = entry 6 บรรทัด): `core/` (html, api, state, ui, icons), `forms/` (schema, render, store, save, placement = การ์ดที่สร้างจาก `GET /api/schema`), `pages/*.js` (การ์ดที่เขียนมือ) |
-| `discord-bot.ps1` | ~700 | ทุกคำสั่งจัดการ (ดู `ValidateSet`) รวม `funnel-*`, `env-check` · env ของ child มาจาก allowlist `lib/child-env.json` (R-2) |
+| `discord-bot.ps1` | ~780 | ทุกคำสั่งจัดการ (ดู `ValidateSet`) รวม `funnel-*`, `env-check` · env ของ child มาจาก allowlist `lib/child-env.json` (R-2) |
 | `scripts/ci/`, `.github/workflows/ci.yml`, `.githooks/pre-push`, `toolchain.json` | — | DevOps (`f92a7bf`) ดู [DEVOPS.md](DEVOPS.md) |
 
 **route ของ API** (`/api/...`, รายการ ณ S1 · S2 `28f3de5` ใส่ confirm gate ให้ทุกการเขียน setting · ดูของจริงด้วย Grep `api(` ใน server.ts)
 - **S1:** `GET schema` (JSON Schema + `x-*` + defaults + groups + locked, ETag), `GET settings`, `PATCH settings` `{changes:[{path,from,to}], confirm?}` → 409 (ชนกันรายช่อง) / 428 (ต้องยืนยัน) / 403 (ล็อก หรือ critical จากนอกคอม)
-- `GET` me, state, lookup/:id, status, logs, funnel
+- `GET` me, state, lookup/:id, status, logs, devlog, funnel
 - `PUT` config, dm-policy, users/:id, channels/:id, triggers, delivery, permissions, hooks, remote, oauth, funnel, remote-emails, notify, autostart
 - `POST` bot/:id, pairing/:id/approve|deny, channels/:id/active, remote/rotate, key/rotate
 - `DELETE` users/:id, channels/:id, channels/:id/active, sessions/:id, sessions
@@ -188,11 +188,11 @@
 
 | เรื่อง | สถานะ |
 |---|---|
-| บอต | **ปิดอยู่** · must-fix (0.2) commit + deploy แล้ว (`3f7ea79`) · การเปิดส่ง DM ถึง owner ทั้ง 2 คน · การเปิดจริงครั้งแรกหลัง R-2 คือการตรวจสุดท้าย (**ถาม owner ก่อน**) · แนะนำทำ ROADMAP 1.1 (แอปดับเอง 2 ครั้งวันนี้) ก่อนเปิดบอตใช้งานจริง |
-| แอปตั้งค่า (production) | 7878 + 7879 รันอยู่ · **deploy ล่าสุด = devlog (08:48Z, pid 22572)** ตรวจแล้ว True ทุกข้อ ไม่มี DM (ดู §7) · มี log ของตัวเองแล้ว: `logs/app-<วัน>.jsonl` + `logs/app-stdout.log`/`app-stderr.log` (แท็บ บันทึก → devlog ของแอป) · เดิม: deploy S2 (`bf4a968`) · **เคยพบแอปหยุดเองตอน 13:24 ต้นเหตุยังไม่รู้** (§10) · รันจาก working tree เดียวกับที่ dev แก้อยู่ (§9) | · **owner (2026-11-04): บางครั้งที่แอปดับเกิดจาก owner กดทดสอบเอง** ส่วนที่เหลือยังไม่ทราบสาเหตุ เพราะยังไม่มี log (ROADMAP 1.1)
+| บอต | **เปิดอยู่** ตั้งแต่ 2026-11-04 15:15 (pid 11472 ใน `bot/.bot.pid`, session `discord-coordinator`) · ไม่ได้เปิดจากแอป (ไม่มีใน admin log, process แม่ปิดไปแล้ว) **รอ owner ยืนยันว่าใครเปิด** · ห้าม session ใดปิด/รีสตาร์ตเองโดยไม่ถาม · must-fix (0.2) commit + deploy แล้ว (`3f7ea79`) · การเปิดส่ง DM ถึง owner ทั้ง 2 คน · การเปิดจริงครั้งแรกหลัง R-2 คือการตรวจสุดท้าย (**ถาม owner ก่อน**) · แนะนำทำ ROADMAP 1.1 (แอปดับ 2 ครั้งวันนี้ ตรวจแล้วไม่ใช่ crash น่าจะถูกหยุด §10) ก่อนเปิดบอตใช้งานจริง |
+| แอปตั้งค่า (production) | 7878 + 7879 รันอยู่ · **deploy ล่าสุด = devlog (08:48Z, pid 22572)** ตรวจแล้ว True ทุกข้อ ไม่มี DM (ดู §7) · มี log ของตัวเองแล้ว: `logs/app-<วัน>.jsonl` + `logs/app-stdout.log`/`app-stderr.log` (แท็บ บันทึก → devlog ของแอป) · เดิม: deploy S2 (`bf4a968`) · รันตั้งแต่ 15:48 (08:48Z) · `app.start` ใน devlog แสดง `9084f3e` เพราะ deploy จาก working tree ก่อน commit `5408433` · **แอปที่หยุดตอน 13:24 (และก่อน deploy `3f7ea79`): ตรวจ 2026-11-04 แล้วไม่มีหลักฐาน crash น่าจะถูกหยุด** (owner กดทดสอบเอง, deploy ที่เรียก `settings-stop`, หรือ `settings-stop` ฆ่าทุก bun = R-19) พิสูจน์ย้อนหลังไม่ได้ · ตอนนี้ทุกการหยุดลง devlog (§10) · รันจาก working tree เดียวกับที่ dev แก้อยู่ (§9) |
 | staging | **หยุดอยู่** (หยุดก่อน deploy devlog) · เริ่มใหม่ด้วย `tests\staging.ps1 setup` + `start` |
-| HEAD / push | `main` = `331e9ef` (`git log --oneline -25`) · GitHub มีถึง `f92a7bf` อีก 11 commit อยู่ในเครื่อง · **push ต้องได้ "yes" จาก owner** (ROADMAP 0.4) |
-| ยังไม่ commit | workflow must-fix (SETTINGS-3/4/5, FRONTEND-1, OPS-1, ข้อความที่อ้างเกินจริง) กำลังแก้ใน working tree: `discord-bot.ps1`, `public/js/forms/{render,save,store}.js`, `tests/settings/store-from.test.ts`, skill working-style · **อย่าเขียนทับ** |
+| HEAD / push | `main` = `d47949d` (`git log --oneline -25`) · GitHub มีถึง `5408433` อีก 2 commit (`e608f44`, `d47949d`) อยู่ในเครื่อง push วันนี้ · **push ต้องได้ "yes" จาก owner** |
+| ยังไม่ commit | must-fix commit แล้ว (`3f7ea79`) · ที่ยังไม่ track: `.claude/skills/pre-release-audit/`, `.claude/workflows/` (ใหม่) และ `bot/.bot.pid` |
 | `bot.config.json` | layout v5 (`$schemaVersion: 5`, `workspaces.coordinator` home `bot`, `activeWorkspace`) · สำรองก่อน migrate ที่ `.local/backups/bot.config.2026-11-04T04-12-20-197Z.v4.json` |
 | owners | `300861432600330240` + ANKIDUN `421631328803356672` (owner คนแรกตั้งเอง 03:43Z) · `667670291333382145` บัญชีทดสอบ ลบแล้วโดยตั้งใจ |
 | model / effort | **opus** (owner เลือก) / medium |
@@ -213,6 +213,15 @@
 
 | commit | งาน |
 |---|---|
+| `d47949d` | docs: `FEATURES.md` (✅ 18 · 🟡 6 · ❌ 13) + artifact v0.5 |
+| `e608f44` | docs: ROADMAP 2.5 ใช้ไอเดียของ OpenClaw บน stack ทางการ |
+| `5408433` | devlog ของแอปเอง + โหมด debug ของ owner (ROADMAP 1.1 ส่วน log) · **GitHub มีถึงตรงนี้** |
+| `07d6d55` | docs: research OpenClaw (ไม่ใช้ตอนนี้) |
+| `9084f3e` | docs: บางครั้งที่แอปดับเกิดจาก owner กดทดสอบเอง |
+| `8dba90e` | โปรไฟล์บอตตาม Discord (server profile ก่อน) |
+| `eb96a4a` | docs: 0.2 เสร็จ, 1.1 ขึ้นก่อนใน Stage 1 |
+| `3f7ea79` | must-fix ของ delta audit (SETTINGS-3/4/5, FRONTEND-1, OPS-1, ข้อความที่อ้างเกินจริง) |
+| `aa77e6c` | docs: HANDOFF อัปเดต |
 | `331e9ef` | delta audit v0.5 (4 มุมตั้งแต่ `fba9d88`, refute-first) |
 | `962b200`, `9cf59f3` | docs: studio ใช้ Claude Max ของ owner, ลบขั้น extra usage |
 | `89b8efc` | ROADMAP |
@@ -221,7 +230,7 @@
 | `bf4a968` | S2 หน้าเว็บ: ES modules, setting สร้างจาก `GET /api/schema` |
 | `28f3de5` | S2 API: confirm gate เดียวของทุกการเขียน setting |
 | `df91f2d`, `5daba5d` | audit กลุ่ม 1 ในแอป + ps1 (R-2, R-4, R-5, R-11, R-21), launcher เงียบ |
-| `f92a7bf` | DevOps (CI ฟรี, scan, toolchain) · **GitHub มีถึงตรงนี้** |
+| `f92a7bf` | DevOps (CI ฟรี, scan, toolchain) |
 | `5d3e070` | full audit v0.5 (6 มุม + REPORT) |
 | `dd1beb9` | ADR-002 อนุมัติ, audit log 90 วัน |
 | `d00946a` | แก้ตาม audit ในโค้ดที่ P2/S1 แตะ |
@@ -233,10 +242,10 @@
 
 ## 5. สิ่งที่ owner ต้องทำ (บอกสั้น ๆ เฉพาะที่ยังไม่ทำ)
 
-ทำแล้ว: redirect, Client Secret, Login with Discord, เปิด Funnel, ปิด Cloudflare, HTTPS cert + funnel policy, ตัดสินใจ ADR-002 ทั้ง 6 ข้อ, ตั้ง ANKIDUN เป็น owner, `claude auth login` ใหม่หลังเปลี่ยนแผน · extra usage ไม่ต้องทำ (Max ไม่มีตัวเลือกนี้)
+ทำแล้ว: redirect, Client Secret, Login with Discord, เปิด Funnel, ปิด Cloudflare, HTTPS cert + funnel policy, ตัดสินใจ ADR-002 ทั้ง 6 ข้อ, ตั้ง ANKIDUN เป็น owner, `claude auth login` ใหม่หลังเปลี่ยนแผน, ตอบ yes ให้ push (ROADMAP 0.4, GitHub มีถึง `5408433`) · extra usage ไม่ต้องทำ (Max ไม่มีตัวเลือกนี้)
 
 1. **ดู UI ใหม่ (S2)** ที่ `http://localhost:7878` (Ctrl+F5) แล้วบอกปัญหา (ROADMAP 0.3)
-2. **ตอบ "yes" ให้ push** (ROADMAP 0.4) แล้วดู CI รอบแรก
+2. ~~ตอบ "yes" ให้ push (ROADMAP 0.4)~~ ทำแล้ว · การดู CI รอบแรกเป็นงานของ Claude (ROADMAP 0.4)
 3. **ยืนยันแพ็กเกจ:** `claude auth status` ยังขึ้น "Claude Pro account" → ดูด้วย `/status` ใน Claude Code หรือหน้า billing ของ claude.ai ว่าเป็น Max
 4. 2FA บัญชี Discord ของ owner ทั้ง 2 คน + บัญชี Tailscale
 5. `winget upgrade Git.Git` (git ต่ำกว่าขั้นต่ำ, audit R-28)
@@ -249,9 +258,9 @@
 
 ## 6. งานค้างของ Claude: **ทำตาม [ROADMAP.md](ROADMAP.md)**
 
-**ตำแหน่งตอนนี้:** Stage 0 · 0.1 เสร็จ (`331e9ef`) · **0.2 เสร็จ (`3f7ea79`, deploy แล้ว)** · 0.3 รอ owner ดู UI · 0.4 รอ "yes" เพื่อ push · **1.1 ส่วน log เสร็จ (devlog, deploy แล้ว)** เหลือ supervisor (รีสตาร์ตเองเมื่อแอปล้ม) + release copy · เมื่อแอปดับครั้งหน้า ดูแท็บ devlog ระดับ warn ขึ้นไป: `app.previous-run` บอกว่าจบแบบไหน (`no-stop-event` = ถูกฆ่า/ไฟดับ, `killed` = settings-stop พร้อมผู้เรียก, `stopped` + เหตุผล) และ stderr ท้ายสุด · เดิม: Stage 1 เริ่มที่ **1.1** (แอปตัวจริงดับเอง 2 ครั้งวันนี้: 13:24 และอีกครั้งก่อน deploy `3f7ea79` ไม่มี log ให้หาสาเหตุ) · แต่ละ stage เริ่มใน session ใหม่ · **owner (2026-11-04): บางครั้งที่แอปดับเกิดจาก owner กดทดสอบเอง** ส่วนที่เหลือยังไม่ทราบสาเหตุ เพราะยังไม่มี log (ROADMAP 1.1)
+**ตำแหน่งตอนนี้:** Stage 0 · 0.1 เสร็จ (`331e9ef`) · **0.2 เสร็จ (`3f7ea79`, deploy แล้ว)** · 0.3 รอ owner ดู UI · 0.4 push แล้ว (GitHub มีถึง `5408433`, `e608f44` + `d47949d` push วันนี้) · **1.1 ส่วน log เสร็จ (devlog, deploy แล้ว)** ส่วนที่เหลือเรียงใหม่ (owner 2026-11-04): (1) production รันจาก release copy และ deploy ที่ copy ใหม่ไม่ขึ้นต้อง rollback กลับ copy เดิม (2) แก้ R-19 ให้ `settings-stop` หยุดเฉพาะ instance ที่ระบุ (pid file หรือ port ไม่ใช่ pattern ของ command line) (3) supervisor รีสตาร์ตเมื่อ crash (สำคัญน้อยสุด ยังไม่มีหลักฐาน crash) · เมื่อแอปดับครั้งหน้า ดูแท็บ devlog ระดับ warn ขึ้นไป: `app.previous-run` บอกว่าจบแบบไหน (`no-stop-event` = ถูกฆ่า/ไฟดับ, `killed` = settings-stop พร้อมผู้เรียก, `stopped` + เหตุผล) และ stderr ท้ายสุด · เดิม: Stage 1 เริ่มที่ **1.1** (แอปตัวจริงดับเอง 2 ครั้งวันนี้: 13:24 และอีกครั้งก่อน deploy `3f7ea79` ไม่มี log ให้หาสาเหตุ) · แต่ละ stage เริ่มใน session ใหม่ · **ผลตรวจการดับ (2026-11-04):** ไม่มีหลักฐาน crash น่าจะถูกหยุด (owner กดทดสอบเอง, deploy, R-19) พิสูจน์ย้อนหลังไม่ได้ · ตอนนี้ทุกการหยุดลง devlog (§10 ข้อ 2)
 
-### 0.2 must-fix (delta REPORT §4)
+### 0.2 must-fix (delta REPORT §4) · เสร็จแล้ว `3f7ea79` (เก็บไว้เป็นบันทึก)
 
 1. **SETTINGS-5:** ข้าม prune `audit-*.jsonl` เมื่อ `logs.auditRetentionDays` ผิดหรืออ่านแบบ degraded (prune ลบถาวร รันทันทีตอนเปิดแอป)
 2. **FRONTEND-1:** เก็บ `from` ใน draft ตั้งแต่สร้าง คงไว้ข้าม `setValues` + test ว่าได้ 409
@@ -268,7 +277,7 @@
 - **S3 (ROADMAP 1.2):** SETTINGS-1 (`settings()` เป็นตัวอ่านเดียว), SETTINGS-2, FRONTEND-2, SERVER-1/2/3, R-8 (allowlist เครื่องมือของ guard), R-35 (`onFailure: "block"` มี string ใน claude.exe 2.1.302), `disableAllHooks:false`, R-17 (fsync) · ต้องรีสตาร์ตบอต → ถาม owner
 - **R-10 (A-1, medium):** map `pending` ของ OAuth ใช้ร่วมทุก client (เพดาน 200) คนนอก ~10 IP ล็อก login ผ่าน Funnel ได้ · ทางแก้: transaction แบบ stateless ใน cookie `oauth_tx` (AES-GCM) · v0.5-audit กลุ่ม 2
 - **R-6 ส่วนท้าย:** ผูกลิงก์ `/auth/dm` กับ browser (ต้องคุยเรื่องแอป Discord บนมือถือก่อน) · R-5 (ข) ลำดับตอนเริ่ม + โหมดอ่านอย่างเดียว
-- **release (ROADMAP 1.6):** LOW/INFO (v0.5-audit กลุ่ม 4 + delta low/info), ข้อความ UI ที่เหลือ, ตาราง toolchain, Graphify lock hashes, artifact (อัปเดต https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy), **แผนที่โค้ดคลิกได้** จาก `graphify-out/graph.json` (owner ขอให้คนตามทุก function และเส้นทางการเรียกได้เองโดยไม่พึ่ง AI: คลิกแล้วไปถึงไฟล์:บรรทัด)
+- **release (ROADMAP 1.6):** full audit ครั้งเดียวด้วย skill `pre-release-audit` (§2 ข้อ 14) · LOW/INFO (v0.5-audit กลุ่ม 4 + delta low/info), ข้อความ UI ที่เหลือ, ตาราง toolchain, Graphify lock hashes, artifact (อัปเดต https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy), **แผนที่โค้ดคลิกได้** จาก `graphify-out/graph.json` (owner ขอให้คนตามทุก function และเส้นทางการเรียกได้เองโดยไม่พึ่ง AI: คลิกแล้วไปถึงไฟล์:บรรทัด)
 - **หลัง v0.5:** Stage 2 (ADR-003, `memory` repo, หน้า admin ของ director, cost controls) → Stage 3 (`/progress-record`, `/progress-next`, `/conflicts`, dispatch งานให้ worker) · repo ทดสอบ: NEJGameStudio/prototype-game
 
 ### วิธีเพิ่ม setting ใหม่ (S1 ขึ้นไป)
@@ -294,11 +303,11 @@
 - ผลวิจัย setting (อ่านไฟล์ ไม่ต้องสั่งใหม่): [research/settings-catalogue.md](research/settings-catalogue.md), [research/claude-code-settings.md](research/claude-code-settings.md) (อ่าน "⚠ Findings" ก่อน), [research/panel-architecture.md](research/panel-architecture.md)
 - สิทธิ์ Funnel ตรวจจาก `tailscale status --json`: `Self.CapMap` มี `funnel` และ `https`, `https://tailscale.com/cap/funnel-ports?ports=...` รวม 443, `CertDomains` มีชื่อเครื่อง · ทางที่ `Start-Funnel` throw เพราะขาดสิทธิ์ยังไม่ได้ทดสอบกับ tailnet จริง
 - อุปกรณ์ใน tailnet ที่เปิด URL Funnel ก็เข้าทาง 7879 ถือเป็น public (ถูกต้อง) · header `Tailscale-User-Login` ยังไม่ใช้ เพราะแยก tailnet กับ Funnel ที่ socket ไม่ได้
-- `tests\public-test.ps1` ใช้ tunnel + login ผ่าน DM (ส่ง DM จริง) ถ้าจะใช้กับ Funnel ต้องปรับ เพราะ Funnel ไม่มี DM-link
+- `tests\public-test.ps1` ยิง `/auth/dm` ด้วยชื่อที่ไม่ใช่ owner (`no-such-owner-test`) จึง**ไม่ส่ง DM** (หัวไฟล์บอกไว้ ตรวจแล้ว 2026-11-04) · ถ้าจะใช้กับ Funnel ต้องปรับ เพราะทาง Funnel ไม่มี DM-link (`/auth/methods` ตอบ `dm: false`)
 
 ## 7. ทดสอบและ deploy
 
-ตัวเลขล่าสุด (devlog, 2026-11-04): settings unit **312/312**, guard 126/126, checks.ps1 6/6, settings-api **32/32**, staging 23/23, oauth 11/11, funnel 18/18, http 64/64, local-api 50/51 (lookup owner ต้องใช้ token จริง), shutdown **10/10**, **launcher 5/5** (ใหม่), env-check exit 0 (probe ทั้ง 2 แบบ 35 ชื่อ ไม่มีชื่อนอก allowlist), deploy ตรวจ 7/7 True ไม่มี DM · **settings-api-test ต้องรันบน staging ที่เพิ่ง setup ใหม่** ถ้ารันต่อจากชุดที่แก้สำเนา staging จะได้ 22/24 (ขึ้นกับลำดับ ไม่ใช่ regression) · ตาม token budget: แก้ให้ครบก่อน แล้วรันทุกชุดครั้งเดียว
+ตัวเลขล่าสุด (devlog, 2026-11-04): settings unit **312/312**, guard 126/126, checks.ps1 6/6, settings-api **32/32**, staging 23/23, oauth 11/11, funnel 18/18, http 64/64, local-api 50/51 (lookup owner ต้องใช้ token จริง), shutdown **10/10**, **launcher 5/5** (ใหม่), env-check exit 0 (probe ทั้ง 2 แบบ 35 ชื่อ ไม่มีชื่อนอก allowlist), deploy ตรวจ 7/7 True ไม่มี DM · **settings-api-test ต้องรันบน staging ที่เพิ่ง setup ใหม่** ถ้ารันต่อจากชุดที่แก้สำเนา staging จะได้ 22/24 (ขึ้นกับลำดับ ไม่ใช่ regression) · ตาม token budget: แก้ให้ครบก่อน แล้วรันทุกชุดครั้งเดียว · ระหว่างทำ feature: เทสต์ของ feature + ชุดที่มีอยู่ครั้งเดียวก่อน commit/deploy ไม่มี multi-agent review (full audit ครั้งเดียวตอน pre-release §2 ข้อ 14)
 
 ```powershell
 scripts\ci\checks.ps1                   # 6/6 (guard, settings unit, build ทุก entry, parse .ps1, launcher ใช้ path เต็ม, parse .json) = ชุดเดียวกับ CI และ pre-push, exit 1 เมื่อล้ม
@@ -327,7 +336,7 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 - **build check:** `bun build settings-app/server.ts --target bun --outdir <scratchpad>` และ `bun build settings-app/public/app.js --outdir <scratchpad>` (อยู่ใน `checks.ps1` แล้ว)
 - **parse check ps1:** `[void][scriptblock]::Create((Get-Content discord-bot.ps1 -Raw))`
 - **ห้ามรัน `local-api-test.ps1 -Production`** ตอนที่ owner ใช้แอปอยู่ เพราะการเขียนค่าเดิมซ้ำอาจทับการแก้ที่เกิดพร้อมกัน
-- **`public-test.ps1`** ใช้ URL ของ tunnel และ login ผ่าน DM ซึ่งส่ง DM จริง → ถามก่อน
+- **`public-test.ps1`** ไม่ส่ง DM (ใช้ชื่อที่ไม่ใช่ owner) แต่ยังเขียนไว้สำหรับ URL ของ tunnel ต้องปรับก่อนใช้กับ Funnel
 
 ## 8. เครื่องมือประหยัด context
 
@@ -374,7 +383,7 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 | dependency "OSV สะอาด" แต่มีช่องโหว่ (Hono 4.13.13, 2026-11-04) | OSV ตาม advisory ของ repo ต้นทางไม่ทันหลายวัน | อ่าน Security advisories ของ repo + release notes ตั้งแต่เวอร์ชันที่ pin ทุกครั้ง (เพิ่มในกฎของ skill working-style แล้ว) · GitHub API แบบไม่ login โดน rate limit ง่าย และเครื่องนี้ไม่มี `gh` → ยืนยันด้วยการทดลองซ้ำบน staging ได้ |
 | `api.github.com` ตอบ 403 rate limit | session อื่นใช้โควตา 60 ครั้ง/ชม. ของ IP เดียวกันไปแล้ว | อย่าวนยิงซ้ำ ใช้หน้าเว็บ (browser/web-fetch) หรือหลักฐานจากการทดลอง |
 | deploy แล้วหน้าเว็บ production พังครึ่ง ๆ หรือได้โค้ดที่ยังไม่ commit (2026-11-04) | production รันจาก working tree เดียวกับที่ dev แก้ deploy จึงโหลดไฟล์ที่ session อื่นยังแก้ไม่เสร็จ และ `public/*` อ่านจากดิสก์ทุก request หน้าที่แก้ครึ่งเดียวจึงขึ้นจริงทันที | ก่อน deploy ดู `git status` ว่าไม่มีงานค้างของ session อื่น · แก้เชิงโครงสร้าง: production รันจาก release copy (ROADMAP 1.1) |
-| แอปตั้งค่าหายทั้ง staging และ production (พบหยุดตอน 13:24 ต้นเหตุยังไม่รู้ §10) | `discord-bot.ps1 settings-stop` ฆ่าทุก bun ของแอป ระบุ process ด้วย substring ของ command line (R-19) · ตรวจแล้วว่า S2 และ workflow guard ไม่ใช่ต้นเหตุ | อย่าใช้ `settings-stop` ระหว่างที่ session อื่นใช้แอป ใช้ `tests\staging.ps1 stop` สำหรับ staging · แก้จริงใน ROADMAP 1.1 | · **owner (2026-11-04): บางครั้งที่แอปดับเกิดจาก owner กดทดสอบเอง** ส่วนที่เหลือยังไม่ทราบสาเหตุ เพราะยังไม่มี log (ROADMAP 1.1)
+| แอปตั้งค่าหายทั้ง staging และ production (พบหยุดตอน 13:24 · ตรวจ 2026-11-04: ไม่มีหลักฐาน crash น่าจะถูกหยุด เช่น owner กดทดสอบเอง, deploy หรือ R-19 §10) | `discord-bot.ps1 settings-stop` ฆ่าทุก bun ของแอป ระบุ process ด้วย substring ของ command line (R-19) · ตรวจแล้วว่า S2 และ workflow guard ไม่ใช่ต้นเหตุ | อย่าใช้ `settings-stop` ระหว่างที่ session อื่นใช้แอป ใช้ `tests\staging.ps1 stop` สำหรับ staging · แก้จริงใน ROADMAP 1.1 ข้อ (2): หยุดเฉพาะ instance ที่ระบุด้วย pid file หรือ port · ตอนนี้ `settings-stop` เขียน `app.killed` + process ผู้เรียกลง devlog |
 | subagent / agent ของ workflow เขียนไฟล์ใหม่ไม่ได้ ("Subagents should return findings as text") | นโยบายของ harness ปฏิเสธ Write ไฟล์ใหม่ของ agent | บันทึกรายงานจากไฟล์ task output หรือ journal ของ workflow ด้วย bun script เล็ก ๆ **ห้ามพิมพ์ซ้ำผ่าน context หลัก** |
 | agent ที่ตั้งเป็นผู้โจมตีไม่ได้ probe อะไรเลย แต่คืนรายการ bypass ว่าง | safety classifier หยุด agent ที่ถูกวางบทเป็นผู้โจมตีก่อน probe | รายการ bypass ว่าง = **"ยังไม่ได้ทดสอบ"** ไม่ใช่ "ปลอดภัย" · ห้ามเลี่ยง ให้ owner ตัดสิน (ตอนนี้: `/code-review ultra` ตอนปิด v0.5) |
 | agent ล้มด้วย "OAuth token revoked" | การเปลี่ยนแผน (Pro → Max) เพิกถอน OAuth token เดิม | owner รัน `claude auth login` · ป้ายใน `claude auth status` อาจยังเป็น "Pro" อย่าเชื่อป้าย |
@@ -390,7 +399,7 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 ## 10. คำถามที่ยังไม่ได้ตรวจ (อย่าเดา ตรวจจากเอกสารทางการหรือของจริง)
 
 1. **แพ็กเกจจริงคือ Max หรือไม่:** owner บอก Max แต่ `claude auth status` ยังพิมพ์ "Claude Pro account" → owner ดู `/status` หรือหน้า billing (§5.3) · อย่าเชื่อป้ายนี้ และอย่าให้ ps1 ตรวจป้าย (ตรวจแค่ `authMethod == claude.ai`)
-2. **แอปตั้งค่าหยุดเองตอน 13:24:** ยังไม่รู้ต้นเหตุ · **มี devlog แล้ว (2026-11-04):** ครั้งหน้าดู `app.previous-run` · ตรวจแล้ว: แอปที่ deploy จาก shell ของ Claude อยู่ใน job object เดียวกับ shell (IsProcessInJob = True, explorer = False) แต่ job นั้นมีแค่ `BREAKAWAY_OK` (0x800) **ไม่มี KILL_ON_JOB_CLOSE** การปิด Claude จึงไม่น่าใช่ต้นเหตุ (ตรวจเฉพาะ job ของ session นี้) · · ตรวจแล้วว่าไม่ใช่ S2 และไม่ใช่ workflow guard · ทางที่เป็นไปได้ (ยังไม่ยืนยัน): `settings-stop` จาก session อื่นซึ่งฆ่าทุก bun ของแอป (R-19) · ทางแก้เชิงโครงสร้าง = ROADMAP 1.1 · **owner (2026-11-04): บางครั้งที่แอปดับเกิดจาก owner กดทดสอบเอง** ส่วนที่เหลือยังไม่ทราบสาเหตุ เพราะยังไม่มี log (ROADMAP 1.1)
+2. **แอปตั้งค่าหยุดตอน 13:24:** ผลตรวจ 2026-11-04 ท้ายข้อ (น่าจะถูกหยุด ไม่ใช่ crash พิสูจน์ย้อนหลังไม่ได้) · **มี devlog แล้ว (2026-11-04):** ครั้งหน้าดู `app.previous-run` · ตรวจแล้ว: แอปที่ deploy จาก shell ของ Claude อยู่ใน job object เดียวกับ shell (IsProcessInJob = True, explorer = False) แต่ job นั้นมีแค่ `BREAKAWAY_OK` (0x800) **ไม่มี KILL_ON_JOB_CLOSE** การปิด Claude จึงไม่น่าใช่ต้นเหตุ (ตรวจเฉพาะ job ของ session นี้) · · ตรวจแล้วว่าไม่ใช่ S2 และไม่ใช่ workflow guard · ทางที่เป็นไปได้ (ยังไม่ยืนยัน): `settings-stop` จาก session อื่นซึ่งฆ่าทุก bun ของแอป (R-19) · ทางแก้เชิงโครงสร้าง = ROADMAP 1.1 (release copy + rollback → แก้ R-19 → supervisor) · **ผลตรวจ 2026-11-04:** ไม่มีการหยุดหรือ crash ตั้งแต่เริ่ม devlog · Windows Application log ไม่มี bun crash ใน 2 วัน · วันนี้ไม่มี reboot/sleep (boot 07:31, 3 พ.ย. 17:31 = owner ปิดเครื่องปกติ) · แอปรันแบบซ่อน (ไม่มีหน้าต่างให้ปิดพลาด) · autostart ตอน login มีแล้วและเปิดอยู่ (shortcut ใน Startup folder จาก `discord-bot.ps1 autostart-on` รัน `boot`, สลับในแอป) ไม่ต้องใช้ Task Scheduler → ต้นเหตุที่น่าเป็นที่สุด = มีอะไรหยุดมัน: owner กดทดสอบเอง (owner ยืนยันบางครั้ง), deploy (`tests\restart-check.ps1` เรียก `settings-stop`), หรือ `settings-stop` ฆ่าทุก bun ของแอปรวม staging (R-19) · พิสูจน์ย้อนหลังไม่ได้ (ตอนนั้นไม่มี log) · ตอนนี้ทุกการหยุดลง devlog: `app.stop` + เหตุผล, `app.killed` + process ผู้เรียกเมื่อ `settings-stop` ฆ่า
 3. **guard ยังไม่เคยโดนโจมตีแบบอิสระ:** agent ที่ตั้งเป็นผู้โจมตีถูก classifier หยุดก่อน probe รายการ bypass ที่ว่างจึงแปลว่า "ยังไม่ได้ทดสอบ" · owner รับผลเทสต์ไว้ก่อนและจะรัน `/code-review ultra` ตอนปิด v0.5 (ROADMAP 1.7)
 4. **`memory` repo (ROADMAP 2.1-2.2, ADR-003):** โครงสร้างและสิ่งที่ push (docs, artifact, memory) ยังไม่ออกแบบ · owner สร้าง repo private + fine-grained token เฉพาะ repo นั้น ใส่ผ่านสคริปต์บนเครื่อง · guard ยอม `git push` เฉพาะ repo นี้ + gitleaks
 5. **ช่องทาง director ↔ worker (ADR-003):** GitHub Issues / ห้อง Discord ต่อ worker / tailnet ยังไม่ตัดสินใจ · backend แบบ "Claude API + Agent SDK" ในภาพร่าง ChatGPT **ไม่ใช่แผน** (คิดเงินต่อ token)
@@ -407,8 +416,8 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
   - `discord-bot-setup.md`: สถานะโปรเจกต์
   - `reply-in-thai.md`
   - `no-discord-side-effects-in-tests.md`
-- **skill:** `.claude/skills/coordinator-working-style/` (วิธีทำงาน), `.claude/skills/project-handoff/` (เริ่ม session / ส่งต่อ)
-- **artifact สถานะ v0.5** (ความสามารถ, ผลตรวจ 3 รอบ, งานถัดไป, สิ่งที่ owner ต้องทำ; อัปเดต 2026-11-04 จาก `FEATURES.md`, version 2): https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy · อัปเดตครั้งถัดไปตอน release (ROADMAP 1.6) ให้ตรงกับ `FEATURES.md` เสมอ
+- **skill:** `.claude/skills/coordinator-working-style/` (วิธีทำงาน), `.claude/skills/project-handoff/` (เริ่ม session / ส่งต่อ), `.claude/skills/pre-release-audit/` (preset full audit ครั้งเดียวตอน pre-release ROADMAP 1.6/1.7)
+- **artifact สถานะ v0.5** (ความสามารถ, ผลตรวจ 3 รอบ, งานถัดไป, สิ่งที่ owner ต้องทำ; อัปเดต 2026-11-04 จาก `FEATURES.md`, version 3: ลำดับใหม่ของ 1.1 + นโยบายเทสต์): https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy · อัปเดตครั้งถัดไปตอน release (ROADMAP 1.6) ให้ตรงกับ `FEATURES.md` เสมอ
 - **ผลรีวิว v0.4.0:** `docs/review/FIXED-SO-FAR.md`, มุมมองรีวิว `docs/review/ANGLES.md`
 - **งานวิจัยเก่า:** `docs/RESEARCH.md` (Quick Tunnel, Funnel, plugin)
 - **transcript ของ session นี้** (ถ้าต้องการรายละเอียดเก่า ใช้ Grep ห้ามอ่านทั้งไฟล์): `C:\Users\potat\.claude\projects\C--Discord-Project\c99e4404-90da-423a-9527-14d22c3924fd.jsonl`

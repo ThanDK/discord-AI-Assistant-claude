@@ -83,9 +83,9 @@ The owner also shared a sketch drafted by another AI (ChatGPT). The owner said n
 
 ## ⚠️ Decision needed before building the backend: API billing
 
-**"Claude API + Agent SDK" is paid per token** (Console API key). It is NOT covered by the Claude Claude Max subscription. The owner has already said API billing is dangerous ("ถ้าเป็นแบบ api ค่อนข้างอันตรายเสียเงิน").
+**"Claude API + Agent SDK" is paid per token** (Console API key). It is NOT covered by the Claude Max subscription. The owner has already said API billing is dangerous ("ถ้าเป็นแบบ api ค่อนข้างอันตรายเสียเงิน").
 
-**Recommendation:** keep the Director Backend on **Claude Code + the official Discord channel plugin**, running on the Claude Max subscription. This is how it works today: `claude auth status` shows "Claude Pro account", and no API key is set. Build the Planner, Context Manager, Dispatcher and Conflict Checker inside Claude Code as:
+**Recommendation:** keep the Director Backend on **Claude Code + the official Discord channel plugin**, running on the Claude Max subscription. This is how it works today: no API key is set (`claude auth status` still prints "Claude Pro account"; that label is unverified, and the owner confirms Max with `/status`). Build the Planner, Context Manager, Dispatcher and Conflict Checker inside Claude Code as:
 - skills and slash commands (`/progress-record`, `/progress-next`, `/conflicts`);
 - MCP tools;
 - hooks.
@@ -111,7 +111,7 @@ Claude Code already provides MCP, the context/session management, and permission
 
 ## Principles that follow
 
-1. **No surprise bills.** Subscription first. Any API use needs an ADR, a spend limit and caps. Keep extra usage on claude.ai at 0.
+1. **No surprise bills.** Subscription first. Any API use needs an ADR, a spend limit and caps. There is no extra usage to switch off: the owner's Max plan has no such option, so a spent quota just waits for the reset (owner, 2026-11-04).
 2. **The director coordinates; workers build.** The director stays read-mostly. Changes to the game repo go through PRs, never direct pushes from a Discord-steered session.
 3. **Workers trust only the director.** Communication must be authenticated (Tailscale identity or GitHub), never an open port. Every task and result is logged.
 4. **One source of truth per kind of knowledge:** docs in the repo, tasks in Issues/Projects, assets in the registry. The director writes summaries and handoffs, not private copies that drift.

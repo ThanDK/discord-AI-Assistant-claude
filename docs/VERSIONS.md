@@ -1,6 +1,6 @@
 # ประวัติเวอร์ชัน
 
-แต่ละเวอร์ชันมี git tag ของตัวเอง ดูโค้ดเวอร์ชันไหนก็ได้ด้วย `git checkout v0.x.y`
+เวอร์ชันตั้งแต่ v0.3.0 มี git tag ของตัวเอง (v0.1.0/v0.2.0 อยู่ก่อนขึ้น git, v0.5.0 ยังไม่ tag) ดูโค้ดด้วย `git checkout v0.x.y`
 เปรียบเทียบสองเวอร์ชันด้วย `git diff v0.3.0 v0.4.0`
 
 | เวอร์ชัน | วันที่ | สรุป | ผลทดสอบ |
@@ -10,6 +10,7 @@
 | v0.3.0 | 2026-11-03 | HSTS, หมดอายุเมื่อไม่ใช้ 3 วัน, สวิตช์แจ้งเตือน DM, โหมดทดสอบ (staging), tunnel อยู่รอดเมื่อรีสตาร์ตแอป | staging 22/22, public 22/22, local 52/52 |
 | v0.4.0 | 2026-11-04 | ตรวจทั้งระบบ 2 รอบ (12 มุมมอง, ~130 ข้อ) แก้ guard, server, สคริปต์, UI และเพิ่มด่าน OTP อีเมลของ Cloudflare | guard 50/50, staging 22/22 + 45/51 (6 ข้อต้องใช้ token จริง), public 22/22, production API 52/52, deploy ไม่มี DM |
 | v0.5.0 (กำลังทำ) · devlog | 2026-11-04 | **devlog ของแอป (ROADMAP 1.1 ส่วน log):** `logs/app-<วัน>.jsonl` ระดับ info/warn/error เสมอ + debug เฉพาะช่วงที่ owner เปิด (`logs.debug` เปิดได้เฉพาะบนคอม + ยืนยัน, ปิดเองหลัง `logs.debugHours`), redaction ตามการออกแบบ + `redact()`, เพดาน `logs.devlogMaxMb`/วัน, อายุเก็บ `logs.devlogRetentionDays`, แท็บ devlog, stdout/stderr ของแอปผ่าน `cmd /d /s /c` ลง `logs/`, `app.previous-run` + `app.killed` จาก settings-stop | unit 312/312, guard 126/126, checks 6/6, settings-api 32/32, staging 23/23, oauth 11/11, funnel 18/18, http 64/64, local-api 50/51, shutdown 10/10, launcher 5/5, env-check 0 · deploy 1 ครั้ง ตรวจ 7/7 True ไม่มี DM (restart-check ค้างใน launcher เดิม แก้แล้ว) |
+| v0.5.0 (กำลังทำ) · S2 + audit กลุ่ม 1 + DevOps | 2026-11-04 | **DevOps** CI ฟรี, สแกน OSV + gitleaks, `toolchain.json` แหล่งเดียว (`f92a7bf`, [DEVOPS.md](DEVOPS.md)) · **guard กลุ่ม 1** R-3 (option ของ git/gh เป็น allowlist), R-7 (WebFetch ปฏิเสธที่อยู่ภายในตาม address), R-34 (`files` ต้องเป็นรายการ path), R-9 + launcher `.cmd` เรียก PowerShell ด้วย path เต็ม (R-21) (`e0fce5e`) · **S2** confirm gate เดียวของทุกการเขียน setting (`28f3de5`) + หน้าเว็บ ES modules สร้างจาก `GET /api/schema` (`bf4a968`, owner ยังไม่ได้ดู UI: ROADMAP 0.3) · **delta audit must-fix** SETTINGS-3/4/5, FRONTEND-1, OPS-1 (`3f7ea79`) · โปรไฟล์บอตตาม Discord (`8dba90e`) | `e0fce5e`: guard 126/126, checks 6/6 (ยังไม่ได้ลองเจาะ guard แบบอิสระ) · `bf4a968`: bun 263/263, settings-api 24/24, staging 23/23, oauth 11/11, funnel 18/18, local-api 50/51, http 64/64, shutdown 7/7, deploy ไม่มี DM (ยังไม่ได้ตรวจด้วยมือในเบราว์เซอร์) · `3f7ea79`: bun 278/278, checks 6/6, staging 23/23, oauth 11/11, funnel 18/18, http 64/64, shutdown 7/7, settings-api 24/24, local-api 50/51, env-check exit 0, deploy 1 ครั้ง · `8dba90e`: bun 279/279, checks 6/6 |
 | v0.5.0 (กำลังทำ) | 2026-11-04 | P1 Login with Discord (OAuth2 + PKCE) · P3 Tailscale Funnel บน listener แยก (เข้าได้เฉพาะ Discord) · เอกสารส่งต่อ + skill `project-handoff` · งานวิจัย setting 3 ชุด (`docs/research/`) · pre-code workspace (กฎโฟลเดอร์ใน app/guard/ps1, การ์ดอ่านอย่างเดียว) · ps1 ตรวจ permissionMode/model/effort ก่อนเริ่มบอต (ปิดช่อง bypass ที่พิมพ์มือ) · [ADR-002](ADR-002-settings-schema-and-workspaces.md) · **P2** route ทั้งหมดย้ายไป Hono 4.13.13 (zod 4.6.7 ติดตั้งพร้อมกัน) · **S1** schema เดียวของทุก setting (zod + meta), migration v1-v5, `GET /api/schema`, `GET/PATCH /api/settings`, endpoint เดิมสร้างบน service | guard 50/50, staging 22/22, oauth 11/11, funnel 17/17, API staging 50/51 (เดิม 45/51; ดู P2), http 49/49, settings-api 24/24, bun test 85/85, deploy ไม่มี DM (4 ครั้ง) |
 
 ## Dependency ที่ตรวจแล้ว (settings-app)
@@ -62,7 +63,7 @@
 - **เทสต์**
   - `bun test ./tests/settings/` **81/81**: schema-lint (ชื่อ/คำอธิบายไทย, กลุ่ม, risk, restart, store, ป้ายของทุก enum, ข้อความยืนยันของค่าเสี่ยง, default parse ผ่าน, `x-*` รอด `toJSONSchema`), default = ค่าเดิมทุกตัว, migration fixture v1-v5 (idempotent, ใหม่กว่าไม่แตะ, key ที่ไม่รู้จักอยู่ครบ, backup), service (เขียนเฉพาะ key ที่เปลี่ยน, ชนกัน 409, 428/ยืนยัน, critical เฉพาะคอมนี้, ค่าล็อก 403, `__proto__`, ไฟล์ใหม่กว่า, ลำดับ key)
   - `tests/settings-api-test.ps1` **24/24** บน staging: สำเนา config จริง migrate เป็น v5 + backup ตรงไฟล์เดิม + key เดิมครบ 16 ตัว, schema/settings/PATCH ผ่าน HTTP รวม 409/428/400/403/CSRF/401 และคืนค่าทุกอย่าง
-- **ยังไม่ได้ทำใน S1 (ดู HANDOFF §6)**: หน้าเว็บยังใช้การ์ดเดิม (S2), เวลาตรวจ tunnel/backoff, port (ล็อกจนถึง S3), อายุเก็บ log (รอ owner ตัดสินใจ ADR-002 ข้อ 3)
+- **ยังไม่ได้ทำใน S1 (ดู HANDOFF §6)**: หน้าเว็บจาก schema (ทำแล้วใน S2: `28f3de5`, `bf4a968`), เวลาตรวจ tunnel/backoff, port (ล็อกจนถึง S3), อายุเก็บ audit log (owner ตัดสินแล้ว 90 วัน ทำแล้วใน `dd1beb9` ดูหัวข้อ "owner อนุมัติ ADR-002" ด้านล่าง)
 
 ### แก้ตาม audit v0.5 ในโค้ดที่ P2/S1 แตะ (`d00946a`)
 
@@ -90,7 +91,7 @@
 | R-11 ส่วนที่สอง | route ของการ์ดเดิมต้องมีช่องที่การ์ดส่งเสมอ (zod ต่อ route) `{}` = 400 · `{}` ไป `/api/funnel` ไม่ปิด Funnel, ไป `/api/oauth` ไม่ลบที่อยู่ | http-test 11 ข้อ |
 | R-21 (ส่วน ps1) | ทางลัดเปิดเครื่องใช้ path เต็มของ PowerShell จาก `[Environment]::SystemDirectory` | parse + review |
 
-ผลรวม: bun 90/90, http 64/64, shutdown 7/7, staging 22/22, oauth 11/11, funnel 17/17, settings-api 24/24, API 50/51, `scripts/ci/checks.ps1` 5/5, restart-check True ทุกบรรทัด (deploy นี้เปิดแอปผ่าน env สะอาดเป็นครั้งแรก) · ยังไม่ทำ: guard (R-3, R-7, R-34) และ `.cmd` (R-21) รอ owner มอบหมาย, ผูกลิงก์ `/auth/dm` กับ browser (R-6 ส่วนท้าย: เสี่ยงทำให้ login จากแอป Discord บนมือถือใช้ไม่ได้ ต้องคุยก่อน), R-5 (ข) ลำดับตอนเริ่ม + โหมดอ่านอย่างเดียว
+ผลรวม: bun 90/90, http 64/64, shutdown 7/7, staging 22/22, oauth 11/11, funnel 17/17, settings-api 24/24, API 50/51, `scripts/ci/checks.ps1` 5/5, restart-check True ทุกบรรทัด (deploy นี้เปิดแอปผ่าน env สะอาดเป็นครั้งแรก) · guard (R-3, R-7, R-34) และ `.cmd` (R-21) ทำภายหลังแล้วใน `e0fce5e` · ยังไม่ทำ: ผูกลิงก์ `/auth/dm` กับ browser (R-6 ส่วนท้าย: เสี่ยงทำให้ login จากแอป Discord บนมือถือใช้ไม่ได้ ต้องคุยก่อน), R-5 (ข) ลำดับตอนเริ่ม + โหมดอ่านอย่างเดียว
 
 ### owner อนุมัติ ADR-002 + อายุเก็บ audit log 90 วัน
 

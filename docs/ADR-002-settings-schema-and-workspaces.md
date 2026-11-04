@@ -1,6 +1,6 @@
 # ADR-002: ตั้งค่าแบบ schema เดียว + projector + botctl + workspace
 
-- สถานะ: **อนุมัติ** (owner, 2026-11-04: ตอบ "Accept all" ต่อคำแนะนำทั้ง 6 ข้อในตารางท้ายไฟล์ ผ่าน coordinator session) · แผนหลักมาจาก [research/panel-architecture.md](research/panel-architecture.md) · P2 และ S1 deploy แล้ว (`1403354`, `05207ac`, แก้ตาม audit `d00946a`) · ข้อ 3 (อายุเก็บ audit log 90 วัน) ทำแล้ว ข้ออื่นใช้ในเฟสที่ระบุ
+- สถานะ: **อนุมัติ** (owner, 2026-11-04: ตอบ "Accept all" ต่อคำแนะนำทั้ง 6 ข้อในตารางท้ายไฟล์ ผ่าน coordinator session) · แผนหลักมาจาก [research/panel-architecture.md](research/panel-architecture.md) · P2, S1 และ S2 deploy แล้ว (`1403354`, `05207ac`, แก้ตาม audit `d00946a`, S2 `28f3de5` + `bf4a968` รอ owner ดู UI ตาม ROADMAP 0.3) · ข้อ 3 (อายุเก็บ audit log 90 วัน) ทำแล้ว ข้ออื่นใช้ในเฟสที่ระบุ
 - ผู้ขอ: owner ("ครอบคลุมทุกอย่าง… รองรับ feature ในอนาคต… ห้าม hard", "สลับ session หลักไปทำ Blender ได้")
 - ต่อจาก [ADR-001](ADR-001-login-and-rework.md) (ทางเลือก A: Hono + zod + oauth4webapi, Funnel, Login with Discord)
 
@@ -86,7 +86,7 @@
 ## ค่าที่ต้อง hard-code ตลอด (แสดงเป็น "ล็อก" ในหน้าเว็บ)
 
 - permission mode ได้แค่ `manual`/`dontAsk`/`auto` (ตรวจทั้ง TS และ PS) และ `disableBypassPermissionsMode: "disable"` เสมอ
-- guard เปิดตลอด, ไม่พึ่งไฟล์อื่น, fail closed, ทุกการแก้รัน guard-test + รีวิวรอบสอง
+- guard เปิดตลอด, ไม่พึ่งไฟล์อื่น, fail closed, ทุกการแก้รัน guard-test (เพิ่ม attack vector ของกฎใหม่) + ตัวตรวจ 1 ตัวบน diff ก่อน deploy (ไม่ใช่ review หลาย agent: กฎ owner 2026-11-04, audit เต็มทำตอน pre-release)
 - lockdown: `--no-chrome`, ปิด connectors, `syncClaudeAi*: false`, `blockReadsOutsideWorkingDirectories`, deny การอ่าน token, ไม่มี PowerShell tool, `enabledPlugins` = Discord เท่านั้น
 - secret ไม่อยู่ใน schema/config/API/แชตเลย ใส่ผ่านสคริปต์บนเครื่องเท่านั้น
 - owner อย่างน้อย 1 คน, อยู่ใน DM allowlist เสมอ, `allowFrom` ห้ามว่าง (ว่าง = ทุกคน)
@@ -99,10 +99,10 @@
 
 | เฟส | เนื้อหา | ทดสอบ | รีสตาร์ตบอต / DM |
 |---|---|---|---|
-| **P2** | ตรวจ + pin Hono 4.13.13 / zod 4.6.7 (OSV สะอาด, อายุ ≥14 วัน), ย้าย route ไป Hono 1:1 | ชุดเดิมทั้งหมดผ่านเท่าเดิม | ไม่ |
+| **P2** | ตรวจ + pin Hono 4.13.13 / zod 4.6.7 (OSV สะอาด, อายุ ≥14 วัน; Hono ขึ้นเป็น 4.13.16 ภายหลังตาม security fix `d00946a`), ย้าย route ไป Hono 1:1 | ชุดเดิมทั้งหมดผ่านเท่าเดิม | ไม่ |
 | **S1** schema core | meta, schema, migration v1-v5, stores, service, `GET /api/schema`, `GET/PATCH /api/settings`, endpoint เดิมสร้างบน service | `bun test`: schema-lint, defaults = ค่าปัจจุบัน, migration fixture (idempotent, ใหม่กว่าปฏิเสธ), field conflict, risk gate; staging: สำเนาจริง migrate + backup | ไม่ |
 | **S2** UI จาก schema | แยก app.js เป็นโมดูล, renderer, widget, save bar, dialog ชน/เสี่ยง, ป้ายรีสตาร์ต, แผงค่าล็อก | API + ตรวจด้วยมือบน staging (บันทึกว่าไม่ได้ทำอัตโนมัติ) | ไม่ |
-| **S3** projector + guard | `lib/project/*` + reconcile, ป้ายรีสตาร์ตแบบ hash, guard `--policy` multi-root fail closed, audit ใส่ ws/transcript, quiet token, เลิก track `bot/.claude/*` | guard-test 50 → ~75, golden file, แก้แล้วแก้กลับไม่มีป้าย, รีวิว guard รอบสอง | **ใช่ 1 ครั้ง** (hook command ใหม่) **ถามก่อน** |
+| **S3** projector + guard | `lib/project/*` + reconcile, ป้ายรีสตาร์ตแบบ hash, guard `--policy` multi-root fail closed, audit ใส่ ws/transcript, quiet token, เลิก track `bot/.claude/*` | guard-test เพิ่มกรณีของ `--policy` (ตอนนี้ 126 ข้อ หลัง `e0fce5e`), golden file, แก้แล้วแก้กลับไม่มีป้าย, ตัวตรวจ guard 1 ตัวบน diff (audit เต็มรอ pre-release) | **ใช่ 1 ครั้ง** (hook command ใหม่) **ถามก่อน** |
 | **W1** workspace storage/API | registry, path validator, template, CRUD, ตัวแก้ CLAUDE.md, preflight, หน้า Workspaces (ปุ่มสลับยังปิด) | vector ที่ต้องปฏิเสธ (UNC, CODE_ROOT, `~/.claude`, junction, drive root) | ไม่ |
 | **W2** botctl + สลับ | state machine, journal, rollback, resume, ps1 อ่าน `launch.json` + `-Quiet`, `clientId` → `.local/discord-app.json` | `tests\switch-test.ps1` แบบ dry-run | ตรวจบน production เฉพาะเมื่อ owner อนุมัติ (coordinator → blank → coordinator, ไม่มี DM) |
 | **C1** usage + dashboard | รวมจาก audit + transcript, `GET /api/usage`, กราฟ SVG (ป้าย "ประมาณเทียบราคา API") | fixture ที่ล้างข้อมูลแล้ว (ไม่ใช้ log จริง) | ไม่ |
@@ -110,7 +110,7 @@
 | **C3** budget, overlay, idle reset | overlay engine (ปิดเสียงชั่วคราวใน access.json แล้วคืนตรงเดิม), ⏳ feedback, audience owners-only, ตัวตั้งเวลา idle-reset | overlay unit test รวมกรณี plugin เขียนพร้อมกัน | ไม่ |
 | **H** hardening | `--settings`, `--setting-sources`/`--restricted`, `--strict-mcp-config` กับ plugin, `blockWritesOutsideWorkingDirectories` | รีสตาร์ตตรวจทีละตัว บันทึกใน VERSIONS | **ใช่ ถามก่อน** |
 
-ลำดับ: P2 → S1 → S2 → S3 → W1 → W2 → C1 → C2 → C3 → H (P3 เสร็จแล้ว)
+ลำดับ: P2 → S1 → S2 → S3 → W1 → W2 → C1 → C2 → C3 → H (P3, P2, S1, S2 เสร็จแล้ว) · ลำดับที่ใช้จริงอยู่ใน [ROADMAP.md](ROADMAP.md): Stage 1 ทำ 1.1 (release copy + rollback, R-19, supervisor) ก่อน S3 และ C2/C3 อยู่ใน Stage 2 (2.4)
 
 ## การตัดสินใจของ owner
 
@@ -121,7 +121,7 @@
 | 1 | **`workspacesRoot`** โฟลเดอร์แม่ของ workspace ใหม่ | **`%USERPROFILE%\DiscordBotWorkspaces`** (นอก repo, นอก `~/.claude`, ไม่ใช่ราก drive) · เหตุผลเพิ่มจาก audit C-1: `C:\Discord Project` สืบทอดสิทธิ์ "Authenticated Users: Modify" จาก `C:\` ส่วนโฟลเดอร์ใน profile ของผู้ใช้เป็นส่วนตัวโดยค่าเริ่มต้น | W1 |
 | 2 | **ค่าเริ่มต้นของ budget** (นับข้อความ) | ต่อคน 20/ชม. 100/วัน, ต่อห้อง 60/ชม. 300/วัน, รวม 0 (ปิด), owner = เตือนอย่างเดียว, เกินแล้ว = ปิดเสียงคนนั้นชั่วคราว · **`budgets.enabled = false`** จนกว่า C1 เก็บการใช้งานจริง ~1 สัปดาห์ แล้วปรับตัวเลขจากข้อมูลจริง | C3 |
 | 3 | **อายุเก็บ audit log** (มีข้อความ Discord อยู่ในนั้น) | **90 วัน** | **ทำแล้ว:** setting `logs.auditRetentionDays` ค่าเริ่มต้น 90 (0 = เก็บตลอด, 7-365) ลบ `logs/audit-<วันที่>.jsonl` ที่เก่ากว่าตอนแอปเริ่ม ทุกวัน และทันทีที่ค่าเปลี่ยน · ไม่แตะ admin log · (ตอนเขียน ADR ผมระบุผิดว่า S1 มีช่องนี้แล้ว: ที่จริงตอน S1 ไม่ได้ใส่ เพราะช่องที่ไม่มีโค้ดลบจริงจะหลอกคนตั้ง) |
-| 4 | **ย้าย coordinator ออกจาก repo** | **ย้าย** ไป `<workspacesRoot>\coordinator` หลัง W2 สลับได้จริง (ปิด GAPS ความปลอดภัย #6 และคำถาม HANDOFF §10.1) · ต้องรีสตาร์ตบอต 1 ครั้ง (**ถามก่อน**) + owner กด trust โฟลเดอร์ใหม่ครั้งแรก | หลัง W2 |
+| 4 | **ย้าย coordinator ออกจาก repo** | **ย้าย** ไป `<workspacesRoot>\coordinator` หลัง W2 สลับได้จริง (ปิด GAPS ความปลอดภัย #6 และคำถาม HANDOFF §10.6) · ต้องรีสตาร์ตบอต 1 ครั้ง (**ถามก่อน**) + owner กด trust โฟลเดอร์ใหม่ครั้งแรก | หลัง W2 |
 | 5 | **ตรวจ Blender MCP** | ตรวจตอน W2: repo ต้นทาง, advisory ของ repo + OSV, อายุเวอร์ชัน, pin · `execute_blender_code` (รัน Python ได้ทุกอย่าง = รันโค้ดบนเครื่องในนามของ owner) **block + deny เป็นค่าเริ่มต้น** เปิดได้เฉพาะ workspace ที่ audience = owners-only · **ตรวจด้วยว่า add-on ของ Blender เปิดพอร์ตรับคำสั่งบนเครื่องหรือไม่** (ถ้าเปิด โปรแกรมอื่นบนเครื่องสั่ง Blender ได้โดยไม่ผ่าน guard) · ยังไม่ได้ยืนยันว่า package ไหนเป็นตัวจริง (UNVERIFIED) | W2 / template blender |
 | 6 | **idle-reset** (เริ่ม session ใหม่เมื่อเงียบนาน เพื่อไม่ให้ context บวมกินโควตา) | **ปิดเป็นค่าเริ่มต้น** เปิดต่อ workspace ได้ · เมื่อเปิด: เงียบ 180 นาที, ห่างกันอย่างน้อย 6 ชม., เฉพาะเมื่อ context > 50k token | C3 |
 

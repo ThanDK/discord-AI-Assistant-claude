@@ -1,4 +1,4 @@
-# งานที่ค้างอยู่ / วิธีทำต่อ (อัปเดต 2026-11-04 หลัง devlog = ROADMAP 1.1 ส่วน log)
+# งานที่ค้างอยู่ / วิธีทำต่อ (อัปเดต 2026-11-04 หลัง devlog, ROADMAP 2.5 และ FEATURES.md `d47949d`)
 
 > **เริ่ม session ใหม่:** บอก Claude ว่า "อ่าน docs/HANDOFF.md แล้วทำต่อ"
 > - [HANDOFF.md](HANDOFF.md) คือเอกสารส่งต่อหลัก มีสถานะ งานค้าง กฎ และกับดักครบ
@@ -9,8 +9,8 @@
 ## สถานะ
 
 - **v0.4.0** deploy แล้ว (tag `v0.4.0`) · **กำลังทำ v0.5.0** = ROADMAP Stage 0-1
-- **ตำแหน่งตอนนี้:** 0.2 เสร็จ (`3f7ea79`) · 0.3/0.4 รอ owner · **1.1 ส่วน log เสร็จ** (devlog deploy แล้ว) · ต่อไป 1.1 ส่วนที่เหลือ: supervisor + release copy
-- บอต **ปิดอยู่** (เปิดได้เมื่อ owner อนุมัติ การเปิดส่ง DM) · GitHub มีถึง `9084f3e` push ต้องได้ "yes" จาก owner
+- **ตำแหน่งตอนนี้:** 0.2 เสร็จ (`3f7ea79`) · 0.3/0.4 รอ owner · **1.1 ส่วน log เสร็จ** (devlog deploy แล้ว) · ต่อไป 1.1 ส่วนที่เหลือตามลำดับ: (1) ตัวจริงรันจากสำเนา release และ deploy ที่สำเนาใหม่ไม่ขึ้นย้อนกลับไปสำเนาเดิม (2) แก้ R-19 ให้ `settings-stop` หยุดเฉพาะตัวที่ระบุ (pid file หรือ port) (3) supervisor รีสตาร์ตเมื่อ crash (สำคัญน้อยกว่า ยังไม่มีหลักฐานว่า crash)
+- บอต **เปิดอยู่** (session `discord-coordinator` เริ่ม 2026-11-04 15:15 · ไม่ได้เปิดจากแอป ไม่มีใน admin log รอ owner ยืนยันว่าใครเปิด · การเปิด/รีสตาร์ตส่ง DM ต้องให้ owner อนุมัติก่อน) · แอปตั้งค่าตัวจริงรันตั้งแต่ 15:48 (pid 22572) ไม่มี stop/crash ตั้งแต่เริ่ม devlog · GitHub มีถึง `5408433` · `e608f44` และ `d47949d` push วันนี้ · push ต้องได้ "yes" จาก owner
 
 | งาน | สถานะ |
 |---|---|
@@ -20,21 +20,23 @@
 | DevOps (CI, scan, toolchain) | commit + push แล้ว (`f92a7bf`) |
 | audit v0.5 กลุ่ม 1 | เสร็จ (`df91f2d`, `5daba5d`, `e0fce5e`) ยกเว้น guard attack อิสระ → `/code-review ultra` ของ owner |
 | S2 หน้าเว็บจาก schema | deploy แล้ว (`28f3de5`, `bf4a968`) **รอ owner ดู UI** (ROADMAP 0.3) |
-| VISION + ROADMAP | owner ยืนยันแล้ว (`7cec3d4`, `bbb0a69`, `962b200`, `89b8efc`) |
+| VISION + ROADMAP | owner ยืนยันแล้ว (`7cec3d4`, `bbb0a69`, `962b200`, `89b8efc`) · ROADMAP 2.5 ไอเดียจาก OpenClaw (`e608f44`; ไม่ใช้ OpenClaw เอง ดู [research/openclaw.md](research/openclaw.md)) · FEATURES.md (`d47949d`) |
 | 0.1 delta audit | เสร็จ (`331e9ef`): 0 high, 6 medium |
-| **0.2 must-fix** (SETTINGS-3/4/5, FRONTEND-1, OPS-1, ข้อความที่อ้างเกินจริง) | **กำลังทำ** |
-| 1.1 ส่วน log: devlog + โหมด debug ของ owner + เก็บ stdout/stderr | **เสร็จ deploy แล้ว** (2026-11-04) · เหลือ supervisor + release copy |
+| 0.2 must-fix (SETTINGS-3/4/5, FRONTEND-1, OPS-1, ข้อความที่อ้างเกินจริง) | เสร็จ (`3f7ea79`) deploy แล้ว |
+| 1.1 ส่วน log: devlog + โหมด debug ของ owner + เก็บ stdout/stderr | **เสร็จ deploy แล้ว** (2026-11-04) · เหลือตามลำดับ: release copy + rollback → แก้ R-19 → supervisor |
 | Stage 1 ส่วนที่เหลือ (S3, W1, W2, C1, release, `/code-review ultra`) | ยังไม่เริ่ม |
 
 ## owner ต้องทำ
 
-ดู [HANDOFF.md §5](HANDOFF.md) (ดู UI, ตอบ yes ให้ push, ยืนยันแพ็กเกจ Max, 2FA, อัปเดต git, `core.hooksPath`, ตั้งค่า GitHub, ล็อกสิทธิ์โฟลเดอร์, `/code-review ultra` ตอนปิด v0.5)
+ดู [HANDOFF.md §5](HANDOFF.md) (ดู UI, ยืนยันแพ็กเกจ Max ด้วย `/status`, 2FA ของ Discord ทั้ง 2 owner และ Tailscale, อัปเดต git, `core.hooksPath`, ตั้งค่า GitHub, ล็อกสิทธิ์โฟลเดอร์ R-1, ลบเครื่อง `aperture` ถ้าไม่ใช้, `/code-review ultra` ตอนปิด v0.5)
 
 ## ถัดไป (Claude)
 
 ทำตาม [ROADMAP.md](ROADMAP.md) · รายละเอียดและเงื่อนไขว่าเสร็จใน [HANDOFF.md §6](HANDOFF.md)
 
 ## การทดสอบ
+
+กติกา (owner, 2026-11-04): ระหว่างทำฟีเจอร์ เขียนเทสต์ของฟีเจอร์นั้นแล้วรันชุดอัตโนมัติที่มีอยู่ 1 รอบก่อน commit/deploy ไม่มีรีวิวแบบหลาย agent · full audit ทำครั้งเดียวตอน pre-release (ROADMAP 1.6/1.7) ด้วย skill `pre-release-audit` (subagent พอประมาณ) · `/code-review ultra` owner สั่งเอง
 
 ดู [HANDOFF.md §7](HANDOFF.md) · ผลล่าสุด (2026-11-04, devlog)
 

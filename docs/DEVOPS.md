@@ -7,7 +7,7 @@
 | ทำอะไร | ไฟล์ | รันที่ไหน / เมื่อไร | ค่าใช้จ่าย |
 |---|---|---|---|
 | เวอร์ชันเครื่องมือทั้งหมด **แหล่งเดียว** | `toolchain.json` | ทุกอย่างด้านล่างอ่านจากไฟล์นี้ | — |
-| ชุดตรวจที่ปลอดภัย: guard test, unit test ของ settings, build ทุก entry point, parse ทุก `.ps1`, parse ทุก `.json` (+ `bun install --frozen-lockfile` ใน CI) | `scripts/ci/checks.ps1` | CI (Windows, PowerShell 5.1) **และ** hook `pre-push` บนคอมนี้ ใช้สคริปต์เดียวกัน | ฟรี |
+| ชุดตรวจที่ปลอดภัย: guard test, unit test ของ settings, build ทุก entry point, parse ทุก `.ps1`, launcher `.cmd` ทุกตัวเรียก PowerShell ด้วย path เต็ม (R-21), parse ทุก `.json` (+ `bun install --frozen-lockfile` ใน CI) | `scripts/ci/checks.ps1` | CI (Windows, PowerShell 5.1) **และ** hook `pre-push` บนคอมนี้ ใช้สคริปต์เดียวกัน | ฟรี |
 | สแกนช่องโหว่ (OSV) ของทุก lockfile + สแกนความลับ (gitleaks) ทั้งประวัติ git | `scripts/ci/scan.ts` | CI (Linux) ทุก push/PR + **ทุกสัปดาห์** (จันทร์ 03:17 UTC), รันมือได้ด้วย `bun scripts/ci/scan.ts` | ฟรี |
 | CI | `.github/workflows/ci.yml` | GitHub Actions หลัง push ขึ้น `main` หรือเปิด PR | ใช้นาทีฟรีของแผน Free (ดูด้านล่าง) |
 | อัปเดต dependency และ action อัตโนมัติ (เป็น PR ให้รีวิว) | `.github/dependabot.yml` | GitHub ทุกสัปดาห์ รอ 14 วันหลังออกรุ่น ส่วน security update ไม่ต้องรอ | ฟรี |
@@ -47,7 +47,7 @@
 3. **Repo → Settings → Actions → General**
    - Actions permissions: เลือก "Allow select actions" แล้วอนุญาตเฉพาะ `actions/checkout@*` และ `oven-sh/setup-bun@*`
    - Workflow permissions: **Read repository contents**
-4. **push ครั้งแรก** (ต้องให้ owner อนุมัติ) แล้วดูแท็บ Actions ว่าทั้งสอง job เขียว
+4. ~~push ครั้งแรก~~ push แล้ว (CI ขึ้น GitHub ตั้งแต่ `f92a7bf`, 2026-11-04) · **เหลือ:** ดูแท็บ Actions ว่าทั้งสอง job เขียว (ยังไม่ได้ตรวจผล CI รอบแรก)
 
 ## วิธีอัปเดตเวอร์ชัน
 
