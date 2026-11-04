@@ -59,8 +59,8 @@ switch ($Action) {
       "  access.json <- $access"
     } else {
       # The defaults discord-bot.ps1 (Read-Access) assumes when the plugin has written nothing yet,
-      # one made-up server channel for the listen-window tests, and the delivery values the app shows
-      # for absent keys (server.ts state.delivery), which any saved delivery card writes out. Same
+      # one made-up server channel for the listen-window tests, and the delivery values the app reports
+      # for absent keys (server.ts state.delivery), which a save through PUT /api/delivery writes out. Same
       # layout as writeJson (2-space indent, final newline): a no-op save leaves the bytes unchanged.
       $json = "{`n  `"dmPolicy`": `"pairing`",`n  `"allowFrom`": [],`n  `"groups`": {`n    `"200000000000000001`": {`n      `"requireMention`": true,`n      `"allowFrom`": []`n    }`n  },`n  `"pending`": {},`n  `"replyToMode`": `"first`",`n  `"textChunkLimit`": 2000,`n  `"chunkMode`": `"length`"`n}`n"
       [IO.File]::WriteAllText("$state\access.json", $json, (New-Object Text.UTF8Encoding $false))

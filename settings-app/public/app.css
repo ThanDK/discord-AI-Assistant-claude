@@ -351,8 +351,6 @@ ol.steps { margin: 12px 0; padding-left: 22px; display: flex; flex-direction: co
 .conflict legend { font-weight: 700; padding: 0 4px }
 .confirm-item b { display: block; margin-top: 2px }
 .confirm-item .confirm-text { margin-top: 2px }
-.danger-text { color: var(--danger); display: inline-flex; gap: 5px; align-items: center }
-.danger-text .ic { width: 14px; height: 14px }
 .list-item.broad { border-color: color-mix(in srgb, var(--danger) 45%, transparent) }
 /* Usage page (C1): one bar series on the accent color; recessive grid and labels */
 .section-title { font-size: 14px; font-weight: 650; margin: 18px 0 8px }
