@@ -70,19 +70,27 @@ Check 'GET-only route refuses POST' ((Send POST '/api/state' @{}).Status -eq 404
 $r = Send HEAD '/'
 Check 'HEAD answers like GET without a body' ($r.Status -eq 200 -and -not $r.Length -and (Secured $r)) "$($r.Status) len=$($r.Length)"
 
-# ---- body limit (Bun refuses first; Hono's bodyLimit is the second line) ----
-foreach ($chunked in $false, $true) {
-  $m = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, "$base/auth/logout")
-  [void]$m.Headers.TryAddWithoutValidation('x-requested-with', 'settings-app'); [void]$m.Headers.TryAddWithoutValidation('Origin', $base)
-  $bytes = [Text.Encoding]::UTF8.GetBytes('{"x":"' + ('a' * 70000) + '"}')
-  if ($chunked) { $m.Content = New-Object System.Net.Http.StreamContent((New-Object IO.MemoryStream(, $bytes))); $m.Headers.TransferEncodingChunked = $true }
-  else { $m.Content = New-Object System.Net.Http.ByteArrayContent(, $bytes) }
-  # Bun answers 413 and closes the connection while the client may still be uploading, so the
-  # client sees either the 413 or a reset depending on timing; both mean the body was refused.
-  try { $status = [int]$c.SendAsync($m).GetAwaiter().GetResult().StatusCode } catch { $status = 'reset' }
-  Check "body over 64 KiB refused (chunked=$chunked)" ($status -eq 413 -or $status -eq 'reset') $status
+# ---- body limit: Hono answers over 64 KiB with JSON; Bun is the hard ceiling at 128 KiB ----
+$errBefore = @(Get-Content "$tests\staging.err" -ErrorAction SilentlyContinue).Count
+foreach ($size in 70000, 200000) {
+  foreach ($chunked in $false, $true) {
+    $m = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, "$base/auth/logout")
+    [void]$m.Headers.TryAddWithoutValidation('x-requested-with', 'settings-app'); [void]$m.Headers.TryAddWithoutValidation('Origin', $base)
+    $bytes = [Text.Encoding]::UTF8.GetBytes('{"x":"' + ('a' * $size) + '"}')
+    if ($chunked) { $m.Content = New-Object System.Net.Http.StreamContent((New-Object IO.MemoryStream(, $bytes))); $m.Headers.TransferEncodingChunked = $true }
+    else { $m.Content = New-Object System.Net.Http.ByteArrayContent(, $bytes) }
+    # Over the ceiling Bun answers 413 and closes the connection while the client may still be
+    # uploading, so the client sees the 413 or a reset depending on timing: both are refusals.
+    $json = $false
+    try { $res = $c.SendAsync($m).GetAwaiter().GetResult(); $status = [int]$res.StatusCode; $json = "$($res.Content.Headers.ContentType)" -like 'application/json*' } catch { $status = 'reset' }
+    if ($size -lt 131072) { Check "body of $size B refused with a JSON 413 (chunked=$chunked)" ($status -eq 413 -and $json) "$status json=$json" }
+    else { Check "body of $size B refused at the ceiling (chunked=$chunked)" ($status -eq 413 -or $status -eq 'reset') $status }
+  }
 }
-Check 'session survived the refused logout' ((Send GET '/api/me').Status -eq 200) '-'
+Start-Sleep -Milliseconds 300
+$errNew = @(Get-Content "$tests\staging.err" -ErrorAction SilentlyContinue | Select-Object -Skip $errBefore)
+Check 'refused bodies are not logged as internal errors' ($errNew.Count -eq 0) "$($errNew.Count) new stderr line(s)"
+Check 'session survived the refused logouts' ((Send GET '/api/me').Status -eq 200) '-'
 
 # ---- prototype keys from the URL never reach the access lists ----
 $accessBefore = [IO.File]::ReadAllText("$state\access.json")

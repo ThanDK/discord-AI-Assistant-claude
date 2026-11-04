@@ -34,7 +34,12 @@ Check 'workspace recorded from the folder in use' ($cfg.workspaces.($cfg.activeW
 $lost = @($prod.PSObject.Properties | Where-Object { ($cfg.($_.Name) | ConvertTo-Json -Depth 10 -Compress) -ne ($_.Value | ConvertTo-Json -Depth 10 -Compress) } | ForEach-Object Name)
 Check 'every key of the real config kept with its value' ($lost.Count -eq 0) $(if ($lost.Count) { $lost -join ',' } else { "$(@($prod.PSObject.Properties).Count) keys" })
 $backups = @(Get-ChildItem "$root\.local\backups" -Filter 'bot.config.*.json' -ErrorAction SilentlyContinue)
-Check 'backup written before the migration' ($backups.Count -eq 1 -and [IO.File]::ReadAllText($backups[0].FullName) -eq $prodText) "$($backups.Count) file(s) $(if ($backups.Count) { $backups[0].Name })"
+if ($null -eq $prod.'$schemaVersion') {
+  Check 'backup written before the migration' ($backups.Count -eq 1 -and [IO.File]::ReadAllText($backups[0].FullName) -eq $prodText) "$($backups.Count) file(s) $(if ($backups.Count) { $backups[0].Name })"
+} else {
+  # Production is already on the current layout: a start must not migrate (or back up) again.
+  Check 'already v5: no second migration, no backup' ($backups.Count -eq 0 -and [IO.File]::ReadAllText("$root\bot.config.json") -eq $prodText) "$($backups.Count) backup(s)"
+}
 
 $key = [IO.File]::ReadAllText("$root\.local\settings.key").Trim()
 $r = Send POST '/auth/key' @{ key = $key }

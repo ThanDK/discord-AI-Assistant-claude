@@ -513,7 +513,9 @@ app.use('*', async (c, next) => {
   c.set('ctx', makeCtx(req, viaPublic))
   await next()
 })
-// Bun.serve refuses larger bodies already; this also covers chunked bodies without a length.
+// The 64 KiB policy, with or without a Content-Length. Bun's own limit (SERVE_OPTIONS) is set
+// above it as a hard ceiling: at the same size, Bun would throw from inside this read on a
+// chunked body and the refusal would be logged as an internal error instead of answered.
 app.use('*', bodyLimit({ maxSize: MAX_BODY, onError: () => json({ error: 'คำขอใหญ่เกินไป' }, 413) }))
 
 app.all('/health', c => c.text('ok'))
@@ -862,7 +864,7 @@ app.onError(e => {
 const SERVE_OPTIONS = {
   hostname: '127.0.0.1',
   development: false, // never Bun's error page with stack traces and paths
-  maxRequestBodySize: MAX_BODY, // every request body here is a small JSON object
+  maxRequestBodySize: MAX_BODY * 2, // hard ceiling; bodyLimit above answers anything over MAX_BODY
   // Only reached if Hono itself failed; app.onError answers every route error.
   error(e: Error) {
     console.error(e)
