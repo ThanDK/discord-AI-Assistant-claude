@@ -54,9 +54,9 @@ b { font-weight: 650 }
 .ic.ok { color: var(--ok) } .ic.danger { color: var(--danger) }
 
 /* ---------- shell ---------- */
-.app { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh }
+.app { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh }
 .sidebar {
-  position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 4px;
+  position: sticky; top: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; gap: 4px;
   padding: 18px 12px 14px; background: var(--surface); border-right: 1px solid var(--border); overflow-y: auto;
 }
 .brand { display: flex; gap: 11px; align-items: center; padding: 2px 8px 18px }
@@ -79,7 +79,7 @@ nav { display: flex; flex-direction: column; gap: 2px; flex: 1 }
 .topbar h1 { font-size: 19px; margin: 0; font-weight: 700; white-space: nowrap }
 .topbar .menu { display: none }
 .top-actions { display: flex; gap: 6px }
-.content { padding: 24px 28px 72px; max-width: 1180px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 18px }
+.content { padding: 24px 28px calc(72px + env(safe-area-inset-bottom)); max-width: 1180px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 18px }
 .scrim { display: none }
 
 /* ---------- building blocks ---------- */
@@ -183,17 +183,19 @@ details.card-details > summary { color: var(--text) }
 .empty { color: var(--muted); font-size: 14px; padding: 14px 0; text-align: center }
 .loading-row { display: flex; align-items: center; gap: 10px; color: var(--muted); padding: 14px 0; justify-content: center }
 .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--border-strong); border-top-color: var(--accent); animation: spin .8s linear infinite; display: inline-block }
-.boot { min-height: 100vh; display: grid; place-items: center }
+.boot { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center }
 .boot .spinner { width: 28px; height: 28px }
 @keyframes spin { to { transform: rotate(360deg) } }
 
 /* ---------- forms ---------- */
 .field { display: flex; flex-direction: column; gap: 7px; margin-bottom: 16px }
 .field > label, .field-label { font-weight: 650; font-size: 14px }
-input[type=text], input[type=number], select, textarea {
+input:where(:not([type=checkbox], [type=radio])), select, textarea {
   height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border-strong);
   background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; outline: none; width: 100%; min-width: 0;
 }
+textarea { height: auto; min-height: 96px; padding: 10px 12px; resize: vertical; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 13px }
+input:disabled, select:disabled, textarea:disabled { opacity: .6; cursor: not-allowed }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft) }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 input:focus-visible { outline: none }
@@ -254,34 +256,37 @@ input:focus-visible { outline: none }
 .table .when { white-space: nowrap; color: var(--muted) }
 
 /* ---------- dialog & toasts ---------- */
-dialog { border: none; border-radius: 18px; padding: 0; width: min(580px, calc(100vw - 24px)); max-height: calc(100vh - 32px); background: var(--surface); color: var(--text); box-shadow: 0 24px 70px rgba(0, 0, 0, .35) }
+dialog { border: none; border-radius: 18px; padding: 0; width: min(580px, calc(100vw - 24px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); background: var(--surface); color: var(--text); box-shadow: 0 24px 70px rgba(0, 0, 0, .35) }
 dialog::backdrop { background: rgba(10, 11, 14, .5); backdrop-filter: blur(2px) }
 .modal-head { display: flex; align-items: center; gap: 10px; padding: 18px 20px 6px; font-size: 17px; font-weight: 750 }
-.modal-body { padding: 10px 20px 4px; max-height: calc(100vh - 190px); overflow-y: auto }
+.modal-body { padding: 10px 20px 4px; max-height: calc(100vh - 190px); max-height: calc(100dvh - 190px); overflow-y: auto }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px 18px; flex-wrap: wrap }
 .modal-foot .left { margin-right: auto }
 .confirm-text { margin: 4px 0 10px; color: var(--muted); line-height: 1.6 }
-.toasts { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 100; pointer-events: none }
+.toasts { position: fixed; bottom: calc(20px + env(safe-area-inset-bottom)); right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 100; pointer-events: none }
 .toast { background: var(--text); color: var(--bg); padding: 11px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; box-shadow: 0 8px 28px rgba(0, 0, 0, .22); max-width: 380px; animation: toast-in .18s ease-out }
 .toast.ok { background: var(--ok); color: #fff }
 .toast.danger { background: var(--danger); color: #fff }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px) } }
 
 /* ---------- login ---------- */
-.login { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px }
+.login { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px }
 .login-card { width: min(420px, 100%); padding: 34px 28px 26px; text-align: center }
 .login-card h1 { margin: 14px 0 4px; font-size: 22px }
 .login-logo { width: 64px; height: 64px; margin: 0 auto; border-radius: 18px; background: #5865f2; color: #fff; display: grid; place-items: center }
 .login-logo .ic { width: 34px; height: 34px }
 .login-form { display: flex; flex-direction: column; gap: 10px; margin: 22px 0 12px }
-.login-form input { height: 46px; text-align: center; font-size: 15px }
+.login-form input { height: 46px; text-align: center; font-size: 16px }
 .login-card .notice { text-align: left; margin-top: 12px }
 
 /* ---------- small screens ---------- */
 @media (max-width: 900px) {
   .app { grid-template-columns: minmax(0, 1fr) }
-  .sidebar { position: fixed; inset: 0 auto 0 0; width: 280px; z-index: 50; transform: translateX(-100%); transition: transform .2s ease; box-shadow: 0 0 50px rgba(0, 0, 0, .3) }
-  .app.nav-open .sidebar { transform: none }
+  .sidebar { position: fixed; inset: 0 auto 0 0; width: 280px; z-index: 50; transform: translateX(-100%); visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s; box-shadow: 0 0 50px rgba(0, 0, 0, .3) }
+  .app.nav-open .sidebar { transform: none; visibility: visible; transition: transform .2s ease }
+  input:where(:not([type=checkbox], [type=radio])), select, textarea { font-size: 16px }
+  .savebar { padding: 0 12px calc(10px + env(safe-area-inset-bottom)) }
+  .savebar-inner { flex-wrap: wrap }
   .app.nav-open .scrim { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .45) }
   .topbar { padding: 10px 14px; gap: 8px }
   .topbar .menu { display: inline-grid }
@@ -296,7 +301,7 @@ dialog::backdrop { background: rgba(10, 11, 14, .5); backdrop-filter: blur(2px) 
   .row { flex-wrap: wrap }
   .row .tags { justify-content: flex-start }
   .choices.two { grid-template-columns: 1fr }
-  .toasts { left: 12px; right: 12px; bottom: 12px }
+  .toasts { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)) }
   .toast { max-width: none }
 }
 @media (max-width: 420px) {
@@ -304,3 +309,42 @@ dialog::backdrop { background: rgba(10, 11, 14, .5); backdrop-filter: blur(2px) 
   .stat-icon { display: none }
   .topbar .pill { padding: 3px 9px; font-size: 12px }
 }
+
+/* ---------- settings generated from the schema (public/js/forms) ---------- */
+.card-lead { margin: 0 0 8px }
+.sfields { display: flex; flex-direction: column }
+.sfield { padding: 14px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px }
+.sfields > .sfield:first-child { border-top: 0; padding-top: 4px }
+.sfield.dirty { border-left: 3px solid var(--warn); padding-left: 10px; margin-left: -13px }
+.sfield-head { display: flex; align-items: center; gap: 10px; min-height: 26px }
+.sfield-title { font-weight: 650; font-size: 14.5px }
+.sfield .sfield-desc { margin: 0 }
+.fbadges { display: flex; flex-wrap: wrap; gap: 4px }
+.fbadges .badge { font-size: 11.5px; padding: 1px 7px }
+.dirty-mark { font-size: 12px; font-weight: 700; color: var(--warn); background: var(--warn-soft); border-radius: 7px; padding: 1px 8px }
+.sfield-foot { display: flex; gap: 16px; flex-wrap: wrap }
+.link-btn { border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; padding: 2px 0; display: inline-flex; align-items: center; gap: 5px }
+.link-btn .ic { width: 14px; height: 14px }
+.field-error { color: var(--danger); font-size: 13px; font-weight: 600 }
+.sfield.has-error input, .sfield.has-error textarea { border-color: var(--danger) }
+.field-why { display: inline-flex; gap: 6px; align-items: center }
+.field-why .ic { width: 15px; height: 15px; flex: none }
+.locked-value { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); border: 1px dashed var(--border-strong) }
+.locked-value .ic { width: 16px; height: 16px; color: var(--faint); flex: none }
+.input-row.num { align-items: center }
+.input-row.num input { max-width: 180px }
+.unit { color: var(--muted); font-size: 13px }
+.choice.risky:has(input:checked) { border-color: var(--warn); background: var(--warn-soft) }
+.choice input:disabled + b { opacity: .6 }
+.savebar { position: sticky; bottom: 0; z-index: 20; padding: 0 28px calc(14px + env(safe-area-inset-bottom)); max-width: 1180px; width: 100%; margin: 0 auto }
+.savebar-inner { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 14px; background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--warn) 55%, transparent); box-shadow: 0 10px 34px rgba(0, 0, 0, .18) }
+.savebar-inner > .ic { color: var(--warn); flex: none }
+.savebar-items { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px }
+.savebar-item { color: var(--muted) }
+.conflict { border: 1px solid var(--border); border-radius: 12px; padding: 6px 12px 6px; margin: 0 0 10px }
+.conflict legend { font-weight: 700; padding: 0 4px }
+.confirm-item b { display: block; margin-top: 2px }
+.confirm-item .confirm-text { margin-top: 2px }
+.danger-text { color: var(--danger); display: inline-flex; gap: 5px; align-items: center }
+.danger-text .ic { width: 14px; height: 14px }
+.list-item.broad { border-color: color-mix(in srgb, var(--danger) 45%, transparent) }

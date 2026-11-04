@@ -1,0 +1,250 @@
+// The page generated from the schema (S2, docs/ADR-002): the browser modules in
+// settings-app/public/js are plain ES modules with no DOM work at import time, so their
+// contract is tested here against the real GET /api/schema body.
+import { CONFIG, seed } from './setup'
+import { beforeEach, describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { schemaInfo, applyChanges, riskGate, type Applied } from '../../settings-app/lib/settings/service'
+import { LEAF, LEAVES } from '../../settings-app/lib/settings/leaves'
+import { cutoffText } from '../../settings-app/lib/settings/cutoff'
+import { broadRules, broadWhy } from '../../settings-app/lib/rules'
+import { PLANNED_COMMANDS } from '../../settings-app/lib/store'
+import { defaults } from '../../settings-app/lib/settings/leaves'
+import { frag } from '../../settings-app/public/js/core/html.js'
+import { groupsOf, leavesOf, widgetOf, WIDGETS } from '../../settings-app/public/js/forms/schema.js'
+import { createStore } from '../../settings-app/public/js/forms/store.js'
+import { renderField, renderGroup, renderLocked } from '../../settings-app/public/js/forms/render.js'
+import { pageOfGroup, groupsOnPage, saveMessage } from '../../settings-app/public/js/forms/placement.js'
+
+const info = () => JSON.parse(JSON.stringify(schemaInfo())) // what the page receives
+const values = () => ({ values: defaults(), explicit: [], invalid: [], readOnly: false, version: 'v' })
+function store(extra: Partial<ReturnType<typeof values>> = {}) {
+  const s = createStore()
+  s.setSchema(info())
+  s.setValues({ ...values(), ...extra })
+  return s
+}
+const field = (s: ReturnType<typeof createStore>, path: string, opts = {}) => frag(renderField(s, s.leaf(path)!, opts))
+
+beforeEach(() => seed({ config: { owners: ['300861432600330240'] }, access: { dmPolicy: 'allowlist', allowFrom: [], groups: {}, pending: {} } }))
+
+describe('every setting in the schema renders', () => {
+  test('the page finds exactly the server\'s settings', () => {
+    expect(leavesOf(info()).map((l: any) => l.path).sort()).toEqual(LEAVES.map(l => l.path).sort())
+  })
+  test('each one gets a known widget, the right one for its type', () => {
+    const s = store()
+    for (const l of s.leaves()) expect(WIDGETS).toContain(widgetOf(l))
+    const w = (p: string) => widgetOf(s.leaf(p))
+    expect(w('bot.model')).toBe('choice')
+    expect(w('bot.effort')).toBe('seg')
+    expect(w('notify.online')).toBe('toggle')
+    expect(w('listen.pollSeconds')).toBe('number')
+    expect(w('delivery.ackReaction')).toBe('text')
+    expect(w('triggers.keywords')).toBe('list')
+    expect(w('triggers.custom')).toBe('regex-list')
+    expect(w('system.settingsPort')).toBe('locked')
+    expect(w('workspace.profiles')).toBe('locked')
+  })
+  test('each field has its wrapper, input, badges and reset; locked ones are read-only with the reason', () => {
+    const s = store()
+    for (const l of s.leaves()) {
+      const out = field(s, l.path)
+      expect(out).toContain(`data-field-wrap="${l.path}"`)
+      expect(out).toContain('class="fbadges"')
+      if (l.meta.locked) {
+        expect(out).not.toContain(`data-field="${l.path}"`)
+        expect(out).toContain(l.meta.locked)
+        expect(out).not.toContain('field-reset')
+      } else {
+        expect(out).toMatch(new RegExp(`data-(field|path)="${l.path.replace(/\./g, '\\.')}"`))
+        expect(out).toContain('data-action="field-reset"')
+      }
+    }
+  })
+  test('restart and risk badges come from x-restart / x-risk', () => {
+    const s = store()
+    expect(field(s, 'bot.model')).toContain('มีผลหลังรีสตาร์ตบอต')
+    expect(field(s, 'remote.enabled')).toContain('ต้องยืนยันก่อนบันทึก')
+    expect(field(s, 'remote.enabled')).toContain('ที่อยู่สาธารณะเปลี่ยน')
+    expect(field(s, 'listen.pollSeconds')).toContain('มีผลทันที')
+  })
+  test('a value from Discord or a file is escaped, never markup', () => {
+    const s = store()
+    s.set('delivery.ackReaction', '"><script>x</script>')
+    const out = field(s, 'delivery.ackReaction')
+    expect(out).not.toContain('<script>')
+    expect(out).toContain('&lt;script&gt;')
+  })
+  test('a setting type the page does not know still renders (JSON), and an unknown group lands on ระบบ', () => {
+    const i = info()
+    i.jsonSchema.properties.future = { type: 'object', properties: { thing: { title: 'สิ่งใหม่', description: 'ทดสอบ', type: 'object', additionalProperties: {}, 'x-scope': 'app', 'x-restart': 'live', 'x-risk': 'low', 'x-group': 'future' } } }
+    i.defaults.future = { thing: { a: 1 } }
+    const s = createStore()
+    s.setSchema(i)
+    s.setValues({ ...values(), values: { ...defaults(), future: { thing: { a: 1 } } } })
+    expect(widgetOf(s.leaf('future.thing'))).toBe('json')
+    expect(field(s, 'future.thing')).toContain('<textarea')
+    expect(groupsOf(i, s.leaves()).map((g: any) => g.id)).toContain('future')
+    expect(pageOfGroup('future')).toBe('system')
+  })
+  test('every group of the schema has a page, and the "ระบบ" page gets the rest', () => {
+    const groups = groupsOf(info(), leavesOf(info()))
+    const pages = ['bot', 'people', 'channels', 'access', 'system']
+    for (const g of groups) expect(pages).toContain(pageOfGroup(g.id))
+    expect(groupsOnPage('system', groups)).toEqual(expect.arrayContaining(['security', 'system']))
+  })
+  test('a group card holds its fields; a disabled reason shows under the field', () => {
+    const s = store()
+    const out = frag(renderGroup(s, 'remote', { disabled: { 'remote.oauthBaseUrl': 'Funnel เปิดอยู่' } }))
+    for (const p of ['remote.enabled', 'remote.emails', 'remote.oauthBaseUrl']) expect(out).toContain(`data-field-wrap="${p}"`)
+    expect(out).toContain('Funnel เปิดอยู่')
+    expect(out).toContain('data-disabled=')
+    expect(frag(renderLocked(info().locked))).toContain(info().locked[0].reason)
+  })
+  test('a value the file holds that failed validation is shown on its field', () => {
+    const s = store({ invalid: [{ path: 'triggers.custom', message: 'regex ไม่ถูกต้อง: ..' }] })
+    expect(field(s, 'triggers.custom')).toContain('ค่าในไฟล์ไม่ถูกต้อง')
+  })
+})
+
+describe('the store: one draft, one save', () => {
+  test('editing marks the field dirty; editing it back clears it', () => {
+    const s = store()
+    s.set('listen.pollSeconds', 10)
+    expect(s.isDirty('listen.pollSeconds')).toBe(true)
+    expect(field(s, 'listen.pollSeconds')).toContain('sfield w-number dirty')
+    s.set('listen.pollSeconds', 3)
+    expect(s.dirtyCount()).toBe(0)
+  })
+  test('changes carry from = the value shown and to; reset sends to: null', () => {
+    const s = store({ values: { ...defaults(), listen: { ...defaults().listen, pollSeconds: 7 } }, explicit: ['listen.pollSeconds'] })
+    s.set('notify.url', false)
+    s.reset('listen.pollSeconds')
+    expect(s.changes()).toEqual([
+      { path: 'notify.url', from: true, to: false },
+      { path: 'listen.pollSeconds', from: 7, to: null },
+    ])
+  })
+  test('reset of a value already at its default and not in the file sends nothing', () => {
+    const s = store()
+    s.reset('listen.pollSeconds')
+    expect(s.dirtyCount()).toBe(0)
+  })
+  test('locked settings and a read-only file ignore edits', () => {
+    const s = store()
+    s.set('system.settingsPort', 9999)
+    expect(s.dirtyCount()).toBe(0)
+    const r = store({ readOnly: true })
+    r.set('listen.pollSeconds', 10)
+    expect(r.dirtyCount()).toBe(0)
+  })
+  test('409: take the saved value or keep mine with the new from', () => {
+    const s = store()
+    s.set('listen.pollSeconds', 10)
+    s.set('notify.url', false)
+    s.resolveConflicts([{ path: 'listen.pollSeconds', current: 20 }, { path: 'notify.url', current: false }], new Set(['listen.pollSeconds']))
+    expect(s.changes()).toEqual([{ path: 'listen.pollSeconds', from: 20, to: 10 }])
+    s.resolveConflicts([{ path: 'listen.pollSeconds', current: 25 }])
+    expect(s.dirtyCount()).toBe(0)
+    expect(s.value('listen.pollSeconds')).toBe(25)
+  })
+  test('a fresh read drops edits that now equal what is saved', () => {
+    const s = store()
+    s.set('listen.pollSeconds', 10)
+    s.setValues({ ...values(), values: { ...defaults(), listen: { ...defaults().listen, pollSeconds: 10 } } })
+    expect(s.dirtyCount()).toBe(0)
+  })
+  test('the store\'s changes are what PATCH /api/settings applies (from-check, reset)', () => {
+    writeConfigWith({ owners: ['300861432600330240'], listen: { pollSeconds: 9 } })
+    const s = store({ values: { ...defaults(), listen: { ...defaults().listen, pollSeconds: 9 } }, explicit: ['listen.pollSeconds'] })
+    s.reset('listen.pollSeconds')
+    s.set('notify.offline', false)
+    const applied = applyChanges(s.changes(), { checkFrom: true, gate: true, local: true })
+    expect(applied.map(a => a.path).sort()).toEqual(['listen.pollSeconds', 'notify.offline'])
+    const cfg = JSON.parse(readFileSync(CONFIG, 'utf8'))
+    expect(cfg.listen?.pollSeconds).toBeUndefined()
+    expect(cfg.notify.offline).toBe(false)
+  })
+})
+
+function writeConfigWith(c: unknown) { require('node:fs').writeFileSync(CONFIG, JSON.stringify(c)) }
+
+describe('what a save tells the owner (R-44, R-45)', () => {
+  const r = (restart: string[], effects = {}) => ({ applied: [{ path: 'bot.model' }], restart, effects })
+  test('bot settings: restart only when the bot runs', () => {
+    expect(saveMessage(r(['bot']), { running: true })).toContain('รีสตาร์ตบอตเพื่อให้มีผล')
+    expect(saveMessage(r(['bot']), { running: false })).toContain('มีผลเมื่อเปิดบอตครั้งถัดไป')
+  })
+  test('a DM is promised only when the server says one will go', () => {
+    expect(saveMessage(r(['tunnel'], { tunnel: 'starting', willNotify: true }))).toContain('ลิงก์จะส่งทาง DM')
+    expect(saveMessage(r(['tunnel'], { tunnel: 'starting', willNotify: false }))).not.toContain('DM')
+    expect(saveMessage({ applied: [{ path: 'remote.emails' }], restart: ['tunnel'], effects: { tunnel: null } }, { remoteEnabled: false })).toContain('จะใช้เมื่อเปิด')
+  })
+  test('nothing changed says so', () => expect(saveMessage({ applied: [], restart: [] })).toBe('ไม่มีค่าที่เปลี่ยน'))
+})
+
+describe('server rules the page relies on', () => {
+  const cur = (enabled: boolean) => ({ ...defaults(), remote: { ...defaults().remote, enabled } }) as any
+  const cf = { local: false, viaPublic: false, origin: 'https://x.trycloudflare.com' }
+  const funnel = { local: false, viaPublic: true, origin: 'https://pc.tail1.ts.net' }
+  const local = { local: true, viaPublic: false, origin: 'http://127.0.0.1:7878' }
+  test('cut-off: only the door the request came through (R-12, D-3, D-12)', () => {
+    expect(cutoffText(cf, cur(true), { path: 'remote.enabled', to: false })).toContain('Cloudflare')
+    expect(cutoffText(funnel, cur(true), { path: 'remote.enabled', to: false })).toBeNull()
+    expect(cutoffText(local, cur(true), { path: 'remote.enabled', to: false })).toBeNull()
+    expect(cutoffText(cf, cur(true), { path: 'remote.emails', to: ['a@b.co'] })).toContain('Cloudflare')
+    expect(cutoffText(cf, cur(false), { path: 'remote.emails', to: ['a@b.co'] })).toBeNull()
+    expect(cutoffText(funnel, cur(true), { path: 'remote.oauthBaseUrl', to: '' })).toContain('Funnel')
+    expect(cutoffText(funnel, cur(true), { path: 'remote.oauthBaseUrl', to: 'https://pc.tail1.ts.net' })).toBeNull()
+    expect(cutoffText(local, cur(true), { path: 'remote.oauthBaseUrl', to: '' })).toBeNull()
+  })
+  test('a cut-off change needs confirmation even when the gate is otherwise off', () => {
+    const a: Applied = { path: 'remote.oauthBaseUrl', from: 'https://pc.tail1.ts.net', to: '', leaf: LEAF.get('remote.oauthBaseUrl')! }
+    let err: any
+    try { riskGate([a], { gate: false, local: false, cutoff: x => cutoffText(funnel, cur(true), x) }) } catch (e) { err = e }
+    expect(err?.status).toBe(428)
+    expect(err.extra.confirm[0].text).toContain('Funnel')
+    expect(() => riskGate([a], { gate: false, local: false, confirm: ['remote.oauthBaseUrl'], cutoff: x => cutoffText(funnel, cur(true), x) })).not.toThrow()
+  })
+  test('cost confirmation only when the cost goes up (D-14)', () => {
+    const m = (from: string, to: string, path = 'bot.model'): Applied => ({ path, from, to, leaf: LEAF.get(path)! })
+    expect(() => riskGate([m('sonnet', 'opus')], { gate: true, local: true })).toThrow()
+    expect(() => riskGate([m('fable', 'opus')], { gate: true, local: true })).not.toThrow()
+    expect(() => riskGate([m('max', 'xhigh', 'bot.effort')], { gate: true, local: true })).not.toThrow()
+    expect(() => riskGate([m('high', 'xhigh', 'bot.effort')], { gate: true, local: true })).toThrow()
+  })
+  test('broad rules: arbitrary code in allow or ask (R-24, D-6)', () => {
+    const table: [string, boolean][] = [
+      ['Bash(npm test:*)', false], ['Bash(npm:*)', true], ['Bash(npx prettier:*)', true], ['Bash(git status:*)', false],
+      ['Bash(git:*)', true], ['Bash(python:*)', true], ['Bash(python -c:*)', true], ['Bash(pip:*)', true], ['Bash(bun:*)', true],
+      ['Bash', true], ['Bash(*)', true], ['Edit', true], ['Read(./docs/**)', false], ['WebFetch(domain:github.com)', false],
+      ['WebFetch(domain:*)', true], ['mcp__blender__*', true], ['PowerShell(pwsh -c:*)', true], ['Bash(ls:*)', true], ['WebSearch', false],
+    ]
+    for (const [rule, broad] of table) expect([rule, !!broadWhy(rule)]).toEqual([rule, broad])
+    expect(broadRules({ allow: ['Bash(git log:*)'], ask: ['Bash(npm:*)'] })).toEqual([{ rule: 'Bash(npm:*)', list: 'ask', why: expect.any(String) }])
+  })
+})
+
+describe('texts say what is enforced (R-22, D-4, D-7)', () => {
+  test('roles are AI-followed instructions, team commands are marked as not built', async () => {
+    const { ROLE_DESC } = await import('../../settings-app/public/js/pages/people.js')
+    expect(ROLE_DESC.dev).toContain('คุมด้วย AI')
+    expect(ROLE_DESC.dev).toContain('ยังไม่เปิดใช้')
+    expect(ROLE_DESC.viewer).toContain('คุมด้วย AI')
+    expect(PLANNED_COMMANDS).toEqual(expect.arrayContaining(['/progress-record', '/progress-next', '/next']))
+    expect(PLANNED_COMMANDS).not.toContain('chat')
+    expect(LEAF.get('triggers.slash')!.meta.description).toContain('ยังไม่เปิดใช้')
+  })
+  test('the simulator says the bot is woken too when /active also matches a trigger', async () => {
+    const { app } = await import('../../settings-app/public/js/core/state.js')
+    const { decide } = await import('../../settings-app/public/js/pages/channels.js')
+    const owner = '300861432600330240'
+    const c = { id: '1', mode: 'activatable', allowFrom: [owner], activeDefault: 15, activeMax: 120, activeUntil: null }
+    app.S = { dmPolicy: 'allowlist', owners: [owner], users: [], triggers: { patterns: ['^\\s*/\\S'] } }
+    expect(decide(c, owner, '/active 30', false, false)[0]).toBe('both')
+    app.S.triggers.patterns = []
+    expect(decide(c, owner, '/active 30', false, false)[0]).toBe('app')
+    expect(decide(c, 'stranger', 'hello', true, false)[0]).toBe('no')
+  })
+})
