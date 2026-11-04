@@ -1,7 +1,7 @@
-# FEATURES: ทำแล้ว / บางส่วน / ยังขาด (2026-11-05, HEAD `f5780bb`)
+# FEATURES: ทำแล้ว / บางส่วน / ยังขาด (2026-11-05, HEAD `e98aca2`)
 
 หน้านี้รวบรวมความสามารถทั้งหมดไว้ที่เดียว เทียบกับเป้าหมายใน [VISION.md](VISION.md) ลำดับงานที่ต้องทำดูได้ที่ [ROADMAP.md](ROADMAP.md) และ artifact สรุปอยู่ที่ https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy
-**รวม: ✅ 22 · 🟡 5 · ❌ 10** (autonomous run บน `claude/ankidun-v0.5`: 1.1-1.6 เสร็จ, 1.6 = audit v0.5.0 ขั้น 0-5)
+**รวม: ✅ 22 · 🟡 6 · ❌ 9** (autonomous run บน `claude/ankidun-v0.5`: 1.1-1.6 เสร็จ, 1.6 = audit v0.5.0 ขั้น 0-5)
 
 ## Director (บอต)
 
@@ -14,7 +14,7 @@
 | ✅ | อนุมัติเครื่องมือทาง DM; การจับคู่ต้องยืนยันก่อนได้สิทธิ์อนุมัติ | R-4 | — |
 | 🟡 | สลับ workspace (เช่น Blender) | W1 + W2 เสร็จบนเครื่อง dev (`d52d4d0`, `a295400`): สร้างจาก template, แก้ CLAUDE.md, preflight, สลับผ่าน botctl (quiet, rollback, งานค้างรอ owner), ย้าย coordinator ออกจาก repo, resume policy · ยังไม่มีเครื่องมือ Blender | สลับจริง + trust โฟลเดอร์ + ย้าย บน production (ROADMAP check list 1.4) · Blender MCP ไป 2.3 |
 | ❌ | คลัง MCP แยกตาม workspace | R-8 + policy ต่อ workspace พร้อมแล้ว (1.2 `10b250e`: policy เพิ่มเครื่องมือ MCP ได้) | W1/W2 |
-| ❌ | push ความจำลง repo `memory` | — | ADR-003 · owner สร้าง repo และ token |
+| 🟡 | push ความจำลง repo `memory` | 2.2 `e98aca2`: clone ใน workspace, credential helper ของ clone, กฎ guard (push/commit/Issue เฉพาะใน clone), `setup-memory-token.cmd`, template + gitleaks | owner สร้าง repo, token และเพิ่มกฎสิทธิ์ (check list 2.2) · ความจำระยะยาวจริง: 2.5 |
 | ❌ | สั่งงาน worker dev A/B แล้วรับผลและรูปกลับ | 2.1 `f5780bb`: ออกแบบรูปแบบ Issue รายงาน token และกฎ guard (ADR-003) + worker kit `/director-inbox` สำหรับเครื่อง dev | ฝั่ง director: 2.2 (repo memory) · สั่งงานจาก Discord: Stage 3 |
 | ❌ | คำสั่ง Director `/progress-record` `/progress-next` `/conflicts` | — | Stage 3 |
 | ❌ | รายงานตามเวลา และคุยผ่านแอปแชตอื่น (ไอเดียจาก OpenClaw) | — | ROADMAP 2.5 |
@@ -55,7 +55,7 @@
 | ✅ | CI (Windows checks + Linux OSV/gitleaks), Dependabot ที่ cooldown 14 วัน | `f92a7bf` · push แล้ว | ดูผล CI ครั้งแรก |
 | ✅ | hook ก่อน push | owner เปิดแล้ว: รัน checks 6/6 ก่อนทุก push (ตรวจ 2026-11-04) | — |
 | 🟡 | ขั้นต่ำของเวอร์ชันเครื่องมือ | git ต่ำกว่าขั้นต่ำ | **owner** รัน `winget upgrade Git.Git` |
-| ✅ | staging + ชุดเทสต์ (หลัง audit 1.6 และ 2.1: unit 397, guard 215, http 64, staging 23, funnel 18, oauth 11, settings-api 32, workspaces 20, switch 47, usage 14, shutdown 10, launcher 5, release 31) | — | — |
+| ✅ | staging + ชุดเทสต์ (หลัง 2.2: unit 406, guard 251, memory 11/11, http 64, staging 23, funnel 18, oauth 11, settings-api 32, workspaces 20, switch 47, usage 14, shutdown 10, launcher 5, release 31) | — | — |
 | ✅ | ตัวจริงรันจากสำเนา release (deploy ที่ไม่ขึ้นย้อนกลับเอง), `settings-stop` หยุดเฉพาะตัวที่ระบุ (R-19) และตัวดูแล (supervisor) | `f1c4594` (branch `claude/ankidun-v0.5`) · release-test 31/31 บนเครื่อง dev · ส่วน log `5408433` · autostart ตอน login มีอยู่แล้ว | ยังไม่ deploy ที่ production: ROADMAP "Production check list" (1.1) |
 | ❌ | แผนที่โค้ดแบบคลิกได้ | — | ขั้น release กับ owner (ต้องสร้างกราฟ Graphify บนเครื่องคนสร้าง: เครื่อง dev ไม่มี Graphify) |
 | ✅ | ระบบส่งต่องาน: HANDOFF, skill, memory, ROADMAP | `aa77e6c` | — |

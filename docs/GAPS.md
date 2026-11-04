@@ -31,7 +31,7 @@
    - ห้ามสร้าง `CLAUDE.md` ที่ root ของ repo เพราะบอตจะโหลดเป็นคำสั่ง
    - ทางที่ดีกว่าคือย้าย workspace ของบอตออกไปนอก repo
    - W2 (ROADMAP 1.4): ปุ่ม "ย้ายออกจาก repo" ทำแล้ว (คัดลอก `bot/` ไป `%USERPROFILE%\DiscordBotWorkspaces\coordinator` แล้วให้ workspace ใช้ที่ใหม่) · การย้ายจริงต้องปิดบอต แล้ว trust โฟลเดอร์ใหม่ก่อนเปิดบอตบน production (ROADMAP check list) · หลังย้าย `bot/CLAUDE.md` ใน git ไม่ถึง coordinator อีก แก้ CLAUDE.md ในแอปแทน
-7. **gh / git ใช้ credential ของ owner** → ควรใช้ fine-grained token เฉพาะ repo โปรเจกต์ ส่งให้บอตตอนเริ่ม
+7. **gh / git ใช้ credential ของ owner** → ควรใช้ fine-grained token เฉพาะ repo โปรเจกต์ ส่งให้บอตตอนเริ่ม · repo `memory` ทำแล้ว (ROADMAP 2.2: token เฉพาะ repo นั้นเป็น `GH_TOKEN` ของบอต และ credential helper ของ clone) · gh ของบอตเป็น allowlist ของคำสั่งย่อยแล้ว · ที่ยังค้าง: repo โปรเจกต์ (เมื่อบอตมี `GH_TOKEN` ของ memory แล้ว gh อ่าน repo โปรเจกต์ที่เป็น private ไม่ได้ จนกว่าจะมีสิทธิ์ของตัวเอง)
 8. **access.json ถูกแก้ทั้งจากแอปและ plugin** ยังมีโอกาสที่การแก้ของฝั่งหนึ่งทับอีกฝั่ง (ไม่มี lock ข้ามโปรเซส)
    - แอปคืนค่า requireMention ทุก 30 วินาที แต่ pending pairing ที่เขียนในช่วงเดียวกันอาจหาย
 
@@ -67,6 +67,7 @@
    - การกันความลับ = ออกแบบให้ event มีแต่ field ที่เลือกเอง + `redact()` (ชื่อ field, รูปแบบ token, พารามิเตอร์ URL, string ทึบยาว ≥ 20 ที่มีตัวเลข หรือ ≥ 32) · ความลับรูปแบบอื่นที่สั้นกว่าและอยู่ใน field ชื่อธรรมดาจะไม่ถูกจับ (เช่น ข้อความ error ของไลบรารีที่ยกค่าลับมา) · เทสต์ครอบคลุมทุกความลับที่แอปนี้มีจริง
    - ~~`settings-stop` ฆ่าทุกโปรเซสของแอปรวม staging (R-19)~~ **แก้แล้ว (ROADMAP 1.1):** หยุดเฉพาะแอปของโฟลเดอร์นั้น (ขอให้หยุดด้วย key ของโฟลเดอร์ ซึ่งแอปอื่นไม่รับ · ฆ่าเฉพาะเมื่อยังฟังพอร์ตของโฟลเดอร์และ pid ตรงกับ `.local/settings.pid`) · `tests\release-test.ps1` ตรวจว่า staging ไม่ดับ
 4. **ค่าที่ยัง hard-code และยังไม่อยู่ใน schema:** เวลาตรวจ tunnel 20 วินาที + backoff, เวลารอ URL ของ tunnel, อายุ OAuth tx 10 นาที (2 ที่ต้องตรงกัน)
+5. **`Install-AppPackages` ใน `discord-bot.ps1` ใช้ `Get-FileHash`** ซึ่งหาไม่เจอเมื่อ Windows PowerShell ถูกเปิดด้วย `Start-Process` จาก PowerShell 7 (HANDOFF §9, พบ 2026-11-05 ในเทสต์) · เปลี่ยนเป็น SHA-256 ของ .NET แบบที่ `tests\memory-test.ps1` ใช้ (ค่าตัวพิมพ์ใหญ่เหมือนเดิม stamp เก่าจึงยังตรง) · ยังไม่แก้ใน run นี้เพราะอยู่นอกขอบเขตของ 2.2
 
 ## การใช้งาน / UI
 
@@ -97,6 +98,11 @@
    - บอตรันเป็นผู้ใช้ Windows คนเดียวกับ dev จึงโหลด config ระดับ user ของ dev ด้วย (`~\.claude\CLAUDE.md`, plugin, hook, MCP) · guard บล็อกเครื่องมือที่ไม่รู้จักได้ แต่ CLAUDE.md และ hook ยังเข้าไปใน session · ต้องแยก (ผู้ใช้ Windows แยก หรือ config dir แยก โดยตรวจกับเอกสารทางการก่อน) คู่กับ W2 (ROADMAP 1.4)
 5. การบันทึกการ์ดการส่งข้อความด้วยค่าเดิม เขียนค่าที่แอปแสดงแทน key ที่ไม่มี (`replyToMode`, `textChunkLimit`, `chunkMode`) ลง `access.json` จึงไม่ใช่ no-op ในไฟล์ที่ยังไม่มี key เหล่านั้น · ผลเท่ากันถ้าค่าที่แอปแสดงตรงกับ default ของ plugin (ยังไม่ได้ตรวจกับ source ของ plugin)
 6. **CI ไม่สแกนความลับบน branch งาน:** OSV + gitleaks รันเมื่อ push ขึ้น `main`, PR เข้า `main`, กดรันเอง และทุกสัปดาห์เท่านั้น · push ขึ้น `claude/ankidun-v0.5` ไม่ถูกสแกน และ hook `pre-push` ไม่มี gitleaks (audit v0.5.0 cost-truth-5) · **[รอ owner]** เลือกได้: เพิ่ม push ทุก branch ให้ job scan (ใช้นาที Actions เพิ่ม) หรือให้ `pre-push` รัน `bun scripts/ci/scan.ts` (ต้องมี gitleaks บนเครื่อง) · ระหว่างนี้ตรวจรูปแบบ token ใน staged diff ก่อนทุก commit
+
+## Director และ repo memory (ROADMAP 2.1-2.2)
+
+1. **guard ไม่ยอมเครื่องหมายคำพูด:** ข้อความ commit และชื่อ Issue จึงเป็นคำเดียว (ใช้ `-` แทนช่องว่าง) · เนื้อหา Issue ใช้ `--body-file` ได้ · คำสั่งของ director ใน Stage 3 ต้องมีทางที่ดีกว่า (เช่นเครื่องมือเฉพาะที่ guard ตรวจโครงสร้างได้)
+2. **ไฟล์ร่างของ `--body-file` อยู่ที่ root ของ clone** (guard ไม่ยอม argument ที่มี `/` ใน gh) · ไม่ถูก commit เพราะ `git add` รับเฉพาะ `notes/`
 
 ## จาก audit v0.5.0 (ROADMAP 1.6) ที่ยังไม่แก้
 
