@@ -8,7 +8,7 @@ import {
   saveHooks, savePermissions, snowflake, snowflakes, syncOwners, validateRules, writeAccess, writeConfig, writeRoles,
   SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner,
   CHANNEL_MODES, applyTriggers, channelModeOf, migrateTriggers, triggerPatterns,
-  migrateChannelModes, readJson, syncHooks, wantsRequireMention, writeJson,
+  migrateChannelModes, readJson, syncHooks, wantsRequireMention, writeJson, EMAIL_RE, remoteEmails,
 } from './lib/store'
 import { clock, endWindow, listenWindows, pollFailures, postToChannel, startListening, startWindow } from './lib/listen'
 import * as auth from './lib/auth'
@@ -246,7 +246,7 @@ async function fullState(ctx: Ctx) {
     },
     hooks: Object.fromEntries(Object.entries(HOOKS).map(([k, h]) => [k, { label: h.label, on: hookState(settings)[k] }])),
     lockdown: lockdownState(),
-    remote: { enabled: cfg.remoteAccess, ...tunnelState() },
+    remote: { enabled: cfg.remoteAccess, emails: remoteEmails(cfg), ...tunnelState() },
     notify: cfg.notify,
     safe: SAFE,
     autostart: autostartEnabled(),
@@ -623,6 +623,21 @@ async function handleApi(ctx: Ctx): Promise<Response> {
       else await disableTunnel()
       log(enabled ? 'เปิดการเข้าถึงจากทุกที่' : 'ปิดการเข้าถึงจากทุกที่')
       return json({ ok: true, remote: tunnelState() })
+    }
+    case 'PUT remote-emails': {
+      const list = [...new Set((Array.isArray(body.emails) ? body.emails : []).map((e: unknown) => String(e).trim().toLowerCase()).filter(Boolean))] as string[]
+      if (list.length > 10) throw new HttpError(400, 'ใส่อีเมลได้ไม่เกิน 10 รายการ')
+      for (const e of list) if (!EMAIL_RE.test(e)) throw new HttpError(400, `อีเมลไม่ถูกต้อง: ${e}`)
+      const cfg = readConfig()
+      if (cfg.remoteAccess && !ctx.local && body.confirmCutoff !== true) {
+        return json({ error: 'ที่อยู่สาธารณะจะเปลี่ยน (ลิงก์ใหม่ส่งทาง DM) และต้องยืนยันรหัสจากอีเมลก่อนเข้าแอป ถ้าพิมพ์อีเมลผิดจะเข้าจากข้างนอกไม่ได้จนกว่าจะแก้บนคอม', needsConfirm: true }, 409)
+      }
+      cfg.remoteEmails = list
+      writeConfig(cfg)
+      // The gate is set when cloudflared starts: the running tunnel is replaced with one that has it.
+      if (cfg.remoteAccess && !SAFE) void rotateTunnel().catch(e => console.error(`email gate: ${(e as Error).message}`))
+      log('ตั้งด่านอีเมลของ Cloudflare', list.join(', ') || 'ปิด')
+      return json({ ok: true, emails: list })
     }
     case 'PUT notify': {
       const cfg = readConfig()

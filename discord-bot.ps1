@@ -22,7 +22,7 @@
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'settings', 'settings-stop', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status')]
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'settings', 'settings-start', 'settings-stop', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status')]
   [string]$Command = 'status'
 )
 
@@ -31,10 +31,13 @@ $ErrorActionPreference = 'Stop'
 
 $Root       = $PSScriptRoot
 $ConfigFile = Join-Path $Root 'bot.config.json'
-$Config     = Get-Content $ConfigFile -Raw | ConvertFrom-Json
+# A fresh clone has only the example (the real file holds owner IDs and is git-ignored).
+if (-not (Test-Path $ConfigFile)) { Copy-Item (Join-Path $Root 'bot.config.example.json') $ConfigFile }
+# The settings app writes UTF-8 without BOM; PS 5.1 would read it as ANSI and mangle Thai text.
+$Config     = Get-Content $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
 $BotDir     = Join-Path $Root $Config.workspace
 $PidFile    = Join-Path $BotDir '.bot.pid'
-$StateDir   = Join-Path $env:USERPROFILE '.claude\channels\discord'
+$StateDir   = $(if ($env:DISCORD_STATE_DIR) { $env:DISCORD_STATE_DIR } else { Join-Path $env:USERPROFILE '.claude\channels\discord' })
 $EnvFile    = Join-Path $StateDir '.env'
 $AccessFile = Join-Path $StateDir 'access.json'
 $Api        = 'https://discord.com/api/v10'
@@ -79,8 +82,13 @@ function Get-HttpStatus($ErrorRecord) {
 }
 
 function Save-Config {
-  # UTF-8 without BOM, same as the settings app writes it.
-  [IO.File]::WriteAllText($ConfigFile, ($Config | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+  # Re-read first so a change the settings app made meanwhile isn't overwritten, then write
+  # UTF-8 without BOM to a temp file and swap it in (the app never sees a half-written file).
+  $fresh = Get-Content $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
+  $fresh.clientId = $Config.clientId
+  $tmp = "$ConfigFile.$PID.tmp"
+  [IO.File]::WriteAllText($tmp, ($fresh | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false))
+  Move-Item -Force $tmp $ConfigFile
 }
 
 function Protect-EnvFile {
@@ -168,10 +176,13 @@ function Get-InviteUrl {
   "https://discord.com/oauth2/authorize?client_id=$clientId&scope=bot&permissions=$Permissions&integration_type=0&guild_id=$($Config.guildId)&disable_guild_select=true"
 }
 
-function Get-ProcessTree($All, [int]$ParentId) {
+function Get-ProcessTree($All, [int]$ParentId, $Seen = @{}) {
+  # Windows reuses PIDs, so a child can carry its dead ancestor's id: never visit a process twice.
   foreach ($child in $All | Where-Object { $_.ParentProcessId -eq $ParentId }) {
+    if ($Seen.ContainsKey([int]$child.ProcessId)) { continue }
+    $Seen[[int]$child.ProcessId] = $true
     $child
-    Get-ProcessTree $All $child.ProcessId
+    Get-ProcessTree $All $child.ProcessId $Seen
   }
 }
 
@@ -206,6 +217,14 @@ function Get-BotProcesses {
 }
 
 function Start-Bot([switch]$Foreground) {
+  # Two starts at once (autostart + a click, two owners) would both pass the "already running?"
+  # check and launch two bots on one token: double replies and double Claude usage.
+  $mutex = New-Object System.Threading.Mutex($false, 'Local\DiscordCoordinatorBotStart')
+  if (-not $mutex.WaitOne(0)) { throw 'Another start of the bot is already in progress.' }
+  try { Start-BotLocked -Foreground:$Foreground } finally { $mutex.ReleaseMutex(); $mutex.Dispose() }
+}
+
+function Start-BotLocked([switch]$Foreground) {
   $procs = Get-BotProcesses
   if ($procs.Roots.Count) { Write-Host "Bot is already running (PID $($procs.Roots.ProcessId -join ', '))."; return }
   if ($procs.Orphans.Count) { Stop-Bot }
@@ -245,14 +264,16 @@ function Start-Bot([switch]$Foreground) {
 
 function Stop-Bot {
   $procs = Get-BotProcesses
-  $targets = @($procs.Roots + $procs.Orphans)
-  if (-not $targets.Count) { Write-Host 'Bot is not running.'; Remove-Item $PidFile -ErrorAction SilentlyContinue; return }
+  if (-not @($procs.Roots + $procs.Orphans).Count) { Write-Host 'Bot is not running.'; Remove-Item $PidFile -ErrorAction SilentlyContinue; return }
   # Killing the process skips SessionEnd hooks, so send the offline notice from here.
   $botSettings = Join-Path $BotDir '.claude\settings.json'
   if ($procs.Roots.Count -and (Test-Path $botSettings) -and ((Get-Content $botSettings -Raw) -match 'hooks/notify\.ts')) {
     Update-SessionPath
     try { $null = & bun $NotifyHook offline } catch {}
+    # The notice can take a while; look again so a PID freed and reused meanwhile isn't killed.
+    $procs = Get-BotProcesses
   }
+  $targets = @($procs.Roots + $procs.Orphans)
   foreach ($t in $targets) {
     # /T takes the Bun MCP server down with its claude parent.
     $null = & taskkill.exe /PID $t.ProcessId /T /F
@@ -305,7 +326,9 @@ function Start-SettingsApp {
   $bun = (Get-Command bun -ErrorAction Stop).Source
   # Full path in the command line keeps it distinguishable from the plugin's own `bun server.ts`.
   Start-Process -FilePath $bun -ArgumentList ('"' + $SettingsServer + '"') -WorkingDirectory (Split-Path $SettingsServer) -WindowStyle Hidden | Out-Null
-  for ($i = 0; $i -lt 20; $i++) {
+  # Up to 30 s: right after Windows sign-in (cold disk, antivirus scanning bun) 5 s was not enough
+  # and the hidden autostart gave up before starting the bot.
+  for ($i = 0; $i -lt 120; $i++) {
     Start-Sleep -Milliseconds 250
     if (Test-SettingsApp) { return }
   }
@@ -356,9 +379,15 @@ function Start-Tunnel {
   Remove-Item $TunnelLog, "$TunnelLog.out" -ErrorAction SilentlyContinue
   # Started from this short-lived script, cloudflared is not a child of the settings app, so
   # restarting the app (taskkill /T on it) leaves the tunnel and its URL in place.
-  $p = Start-Process -FilePath $cf -ArgumentList 'tunnel', '--no-autoupdate', '--url', "http://127.0.0.1:$SettingsPort" `
+  $cfArgs = @('tunnel', '--no-autoupdate', '--url', "http://127.0.0.1:$SettingsPort")
+  # Cloudflare's own email one-time-PIN gate in front of the app (Protected Quick Tunnels,
+  # cloudflared 2026.9.3+). Start-Process joins arguments unquoted, so only plain addresses
+  # pass; the settings app validates the same pattern before saving.
+  $mails = @($Config.remoteEmails | Where-Object { $_ -match '^(\*|[A-Za-z0-9._%+-]+)@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' })
+  if ($mails.Count) { $cfArgs += '--allowed-mail', ($mails -join ',') }
+  $p = Start-Process -FilePath $cf -ArgumentList $cfArgs `
     -WindowStyle Hidden -RedirectStandardError $TunnelLog -RedirectStandardOutput "$TunnelLog.out" -PassThru
-  $state = @{ pid = $p.Id; log = $TunnelLog; startedAt = (Get-Date).ToString('o') } | ConvertTo-Json -Compress
+  $state = @{ pid = $p.Id; log = $TunnelLog; startedAt = (Get-Date).ToString('o'); mails = ($mails -join ',') } | ConvertTo-Json -Compress
   [IO.File]::WriteAllText($TunnelStateFile, $state, (New-Object Text.UTF8Encoding $false))
 }
 
@@ -401,6 +430,7 @@ switch ($Command) {
   'logs'    { Show-Logs }
   'state'   { Get-BotState }
   'settings'      { Open-SettingsApp }
+  'settings-start' { Start-SettingsApp } # app only: never starts the bot, opens no browser
   'settings-stop' { Stop-SettingsApp }
   'boot' {
     Start-SettingsApp

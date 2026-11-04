@@ -5,7 +5,7 @@
 // restarts (reboot, crash, "new address"), and owners are DM'd only when it actually changed.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LOCAL_DIR, SAFE, readJson, writeJson } from './store'
+import { LOCAL_DIR, SAFE, readJson, remoteEmails, writeJson } from './store'
 import { runScript } from './script'
 
 const STATE_FILE = join(LOCAL_DIR, 'tunnel.json')
@@ -35,7 +35,9 @@ export const tunnelState = () => ({ ...state, installed: !!findCloudflared() })
 export const publicOrigin = () => (state.status === 'on' && state.url ? state.url : null)
 export const publicHost = () => (state.url ? new URL(state.url).host : null)
 
-const recorded = () => readJson<{ pid?: number; log?: string } | null>(STATE_FILE, null)
+const recorded = () => readJson<{ pid?: number; log?: string; mails?: string } | null>(STATE_FILE, null)
+// The email gate is fixed when cloudflared starts, so a tunnel started with another list is replaced.
+const gateMatches = () => (recorded()?.mails ?? '') === remoteEmails().join(',')
 
 function pidAlive(pid: number): boolean {
   try { process.kill(pid, 0); return true } catch { return false }
@@ -93,7 +95,7 @@ async function check(): Promise<void> {
   busy = true
   try {
     const pid = recorded()?.pid
-    if (pid && pidAlive(pid)) {
+    if (pid && pidAlive(pid) && gateMatches()) {
       if (state.status === 'on' && (++checks % VERIFY_EVERY !== 0 || (await ours()) !== false)) return
       // First look at a tunnel left running by an earlier run (or still coming up).
       const mine = await ours()

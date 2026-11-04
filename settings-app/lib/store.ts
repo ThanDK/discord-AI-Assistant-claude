@@ -156,6 +156,12 @@ export function readConfig(): Config {
 
 export const writeConfig = (c: Config) => writeJson(CONFIG_FILE, c)
 
+// Addresses for Cloudflare's email-PIN gate (`cloudflared --allowed-mail`). Kept to a plain
+// pattern because discord-bot.ps1 passes them on an unquoted command line.
+export const EMAIL_RE = /^(\*|[a-z0-9._%+-]+)@[a-z0-9.-]+\.[a-z]{2,}$/
+export const remoteEmails = (c: Config = readConfig()): string[] =>
+  (Array.isArray(c.remoteEmails) ? c.remoteEmails : []).map(String).filter(e => EMAIL_RE.test(e))
+
 // One-time move from the single `ownerId` of v1 to an `owners` list; anyone v1 tagged
 // with the owner role keeps owner rights.
 export function migrateConfig(): void {
