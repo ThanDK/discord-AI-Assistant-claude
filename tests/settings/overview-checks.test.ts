@@ -1,12 +1,14 @@
-// The overview's checks about the settings files (pages/overview-checks.js): an internal setting
-// has no field, so this is the only place that says it differs from its default or is invalid.
+// The overview's checks (pages/overview-checks.js). An internal setting has no field, so this is
+// the only place that says it differs from its default or is invalid; the Claude account has no
+// page either, so a problem with it shows here, and only a known-good answer stays quiet.
 import './setup'
 import { describe, expect, test } from 'bun:test'
+import { accountFrom } from '../../settings-app/lib/account'
 import { schemaInfo } from '../../settings-app/lib/settings/service'
 import { defaults } from '../../settings-app/lib/settings/leaves'
 import { frag } from '../../settings-app/public/js/core/html.js'
 import { createStore } from '../../settings-app/public/js/forms/store.js'
-import { settingsChecks } from '../../settings-app/public/js/pages/overview-checks.js'
+import { accountWarning, settingsChecks } from '../../settings-app/public/js/pages/overview-checks.js'
 
 type Values = ReturnType<typeof defaults>
 function checks(change: (v: Values) => void = () => {}, invalid: { path: string; message: string }[] = []) {
@@ -17,6 +19,38 @@ function checks(change: (v: Values) => void = () => {}, invalid: { path: string;
   s.setValues({ values, explicit: [], invalid, readOnly: false, version: 'v' })
   return settingsChecks(s).map(([kind, text, action]: [string, string, unknown]) => ({ kind, text, action: frag(action) }))
 }
+
+describe('the Claude account', () => {
+  const answer = (raw: unknown) => accountWarning(accountFrom(raw))
+  const text = (w: any) => frag(w[1])
+  const OK = { installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'max', apiProvider: 'firstParty' }
+
+  test('logged in on the subscription: nothing to say', () => expect(answer(OK)).toBeNull())
+
+  test('each problem has its own notice', () => {
+    expect(answer({ installed: false })![0]).toBe('warn')
+    expect(text(answer({ installed: false }))).toContain('ไม่พบคำสั่ง claude')
+    expect(text(answer({ installed: true, readable: false }))).toContain('claude auth status')
+    expect(text(answer({ ...OK, loggedIn: false }))).toContain('ยังไม่ได้ login')
+    const key = answer({ ...OK, authMethod: 'api_key' })!
+    expect(key[0]).toBe('danger')
+    expect(text(key)).toContain('api_key')
+    expect(text(key)).toContain('ไม่ใช่ subscription')
+  })
+
+  test('a check that could not be made is said, never read as fine', () => {
+    const w = accountWarning(null, 'อ่านสถานะบัญชี Claude ไม่ได้')!
+    expect(w[0]).toBe('warn')
+    expect(text(w)).toContain('ตรวจบัญชี Claude ของบอตไม่ได้')
+    expect(text(w)).toContain('อ่านสถานะบัญชี Claude ไม่ได้')
+    expect(accountWarning(undefined)).not.toBeNull()
+    expect(accountWarning({})).not.toBeNull()
+  })
+
+  test('the method comes from the machine, so it is escaped', () => {
+    expect(text(accountWarning({ installed: true, readable: true, loggedIn: true, subscription: false, authMethod: '<b>x</b>' }))).not.toContain('<b>')
+  })
+})
 
 describe('internal settings that differ from their default', () => {
   test('all at their defaults: nothing to say', () => expect(checks()).toEqual([]))

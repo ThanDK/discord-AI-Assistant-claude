@@ -58,9 +58,9 @@ try {
   Check 'workers: a bad GitHub account is refused (400)' ($r.Status -eq 400) "$($r.Status)"
 
   # The page modules exist (a syntax error in one would stop the whole page: checks.ps1 builds them).
-  $served = @('director', 'workers', 'account' | Where-Object { (Send GET "/js/pages/$_.js").Status -eq 200 })
-  Check 'the page modules are served' ($served.Count -eq 3) ($served -join ',')
-  $gone = @('activity', 'mcp' | Where-Object { (Send GET "/js/pages/$_.js").Status -ne 404 })
+  $served = @('director', 'workers' | Where-Object { (Send GET "/js/pages/$_.js").Status -eq 200 })
+  Check 'the page modules are served' ($served.Count -eq 2) ($served -join ',')
+  $gone = @('activity', 'mcp', 'account', 'system' | Where-Object { (Send GET "/js/pages/$_.js").Status -ne 404 })
   Check 'a removed page module is not served' ($gone.Count -eq 0) ($gone -join ',')
 } finally {
   if ($null -ne $workersSaved) {

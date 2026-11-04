@@ -7,10 +7,12 @@ import { settingsStore as store } from '../forms/store.js'
 import { saveNow } from '../forms/save.js'
 import { botButtons, statusPill } from './common.js'
 import { remoteStatusCard } from './access.js'
-import { settingsChecks } from './overview-checks.js'
+import { accountWarning, settingsChecks } from './overview-checks.js'
 
 const EXPENSIVE_MODELS = ['opus', 'fable']
 const EXPENSIVE_EFFORTS = ['xhigh', 'max']
+// The notice about the Claude account from the last check: null = fine, undefined = no answer yet.
+let account
 
 export function warnings() {
   const S = app.S
@@ -39,6 +41,7 @@ export function warnings() {
   for (const c of S.channels.filter(c => c.enabled && c.missing)) {
     w.push(['warn', `ห้อง ${c.id} ไม่มีในเซิร์ฟเวอร์แล้ว แต่ยังเปิดใช้อยู่`, html`<button class="btn sm" data-action="delete-channel" data-id="${c.id}">ลบออก</button>`])
   }
+  if (account) w.push(account)
   if (!Object.values(S.lockdown).every(Boolean)) w.push(['danger', 'การล็อกความปลอดภัยของบอตไม่ครบ ให้ปิดแล้วเปิดแอปตั้งค่าใหม่บนคอม (แอปใส่ค่าล็อกให้ตอนเริ่ม) แล้วรีสตาร์ตบอต'])
   if (S.config.permissionMode === 'auto') w.push(['warn', 'โหมดอนุมัติเป็น "ให้ AI ตัดสินเอง" แนะนำ "ถามก่อนทุกครั้ง" สำหรับบอตที่รับคำสั่งจาก Discord', html`<a class="btn sm" href="#/bot">เปลี่ยน</a>`])
   // The plugin sends its Allow/Deny buttons to everyone on the DM allowlist, not only owners.
@@ -77,9 +80,16 @@ export const adminRow = r => html`<div class="row"><div class="main-text"><div c
 export const toolName = t => String(t).replace(/^mcp__plugin_discord_discord__/, 'discord · ')
 const auditRow = r => html`<div class="row"><div class="main-text"><div class="title">${toolName(r.tool)}</div><div class="sub">${ago(r.ts)} · <span class="mono">${String(r.input).slice(0, 120)}</span></div></div></div>`
 
+// "เรียบร้อย" only once the Claude account check has answered too.
+function checksCard() {
+  const w = warnings()
+  return html`<div class="card" id="checks-card"><div class="card-head"><h2>สิ่งที่ควรตรวจ</h2>${w.length ? html`<span class="badge warn">${w.length}</span>` : ''}</div><div class="card-body stack">
+    ${w.length ? w.map(([k, t, a]) => notice(k, t, a)) : account === undefined ? loading() : notice('ok', 'ทุกอย่างเรียบร้อย ไม่มีอะไรต้องแก้')}
+  </div></div>`
+}
+
 export function render() {
   const S = app.S
-  const w = warnings()
   return html`
   <div class="grid cols-4">
     ${stat('คุยกับบอตทาง DM ได้', S.users.filter(u => u.dm).length, 'users', '#/people')}
@@ -88,16 +98,24 @@ export function render() {
     ${stat('คำขอจับคู่', S.pending.length, 'message', '#/people')}
   </div>
   <div class="grid cols-2">${botCard()}${remoteStatusCard(false)}</div>
-  <div class="card"><div class="card-head"><h2>สิ่งที่ควรตรวจ</h2>${w.length ? html`<span class="badge warn">${w.length}</span>` : ''}</div><div class="card-body stack">
-    ${w.length ? w.map(([k, t, a]) => notice(k, t, a)) : notice('ok', 'ทุกอย่างเรียบร้อย ไม่มีอะไรต้องแก้')}
-  </div></div>
+  ${checksCard()}
   <div class="grid cols-2">
     <div class="card"><div class="card-head"><h2>การแก้ไขล่าสุด</h2><span class="grow"></span><button class="btn sm" data-action="goto-logs" data-tab="admin">ดูทั้งหมด</button></div><div class="card-body" id="recent-admin">${loading()}</div></div>
     <div class="card"><div class="card-head"><h2>บอตใช้เครื่องมือล่าสุด</h2><span class="grow"></span><button class="btn sm" data-action="goto-logs" data-tab="audit">ดูทั้งหมด</button></div><div class="card-body" id="recent-audit">${loading()}</div></div>
   </div>`
 }
 
+// Apart from the logs below: the check starts PowerShell and the CLI, so it answers last.
+async function checkAccount() {
+  const next = await api('GET', '/api/claude-account').then(a => accountWarning(a), e => accountWarning(null, e.message))
+  const changed = JSON.stringify(next) !== JSON.stringify(account)
+  account = next
+  const card = $('#checks-card')
+  if (card && changed) card.outerHTML = frag(checksCard())
+}
+
 export async function mount() {
+  checkAccount()
   const [admin, audit] = await Promise.all([
     api('GET', '/api/logs?kind=admin&limit=6').catch(() => []),
     api('GET', '/api/logs?kind=audit&limit=6').catch(() => []),

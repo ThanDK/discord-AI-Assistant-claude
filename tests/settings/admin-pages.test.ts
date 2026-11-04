@@ -79,6 +79,6 @@ describe('Workers (setting director.workers, ADR-003 §7)', () => {
     expect(out).toContain('data-record-prop="github"')
     expect(pageOfGroup('workers')).toBe('workers')
     expect(pageOfGroup('director')).toBe('director')
-    for (const id of ['director', 'workers', 'account']) expect(NAV.some((n: any) => n.id === id)).toBe(true)
+    for (const id of ['director', 'workers']) expect(NAV.some((n: any) => n.id === id)).toBe(true)
   })
 })

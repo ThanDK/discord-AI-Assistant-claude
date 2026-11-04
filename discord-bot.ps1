@@ -297,9 +297,9 @@ function Test-CleanEnv {
   if ($unexpected.Count -or $missing.Count) { exit 1 }
 }
 
-# ROADMAP 2.3: the Claude account the bot would use, for the settings app's read-only account
-# page (JSON only). Checked like Start-BotLocked does: the bot's clean environment, in the folder
-# in use. Only these fields leave this script, never the e-mail or the organization.
+# The Claude account the bot would use, for the settings app's overview check (JSON only).
+# Checked like Start-BotLocked does: the bot's clean environment, in the folder in use. Only these
+# fields leave this script, never the e-mail or the organization.
 function Get-AuthStatus {
   $claude = Get-Command claude -ErrorAction SilentlyContinue
   if (-not $claude) { ConvertTo-Json -Compress -InputObject @{ installed = $false }; return }
@@ -1303,5 +1303,5 @@ switch ($Command) {
   'funnel-stop'   { Stop-Funnel }
   'funnel-status' { Get-FunnelInfo | Select-Object -Property * -ExcludeProperty exe | ConvertTo-Json -Compress } # JSON only (parsed by the settings app)
   'env-check'     { Test-CleanEnv } # names only: what the bot and the settings app would receive; exit 1 = a name outside the allowlist (audit R-2, OPS-1)
-  'auth-status'   { Get-AuthStatus } # JSON only: the Claude account page (ROADMAP 2.3), no e-mail; allowed in safe mode
+  'auth-status'   { Get-AuthStatus } # JSON only: the overview's check of the Claude account, no e-mail; allowed in safe mode
 }

@@ -1,6 +1,7 @@
-// ROADMAP 2.3, ADR-003 #5: the Claude account page, read-only. `discord-bot.ps1 auth-status`
-// runs `claude auth status` the way the bot's start check does (the bot's clean environment, the
-// folder in use) and prints only the fields below, never the e-mail or the organization. Switching
+// ADR-003 #5: the Claude account the bot runs on, read-only, for the overview's warning (the page
+// of its own is gone: ADR-002, owner ANKIDUN 2026-11-05). `discord-bot.ps1 auth-status` runs
+// `claude auth status` the way the bot's start check does (the bot's clean environment, the folder
+// in use) and prints only the fields below, never the e-mail or the organization. Switching
 // accounts waits until it is checked against the official docs and a real bot restart.
 import { runScript } from './script'
 import { HttpError } from './store'

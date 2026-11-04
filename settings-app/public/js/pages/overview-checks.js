@@ -1,7 +1,18 @@
-// What the overview's "สิ่งที่ควรตรวจ" says about the settings files. Pure: no DOM work, so the
-// renderer tests import it under Bun.
+// What the overview's "สิ่งที่ควรตรวจ" says about the settings files and the Claude account. Pure:
+// no DOM work, so the renderer tests import it under Bun.
 import { html } from '../core/html.js'
 import { pageOfGroup } from '../forms/placement.js'
+
+// The answer of GET /api/claude-account as a [kind, text] notice: null only when the account is
+// known to be fine. A check that could not be made is said as such, never read as fine.
+export function accountWarning(a, error) {
+  if (!a) return ['warn', `ตรวจบัญชี Claude ของบอตไม่ได้: ${error || 'ไม่ทราบสาเหตุ'} · ยังไม่รู้ว่าบอตจะเริ่มได้หรือไม่`]
+  if (!a.installed) return ['warn', 'ไม่พบคำสั่ง claude บนเครื่องนี้: บอตเริ่มไม่ได้จนกว่าจะติดตั้ง Claude Code']
+  if (!a.readable) return ['warn', 'อ่านผลจาก claude auth status ไม่ออก: Claude Code อาจเก่าหรือใหม่กว่าที่แอปรู้จัก ยังไม่รู้ว่าบอตจะเริ่มได้หรือไม่']
+  if (!a.loggedIn) return ['warn', html`Claude Code ยังไม่ได้ login: เปิด <span class="mono">start-bot.cmd</span> บนเครื่องนี้หนึ่งครั้งเพื่อ login`]
+  if (!a.subscription) return ['danger', html`บัญชี Claude ใช้วิธี <span class="mono">${a.authMethod || '?'}</span> ไม่ใช่ subscription: บอตจะไม่เริ่ม เพราะแบบอื่นคิดเงินต่อ token`]
+  return null
+}
 
 // An internal setting has no field on the page: it is edited in the file that stores it.
 const FILE = { config: 'bot.config.json', access: 'access.json ของ plugin' }

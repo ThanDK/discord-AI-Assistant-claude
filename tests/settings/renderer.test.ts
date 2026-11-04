@@ -3,7 +3,7 @@
 // contract is tested here against the real GET /api/schema body.
 import { CONFIG, seed } from './setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { schemaInfo, applyChanges, riskGate, type Applied } from '../../settings-app/lib/settings/service'
 import { LEAF, LEAVES } from '../../settings-app/lib/settings/leaves'
@@ -107,9 +107,18 @@ describe('every setting in the schema renders', () => {
   })
   test('the address of a page that is gone opens the overview', () => {
     const at = (hash: string) => { (globalThis as any).location = { hash }; return route() }
-    for (const gone of ['#/system', '#/activity', '#/mcp']) expect(at(gone)).toBe('overview')
+    for (const gone of ['#/system', '#/activity', '#/mcp', '#/account']) expect(at(gone)).toBe('overview')
     expect(at('#/bot')).toBe('bot')
     delete (globalThis as any).location
+  })
+  test('the menu is exactly the 11 agreed pages, each with its module, and the removed ones are gone', () => {
+    const MENU = ['overview', 'bot', 'workspaces', 'usage', 'people', 'channels', 'permissions', 'access', 'logs', 'director', 'workers']
+    expect(NAV.map((n: any) => n.id)).toEqual(MENU)
+    const pages = join(import.meta.dir, '../../settings-app/public/js/pages')
+    for (const id of MENU) expect([id, existsSync(join(pages, `${id}.js`))]).toEqual([id, true])
+    for (const id of ['system', 'activity', 'mcp', 'account']) expect([id, existsSync(join(pages, `${id}.js`))]).toEqual([id, false])
+    const main = readFileSync(join(pages, '..', 'main.js'), 'utf8')
+    expect(main.match(/const PAGES = \{ ([^}]+) \}/)![1].split(', ').sort()).toEqual([...MENU].sort())
   })
   test('a group card holds its fields; a disabled reason shows under the field', () => {
     const s = store()

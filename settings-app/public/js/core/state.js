@@ -21,7 +21,6 @@ export const NAV = [
   // The director's pages, one entry each, under a heading (`section`).
   { id: 'director', label: 'ตั้งค่า director', icon: 'message', section: 'Director' },
   { id: 'workers', label: 'Workers', icon: 'device' },
-  { id: 'account', label: 'บัญชี Claude', icon: 'key' },
 ]
 export const route = () => {
   const r = location.hash.replace(/^#\/?/, '')

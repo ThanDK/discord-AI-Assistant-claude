@@ -1167,7 +1167,7 @@ api('POST', 'memory/setup', async ({ log }) => {
   return json({ ok: true, ...s })
 })
 
-// ---- the director's admin pages (ROADMAP 2.3), read-only; the worker list is a setting ----
+// ---- the Claude account the bot runs on, read-only: the overview warns when it stands in the way ----
 api('GET', 'claude-account', async () => json(await claudeAccount()))
 api('POST', 'botctl/resolve', async ({ body, actor, log }) => {
   need(body, { action: z.enum(['continue', 'rollback', 'dismiss']) })
