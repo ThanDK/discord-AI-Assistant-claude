@@ -25,6 +25,8 @@
    - หรือย้ายบอตไปรันใน WSL2 เพื่อใช้ sandbox ของ Claude Code
 5. **ถ้า bun หาไม่เจอหรือ crash ก่อนรันโค้ด guard** Claude Code จะถือว่า "ผ่าน" (exit code ที่ไม่ใช่ 2 = ไม่บล็อก)
    - แก้ใน guard เองไม่ได้ ต้องใช้กฎ deny ของ Claude Code เป็นชั้นสำรอง
+   - ตรวจเอกสารทางการ 2026-11-04 (ROADMAP 1.2): ไม่มี field `onFailure` ของ hook ที่ทำให้ล้มแล้วบล็อก (R-35 จึงไม่ได้ใส่) · ใส่ `disableAllHooks: false` ใน lockdown แล้ว
+   - guard เป็น allowlist ของเครื่องมือแล้ว (R-8, 1.2): เครื่องมือที่ guard ไม่รู้จักถูกปฏิเสธทั้งหมด · การตรวจ subagent (R-36) ต้องทำบนบอตจริง (ROADMAP production check list)
 6. **บอตอยู่ในโฟลเดอร์เดียวกับ repo ของแอปควบคุม**
    - ห้ามสร้าง `CLAUDE.md` ที่ root ของ repo เพราะบอตจะโหลดเป็นคำสั่ง
    - ทางที่ดีกว่าคือย้าย workspace ของบอตออกไปนอก repo
@@ -73,6 +75,8 @@
 3. **ไม่มีปุ่มสำรอง/นำเข้า config** (ไฟล์ runtime ไม่อยู่ใน git)
 4. **`bot/.claude/settings.json` อยู่ใน git** และมี path ที่ผูกกับเครื่องนี้
    - ควร generate ตอนติดตั้งแทนการ track
+   - ยังไม่เลิก track ใน 1.2: commit ที่เลิก track จะลบไฟล์นี้ออกจาก checkout ของ production ตอน merge และกฎสิทธิ์ของ owner อยู่ในไฟล์นี้ที่เดียว · ต้องย้ายสิทธิ์และ hooks เข้า `bot.config.json` ก่อน (FRONTEND-2/SETTINGS-1) แล้วค่อยเลิก track
+   - ตั้งแต่ 1.2 คำสั่ง guard ในไฟล์นี้ชี้ไปที่ policy ของ workspace (`.local/workspaces/<id>/guard.json`) ซึ่งแอปเขียนเอง
 
 ## Coordinator (ยังไม่ได้สร้าง)
 

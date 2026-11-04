@@ -9,25 +9,32 @@
 //            options listed in GIT_OPTIONS, gh never on another repository or the browser
 //   reply  - no login links, keys or tokens in the text; attachments only from bot/ or inbox
 //   web    - WebFetch only to public http(s) hosts, never this PC, the LAN or the tailnet
-//   other  - tools not known to be safe that take a command, script or path are refused
+//   other  - only the tools listed here (R-8): a new built-in, a renamed one or an MCP tool the
+//            owner has not allowed for this workspace is refused, whatever its arguments
 // Exit code 2 blocks the call and shows stderr to Claude. Any unexpected error blocks too.
 // Deliberately imports nothing from the app: a broken edit elsewhere must not crash the guard
 // into a non-2 exit, which Claude Code would treat as "allow".
-import { appendFileSync, readFileSync, realpathSync } from 'node:fs'
+// With `--policy <file>` (S3, ROADMAP 1.2) the settings app names the folder the bot works in,
+// the log folder and the MCP tools allowed for that workspace; a policy that is named but
+// missing or wrong blocks every tool. Without it (a bot started before S3)
+// the guard reads bot.config.json next to its own folder, as before.
+import { appendFileSync, existsSync, readFileSync, realpathSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
 const CODE_ROOT = resolve(import.meta.dir, '..', '..')
 const STATE_DIR = process.env.DISCORD_STATE_DIR ?? join(homedir(), '.claude', 'channels', 'discord')
+const POLICY_AT = process.argv.indexOf('--policy')
 let toolName = ''
+let logDir = join(CODE_ROOT, 'logs')
 
 function block(reason: string): never {
   // Refusals are the prompt-injection signal the owner needs, so they go to the audit log too
   // (except under tests/guard-test.ts, which sets GUARD_NO_LOG so it doesn't fill the real log).
   if (!process.env.GUARD_NO_LOG) try {
     const ts = new Date().toISOString()
-    appendFileSync(join(CODE_ROOT, 'logs', `audit-${ts.slice(0, 10)}.jsonl`), JSON.stringify({ ts, tool: toolName, input: `BLOCKED: ${reason}`.slice(0, 500), blocked: true }) + '\n')
+    appendFileSync(join(logDir, `audit-${ts.slice(0, 10)}.jsonl`), JSON.stringify({ ts, tool: toolName, input: `BLOCKED: ${reason}`.slice(0, 500), blocked: true }) + '\n')
   } catch {}
   process.stderr.write(`Blocked by guard hook: ${reason}. Settings are changed only through the owner's settings app.\n`)
   process.exit(2)
@@ -109,8 +116,52 @@ const GIT_OPTIONS: Record<string, Record<string, Kind>> = {
 }
 const SECRET_TEXT = /auth\/link\?t=|\b[0-9a-f]{48}\b|[MNO][A-Za-z0-9_-]{23,28}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}|DISCORD_BOT_TOKEN/i
 // Tools that touch nothing on this PC beyond what the plugin and Claude Code already confine.
+// The rest of Claude Code's own bookkeeping: loading deferred tool schemas, the task list, and
+// reading or stopping a background command the guard has already allowed. Not listed, so refused:
+// Skill and SlashCommand (they read instructions from outside the bot folder), MCP resources,
+// AskUserQuestion and plan mode (nobody is at the bot's console), Monitor, Cron*, worktrees
+// (EnterWorktree, and Task/Agent with `isolation`, which Claude Code itself turns into a
+// git worktree outside the bot folder).
 const SAFE_TOOLS = new Set(['mcp__plugin_discord_discord__react', 'mcp__plugin_discord_discord__fetch_messages',
-  'mcp__plugin_discord_discord__download_attachment', 'WebSearch', 'TodoWrite', 'Task', 'Agent'])
+  'mcp__plugin_discord_discord__download_attachment', 'WebSearch', 'TodoWrite',
+  'ToolSearch', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'TaskOutput', 'TaskStop', 'BashOutput', 'KillShell', 'KillBash'])
+
+const fullPath = (v: unknown): v is string => typeof v === 'string' && /^[a-z]:[\\/]/i.test(v) && !/(^|[\\/])\.\.([\\/]|$)/.test(v)
+const overlaps = (a: string, b: string) => a === b || a.startsWith(b + '/') || b.startsWith(a + '/')
+
+type Policy = { home: string; logs: string; tools: string[] }
+// The policy file is written by the settings app (lib/project.ts guardPolicy); this re-checks
+// what a damaged or hand-edited file could get wrong (docs/research/panel-architecture.md "Guard
+// policy per workspace"). It never widens what the guard allows beyond the bot's own home: the
+// inbox is always the plugin's, and the tools it may add are MCP tools of other servers, which
+// only reach the default branch (built-in and Discord tools keep their own checks).
+function readPolicy(file: string): Policy {
+  if (!fullPath(file)) block(`guard policy ${file} must be a full path`)
+  let p: any
+  try { p = readJsonFile(file) } catch { block(`guard policy ${file} is missing or not JSON`) }
+  if (p?.v !== 1 || !fullPath(p.home) || !fullPath(p.logs) || !Array.isArray(p.tools) || p.tools.length > 200
+    || !p.tools.every((t: unknown) => typeof t === 'string' && /^mcp__[A-Za-z0-9_-]{1,120}$/.test(t) && !t.startsWith('mcp__plugin_discord_'))) {
+    block(`guard policy ${file} is not valid`)
+  }
+  // The bot's home may not be, sit inside or contain: a drive root, the profile root, ~/.claude,
+  // Windows, Program Files, AppData, the policy's own folder, or this checkout (only its legacy
+  // bot/ folder is allowed). Checked on the real path, so a junction can't point it elsewhere.
+  const home = slash(realOf(p.home))
+  const profile = slash(realOf(homedir()))
+  const code = slash(realOf(CODE_ROOT))
+  const legacyBot = slash(realOf(join(CODE_ROOT, 'bot')))
+  const denied = [join(homedir(), '.claude'), dirname(file), process.env.SystemRoot, process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.APPDATA, process.env.LOCALAPPDATA]
+    .filter((d): d is string => !!d).map(d => slash(realOf(d)))
+  if (!existsSync(p.home) || /^[a-z]:$/.test(home) || home === profile || profile.startsWith(home + '/') || denied.some(d => overlaps(home, d))
+    || (overlaps(home, code) && !(home === legacyBot || home.startsWith(legacyBot + '/')))) {
+    block(`guard policy ${file}: the bot's home ${p.home} is not allowed`)
+  }
+  // Refusals must land where the bot can't rewrite them, and in a folder that exists (an append
+  // to a missing one would fail silently).
+  const logs = slash(realOf(p.logs))
+  if (basename(logs) !== 'logs' || !existsSync(p.logs) || overlaps(logs, home)) block(`guard policy ${file}: logs must be an existing logs folder outside the bot's home`)
+  return { home: p.home, logs: p.logs, tools: p.tools }
+}
 // WebFetch may only reach the public web: not this PC, the LAN, the tailnet or file:// (the
 // settings app, local services and files would all be one approved fetch away). The WHATWG URL
 // parser has already turned decimal, hex, octal and short IPv4 (2130706433, 0x7f.1, 127.1) into
@@ -166,19 +217,29 @@ try {
   const tool: string = (toolName = input.tool_name ?? '')
   const args = input.tool_input ?? {}
   const cwd: string = input.cwd ?? process.cwd()
+  // Only the exact `--policy <full path>` form: anything else that names a policy (--policy=x)
+  // must not quietly fall back to the legacy rules.
+  if (process.argv.slice(2).some(a => a.startsWith('--policy') && a !== '--policy')) block('use --policy <file>')
+  const policy = POLICY_AT > 0 ? readPolicy(process.argv[POLICY_AT + 1] ?? '') : null
+  if (policy) logDir = policy.logs
   if (SAFE_TOOLS.has(tool)) process.exit(0)
 
-  let config: any = {}
-  try { config = readJsonFile(join(CODE_ROOT, 'bot.config.json')) } catch {}
-  // No key means the default folder. A value that is there must pass the rule: a bad one must
-  // never move the allowed root, so it blocks everything instead.
-  const workspace: unknown = config?.workspace ?? 'bot'
-  if (!validWorkspaceDir(workspace)) block('workspace in bot.config.json must be bot or bot/<folder>')
   const inside = (p: string, dir: string) => p === dir || p.startsWith(dir + '/')
-  const BOT = slash(realOf(join(CODE_ROOT, workspace)))
-  // The spelling is checked above; a junction inside bot/ could still lead anywhere.
-  if (!inside(BOT, slash(realOf(join(CODE_ROOT, 'bot'))))) block('the workspace folder leads outside bot/')
   const INBOX = slash(realOf(join(STATE_DIR, 'inbox')))
+  let BOT: string
+  if (policy) {
+    BOT = slash(realOf(policy.home))
+  } else {
+    let config: any = {}
+    try { config = readJsonFile(join(CODE_ROOT, 'bot.config.json')) } catch {}
+    // No key means the default folder. A value that is there must pass the rule: a bad one must
+    // never move the allowed root, so it blocks everything instead.
+    const workspace: unknown = config?.workspace ?? 'bot'
+    if (!validWorkspaceDir(workspace)) block('workspace in bot.config.json must be bot or bot/<folder>')
+    BOT = slash(realOf(join(CODE_ROOT, workspace)))
+    // The spelling is checked above; a junction inside bot/ could still lead anywhere.
+    if (!inside(BOT, slash(realOf(join(CODE_ROOT, 'bot'))))) block('the workspace folder leads outside bot/')
+  }
   // Below the bot folder only (the inbox itself lives under ~/.claude). CLAUDE.md anywhere,
   // because Claude Code loads nested ones as instructions.
   const isConfig = (p: string) => {
@@ -245,10 +306,17 @@ try {
       if (!/^https?:$/.test(u.protocol) || privateHost(u.hostname)) block(`only public http(s) addresses can be fetched: ${args.url}`)
       break
     }
+    case 'Task':
+    case 'Agent':
+      // `isolation` would have Claude Code itself create a git worktree outside the bot folder.
+      // (Whether a subagent's own tool calls reach this hook is checked on the real bot, R-36.)
+      if (args.isolation !== undefined) block('subagents in their own worktree are not allowed')
+      break
     default:
-      // A tool this guard doesn't model (a new built-in, a waiter that runs commands): refuse
-      // it if it can run something or touch a path.
-      if (['command', 'script', 'code', 'file_path', 'path', 'until'].some(k => k in args)) block(`tool ${tool} is not covered by the guard`)
+      // R-8: an allowlist, not a list of dangerous argument names. A tool this guard doesn't
+      // model (a new built-in, a waiter that runs commands, an MCP server added later) is refused,
+      // unless the workspace policy lists it (MCP tools of other servers only, readPolicy).
+      if (!policy?.tools.includes(tool)) block(`tool ${tool} is not covered by the guard`)
   }
   process.exit(0)
 } catch (e) {

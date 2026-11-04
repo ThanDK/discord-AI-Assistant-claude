@@ -12,6 +12,7 @@ const LOCK_ITEMS = [
   ['readsConfined', 'อ่านไฟล์ได้เฉพาะในโฟลเดอร์ของบอตและไฟล์แนบจาก Discord'],
   ['tokenDenied', 'อ่านไฟล์ Bot Token ไม่ได้'],
   ['guardHook', 'hook กันทุกเครื่องมือ: ไม่ออกนอกโฟลเดอร์บอต ไม่แก้ตั้งค่าตัวเอง shell ทำได้เฉพาะตามกฎ'],
+  ['hooksOn', 'ปิด hook ทั้งหมดจากไฟล์ตั้งค่าของผู้ใช้ไม่ได้ (disableAllHooks: false)'],
 ]
 const LISTS = [['allow', 'อนุญาต'], ['ask', 'ถามก่อน'], ['deny', 'ห้าม']]
 

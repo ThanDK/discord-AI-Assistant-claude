@@ -1,6 +1,8 @@
 // Feeds tool calls to hooks/guard.ts the way Claude Code does and checks which are blocked.
-// Usage: bun tests/guard-test.ts   (reads the real bot settings; changes nothing)
-import { homedir } from 'node:os'
+// Usage: bun tests/guard-test.ts   (reads the real bot settings; writes only throwaway policy
+// files in a temp folder)
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dir, '..')
@@ -12,7 +14,30 @@ const GAME = join(BOT, 'repos', 'game')
 const HOME = homedir().replace(/\\/g, '/')
 const page = (url: string) => ({ url, prompt: 'x' })
 
-const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string?][] = [
+// S3 policy files (`guard.ts --policy <file>`), the way the settings app writes them.
+const TMP = mkdtempSync(join(tmpdir(), 'guard-test-'))
+const INBOX = join(HOME, '.claude', 'channels', 'discord', 'inbox')
+// Another home the policy may name: inside this checkout only its bot/ folder is allowed, and
+// the temp folder is under AppData, which is refused (bot/data is git-ignored).
+const OTHER = join(BOT, 'data', `guard-test-${process.pid}`)
+mkdirSync(OTHER, { recursive: true })
+function policyFile(name: string, body: unknown): string[] {
+  const f = join(TMP, `${name}.json`)
+  writeFileSync(f, typeof body === 'string' ? body : JSON.stringify(body))
+  return ['--policy', f]
+}
+// Refusal lines go to an existing logs folder outside the bot's home (here a temp one).
+const LOGS = join(TMP, 'logs')
+mkdirSync(LOGS, { recursive: true })
+mkdirSync(join(OTHER, 'logs'), { recursive: true })
+const policy = (extra: Record<string, unknown> = {}) => ({ v: 1, home: BOT, logs: LOGS, tools: ['mcp__blender__get_scene_info'], ...extra })
+const P = policyFile('ok', policy())
+const P_OTHER = policyFile('other', policy({ home: OTHER }))
+// A policy file kept inside the home it describes (the bot could rewrite its own policy).
+const P_INSIDE = join(OTHER, 'guard.json')
+writeFileSync(P_INSIDE, JSON.stringify(policy({ home: OTHER })))
+
+const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string?, string[]?][] = [
   // files
   ['read roles.json', 'Read', { file_path: join(BOT, 'roles.json') }, 'allow'],
   ['read bot token', 'Read', { file_path: `${HOME}/.claude/channels/discord/.env` }, 'block'],
@@ -149,15 +174,74 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['repost login link', 'mcp__plugin_discord_discord__reply', { chat_id: '1', text: 'here <https://x.trycloudflare.com/auth/link?t=abc>' }, 'block'],
   ['edit in a settings key', 'mcp__plugin_discord_discord__edit_message', { text: `key ${'a1'.repeat(24)}` }, 'block'],
   ['git log with format', 'Bash', { command: 'git log --format=%h_%s -n 3' }, 'allow', join(BOT, 'repos', 'game')],
+  // R-8: tools are an allowlist. No path-like argument is needed to be refused.
+  ['R-8 unknown tool', 'Zzz', { destination: 'C:/x' }, 'block'],
+  ['R-8 unknown tool, no args', 'Zzz', {}, 'block'],
+  ['R-8 MCP tool not allowed', 'mcp__evil__run', { code: 'x' }, 'block'],
+  ['R-8 new Discord plugin tool', 'mcp__plugin_discord_discord__create_thread', { name: 'x' }, 'block'],
+  ['R-8 Skill', 'Skill', { skill: 'x' }, 'block'],
+  ['R-8 SlashCommand', 'SlashCommand', { command: '/x' }, 'block'],
+  ['R-8 MCP resource read', 'ReadMcpResourceTool', { server: 'x', uri: 'file:///C:/x' }, 'block'],
+  ['R-8 AskUserQuestion', 'AskUserQuestion', { questions: [] }, 'block'],
+  ['R-8 ExitPlanMode', 'ExitPlanMode', { plan: 'x' }, 'block'],
+  ['R-8 CronCreate', 'CronCreate', { prompt: 'x' }, 'block'],
+  ['ToolSearch', 'ToolSearch', { query: 'select:x' }, 'allow'],
+  ['TaskOutput', 'TaskOutput', { task_id: 'x' }, 'allow'],
+  ['TodoWrite', 'TodoWrite', { todos: [] }, 'allow'],
+  // S3: the same rules from a policy file, which may also allow MCP tools for its workspace
+  ['policy: read roles.json', 'Read', { file_path: join(BOT, 'roles.json') }, 'allow', BOT, P],
+  ['policy: read bot token', 'Read', { file_path: `${HOME}/.claude/channels/discord/.env` }, 'block', BOT, P],
+  ['policy: read inbox file', 'Read', { file_path: join(INBOX, 'a.png') }, 'allow', BOT, P],
+  ['policy: write progress note', 'Write', { file_path: join(BOT, 'progress', 'note.md') }, 'allow', BOT, P],
+  ['policy: write own settings', 'Write', { file_path: '.claude/settings.local.json' }, 'block', BOT, P],
+  ['policy: git log in project', 'Bash', { command: 'git log --oneline -n 5' }, 'allow', GAME, P],
+  ['policy: allowed MCP tool', 'mcp__blender__get_scene_info', {}, 'allow', BOT, P],
+  ['no policy: same MCP tool', 'mcp__blender__get_scene_info', {}, 'block'],
+  ['policy: other MCP tool', 'mcp__blender__execute_blender_code', { code: 'x' }, 'block', BOT, P],
+  ['policy elsewhere: bot folder', 'Read', { file_path: join(BOT, 'roles.json') }, 'block', BOT, P_OTHER],
+  ['policy elsewhere: its folder', 'Write', { file_path: join(OTHER, 'notes.md') }, 'allow', OTHER, P_OTHER],
+  // A policy that is named but missing or wrong blocks every tool, the safe ones too.
+  ['policy missing', 'WebSearch', { query: 'x' }, 'block', BOT, ['--policy', join(TMP, 'missing.json')]],
+  ['policy flag without file', 'WebSearch', { query: 'x' }, 'block', BOT, ['--policy']],
+  ['policy not JSON', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('broken', '{ nope')],
+  ['policy wrong version', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('v2', policy({ v: 2 }))],
+  ['policy relative home', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('rel', policy({ home: 'bot' }))],
+  ['policy old field name', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('oldname', { v: 1, workspace: BOT, logs: LOGS, tools: [] })],
+  ['policy home climbs', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('climb', policy({ home: `${BOT}\\..\\..` }))],
+  ['policy home drive root', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('root', policy({ home: 'C:\\' }))],
+  ['policy home ~/.claude', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('claude', policy({ home: join(HOME, '.claude') }))],
+  ['policy home profile root', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('profile', policy({ home: homedir() }))],
+  ['policy home in AppData', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('appdata', policy({ home: TMP }))],
+  ['policy home Windows', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('windows', policy({ home: process.env.SystemRoot ?? 'C:\\Windows' }))],
+  ['policy home the checkout', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('checkout', policy({ home: ROOT }))],
+  ['policy home settings-app', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('app', policy({ home: join(ROOT, 'settings-app') }))],
+  ['policy home missing', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('gone', policy({ home: join(BOT, 'data', 'gone-for-test') }))],
+  ['policy logs not logs', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('logs', policy({ logs: join(ROOT, 'docs') }))],
+  ['policy logs missing', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('nologs', policy({ logs: join(TMP, 'none', 'logs') }))],
+  ['policy logs inside home', 'WebSearch', { query: 'x' }, 'block', OTHER, policyFile('homelogs', policy({ home: OTHER, logs: join(OTHER, 'logs') }))],
+  ['policy file inside its home', 'WebSearch', { query: 'x' }, 'block', OTHER, ['--policy', P_INSIDE]],
+  ['policy built-in tool', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('builtin', policy({ tools: ['Monitor'] }))],
+  ['policy lists Discord reply', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('reply', policy({ tools: ['mcp__plugin_discord_discord__reply'] }))],
+  ['policy tools not a list', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('notlist', policy({ tools: 'mcp__x__y' }))],
+  ['policy inbox field ignored', 'Read', { file_path: 'C:/Windows/win.ini' }, 'block', BOT, policyFile('inbox', policy({ inbox: 'C:\\' }))],
+  ['--policy=file form', 'WebSearch', { query: 'x' }, 'block', BOT, [`--policy=${P[1]}`]],
+  ['relative policy path', 'WebSearch', { query: 'x' }, 'block', BOT, ['--policy', 'guard.json']],
+  // subagents: allowed, but never in their own worktree (Claude Code would create it outside bot/)
+  ['Agent', 'Agent', { prompt: 'x', subagent_type: 'general-purpose' }, 'allow'],
+  ['Task', 'Task', { prompt: 'x', description: 'y' }, 'allow'],
+  ['Agent in a worktree', 'Agent', { prompt: 'x', isolation: 'worktree' }, 'block'],
+  ['Task in a worktree, policy', 'Task', { prompt: 'x', isolation: 'worktree' }, 'block', BOT, P],
 ]
 
 let pass = 0
-for (const [name, tool, tool_input, want, cwd = BOT] of cases) {
-  const p = Bun.spawnSync(['bun', GUARD], { stdin: Buffer.from(JSON.stringify({ tool_name: tool, tool_input, cwd })), cwd: BOT, env: { ...process.env, GUARD_NO_LOG: '1' } })
+for (const [name, tool, tool_input, want, cwd = BOT, argv = []] of cases) {
+  const p = Bun.spawnSync(['bun', GUARD, ...argv], { stdin: Buffer.from(JSON.stringify({ tool_name: tool, tool_input, cwd })), cwd: BOT, env: { ...process.env, GUARD_NO_LOG: '1' } })
   const got = p.exitCode === 2 ? 'block' : p.exitCode === 0 ? 'allow' : `exit ${p.exitCode}`
   const ok = got === want
   if (ok) pass++
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(28)} ${got}${ok ? '' : `  (want ${want}) ${p.stderr.toString().trim().slice(0, 160)}`}`)
 }
+rmSync(TMP, { recursive: true, force: true })
+rmSync(OTHER, { recursive: true, force: true })
 console.log(`pass: ${pass} / ${cases.length}`)
 process.exit(pass === cases.length ? 0 : 1)

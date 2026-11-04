@@ -1,5 +1,5 @@
 // Every file the settings app reads or writes, and the rules that keep them consistent.
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { spawnSync } from 'node:child_process'
@@ -8,6 +8,7 @@ import { SCHEMA_VERSION } from './settings/meta'
 import { Listen } from './settings/schema'
 import { EMAIL_RE } from './settings/schema/remote'
 import { badPattern } from './settings/schema/triggers'
+import { guardPolicy, hookCommands } from './project'
 export { EMAIL_RE }
 
 // SETTINGS_ROOT points a test instance at a copy of the data; code and the helper script always
@@ -86,10 +87,16 @@ export function readCache<T>(file: string, fallback: T): T {
 // half-written (unparseable) file aside as corrupt. The temp name is unique because the
 // plugin writes its own access.json.tmp, and Windows rename fails briefly while another
 // process has the target open, so it is retried.
+// The temp file is flushed to disk before the rename (R-17): after a power cut the rename may
+// have reached the disk while the data had not, leaving an empty or truncated file in place.
 export function writeJson(file: string, data: unknown): void {
   mkdirSync(dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
-  writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n')
+  const fd = openSync(tmp, 'w')
+  try {
+    writeSync(fd, JSON.stringify(data, null, 2) + '\n')
+    fsyncSync(fd)
+  } finally { closeSync(fd) }
   for (let attempt = 0; ; attempt++) {
     try {
       renameSync(tmp, file)
@@ -274,11 +281,13 @@ export const BANG_PATTERN = '^\\s*!\\S'
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // Values hand-written into bot.config.json skip the save-time checks, so the same rules are
-// applied here: a refused pattern is left out of the plugin's list (fail closed).
-export function triggerPatterns(t: Triggers): string[] {
-  const keywords = t.keywords.map(k => String(k).trim()).filter(k => k.length >= 2)
-  const custom = t.custom.filter(p => typeof p === 'string' && !badPattern(p))
-  return [...(t.slash ? [SLASH_PATTERN] : []), ...(t.bang ? [BANG_PATTERN] : []), ...keywords.map(escapeRe), ...custom]
+// applied here: a refused pattern is left out of the plugin's list (fail closed), and so is a
+// field of the wrong type (SETTINGS-2: a string where a list belongs stopped the app at start).
+export function triggerPatterns(t: Partial<Triggers> | null | undefined): string[] {
+  const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+  const keywords = list(t?.keywords).map(k => String(k).trim()).filter(k => k.length >= 2)
+  const custom = list(t?.custom).filter((p): p is string => typeof p === 'string' && !badPattern(p))
+  return [...(t?.slash === true ? [SLASH_PATTERN] : []), ...(t?.bang === true ? [BANG_PATTERN] : []), ...keywords.map(escapeRe), ...custom]
 }
 
 export function applyTriggers(): void {
@@ -388,18 +397,28 @@ export const PRESETS: Record<string, { label: string; rules: string[] }> = {
 }
 export const PRESET_DEFAULTS: Record<string, string> = { git: 'allow', gh: 'ask', web: 'ask', edit: 'allow' }
 
-const hookCommand = (file: string, arg = '') => `bun "${HOOKS_DIR.replace(/\\/g, '/')}/${file}"${arg ? ` ${arg}` : ''}`
 export const OUR_HOOK = '/settings-app/hooks/'
-export const HOOKS: Record<string, { label: string; event: string; matcher: string; file: string; command: string }> = {
-  notify: { label: 'แจ้ง owner ทาง DM เมื่อบอตออนไลน์/ออฟไลน์ พร้อมลิงก์เข้าแอป', event: 'SessionStart', matcher: 'startup', file: 'notify.ts', command: hookCommand('notify.ts', 'online') },
+export const HOOKS: Record<'notify' | 'guard' | 'audit', { label: string; event: string; matcher: string; file: string }> = {
+  notify: { label: 'แจ้ง owner ทาง DM เมื่อบอตออนไลน์/ออฟไลน์ พร้อมลิงก์เข้าแอป', event: 'SessionStart', matcher: 'startup', file: 'notify.ts' },
   // Every tool, so a tool the guard doesn't model (PowerShell, a new built-in) is refused by
   // its default branch instead of never being checked; known-safe tools exit at once.
-  guard: { label: 'กันบอตออกนอกโฟลเดอร์ของตัวเอง อ่านข้อมูลลับ และแก้ไฟล์ตั้งค่าของตัวเอง (ปิดไม่ได้)', event: 'PreToolUse', matcher: '*', file: 'guard.ts', command: hookCommand('guard.ts') },
-  audit: { label: 'บันทึกทุกเครื่องมือที่บอตใช้ (ดูได้ในหน้าบันทึก)', event: 'PostToolUse', matcher: '*', file: 'audit.ts', command: hookCommand('audit.ts') },
+  guard: { label: 'กันบอตออกนอกโฟลเดอร์ของตัวเอง อ่านข้อมูลลับ และแก้ไฟล์ตั้งค่าของตัวเอง (ปิดไม่ได้)', event: 'PreToolUse', matcher: '*', file: 'guard.ts' },
+  audit: { label: 'บันทึกทุกเครื่องมือที่บอตใช้ (ดูได้ในหน้าบันทึก)', event: 'PostToolUse', matcher: '*', file: 'audit.ts' },
 }
 // Matched by file name, not the full command: the command holds the checkout's absolute path,
 // and after the folder moves an exact match would read every hook as off and syncHooks would drop them.
 const isOurHook = (cmd: unknown, file: string) => String(cmd ?? '').replace(/\\/g, '/').includes(OUR_HOOK + file)
+
+// S3: the guard learns which workspace it guards from a policy file the app writes (one per
+// workspace, named in that workspace's hook command), not from bot.config.json next to its code.
+export const guardPolicyFile = () => join(LOCAL_DIR, 'workspaces', workspaceProfiles().active, 'guard.json')
+export const hookCommand = (key: keyof typeof HOOKS) => hookCommands(HOOKS_DIR, guardPolicyFile())[key]
+// Written before any settings.json that names it: a guard pointed at a missing policy blocks
+// every tool (fail closed), so the order only matters for the bot's first call after a change.
+export function writeGuardPolicy(): void {
+  mkdirSync(LOG_DIR, { recursive: true })
+  writeJson(guardPolicyFile(), guardPolicy(botDir(), LOG_DIR))
+}
 
 export const readBotSettings = () => readJson<any>(botSettingsFile(), {})
 
@@ -409,6 +428,9 @@ export const readBotSettings = () => readJson<any>(botSettingsFile(), {})
 const DENIED_SERVERS = ['claude-in-chrome']
 function applyLockdown(s: any): any {
   s.disableClaudeAiConnectors = true
+  // A project setting overrides the user's own settings file, so a disableAllHooks: true there
+  // cannot switch the guard off for this folder (R-35; managed policy is the only higher level).
+  s.disableAllHooks = false
   const denied: any[] = s.deniedMcpServers ?? []
   for (const name of DENIED_SERVERS) if (!denied.some(d => d.serverName === name)) denied.push({ serverName: name })
   s.deniedMcpServers = denied
@@ -426,6 +448,7 @@ export const writeBotSettings = (s: any) => writeJson(botSettingsFile(), applyLo
 
 export function ensureLockdown(): void {
   mkdirSync(INBOX_DIR, { recursive: true })
+  writeGuardPolicy()
   writeBotSettings(readBotSettings())
   // syncClaudeAi* are only honored from settings.local.json, never the project file.
   const local = readJson<any>(botLocalSettingsFile(), {})
@@ -442,7 +465,8 @@ export function lockdownState() {
     syncedSkillsBlocked: local.syncClaudeAiSkills === false,
     readsConfined: s.permissions?.blockReadsOutsideWorkingDirectories === true,
     tokenDenied: ALWAYS_DENY.every(r => (s.permissions?.deny ?? []).includes(r)),
-    guardHook: (s.hooks?.PreToolUse ?? []).some((e: any) => e.matcher === HOOKS.guard.matcher && (e.hooks ?? []).some((x: any) => x.command === HOOKS.guard.command)),
+    guardHook: (s.hooks?.PreToolUse ?? []).some((e: any) => e.matcher === HOOKS.guard.matcher && (e.hooks ?? []).some((x: any) => x.command === hookCommand('guard'))),
+    hooksOn: s.disableAllHooks === false,
   }
 }
 
@@ -498,6 +522,7 @@ export function hookState(settings: any): Record<string, boolean> {
 export function saveHooks(choice: Record<string, boolean>): void {
   // The guard is the only limit that holds when the model is fooled or someone clicks Allow.
   choice = { ...choice, guard: true }
+  writeGuardPolicy()
   const s = readBotSettings()
   const hooks: Record<string, any[]> = s.hooks ?? {}
   // Drop only hooks this app owns; anything else (e.g. graphify's) is left alone.
@@ -509,7 +534,7 @@ export function saveHooks(choice: Record<string, boolean>): void {
   }
   for (const [k, h] of Object.entries(HOOKS)) {
     if (!choice[k]) continue
-    ;(hooks[h.event] ??= []).push({ matcher: h.matcher, hooks: [{ type: 'command', command: h.command }] })
+    ;(hooks[h.event] ??= []).push({ matcher: h.matcher, hooks: [{ type: 'command', command: hookCommand(k as keyof typeof HOOKS) }] })
   }
   if (Object.keys(hooks).length) s.hooks = hooks
   else delete s.hooks
