@@ -1,4 +1,4 @@
-# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-04, หลัง P3 `12c7b1b` + hand-off `c4013b8` + workspace pre-code — ดู `git log -4`)
+# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-04, หลัง ADR-002 `fba9d88` + P2 `1403354` + S1 `05207ac` + body limit `dc0ea82` — ดู `git log -6`)
 
 > **ถ้าคุณคือ Claude ที่เพิ่งเริ่ม session ใหม่ในโปรเจกต์นี้ ให้อ่านไฟล์นี้ก่อน** แล้วทำตาม skill `project-handoff` (โหลดเองอัตโนมัติ)
 > ไฟล์นี้คือ "สมองที่ส่งต่อ" ของโปรเจกต์ ทุก session ต้องอัปเดตก่อนจบงานหรือก่อน context เต็ม
@@ -12,6 +12,7 @@
 | 3 | [PROGRESS.md](PROGRESS.md) | ขั้นตอนของ owner + คำสั่งทดสอบ |
 | 4 | [GAPS.md](GAPS.md) | สิ่งที่ยังขาด เรียงตามความสำคัญ |
 | 5 | [ADR-001](ADR-001-login-and-rework.md) | การตัดสินใจเรื่อง login + rework (อนุมัติ A แล้ว) |
+| 5b | [ADR-002](ADR-002-settings-schema-and-workspaces.md) | schema เดียว + projector + botctl + workspace, แผนเฟส, **6 ข้อที่รอ owner ตัดสินใจ** |
 | 6 | `docs/research/*.md` (ถ้ามี) | ผลวิจัย setting เชิงลึกจาก subagent (ดูข้อ 6B) |
 | 7 | [VERSIONS.md](VERSIONS.md) | ประวัติเวอร์ชัน (อ่านเฉพาะเมื่อต้องการ) |
 
@@ -128,8 +129,9 @@
 
 | ไฟล์ | บรรทัด | หน้าที่ |
 |---|---|---|
-| `settings-app/server.ts` | 790 | routing (`handle`), `makeCtx`, `handleAuth`, `handleApi` (switch `METHOD path`), state, 2 listener |
-| `lib/store.ts` | 404 | อ่าน/เขียนไฟล์ทั้งหมด, defaults, presets สิทธิ์, HOOKS, roles |
+| `settings-app/server.ts` | ~880 | **Hono** (P2): middleware `secureHeaders` → no-store → host check + `makeCtx` → `bodyLimit`; route `app.get/post(...)` ของ auth, `api(method, path, fn)` ของ `/api/*`; `afterChange`/`saveLegacy` (S1); 2 listener ส่ง `viaPublic` เข้า `app.fetch` |
+| `lib/settings/` | ~700 | **S1** schema เดียว: `meta.ts` (`m()`, `SCHEMA_VERSION`), `schema/*.ts` (41 ค่า 10 กลุ่ม + `locked.ts`), `leaves.ts`, `migrations.ts` (v1-v5), `service.ts` (`settings()`, `applyChanges`, `riskGate`, `schemaInfo`) |
+| `lib/store.ts` | ~430 | อ่าน/เขียนไฟล์ทั้งหมด, defaults (มาจาก schema แล้ว), presets สิทธิ์, HOOKS, roles · import schema ได้ (pure) แต่ห้าม import `settings/service` (วน) |
 | `lib/auth.ts` | 149 | sessions, key, one-time link, rate limit, cookie |
 | `lib/oauth.ts` | 74 | Discord OAuth2 + PKCE (oauth4webapi 3.8.8) |
 | `lib/tunnel.ts` | 136 | คุม cloudflared ผ่านสคริปต์, adopt หลังรีสตาร์ต, backoff |
@@ -143,6 +145,7 @@
 | `discord-bot.ps1` | ~560 | ทุกคำสั่งจัดการ (ดู `ValidateSet`) รวม `funnel-*` ใหม่ |
 
 **route ของ API** (`/api/...`)
+- **S1:** `GET schema` (JSON Schema + `x-*` + defaults + groups + locked, ETag), `GET settings`, `PATCH settings` `{changes:[{path,from,to}], confirm?}` → 409 (ชนกันรายช่อง) / 428 (ต้องยืนยัน) / 403 (ล็อก หรือ critical จากนอกคอม)
 - `GET` me, state, lookup/:id, status, logs, funnel
 - `PUT` config, dm-policy, users/:id, channels/:id, triggers, delivery, permissions, hooks, remote, oauth, funnel, remote-emails, notify, autostart
 - `POST` bot/:id, pairing/:id/approve|deny, channels/:id/active, remote/rotate, key/rotate
@@ -167,12 +170,14 @@
 | เรื่อง | สถานะ |
 |---|---|
 | บอต | **ปิดอยู่** (owner เปิดเองจากแอปหรือ `start-bot.cmd`; การเปิดจะส่ง DM "ออนไลน์") |
-| แอปตั้งค่า | รันอยู่ที่ 7878 + 7879 (deploy `12c7b1b` แล้ว) |
-| Cloudflare tunnel | เปิดอยู่ (cloudflared pid 19688) + ด่าน OTP อีเมล 1 อีเมล |
+| แอปตั้งค่า | รันอยู่ที่ 7878 + 7879 (deploy `dc0ea82` = P2 Hono + S1 schema แล้ว, `restart-check` True ทุกบรรทัด ไม่มี DM) |
+| `bot.config.json` | **layout v5** (`$schemaVersion: 5`, `workspaces.coordinator` home `bot`, `activeWorkspace`) migrate ตอน deploy S1 · ไฟล์เดิมสำรองที่ `.local/backups/bot.config.2026-11-04T04-12-20-197Z.v4.json` · key เดิมครบทุกตัว |
+| owners (ตาม config ณ 2026-11-04) | `300861432600330240` และ `421631328803356672` (ANKIDUN) · **`667670291333382145` (Muedutun) ไม่อยู่ในรายชื่อ owner** ต่างจากที่บันทึกไว้ก่อนหน้า ไม่ได้แตะ (ข้อมูลของ owner) แจ้ง owner แล้ว |
+| model / effort (config) | **opus** / medium (owner ตั้งเอง) |
+| Cloudflare tunnel | **ปิดอยู่** (`remoteAccess: false`, ไม่มี cloudflared) |
 | Tailscale | 1.104.5 ชื่อเครื่อง `sonyae.tail90a0b5.ts.net` (100.66.142.88) · **Funnel เปิดแล้ว** (2026-11-04 03:23Z, 443 → 127.0.0.1:7879, `oauthBaseUrl` ตั้งให้อัตโนมัติ) · ยังไม่มี login ผ่าน Funnel ใน admin log ณ ตอนบันทึก |
 | Login with Discord | **ใช้ได้จริงแล้ว** ทั้งการแลก code กับ Discord จริงบน localhost (admin log 03:11Z, 03:18Z) และ secret ที่ตั้งแล้ว |
 | DM แจ้งเตือน "ออนไลน์" | ยังส่งลิงก์ใช้ครั้งเดียวผ่าน `publicOrigin()` (Cloudflare) ถ้าปิด Cloudflare จะกลายเป็น localhost · **ต้องเปลี่ยนให้ชี้ไปที่ Funnel URL โดยไม่มี token** ก่อนปิด Cloudflare (ลิงก์ DM ใช้บน Funnel ไม่ได้อยู่แล้ว) |
-| model / effort | sonnet / medium |
 | คำเรียกบอต | Claude, Sensei, นาย (owner ขอคง "นาย" ไว้) |
 | DM policy | pairing (owner `300861432600330240` ตั้ง) |
 | Graphify | 0.9.93 ใน `%USERPROFILE%\.venvs\graphify` (pip 26.2, pip-audit ผ่าน) ผลอยู่ใน `graphify-out/` (ignore) |
@@ -182,6 +187,10 @@
 
 | commit | งาน |
 |---|---|
+| `dc0ea82` | body limit: Hono ตอบ 413 JSON ที่ 64 KiB, Bun เป็นเพดาน 128 KiB (ไม่มี error 500 ใน log อีก) |
+| `05207ac` | **S1** schema เดียว + migration v1-v5 + `GET /api/schema`, `GET/PATCH /api/settings` + endpoint เดิมบน service + bun test 81 ข้อ |
+| `1403354` | **P2** route ทั้งหมดไป Hono 4.13.13 (zod 4.6.7 pin) + `tests/http-test.ps1` + ps1 ติดตั้งตาม lockfile |
+| `fba9d88` | ADR-002 |
 | `12c7b1b` | P3 Funnel listener + คำสั่ง + การ์ด + เทสต์ 17 ข้อ |
 | `90c1fee` | ติดตั้ง dependency แบบล็อกเวอร์ชันบน clone ใหม่ + docs |
 | `39a371a` | OAuth P1 |
@@ -191,20 +200,36 @@
 
 ## 5. สิ่งที่ owner ต้องทำ (บอก owner สั้น ๆ เฉพาะที่ยังไม่ทำ)
 
-1. **Discord Developer Portal** → แอป `1567009135143420087` → OAuth2 → Redirects → เพิ่ม 2 ที่อยู่:
-   - `http://localhost:7878/auth/discord/callback`
-   - `https://sonyae.tail90a0b5.ts.net/auth/discord/callback`
-2. ดับเบิลคลิก `setup-discord-login.cmd` แล้ววาง **Client Secret** (OAuth2 → Reset Secret ถ้ายังไม่เคยเห็น)
-3. เปิด `http://localhost:7878` → ออกจากระบบ → กด "เข้าสู่ระบบด้วย Discord" → แจ้งผล
-   - ข้อนี้คือการทดสอบแลก code กับ Discord จริงครั้งแรก
-4. หน้า การเข้าถึง → การ์ด "เข้าสู่ระบบด้วย Discord" → **เปิด Funnel**
-   - ปุ่มจะกดได้หลังข้อ 2
-   - แอปบันทึก `oauthBaseUrl` ให้เอง
-   - จากนั้นลองเข้าจากมือถือ (ปิด Wi-Fi) ที่ `https://sonyae.tail90a0b5.ts.net`
-5. หลัง Funnel ใช้ได้จริง: พิจารณาปิด "เข้าถึงจากทุกที่" (Cloudflare) เพื่อลดทางเข้าเหลือทางเดียว **(ถามก่อน อย่าปิดเอง)**
-6. (ค้างจาก GAPS) ตั้งเพดาน extra usage = 0 ที่ claude.ai → Settings → Usage
+ข้อ 1-5 เดิม (redirect, Client Secret, ทดสอบ Login with Discord, เปิด Funnel, ปิด Cloudflare) **ทำแล้ว** ณ 2026-11-04
+
+1. **ตัดสินใจ 6 ข้อใน [ADR-002](ADR-002-settings-schema-and-workspaces.md#สิ่งที่-owner-ต้องตัดสินใจ)** (ไม่บล็อก S2; ต้องตอบก่อนเฟสที่ระบุในตาราง)
+   - `workspacesRoot` (ก่อน W1) · ค่า budget (ก่อน C3) · อายุเก็บ audit log (แนะนำ 90 วัน) · ย้าย coordinator ออกจาก repo (ก่อน W2) · Blender MCP (W2) · idle-reset (C3)
+2. **ตรวจรายชื่อ owner** ในหน้า ผู้ใช้: ตอนนี้เป็น `300861432600330240` + `421631328803356672` (ANKIDUN) และ `667670291333382145` ไม่ได้เป็น owner · ถ้าตั้งใจไว้แล้วไม่ต้องทำอะไร
+3. (ค้างจาก GAPS) ตั้งเพดาน extra usage = 0 ที่ claude.ai → Settings → Usage
 
 ## 6. งานค้างของ Claude (เรียงตามลำดับที่ควรทำ)
+
+### 0. ถัดไปทันที (หลัง S1, 2026-11-04)
+
+**เสร็จแล้วในรอบนี้:** ADR-002 · P2 (Hono) · S1 (schema + migration + API) · deploy 3 ครั้งไม่มี DM · รายละเอียด: [VERSIONS.md](VERSIONS.md) หัวข้อ P2/S1
+
+1. **S2 หน้าเว็บจาก schema** (ไม่ต้องรีสตาร์ตบอต)
+   - แยก `public/app.js` เป็น ES modules (`public/js/core/{html,api,store}.js`, `public/js/forms/{render,widgets/*}.js`, `public/js/pages/*.js`) ไม่ต้อง build (CSP `script-src 'self'` ใช้ได้)
+   - หน้าเว็บอ่าน `GET /api/schema` + `GET /api/settings` แล้วสร้างการ์ดเอง เลือก widget ตาม `x-widget` หรือชนิด (ตาราง a3 ใน panel-architecture)
+   - บันทึกผ่าน `PATCH /api/settings` ส่ง `from` = ค่าที่แสดง · 409 → แสดงค่าปัจจุบันให้เลือก · 428 → dialog ข้อความ `confirm[].text` แล้วส่งซ้ำพร้อม `confirm` · `to: null` = ปุ่มคืนค่าเริ่มต้น · save bar เดียว + `beforeunload` (GAPS UI #1)
+   - ป้าย restart/risk/scope จาก `x-restart`/`x-risk`/`x-scope`, แผงค่าล็อกจาก `locked`, ค่าที่ `x-locked` แสดงแบบอ่านอย่างเดียวพร้อมเหตุผล
+   - แก้ข้อความ "15 นาที" 2 ที่และคำอธิบาย dmPolicy `disabled` ใน app.js (อ่านจาก schema แทน)
+   - การ์ดที่มี logic เฉพาะ (users, channels, pairing, tunnel, funnel, permissions, hooks, sessions) ยังเป็นของเดิม
+   - endpoint เดิมเลิกใช้ได้เมื่อหน้าเว็บย้ายครบ (ลบใน S3 หรือหลังจากนั้น พร้อมแก้ `local-api-test.ps1`)
+   - ทดสอบ: API + ตรวจด้วยมือบน staging (บันทึกว่าไม่ได้ทำอัตโนมัติ)
+2. **ตรวจ `onFailure: "block"`** (ข้อ B.1 ด้านล่าง) ยังไม่ได้ทำ
+3. **ประสานกับ audit v0.5:** มี session อื่นเขียน `docs/review/v0.5-audit/{A..F}-*.md` (ยังไม่ commit, ไม่ใช่ของ session นี้) อ้าง snapshot `fba9d88` = **ก่อน P2** เลขบรรทัดใน `server.ts` จึงเลื่อนแล้ว
+   - P2 ปิดบางส่วนไปแล้ว: A-7 (COOP/CORP มาจาก `secureHeaders`), C-10 (เฉพาะ `bun install` ใน `Start-SettingsApp`)
+   - A-2 (JSON เสีย → `{}` → ค่ากลับเป็น default): endpoint เดิมยังเป็นแบบนั้นโดยตั้งใจ (P2 = 1:1) แต่ `PATCH /api/settings` ไม่โดน (body เสีย = 400)
+
+**วิธีเพิ่ม setting ใหม่ (S1 ขึ้นไป):** เพิ่ม 1 entry ใน `lib/settings/schema/<กลุ่ม>.ts` = zod type + `.default()` + `.meta(m({...}))` **เป็นตัวสุดท้ายเสมอ** (ไม่อย่างนั้น `leaves.ts` throw ตอนโหลด) → `bun test ./tests/settings/` (schema-lint บังคับชื่อไทย, risk, restart, store, ป้ายของทุก enum, ข้อความยืนยันของค่า high) → ถ้าเป็นค่าใหม่ในไฟล์ ไม่ต้องเขียน migration (ค่าที่ไม่อยู่ในไฟล์ = default) · ถ้าเปลี่ยนโครงสร้างไฟล์ เพิ่มขั้นใน `migrations.ts` + เพิ่ม `SCHEMA_VERSION` + fixture
+- `legacy: true` = ps1 อ่าน key นี้ ห้ามลบออกจากไฟล์ · `emptyUnset` = `''` แปลว่าลบ key · `tightenOnly` = max คือค่าเดิม · `locked` = แสดงอย่างเดียว
+- ผลข้างเคียงของการบันทึก (tunnel, applyTriggers, ป้ายรีสตาร์ต) อยู่ใน `afterChange()` ของ server.ts เพราะ service ห้าม import tunnel (วน)
 
 ### A. ตรวจ P3 กับของจริง (หลัง owner ทำข้อ 5.1-5.4)
 
@@ -238,9 +263,8 @@
      - grep `onFailure` ใน claude.exe + ดู `claude --version` ≥ 2.1.295
      - ถ้ามี ให้เพิ่มในรายการ guard ของ `HOOKS` ใน store.ts เพื่อปิด GAPS ความปลอดภัย #6 (guard ไม่ทำงานเมื่อ bun crash)
      - ต้องรีสตาร์ตบอตจึงมีผล → **ถาม owner ก่อน**
-  2. **เขียน `docs/ADR-002-settings-schema-and-workspaces.md`** จาก panel-architecture.md
-     - ให้ owner ตัดสินใจ: workspacesRoot, budget defaults, audit retention, ย้าย coordinator ออกจาก repo, ตรวจ Blender MCP, idle-reset default
-  3. **P2** (ตรวจ + pin Hono/zod) → **S1** schema core ตามตารางเฟส
+  2. ~~เขียน ADR-002~~ **เสร็จ** (`fba9d88`) รอ owner ตัดสินใจ 6 ข้อ (§5)
+  3. ~~P2 → S1~~ **เสร็จ** (`1403354`, `05207ac`, `dc0ea82`) ถัดไปคือ S2 (§6.0)
 - **ข้อห้ามใหม่จากงานวิจัย**
   - โฟลเดอร์ workspace ใหม่ต้อง **trust** ครั้งแรกแบบ interactive ไม่อย่างนั้น hook (รวม guard) ใน settings ของโปรเจกต์ไม่ทำงาน → W2 ต้องตรวจ trust ก่อนสลับ
   - `cleanupPeriodDays` ค่าเริ่มต้น 30 วันลบ transcript เงียบ ๆ
@@ -344,12 +368,10 @@ owner อยากสลับ session หลักของบอตระห�
     - **ปิดช่องที่ `bypassPermissions` ที่พิมพ์มือในไฟล์จะผ่านไปได้**
   - **home แบบ absolute นอก repo:** ยังไม่รองรับ ทำใน W1 พร้อม validator ตัวใหม่ (ใช้ test vector ชุดเดียวกับ guard)
 
-### E. P2 Hono + zod
+### E. P2 Hono + zod — **เสร็จแล้ว** (`1403354`, `dc0ea82`)
 
-- ตรวจ dependency ก่อนติดตั้ง ตามกฎข้อ 7
-- ย้าย router/secure headers/CSRF ไป Hono
-- validation ไป zod (ใช้กับ schema ข้อ C)
-- **ทำทีละส่วนพร้อมเทสต์ ห้ามย้ายทั้งก้อนในครั้งเดียว**
+- การตรวจ dependency + เหตุผลที่ไม่ใช้ `csrf()`/`serveStatic`/`@hono/zod-validator`: [VERSIONS.md](VERSIONS.md) หัวข้อ "Dependency ที่ตรวจแล้ว"
+- validation ไป zod แล้วสำหรับค่าที่อยู่ใน schema (S1); route ที่มี logic เฉพาะ (users, channels, pairing, permissions, hooks) ยังตรวจด้วยมือ → ย้ายเมื่อทำ S3/W1
 
 ### F. P4 หน้าเว็บ
 
@@ -378,14 +400,17 @@ owner อยากสลับ session หลักของบอตระห�
 
 ```powershell
 bun tests/guard-test.ts                 # 50/50
+bun test ./tests/settings/              # 81/81 (schema-lint, defaults, migration, service) บนโฟลเดอร์ชั่วคราว ไม่แตะไฟล์จริง
 tests\staging.ps1 setup                 # คัดลอกข้อมูลไป tests/staging (ไม่มี token/key/sessions)
 tests\staging.ps1 start                 # staging บน 7979 (+ public 7980), SETTINGS_SAFE=1
+tests\settings-api-test.ps1             # 24/24 (รันก่อนชุดอื่น: ตรวจ migration ของสำเนาจริง)
 tests\staging-test.ps1                  # 22/22
 tests\oauth-test.ps1                    # 11/11
 tests\funnel-test.ps1                   # 17/17
-tests\local-api-test.ps1                # 45/51 บน staging (6 ข้อต้องใช้ token บอตจริง = ปกติ)
-tests\staging.ps1 stop
-tests\restart-check.ps1                 # deploy: รีสตาร์ตแอปจริง, ต้องได้ True ทุกบรรทัด, ไม่มี DM
+tests\local-api-test.ps1                # 50/51 บน staging (ข้อ lookup owner ต้องใช้ token บอตจริง = ปกติ)
+tests\http-test.ps1                     # 35/35 (header, ลำดับ 401/403/404, body limit, prototype key)
+tests\staging.ps1 stop                  # ต้องหยุดก่อน deploy: staging ใช้ path server.ts เดียวกับของจริง
+tests\restart-check.ps1                 # deploy: รีสตาร์ตแอปจริง, ต้องได้ True ทุกบรรทัด, ไม่มี DM (ตรวจ Cloudflare/Funnel ตามที่เปิดอยู่)
 ```
 
 - **build check:** `bun build settings-app/server.ts --target bun --outdir <scratchpad>` และ `bun build settings-app/public/app.js --outdir <scratchpad>`
@@ -427,6 +452,13 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 | `taskkill /T` ฆ่า tunnel | cloudflared เป็นลูกของแอป | เริ่มผ่านสคริปต์ที่จบเร็ว เพื่อให้ cloudflared ไม่ใช่ลูกของแอป |
 | owner เปิด `https://sonyae.tail90a0b5.ts.net/...` แล้วได้ "DNS address could not be found" (2026-11-04) | **Funnel ยังไม่เปิด** (ยังไม่มี secret แอปจึงไม่ยอมเปิด) จึงไม่มีอะไรฟังที่ 443 · DNS สาธารณะ (1.1.1.1) ตอบ `100.66.142.88` ซึ่งเป็น IP ใน tailnet · Brave ที่ใช้ Secure DNS อาจไม่ resolve IP ช่วง 100.64/10 (ยังไม่ได้ยืนยัน) | ตั้ง secret → ทดสอบที่ `http://localhost:7878` ก่อน → กด "เปิด Funnel" → ทดสอบจากมือถือโดยปิด Wi-Fi ที่หน้าแรก (ไม่ใช่ `/auth/discord/callback`, เพราะ callback ใช้ได้เฉพาะตอน Discord ส่งกลับมาพร้อม code+state) |
 | `icacls /T` กับ `(OI)(CI)` บนไฟล์ | — | ห้ามใช้กับไฟล์ ใช้กับโฟลเดอร์ `.local/` `logs/` เท่านั้น |
+| เทสต์ staging ตกหลัง owner เปลี่ยนค่าจริง (2026-11-04: tunnel 2 ข้อ, backup 1 ข้อ) | `staging.ps1 setup` คัดลอกสถานะ production มา เทสต์ที่พึ่งค่าจริง (`remoteAccess`, layout ของ config) จึงตกเมื่อ owner เปลี่ยน ไม่ใช่โค้ดพัง | เทสต์ต้องตั้งเงื่อนไขตั้งต้นเอง หรือแยกกรณีตามค่าต้นทาง (ดู `staging-test.ps1`, `settings-api-test.ps1`) |
+| `writeConfig` สลับลำดับ key ในไฟล์ของ owner | `readConfig()` เคย spread ค่า default ไว้หน้าไฟล์ ลำดับ key จึงตามลำดับ default | เติมเฉพาะ key ที่ขาดต่อท้าย (S1) · `local-api-test` เทียบ JSON แบบตามลำดับ จึงจับได้ |
+| body เกินขนาดแบบ chunked ได้ 413 แต่ log มี stack 500 | Bun ไม่ปฏิเสธ chunked ล่วงหน้า แต่ throw ระหว่างที่ `bodyLimit` อ่าน stream เมื่อตั้งเพดานเท่ากัน | Bun = เพดานแข็ง 2 เท่า, `bodyLimit` = นโยบาย 64 KiB (`dc0ea82`) |
+| เทสต์ body ใหญ่บางครั้งได้ reset แทน 413 | server ปฏิเสธแล้วปิด connection ระหว่าง client ยังส่ง body | ยอมรับทั้ง 413 และ reset และพิสูจน์ด้วยข้อถัดไปว่าคำขอไม่ได้ทำงาน |
+| `bun test` หา `zod` ไม่เจอ | `tests/` ไม่มี `node_modules` (dependency อยู่ใน `settings-app/`) | ไฟล์เทสต์ห้าม import package เอง import ผ่านโมดูลของแอป · บรรทัดแรกต้องเป็น `import './setup'` เพื่อชี้ path ไปโฟลเดอร์ชั่วคราวก่อนโหลด `store.ts` |
+| นับ owner ผิด (บอกว่ามี 1 คน ที่จริง 2) | PS 5.1: `$arr \| ConvertTo-Json` ส่งทีละตัวใน pipeline แล้ว `-f` ใช้ตัวแรก | นับด้วย `@($x).Count` และแสดงด้วย `@($x) -join ', '` |
+| ข้อความ `·` ใน .ps1 กลายเป็น `ﾂｷ` | PS 5.1 อ่าน .ps1 เป็น ANSI | ใช้ ASCII ใน .ps1 เท่านั้น (ไทยสร้างจาก char code) |
 
 ## 10. คำถามที่ยังไม่ได้ตรวจ (อย่าเดา ตรวจจากเอกสารทางการ)
 
@@ -438,6 +470,7 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
    - ตอนนี้ใช้ `client_secret_basic` ซึ่งถูกต้องตาม metadata
    - ถ้ารองรับ ไม่ต้องเก็บ secret
 4. hook `UserPromptSubmit` ใช้นับหรือจำกัดข้อความที่มาจาก channel ได้หรือไม่ (ใช้กับการคุมค่าใช้จ่าย)
+5. **ยืนยันแล้วรอบนี้ (ไม่ต้องตรวจซ้ำ):** `csrf()` ของ Hono 4.13.13 ตรวจเฉพาะ content type แบบฟอร์ม · zod 4.6.7 `toJSONSchema` คง `title` + `x-*` และใส่ `default` ให้ (แต่เราส่ง `defaults` แยกเผื่อเวอร์ชันหน้าเปลี่ยน) · `z.locales.th()` มีจริง · `.trim()`/`.toLowerCase()` แปลงก่อนตรวจ regex · Bun 1.4.4 ปฏิเสธ body แบบมี length ก่อนเรียก fetch แต่แบบ chunked throw ระหว่างอ่าน
 
 ## 11. ที่เก็บความรู้
 

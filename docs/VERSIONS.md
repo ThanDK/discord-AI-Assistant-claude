@@ -9,7 +9,7 @@
 | v0.2.0 | 2026-11-03 | เข้าถึงจากทุกที่ (Cloudflare Quick Tunnel), login ด้วยลิงก์ใช้ครั้งเดียวทาง DM, บทบาท owner/dev/viewer, โหมดห้อง + /active, ล็อกความปลอดภัยของบอต | public 21/22, local 52/52 |
 | v0.3.0 | 2026-11-03 | HSTS, หมดอายุเมื่อไม่ใช้ 3 วัน, สวิตช์แจ้งเตือน DM, โหมดทดสอบ (staging), tunnel อยู่รอดเมื่อรีสตาร์ตแอป | staging 22/22, public 22/22, local 52/52 |
 | v0.4.0 | 2026-11-04 | ตรวจทั้งระบบ 2 รอบ (12 มุมมอง, ~130 ข้อ) แก้ guard, server, สคริปต์, UI และเพิ่มด่าน OTP อีเมลของ Cloudflare | guard 50/50, staging 22/22 + 45/51 (6 ข้อต้องใช้ token จริง), public 22/22, production API 52/52, deploy ไม่มี DM |
-| v0.5.0 (กำลังทำ) | 2026-11-04 | P1 Login with Discord (OAuth2 + PKCE) · P3 Tailscale Funnel บน listener แยก (เข้าได้เฉพาะ Discord) · เอกสารส่งต่อ + skill `project-handoff` · งานวิจัย setting 3 ชุด (`docs/research/`) · pre-code workspace (กฎโฟลเดอร์ใน app/guard/ps1, การ์ดอ่านอย่างเดียว) · ps1 ตรวจ permissionMode/model/effort ก่อนเริ่มบอต (ปิดช่อง bypass ที่พิมพ์มือ) · [ADR-002](ADR-002-settings-schema-and-workspaces.md) · **P2** route ทั้งหมดย้ายไป Hono 4.13.13 (zod 4.6.7 ติดตั้งพร้อมกัน) · **S1** schema เดียวของทุก setting (zod + meta), migration v1-v5, `GET /api/schema`, `GET/PATCH /api/settings`, endpoint เดิมสร้างบน service | guard 50/50, staging 22/22, oauth 11/11, funnel 17/17, API staging 50/51 (เดิม 45/51; ดู P2), http 32/32, settings-api 24/24, bun test 81/81 |
+| v0.5.0 (กำลังทำ) | 2026-11-04 | P1 Login with Discord (OAuth2 + PKCE) · P3 Tailscale Funnel บน listener แยก (เข้าได้เฉพาะ Discord) · เอกสารส่งต่อ + skill `project-handoff` · งานวิจัย setting 3 ชุด (`docs/research/`) · pre-code workspace (กฎโฟลเดอร์ใน app/guard/ps1, การ์ดอ่านอย่างเดียว) · ps1 ตรวจ permissionMode/model/effort ก่อนเริ่มบอต (ปิดช่อง bypass ที่พิมพ์มือ) · [ADR-002](ADR-002-settings-schema-and-workspaces.md) · **P2** route ทั้งหมดย้ายไป Hono 4.13.13 (zod 4.6.7 ติดตั้งพร้อมกัน) · **S1** schema เดียวของทุก setting (zod + meta), migration v1-v5, `GET /api/schema`, `GET/PATCH /api/settings`, endpoint เดิมสร้างบน service | guard 50/50, staging 22/22, oauth 11/11, funnel 17/17, API staging 50/51 (เดิม 45/51; ดู P2), http 35/35, settings-api 24/24, bun test 81/81, deploy ไม่มี DM (3 ครั้ง) |
 
 ## Dependency ที่ตรวจแล้ว (settings-app)
 
@@ -22,7 +22,8 @@
 | `zod` | **4.6.7** | 2026-10-12 (23 วัน) | github.com/colinhacks/zod · npm `colinhacks` · MIT | สะอาด | ไม่มี | ใช่ (`sha512-g8W2D2kU…`) · มี npm provenance | ล่าสุดที่อายุถึง 14 วัน |
 
 **ส่วนของ Hono ที่ใช้และไม่ใช้ (ตรวจจากซอร์สที่ติดตั้งแล้ว ไม่ใช่จากความจำ)**
-- ใช้: `Hono` (router), `secureHeaders` (ค่า CSP/HSTS/X-Frame-Options ตั้งให้ตรงของเดิมทุกตัวอักษร + header เสริมที่ Hono ใส่เอง: COOP, CORP, Origin-Agent-Cluster, X-DNS-Prefetch-Control, X-Download-Options, X-Permitted-Cross-Domain-Policies, X-XSS-Protection: 0), `bodyLimit` (64 KiB เป็นด่านที่สอง Bun `maxRequestBodySize` ปฏิเสธก่อนอยู่แล้วทั้งแบบมี length และ chunked)
+- ใช้: `Hono` (router), `secureHeaders` (ค่า CSP/HSTS/X-Frame-Options ตั้งให้ตรงของเดิมทุกตัวอักษร + header เสริมที่ Hono ใส่เอง: COOP, CORP, Origin-Agent-Cluster, X-DNS-Prefetch-Control, X-Download-Options, X-Permitted-Cross-Domain-Policies, X-XSS-Protection: 0), `bodyLimit` (นโยบาย 64 KiB ตอบ 413 JSON ทั้งแบบมี length และ chunked)
+- **Bun `maxRequestBodySize` = 128 KiB เป็นเพดานแข็ง** (`dc0ea82`): ถ้าตั้งเท่ากับ 64 KiB, body แบบ chunked Bun ไม่ปฏิเสธก่อน แต่ throw ระหว่างที่ `bodyLimit` อ่าน stream → client ได้ 413 ของ Bun แต่แอปบันทึกเป็น error 500 พร้อม stack
 - ไม่ใช้ `csrf()`: `node_modules/hono/dist/middleware/csrf/index.js` ตรวจเฉพาะ content type แบบฟอร์ม (`isRequestedByFormElementRe`) และผ่านถ้า `Sec-Fetch-Site` **หรือ** Origin ถูก ของเราตรวจทุก mutation ทุก content type ด้วย `X-Requested-With` **และ** Origin allowlist จึงเข้มกว่า
 - ไม่ใช้ `serveStatic`: ไฟล์ static มี 5 ไฟล์ในแผนที่ตายตัว ไม่ต้องแปลง URL เป็น path (advisory ในอดีตของ serveStatic ส่วนใหญ่เป็น path traversal บน Windows)
 - ไม่ใช้ cookie helper ของ Hono ใน P2 (cookie ยังอยู่ใน `lib/auth.ts` ที่ทดสอบแล้ว)
@@ -38,7 +39,7 @@
 - **บั๊กที่เจอและแก้:** `POST /api/pairing/__proto__/approve` (หรือ `constructor`) อ่าน prototype แทนรหัสจับคู่ แล้วใส่ `undefined` ลง DM allowlist ก่อนตอบ 500 → ใช้ `Object.hasOwn` (ต้องเป็น owner ที่ login แล้วจึงยิงได้)
 - **`discord-bot.ps1`:** ติดตั้ง package ตาม `bun.lock` ทุกครั้งที่ lockfile เปลี่ยน (เทียบ SHA-256 กับ `node_modules/.installed-lock.sha256`) เดิมติดตั้งเฉพาะเมื่อไม่มี `node_modules` เลย เครื่องที่ pull P2 มาจะเริ่มแอปไม่ขึ้นเพราะไม่มี `hono`
 - **เทสต์**
-  - `tests/http-test.ps1` ใหม่ 32 ข้อ: header ความปลอดภัยบนทุกชนิดของ response, ลำดับ 401/403/404, body เกิน 64 KiB, `HEAD`, prototype key
+  - `tests/http-test.ps1` ใหม่ 35 ข้อ: header ความปลอดภัยบนทุกชนิดของ response, ลำดับ 401/403/404, body 70 kB (413 JSON) และ 200 kB (เพดาน) ทั้งมี length และ chunked โดยไม่มี error ใน log, `HEAD`, prototype key
   - `staging-test.ps1` ตั้ง `remoteAccess` เองก่อนตรวจ tunnel (เดิมพึ่งค่าที่คัดลอกจาก production; owner ปิด Cloudflare แล้วจึงตก 2 ข้อ)
   - `local-api-test.ps1` ใช้ channel id สมมุติเมื่อไม่มี token → route ห้องทั้ง 4 ตัวถูกทดสอบบน staging เป็นครั้งแรก (45/51 → 50/51; ข้อที่เหลือ `lookup owner` ต้องเรียก Discord จริง) และอ่าน admin log หลังการเขียนของตัวเอง
   - `restart-check.ps1` ตรวจทางเข้าที่เปิดอยู่จริง: Cloudflare (เมื่อเปิด) และ Funnel `https://<pc>.ts.net/health` (เมื่อเปิด)
