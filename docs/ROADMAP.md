@@ -1,0 +1,47 @@
+# ROADMAP (agreed 2026-11-04)
+
+The goal is [VISION.md](VISION.md): a software house whose director is Claude. Each stage ends with every suite green, one deploy (`tests\restart-check.ps1`, no DM), commits, and HANDOFF updated. A new stage starts in a fresh session ("อ่าน docs/HANDOFF.md แล้วทำต่อ"), per the token budget in the `coordinator-working-style` skill.
+
+## Stage 0: finish what is running now
+
+| # | Work | Who | Done when |
+|---|---|---|---|
+| 0.1 | Delta audit of everything changed since fba9d88 (`docs/review/v0.5-delta/`) | coordinator workflow | REPORT.md written |
+| 0.2 | Fix the delta audit's "must fix before the next bot start" items | coordinator | tests green, committed |
+| 0.3 | Owner looks at the new admin UI (S2) and reports problems | **owner** | OK or a list of fixes |
+| 0.4 | Push to GitHub, then check the first CI run | **owner says yes** → coordinator | Actions green |
+
+## Stage 1: close v0.5 (safety and the base the director needs)
+
+| # | Work | Phase | Notes |
+|---|---|---|---|
+| 1.1 | Production runs from a release copy, not the dev working tree | DevOps | Stops "a deploy picks up another session's unfinished files" and "settings-stop kills everything" (R-19) |
+| 1.2 | Guard: tool allowlist (R-8), `onFailure: block` (R-35), `disableAllHooks:false`, projectors, fsync (R-17) | S3 | Needs one bot restart, so **ask the owner** first |
+| 1.3 | Workspace storage and API, `workspacesRoot` = `%USERPROFILE%\DiscordBotWorkspaces` | W1 | |
+| 1.4 | Switch flow (botctl), resume policy, move the coordinator out of the repo | W2 | Bot restart + owner trusts the new folder |
+| 1.5 | Usage dashboard | C1 | Also the data for the "Director activity" page |
+| 1.6 | Release v0.5.0 | — | LOW/INFO items (REPORT group 4), leftover UI texts, toolchain table, tag, artifact, **clickable code map** (Graphify) |
+| 1.7 | Independent review | **owner runs `/code-review ultra`** (billed) | Covers the guard attack pass the classifier stopped |
+
+## Stage 2: director foundation (v0.6)
+
+| # | Work | Notes |
+|---|---|---|
+| 2.1 | ADR-003 | Covers: the `memory` repo, the director ↔ worker channel (GitHub Issues / Discord channel per worker / tailnet), Claude account profiles, the MCP catalog |
+| 2.2 | `memory` repo | **Owner:** create a private repo + a fine-grained token for that repo only, entered through a local script. Guard allows `git push` only there; gitleaks in that repo |
+| 2.3 | Admin pages | Claude account, Director settings (new schema groups), MCP catalog, Workers |
+| 2.4 | Cost controls | C2/C3: caps, budgets, idle reset, after about a week of C1 data |
+
+## Stage 3: director commands (v0.7)
+
+`/progress-record`, `/progress-next`, `/conflicts`. Handoff and reports. Dispatch a dev's request to the right worker (Blender or code), get the results and images back to Discord and `memory`. The "Director activity" page.
+
+## Owner checklist (any time, the sooner the better)
+
+1. claude.ai → Settings → Usage: extra usage limit **0** (the model is on Opus now)
+2. 2FA on the Discord accounts of both owners and on the Tailscale login
+3. `winget upgrade Git.Git`
+4. `git -C "C:\Discord Project" config core.hooksPath .githooks`
+5. GitHub settings from [DEVOPS.md](DEVOPS.md) (no card or $0 Actions budget, Dependabot alerts, allowed actions)
+6. Remove the `aperture` machine from the tailnet if unused
+7. Lock the repo folder permissions (audit R-1, command in `docs/review/v0.5-audit/REPORT.md` group 3)
