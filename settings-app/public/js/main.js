@@ -21,8 +21,13 @@ import * as system from './pages/system.js'
 import * as logs from './pages/logs.js'
 import * as workspaces from './pages/workspaces.js'
 import * as usage from './pages/usage.js'
+import * as activity from './pages/activity.js'
+import * as director from './pages/director.js'
+import * as workers from './pages/workers.js'
+import * as mcp from './pages/mcp.js'
+import * as account from './pages/account.js'
 
-const PAGES = { overview, bot, workspaces, usage, people, channels, permissions, access, system, logs }
+const PAGES = { overview, bot, workspaces, usage, people, channels, permissions, access, system, logs, activity, director, workers, mcp, account }
 
 function renderShell() {
   const S = app.S
@@ -37,7 +42,7 @@ function renderShell() {
       <div class="brand">${avatar(S.bot?.avatar, S.bot?.name)}<div class="grow"><b>${S.bot?.name ?? 'บอต'}</b><span class="hint">แผงควบคุมของ owner</span></div></div>
       <nav aria-label="เมนูหลัก">${NAV.map(n => {
         const count = n.badge?.() ?? 0
-        return html`<a href="#/${n.id}" class="nav-item ${n.id === r ? 'active' : ''}" data-action="nav"${n.id === r ? html` aria-current="page"` : ''}>${icon(n.icon)}<span>${n.label}</span>${count ? html`<span class="count">${count}</span>` : ''}</a>`
+        return html`${n.section ? html`<div class="nav-section">${n.section}</div>` : ''}<a href="#/${n.id}" class="nav-item ${n.id === r ? 'active' : ''}" data-action="nav"${n.id === r ? html` aria-current="page"` : ''}>${icon(n.icon)}<span>${n.label}</span>${count ? html`<span class="count">${count}</span>` : ''}</a>`
       })}</nav>
       <div class="me">${avatar(ME.avatar, ME.name, 'sm')}<div class="grow"><b>${ME.name}</b><span class="hint">${doorLabel(ME)}</span></div>
         <button class="icon-btn" data-action="theme" title="สลับโหมดสี" aria-label="สลับโหมดสี">${icon(dark ? 'sun' : 'moon')}</button>

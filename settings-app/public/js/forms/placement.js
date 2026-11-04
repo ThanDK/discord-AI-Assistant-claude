@@ -11,6 +11,8 @@ export const PAGE_OF_GROUP = {
   delivery: 'channels',
   remote: 'access',
   notify: 'access',
+  director: 'director',
+  workers: 'workers',
 }
 export const pageOfGroup = id => PAGE_OF_GROUP[id] ?? 'system'
 export const groupsOnPage = (page, groups) => groups.filter(g => pageOfGroup(g.id) === page).map(g => g.id)

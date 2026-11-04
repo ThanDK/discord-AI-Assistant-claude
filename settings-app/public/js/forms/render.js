@@ -43,6 +43,25 @@ export const WIDGET_RENDER = {
 
   json: ({ id, path, value, disabled }) => html`<textarea id="${id}" data-field="${path}" data-json rows="5" spellcheck="false"${attr('disabled', disabled)}>${JSON.stringify(value ?? null, null, 2)}</textarea><span class="hint">ค่านี้ยังไม่มีช่องกรอกเฉพาะ แก้เป็น JSON ได้</span>`,
 
+  // A record of small objects (x-widget "records", e.g. director.workers): one row per key and
+  // a row of inputs to add one, columns from the JSON Schema (propertyNames, additionalProperties).
+  records: ({ id, path, value, leaf, disabled }) => {
+    const rows = Object.entries(value && typeof value === 'object' && !Array.isArray(value) ? value : {})
+    const item = leaf.node.additionalProperties ?? {}
+    const props = Object.entries(item.properties ?? {})
+    const keyTitle = leaf.node.propertyNames?.title ?? 'id'
+    const optional = name => !(item.required ?? []).includes(name)
+    return html`<div class="records">
+      ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${keyTitle}</th>${props.map(([, p]) => html`<th>${p.title ?? ''}</th>`)}${disabled ? '' : html`<th></th>`}</tr></thead><tbody>
+        ${rows.map(([k, v]) => html`<tr><td class="mono">${k}</td>${props.map(([name]) => html`<td>${v?.[name] ?? '—'}</td>`)}${disabled ? '' : html`<td><button type="button" class="icon-btn" data-action="records-remove" data-path="${path}" data-key="${k}" title="ลบ" aria-label="ลบ ${k}">${icon('x')}</button></td>`}</tr>`)}
+      </tbody></table></div>` : html`<span class="hint">ยังไม่มีรายการ</span>`}
+      ${disabled ? '' : html`<div class="input-row records-add">
+        <input type="text" id="${id}" data-record-key data-enter="records-add" data-path="${path}" aria-label="${keyTitle}" placeholder="${keyTitle}" autocomplete="off" spellcheck="false"${attrIf('maxlength', leaf.node.propertyNames?.maxLength)}>
+        ${props.map(([name, p]) => html`<input type="text" data-record-prop="${name}" data-enter="records-add" data-path="${path}" aria-label="${p.title ?? name}" placeholder="${p.title ?? name}${optional(name) ? ' (ไม่บังคับ)' : ''}" autocomplete="off" spellcheck="false"${attrIf('maxlength', p.maxLength)}>`)}
+        <button type="button" class="btn" data-action="records-add" data-path="${path}">${icon('plus')}เพิ่ม</button></div>`}
+    </div>`
+  },
+
   locked: ({ value, leaf }) => html`<div class="locked-value">${icon('lock')}<span class="mono grow">${show(value, leaf)}</span></div><span class="hint">ล็อกไว้: ${leaf.meta.locked}</span>`,
 }
 WIDGET_RENDER['regex-list'] = WIDGET_RENDER.list

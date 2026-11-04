@@ -90,7 +90,7 @@ describe('every setting in the schema renders', () => {
   })
   test('every group of the schema has a page, and the "ระบบ" page gets the rest', () => {
     const groups = groupsOf(info(), leavesOf(info()))
-    const pages = ['bot', 'people', 'channels', 'access', 'system']
+    const pages = ['bot', 'people', 'channels', 'access', 'system', 'director', 'workers']
     for (const g of groups) expect(pages).toContain(pageOfGroup(g.id))
     expect(groupsOnPage('system', groups)).toEqual(expect.arrayContaining(['security', 'system']))
   })

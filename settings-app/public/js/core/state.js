@@ -19,6 +19,12 @@ export const NAV = [
   { id: 'access', label: 'การเข้าถึง', icon: 'globe' },
   { id: 'system', label: 'ระบบ', icon: 'sliders' },
   { id: 'logs', label: 'บันทึก', icon: 'list' },
+  // ROADMAP 2.3: the director's admin pages, one entry each, under a heading (`section`).
+  { id: 'activity', label: 'กิจกรรม director', icon: 'monitor', section: 'Director' },
+  { id: 'director', label: 'ตั้งค่า director', icon: 'message' },
+  { id: 'workers', label: 'Workers', icon: 'device' },
+  { id: 'mcp', label: 'คลัง MCP', icon: 'external' },
+  { id: 'account', label: 'บัญชี Claude', icon: 'key' },
 ]
 export const route = () => {
   const r = location.hash.replace(/^#\/?/, '')

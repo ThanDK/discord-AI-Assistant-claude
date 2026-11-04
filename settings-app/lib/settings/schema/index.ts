@@ -28,6 +28,7 @@ export const GROUPS = [
   { id: 'devlog', title: 'บันทึกของแอป (devlog)', description: 'log ของแอปตั้งค่าเอง ใช้หาสาเหตุเมื่อแอปดับหรือทำงานผิด · ดูได้ที่หน้า บันทึก → devlog ของแอป' },
   { id: 'workspace', title: 'Workspace', description: 'โฟลเดอร์ที่ session หลักของบอตทำงาน' },
   { id: 'director', title: 'Director', description: 'repo memory ที่เป็นคิวงานของ worker และที่เก็บรายงาน (ADR-003)' },
+  { id: 'workers', title: 'Workers', description: 'คนที่รับงานจาก director ผ่าน Issue ใน repo memory (ADR-003)' },
 ] as const
 
 export const Root = z.looseObject({

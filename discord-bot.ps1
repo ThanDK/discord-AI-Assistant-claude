@@ -29,7 +29,7 @@
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check')]
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check', 'auth-status')]
   [string]$Command = 'status',
   # stop: no offline notice (the settings app's workspace switch, lib/botctl.ts).
   [switch]$Quiet,
@@ -295,6 +295,20 @@ function Test-CleanEnv {
   $auth = $(if ($claude) { (Invoke-Clean $claude.Source 'auth status') | ConvertFrom-Json } else { $null })
   ConvertTo-Json -Compress -InputObject @{ names = $names; redirectedNames = $redirected.Count; unexpected = $unexpected; missing = $missing; claudeLoggedIn = [bool]$auth.loggedIn; authMethod = "$($auth.authMethod)" }
   if ($unexpected.Count -or $missing.Count) { exit 1 }
+}
+
+# ROADMAP 2.3: the Claude account the bot would use, for the settings app's read-only account
+# page (JSON only). Checked like Start-BotLocked does: the bot's clean environment, in the folder
+# in use. Only these fields leave this script, never the e-mail or the organization.
+function Get-AuthStatus {
+  $claude = Get-Command claude -ErrorAction SilentlyContinue
+  if (-not $claude) { ConvertTo-Json -Compress -InputObject @{ installed = $false }; return }
+  $ws = Get-ActiveHome
+  $dir = $(if ($ws.Valid -and $ws.Dir -and (Test-Path -LiteralPath $ws.Dir -PathType Container)) { $ws.Dir } else { '' })
+  $auth = $null
+  try { $auth = (Invoke-Clean $claude.Source 'auth status' $dir) | ConvertFrom-Json } catch { $auth = $null }
+  if (-not $auth) { ConvertTo-Json -Compress -InputObject @{ installed = $true; readable = $false }; return }
+  ConvertTo-Json -Compress -InputObject @{ installed = $true; readable = $true; loggedIn = [bool]$auth.loggedIn; authMethod = "$($auth.authMethod)"; apiProvider = "$($auth.apiProvider)"; subscriptionType = "$($auth.subscriptionType)" }
 }
 
 function Get-Token {
@@ -1289,4 +1303,5 @@ switch ($Command) {
   'funnel-stop'   { Stop-Funnel }
   'funnel-status' { Get-FunnelInfo | Select-Object -Property * -ExcludeProperty exe | ConvertTo-Json -Compress } # JSON only (parsed by the settings app)
   'env-check'     { Test-CleanEnv } # names only: what the bot and the settings app would receive; exit 1 = a name outside the allowlist (audit R-2, OPS-1)
+  'auth-status'   { Get-AuthStatus } # JSON only: the Claude account page (ROADMAP 2.3), no e-mail; allowed in safe mode
 }

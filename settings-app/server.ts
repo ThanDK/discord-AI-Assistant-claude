@@ -22,6 +22,9 @@ import { createWorkspace, listWorkspaces, preflight, readClaudeMd, removeWorkspa
 import { botctlStatus, manual, recoverJournal, requestMove, requestSwitch, resolveInterrupted } from './lib/botctl'
 import { usageReport } from './lib/usage'
 import { memoryStatus, reconcileMemory, setupMemory } from './lib/memory'
+import { directorActivity } from './lib/activity'
+import { mcpCatalog } from './lib/mcp'
+import { claudeAccount } from './lib/account'
 import { cutoffText } from './lib/settings/cutoff'
 import { broadRules } from './lib/rules'
 import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from './lib/settings/service'
@@ -1165,6 +1168,11 @@ api('POST', 'memory/setup', async ({ log }) => {
   log('เตรียม repo memory', `${s.repo} → ${s.dir}`)
   return json({ ok: true, ...s })
 })
+
+// ---- the director's admin pages (ROADMAP 2.3), read-only; the worker list is a setting ----
+api('GET', 'activity', () => json(directorActivity()))
+api('GET', 'mcp', () => json(mcpCatalog()))
+api('GET', 'claude-account', async () => json(await claudeAccount()))
 api('POST', 'botctl/resolve', async ({ body, actor, log }) => {
   need(body, { action: z.enum(['continue', 'rollback', 'dismiss']) })
   const op = await resolveInterrupted(body.action, actor)

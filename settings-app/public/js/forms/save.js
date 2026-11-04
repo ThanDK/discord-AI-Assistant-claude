@@ -10,7 +10,7 @@ import { stackedDialog, toast } from '../core/ui.js'
 import { ACTIONS, app, reload } from '../core/state.js'
 import { settingsStore as store } from './store.js'
 import { show, widgetOf } from './schema.js'
-import { renderField } from './render.js'
+import { fieldId, renderField } from './render.js'
 import { pageOfGroup, saveMessage } from './placement.js'
 
 export async function loadSettings() {
@@ -191,6 +191,42 @@ Object.assign(ACTIONS, {
     const list = [...(store.value(path) ?? [])]
     list.splice(Number(el.dataset.index), 1)
     store.set(path, list)
+    rerenderField(path)
+  },
+  // The records widget: the same checks as the schema's patterns, so a typo shows at once; the
+  // server validates the whole record again on save.
+  'records-add'(el) {
+    const path = el.dataset.path
+    const leaf = store.leaf(path)
+    const row = el.closest('.records-add')
+    if (!leaf || !row) return
+    const keyNode = leaf.node.propertyNames ?? {}
+    const itemNode = leaf.node.additionalProperties ?? {}
+    const key = row.querySelector('[data-record-key]')?.value.trim() ?? ''
+    if (!key) throw new Error(`ใส่ ${keyNode.title ?? 'id'} ก่อน`)
+    if (keyNode.pattern && !new RegExp(keyNode.pattern).test(key)) throw new Error(`${keyNode.title ?? 'id'} "${key}" ใช้ไม่ได้: ${keyNode.description ?? 'ดูรูปแบบที่ยอมในคำอธิบายของช่อง'}`)
+    const current = { ...(store.value(path) ?? {}) }
+    if (Object.hasOwn(current, key)) throw new Error(`มี ${key} อยู่แล้ว`)
+    const entry = {}
+    for (const input of row.querySelectorAll('[data-record-prop]')) {
+      const name = input.dataset.recordProp
+      const p = itemNode.properties?.[name] ?? {}
+      const v = input.value.trim()
+      if (!v) continue
+      if (p.pattern && !new RegExp(p.pattern).test(v)) throw new Error(`${p.title ?? name} "${v}" ใช้ไม่ได้`)
+      entry[name] = v
+    }
+    const missing = (itemNode.required ?? []).find(n => !entry[n])
+    if (missing) throw new Error(`ใส่ ${itemNode.properties?.[missing]?.title ?? missing} ก่อน`)
+    store.set(path, { ...current, [key]: entry })
+    rerenderField(path)
+    $(`#${CSS.escape(fieldId(path))}`)?.focus()
+  },
+  'records-remove'(el) {
+    const path = el.dataset.path
+    const current = { ...(store.value(path) ?? {}) }
+    delete current[el.dataset.key]
+    store.set(path, current)
     rerenderField(path)
   },
 })

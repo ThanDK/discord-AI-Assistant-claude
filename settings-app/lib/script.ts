@@ -4,8 +4,9 @@ import { settings } from './settings/service'
 import CHILD_ENV from './child-env.json'
 import { devlog } from './devlog'
 
-// launch-args only reads (W2: what `start` would run), so a safe-mode switch can check it.
-const SAFE_COMMANDS = new Set(['state', 'tunnel-status', 'funnel-status', 'launch-args'])
+// launch-args only reads (W2: what `start` would run), so a safe-mode switch can check it;
+// auth-status only reads `claude auth status` (ROADMAP 2.3, the Claude account page).
+const SAFE_COMMANDS = new Set(['state', 'tunnel-status', 'funnel-status', 'launch-args', 'auth-status'])
 // The only switch a caller may add: `stop -Quiet` (lib/botctl.ts: no offline notice).
 const FLAGS = new Set(['-Quiet'])
 

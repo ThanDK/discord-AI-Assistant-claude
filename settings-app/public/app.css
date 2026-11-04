@@ -68,6 +68,7 @@ nav { display: flex; flex-direction: column; gap: 2px; flex: 1 }
 }
 .nav-item:hover { background: var(--surface-2); color: var(--text) }
 .nav-item.active { background: var(--accent-soft); color: var(--accent) }
+.nav-section { padding: 14px 12px 4px; font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .02em }
 .nav-item .count { margin-left: auto; background: var(--danger); color: #fff; font-size: 12px; border-radius: 999px; padding: 0 7px; min-width: 20px; text-align: center; line-height: 20px }
 .me { display: flex; align-items: center; gap: 10px; padding: 12px 6px 0; border-top: 1px solid var(--border); margin-top: 8px }
 .me b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
@@ -241,6 +242,9 @@ input:focus-visible { outline: none }
 .list-edit { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px }
 .list-item { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border) }
 .list-item .icon-btn { width: 28px; height: 28px }
+.records .table-wrap { margin: 4px 0 8px }
+.records-add { flex-wrap: wrap }
+.records-add input { flex: 1 1 140px; min-width: 0 }
 .rule-col { display: flex; flex-direction: column; min-width: 0 }
 .rule-head { display: flex; flex-direction: column; padding: 10px 12px; border-radius: 11px; margin-bottom: 6px }
 .rule-head.allow { background: var(--ok-soft) } .rule-head.ask { background: var(--warn-soft) } .rule-head.deny { background: var(--danger-soft) }
