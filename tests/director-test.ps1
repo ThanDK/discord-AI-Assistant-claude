@@ -1,9 +1,8 @@
 # The director's admin pages (ROADMAP 2.3) on the safe-mode staging copy (tests\staging.ps1
-# setup, then start). Checks: no answer without a signed-in owner; the MCP catalog shows server
-# names, never their command, arguments or environment; the Claude account answer has only its
-# allowlisted fields and is reused for 30 s; the worker list is a setting (records widget, own
-# group) saved through PATCH /api/settings with a refused bad id; the page modules are served and
-# the removed ones are not. Everything made here is removed again.
+# setup, then start). Checks: no answer without a signed-in owner; the Claude account answer has
+# only its allowlisted fields and is reused for 30 s; the worker list is a setting (records widget,
+# own group) saved through PATCH /api/settings with a refused bad id; the page modules are served
+# and the removed ones are not. Everything made here is removed again.
 $tests = Split-Path $PSCommandPath
 $root = Join-Path $tests 'staging'
 $base = 'http://127.0.0.1:7979'
@@ -25,29 +24,16 @@ function Send($method, $path, $body = $null) {
 $results = New-Object System.Collections.Generic.List[object]
 function Check($name, $ok, $got) { $results.Add([pscustomobject]@{ Result = $(if ($ok) { 'PASS' } else { 'FAIL' }); Test = $name; Got = $got }) }
 
-$secret = 'TOP-SECRET-MCP-VALUE-' + (Get-Random -Maximum 999999)
-$bot = Join-Path $root 'bot'
-$mcpFile = Join-Path $bot '.mcp.json'
-$mcpBefore = $(if (Test-Path -LiteralPath $mcpFile) { [IO.File]::ReadAllText($mcpFile) } else { $null })
 $workersSaved = $null
 try {
-  $r = Send GET '/api/mcp'
-  Check 'no answer without a signed-in owner' ($r.Status -eq 401 -and (Send GET '/api/claude-account').Status -eq 401) $r.Status
+  $r = Send GET '/api/claude-account'
+  Check 'no answer without a signed-in owner' ($r.Status -eq 401 -and (Send GET '/api/memory').Status -eq 401) $r.Status
   $key = [IO.File]::ReadAllText("$root\.local\settings.key").Trim()
   $r = Send POST '/auth/key' @{ key = $key }
   $script:cookie = (($r.Headers['Set-Cookie']) -split ';')[0]
 
   # A removed page leaves no route behind.
-  Check 'removed: /api/activity answers 404' ((Send GET '/api/activity').Status -eq 404) '-'
-
-  # MCP catalog: names and transport only.
-  $mcp = @{ mcpServers = @{ blender = @{ command = 'uvx'; args = @('blender-mcp', '--token', $secret); env = @{ API_KEY = $secret } }; docs = @{ type = 'http'; url = "https://example.com/mcp?key=$secret" } } } | ConvertTo-Json -Depth 6 -Compress
-  [IO.File]::WriteAllText($mcpFile, $mcp, (New-Object Text.UTF8Encoding $false))
-  $r = Send GET '/api/mcp'
-  $ws = @($r.Json | Where-Object { $_.id -eq 'coordinator' })[0]
-  $names = @($ws.servers | ForEach-Object { "$($_.name):$($_.transport)" }) -join ','
-  Check 'mcp: server names and transport of the workspace' ($r.Status -eq 200 -and $names -eq 'blender:stdio,docs:http') $names
-  Check 'mcp: never the command, arguments or environment' (-not $r.Text.Contains($secret) -and -not $r.Text.Contains('uvx')) '-'
+  Check 'removed: /api/activity and /api/mcp answer 404' ((Send GET '/api/activity').Status -eq 404 -and (Send GET '/api/mcp').Status -eq 404) '-'
 
   # Claude account: allowlisted fields only, reused for 30 s.
   $r = Send GET '/api/claude-account'
@@ -72,16 +58,15 @@ try {
   Check 'workers: a bad GitHub account is refused (400)' ($r.Status -eq 400) "$($r.Status)"
 
   # The page modules exist (a syntax error in one would stop the whole page: checks.ps1 builds them).
-  $served = @('director', 'workers', 'mcp', 'account' | Where-Object { (Send GET "/js/pages/$_.js").Status -eq 200 })
-  Check 'the page modules are served' ($served.Count -eq 4) ($served -join ',')
-  $gone = @('activity' | Where-Object { (Send GET "/js/pages/$_.js").Status -ne 404 })
+  $served = @('director', 'workers', 'account' | Where-Object { (Send GET "/js/pages/$_.js").Status -eq 200 })
+  Check 'the page modules are served' ($served.Count -eq 3) ($served -join ',')
+  $gone = @('activity', 'mcp' | Where-Object { (Send GET "/js/pages/$_.js").Status -ne 404 })
   Check 'a removed page module is not served' ($gone.Count -eq 0) ($gone -join ',')
 } finally {
   if ($null -ne $workersSaved) {
     $cur = (Send GET '/api/settings').Json.values.director.workers
     [void](Send PATCH '/api/settings' @{ changes = @(@{ path = 'director.workers'; from = $cur; to = $null }) })
   }
-  if ($null -eq $mcpBefore) { Remove-Item -LiteralPath $mcpFile -Force -ErrorAction SilentlyContinue } else { [IO.File]::WriteAllText($mcpFile, $mcpBefore, (New-Object Text.UTF8Encoding $false)) }
 }
 $results | Format-Table -AutoSize | Out-String -Width 200
 "pass: $(@($results | Where-Object Result -eq 'PASS').Count) / $($results.Count)"

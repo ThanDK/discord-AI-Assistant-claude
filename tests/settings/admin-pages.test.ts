@@ -1,16 +1,12 @@
 // ROADMAP 2.3: the director's admin pages. The Claude account answer keeps only its allowlisted
-// fields; the MCP catalog shows server names and transport, never commands, arguments or
-// environment; the worker list is a setting with its own widget and page. Runs on the throwaway
-// data folder of setup.ts (safe mode).
+// fields; the worker list is a setting with its own widget and page. Runs on the throwaway data
+// folder of setup.ts (safe mode).
 import './setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, seed } from './setup'
-import { WORKSPACES_ROOT, guardPolicyFile } from '../../settings-app/lib/store'
-import { createWorkspace } from '../../settings-app/lib/workspaces'
 import { accountFrom } from '../../settings-app/lib/account'
-import { mcpCatalog } from '../../settings-app/lib/mcp'
 import { applyChanges, schemaInfo } from '../../settings-app/lib/settings/service'
 import { defaults } from '../../settings-app/lib/settings/leaves'
 import { Director } from '../../settings-app/lib/settings/schema'
@@ -51,36 +47,6 @@ describe('Claude account (read-only, ADR-003 #5)', () => {
   })
 })
 
-describe('MCP catalog (read-only)', () => {
-  test('server names and transport only, never the command, arguments or environment', () => {
-    writeFileSync(join(ROOT, 'bot', '.mcp.json'), JSON.stringify({ mcpServers: {
-      blender: { command: 'uvx', args: ['blender-mcp', '--token', SECRET], env: { API_KEY: SECRET } },
-      docs: { type: 'http', url: `https://example.com/mcp?key=${SECRET}`, headers: { Authorization: SECRET } },
-      odd: { type: 'websocket' },
-    } }))
-    mkdirSync(join(ROOT, '.local', 'workspaces', 'coordinator'), { recursive: true })
-    writeFileSync(guardPolicyFile('coordinator'), JSON.stringify({ home: join(ROOT, 'bot'), tools: ['mcp__blender__get_scene', 7] }))
-    const [c] = mcpCatalog()
-    expect(c).toMatchObject({ id: 'coordinator', label: 'Coordinator', active: true })
-    expect(c.servers).toEqual([{ name: 'blender', transport: 'stdio' }, { name: 'docs', transport: 'http' }, { name: 'odd', transport: 'unknown' }])
-    expect(c.allowedTools).toEqual(['mcp__blender__get_scene'])
-    expect(JSON.stringify(c)).not.toContain(SECRET)
-  })
-  test('no .mcp.json: no servers; a broken one: a message, not a crash', () => {
-    expect(mcpCatalog()[0]).toMatchObject({ servers: [], allowedTools: [] })
-    writeFileSync(join(ROOT, 'bot', '.mcp.json'), '{ not json')
-    expect(mcpCatalog()[0].error).toBeTruthy()
-  })
-  test('a workspace whose folder is not valid is listed with the reason', () => {
-    createWorkspace({ id: 'art', label: 'Art room', template: 'blank' })
-    seed({ config: { $schemaVersion: 5, owners: [OWNER], workspaces: { coordinator: { label: 'Coordinator', home: 'bot' }, bad: { label: 'Bad', home: 'C:\\Windows' } }, activeWorkspace: 'coordinator' } })
-    const bad = mcpCatalog().find(w => w.id === 'bad')!
-    expect(bad.error).toBeTruthy()
-    expect(bad.servers).toEqual([])
-    expect(WORKSPACES_ROOT).toBeTruthy()
-  })
-})
-
 describe('Workers (setting director.workers, ADR-003 §7)', () => {
   test('ids are a-z 0-9 -, a name is required, the GitHub account is optional and checked', () => {
     const ok = Director.safeParse({ workers: { a: { label: 'Dev A', github: 'dev-a' }, b2: { label: 'Dev B' } } })
@@ -113,6 +79,6 @@ describe('Workers (setting director.workers, ADR-003 §7)', () => {
     expect(out).toContain('data-record-prop="github"')
     expect(pageOfGroup('workers')).toBe('workers')
     expect(pageOfGroup('director')).toBe('director')
-    for (const id of ['director', 'workers', 'mcp', 'account']) expect(NAV.some((n: any) => n.id === id)).toBe(true)
+    for (const id of ['director', 'workers', 'account']) expect(NAV.some((n: any) => n.id === id)).toBe(true)
   })
 })
