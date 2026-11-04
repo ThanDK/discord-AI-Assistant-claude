@@ -597,6 +597,9 @@ const PAGES = {
       <div class="field"><span class="field-label">Redirect ที่ต้องลงทะเบียน</span>${O.redirectUris.map(u => html`<div class="url-box"><span class="mono grow">${u}</span><button class="icon-btn" data-action="copy" data-text="${u}" title="คัดลอก" aria-label="คัดลอก">${icon('copy')}</button></div>`)}</div>
       <div class="field"><label for="oauth-base">ที่อยู่ถาวรสำหรับเข้าจากข้างนอก</label><span class="hint">เช่น https://my-pc.tail1234.ts.net (Tailscale Funnel) · ที่อยู่ Quick Tunnel เปลี่ยนทุกครั้งจึงใช้ไม่ได้ · เว้นว่าง = ใช้ได้เฉพาะบนคอมนี้</span>
         <div class="input-row"><input type="url" id="oauth-base" value="${O.baseUrl ?? ''}" placeholder="https://..." autocomplete="off" spellcheck="false"><button type="button" class="btn" data-action="save-oauth-base">${icon('check')}บันทึก</button></div></div>
+      <div class="field"><span class="field-label">Tailscale Funnel (ที่อยู่ถาวรฟรี)</span>
+        ${O.publicError ? notice('danger', `ทางเข้าสาธารณะเปิดไม่ได้: ${O.publicError}`) : ''}
+        <div id="funnel-box"><span class="hint">กำลังตรวจ Tailscale…</span></div></div>
     </div></div>
     <div class="card"><div class="card-head"><h2>การแจ้งเตือนทาง DM</h2><span class="badge dev">มีผลทันที</span></div><div class="card-body">
       <p class="hint" style="margin:0 0 4px">ส่งถึง owner ทุกคน · ลิงก์เข้าสู่ระบบที่กดขอเองจะส่งเสมอ</p>
@@ -635,6 +638,21 @@ const PAGES = {
 
 const MOUNTS = {
   channels() { simulate() },
+  async access() {
+    const box = $('#funnel-box')
+    if (!box) return
+    const f = await api('GET', '/api/funnel').catch(e => ({ error: e.message }))
+    const O = S.oauth
+    box.innerHTML = frag(
+      f.error ? notice('warn', `อ่านสถานะ Tailscale ไม่ได้: ${f.error}`)
+      : !f.installed ? notice('info', 'ยังไม่ได้ติดตั้ง Tailscale บนคอมนี้ (winget install Tailscale.Tailscale)')
+      : f.backend !== 'Running' ? notice('warn', `Tailscale ยังไม่เชื่อมต่อ (${f.backend}) · ลงชื่อเข้าใช้จากไอคอน Tailscale ที่ taskbar`)
+      : f.proxy && !f.ours ? notice('warn', `พอร์ต 443 ของ ${f.dnsName} ใช้กับ ${f.proxy} อยู่แล้ว แอปจะไม่แก้ทับ`)
+      : html`<div class="row"><div class="main-text"><div class="title mono">${f.url}</div><div class="sub">${f.ours && f.public ? 'เปิดอยู่ · เข้าจากข้างนอกได้ด้วย "เข้าสู่ระบบด้วย Discord" เท่านั้น' : 'ปิดอยู่'}${O.baseUrl && O.baseUrl !== f.url ? ` · ที่อยู่ที่บันทึกไว้ (${O.baseUrl}) ไม่ตรงกับเครื่องนี้` : ''}</div></div>
+        <div class="actions">${f.ours && f.public
+          ? html`<button class="btn sm danger" data-action="funnel" data-on="0">ปิด Funnel</button>`
+          : html`<button class="btn sm primary" data-action="funnel" data-on="1"${attr('disabled', !O.secretSet)} title="${O.secretSet ? '' : 'ตั้ง Client Secret ก่อน'}">เปิด Funnel</button>`}</div></div>`)
+  },
   async overview() {
     const [admin, audit] = await Promise.all([
       api('GET', '/api/logs?kind=admin&limit=6').catch(() => []),
@@ -755,7 +773,8 @@ function showLogin(reason) {
   </div></div>`)
   fetch('/auth/methods').then(r => r.json()).then(m => {
     if (m.discord) $('#oauth-login').hidden = false
-    else $('#dm-login').open = true
+    if (m.dm === false) $('#dm-login').remove() // the Funnel door is Discord-only
+    else if (!m.discord) $('#dm-login').open = true
   }).catch(() => { const d = $('#dm-login'); if (d) d.open = true })
 }
 
@@ -1013,6 +1032,15 @@ const ACTIONS = {
   async 'save-oauth-base'() {
     await api('PUT', '/api/oauth', { baseUrl: $('#oauth-base').value.trim() })
     toast('บันทึกแล้ว อย่าลืมเพิ่ม redirect ใหม่ใน Discord Developer Portal', 'ok')
+    await reload()
+  },
+
+  async funnel(el) {
+    const enabled = el.dataset.on === '1'
+    if (enabled && !(await confirmDialog({ title: 'เปิด Tailscale Funnel?', text: `แอปจะเข้าได้จาก internet ที่ ${S.oauth.baseUrl || 'ที่อยู่ ts.net ของเครื่องนี้'} ผ่าน "เข้าสู่ระบบด้วย Discord" เท่านั้น · อย่าลืมเพิ่ม redirect ของที่อยู่นี้ใน Discord Developer Portal`, okLabel: 'เปิด' }))) return
+    const r = await withCutoffConfirm('PUT', '/api/funnel', { enabled }, 'ปิด Tailscale Funnel?')
+    if (!r) return
+    toast(enabled ? 'เปิด Funnel แล้ว' : 'ปิด Funnel แล้ว', 'ok')
     await reload()
   },
 

@@ -19,10 +19,12 @@
     autostart-on / autostart-off  Add or remove the Startup-folder shortcut that runs `boot`.
     tunnel-start / tunnel-stop / tunnel-status  The settings app's Cloudflare quick tunnel, run as
              its own process so settings-app restarts keep the same public URL (used by the app).
+    funnel-start / funnel-stop / funnel-status  Tailscale Funnel: the stable https://<name>.ts.net
+             address (port 443) to the settings app's public listener, for Login with Discord.
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'settings', 'settings-start', 'settings-stop', 'oauth-setup', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status')]
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'settings', 'settings-start', 'settings-stop', 'oauth-setup', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status')]
   [string]$Command = 'status'
 )
 
@@ -458,6 +460,58 @@ function Get-TunnelStatus {
   } | ConvertTo-Json -Compress
 }
 
+function Find-Tailscale {
+  $c = Get-Command tailscale -ErrorAction SilentlyContinue
+  if ($c) { return $c.Source }
+  $p = 'C:\Program Files\Tailscale\tailscale.exe'
+  if (Test-Path $p) { return $p }
+  return $null
+}
+
+# Funnel points the machine's https://<name>.ts.net (port 443) at the settings app's public
+# listener, which trusts nothing from headers. Port 443 is the only Funnel port Discord's
+# redirect needs; a 443 config pointing elsewhere is not ours and is never replaced or removed.
+$PublicPort = $(if ($env:SETTINGS_PUBLIC_PORT) { [int]$env:SETTINGS_PUBLIC_PORT } elseif ($Config.publicPort) { [int]$Config.publicPort } else { $SettingsPort + 1 })
+$FunnelTarget = "http://127.0.0.1:$PublicPort"
+
+function Get-FunnelInfo {
+  $ts = Find-Tailscale
+  if (-not $ts) { return [pscustomobject]@{ installed = $false } }
+  $st = & $ts status --json 2>$null | Out-String | ConvertFrom-Json
+  $dns = "$($st.Self.DNSName)".TrimEnd('.')
+  $cfg = & $ts funnel status --json 2>$null | Out-String | ConvertFrom-Json
+  $hostPort = "$($dns):443"
+  $web = $(if ($cfg.Web) { $cfg.Web.$hostPort } else { $null })
+  $proxy = $(if ($web -and $web.Handlers) { $web.Handlers.'/'.Proxy } else { $null })
+  [pscustomobject]@{
+    installed = $true
+    exe       = $ts
+    backend   = "$($st.BackendState)"
+    dnsName   = $dns
+    url       = $(if ($dns) { "https://$dns" } else { $null })
+    target    = $FunnelTarget
+    proxy     = $proxy
+    ours      = ($proxy -eq $FunnelTarget)
+    public    = [bool]($cfg.AllowFunnel -and $cfg.AllowFunnel.$hostPort)
+  }
+}
+
+function Start-Funnel {
+  $f = Get-FunnelInfo
+  if (-not $f.installed) { throw 'Tailscale is not installed (winget install Tailscale.Tailscale)' }
+  if ($f.backend -ne 'Running') { throw "Tailscale is not connected (state: $($f.backend)). Sign in from the Tailscale tray icon." }
+  if ($f.proxy -and -not $f.ours) { throw "Port 443 on $($f.dnsName) already serves $($f.proxy); not replacing it." }
+  & $f.exe funnel --bg --yes --https=443 $FunnelTarget | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "tailscale funnel failed (code $LASTEXITCODE). Is Funnel enabled for this machine in the admin console?" }
+}
+
+function Stop-Funnel {
+  $f = Get-FunnelInfo
+  if (-not $f.installed -or -not $f.ours) { return }
+  & $f.exe funnel --https=443 off | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "tailscale funnel off failed (code $LASTEXITCODE)" }
+}
+
 function Show-Logs {
   $dirs = @("$env:LOCALAPPDATA\claude-cli-nodejs", "$env:USERPROFILE\.cache\claude-cli-nodejs") | Where-Object { Test-Path $_ }
   $log = $dirs | ForEach-Object { Get-ChildItem $_ -Recurse -File -ErrorAction SilentlyContinue } |
@@ -492,4 +546,7 @@ switch ($Command) {
   'tunnel-start'  { Start-Tunnel }
   'tunnel-stop'   { Stop-Tunnel }
   'tunnel-status' { Get-TunnelStatus }
+  'funnel-start'  { Start-Funnel }
+  'funnel-stop'   { Stop-Funnel }
+  'funnel-status' { Get-FunnelInfo | Select-Object -Property * -ExcludeProperty exe | ConvertTo-Json -Compress } # JSON only (parsed by the settings app)
 }

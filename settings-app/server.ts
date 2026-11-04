@@ -60,19 +60,25 @@ const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =
 
 // ---------- request context ----------
 
-type Ctx = { req: Request; url: URL; local: boolean; secure: boolean; ip: string; token: string | null; session: auth.Session | null }
+type Ctx = { req: Request; url: URL; local: boolean; viaPublic: boolean; secure: boolean; ip: string; token: string | null; session: auth.Session | null }
 
-function makeCtx(req: Request): Ctx {
+// viaPublic: the request arrived on the public listener (PUBLIC_PORT), which only Tailscale
+// Funnel points at. Trust comes from the socket there, not from headers: never local, always
+// https at the Funnel edge, and the local key can never be used.
+function makeCtx(req: Request, viaPublic = false): Ctx {
   const url = new URL(req.url)
+  if (viaPublic) url.protocol = 'https:'
   // Cloudflare stamps every tunneled request; a request without these headers on a local
   // Host really came from this PC, which is the only place the local key is accepted.
-  const tunneled = req.headers.has('cf-connecting-ip') || req.headers.has('cf-ray')
+  const tunneled = viaPublic || req.headers.has('cf-connecting-ip') || req.headers.has('cf-ray')
   const local = !tunneled && LOCAL_HOSTS.includes(req.headers.get('host') ?? '')
-  const ip = req.headers.get('cf-connecting-ip') ?? (local ? '127.0.0.1' : 'unknown')
+  // Funnel appends the client address to X-Forwarded-For: the last entry is the one it added.
+  const funnelIp = viaPublic ? (req.headers.get('x-forwarded-for') ?? '').split(',').pop()?.trim() || 'funnel' : null
+  const ip = funnelIp ?? req.headers.get('cf-connecting-ip') ?? (local ? '127.0.0.1' : 'unknown')
   const token = auth.readCookie(req.headers.get('cookie'), 'sid')
   let session = auth.lookupSession(token)
   if (session && !authorized(session, local)) session = null
-  return { req, url, local, secure: tunneled, ip, token, session }
+  return { req, url, local, viaPublic, secure: tunneled, ip, token, session }
 }
 
 function authorized(s: auth.Session, local: boolean): boolean {
@@ -267,6 +273,8 @@ async function fullState(ctx: Ctx) {
       baseUrl: oauthBase(),
       // Exactly what the owner registers under OAuth2 → Redirects in the Discord Developer Portal.
       redirectUris: [`http://localhost:${PORT}${CALLBACK_PATH}`, ...(oauthBase() ? [oauthBase() + CALLBACK_PATH] : [])],
+      publicPort: PUBLIC_PORT,
+      publicError,
     },
     notify: cfg.notify,
     safe: SAFE,
@@ -490,7 +498,8 @@ async function handleAuth(ctx: Ctx): Promise<Response | null> {
   // Only where the redirect is registered: this PC as http://localhost:<port>, or the stable
   // public address. GETs by design (browser redirects); CSRF is covered by state + the tx cookie.
   const base = ctx.local ? `http://localhost:${PORT}` : oauthBase() && url.origin === oauthBase() ? oauthBase()! : null
-  if (route === 'GET /auth/methods') return json({ discord: oauthReady() && !!base })
+  // The Funnel door is Discord-only: no DM links there, so the internet can't make the bot DM owners.
+  if (route === 'GET /auth/methods') return json({ discord: oauthReady() && !!base, dm: !ctx.viaPublic })
   if (route === 'GET /auth/discord/start') {
     if (!auth.allow(`oauth-ip:${ctx.ip}`, 20, 600_000)) return redirectTo('/?login=slow')
     if (!base) return redirectTo('/?login=failed')
@@ -529,6 +538,7 @@ async function handleAuth(ctx: Ctx): Promise<Response | null> {
 
   if (!route.startsWith('POST /auth/')) return null
   if (!mutationAllowed(ctx)) return json({ error: 'คำขอไม่ถูกต้อง' }, 403)
+  if (ctx.viaPublic && route !== 'POST /auth/logout') return json({ error: 'ทางเข้านี้ใช้ได้เฉพาะ "เข้าสู่ระบบด้วย Discord"' }, 403)
   const body: any = await req.json().catch(() => ({}))
 
   // GET /auth/link only serves the page; signing in takes this POST from its button, so link
@@ -708,6 +718,20 @@ async function handleApi(ctx: Ctx): Promise<Response> {
       log('ตั้งที่อยู่สำหรับ Login with Discord', v || 'ลบ')
       return json({ ok: true, baseUrl: oauthBase() })
     }
+    case 'GET funnel':
+      return json(JSON.parse(await runScript('funnel-status')))
+    case 'PUT funnel': {
+      // Tailscale Funnel = the stable https://<pc>.<tailnet>.ts.net door to the public listener.
+      // Only opened once Login with Discord works, because that door offers nothing else.
+      const enabled = body.enabled === true
+      if (enabled && !oauthReady()) throw new HttpError(400, 'ตั้ง Client Secret ก่อน (ดับเบิลคลิก setup-discord-login.cmd บนคอม)')
+      if (!enabled && ctx.viaPublic && body.confirmCutoff !== true) return json({ error: 'คุณกำลังเข้าผ่าน Funnel อยู่ ปิดแล้วหน้านี้จะหลุดทันที', needsConfirm: true }, 409)
+      await runScript(enabled ? 'funnel-start' : 'funnel-stop')
+      const st = JSON.parse(await runScript('funnel-status'))
+      if (enabled && st.url && !oauthBase()) { const cfg = readConfig(); cfg.oauthBaseUrl = st.url; writeConfig(cfg) }
+      log(enabled ? 'เปิด Tailscale Funnel' : 'ปิด Tailscale Funnel', st.url ?? '')
+      return json({ ok: true, funnel: st, baseUrl: oauthBase() })
+    }
     case 'PUT remote-emails': {
       const list = [...new Set((Array.isArray(body.emails) ? body.emails : []).map((e: unknown) => String(e).trim().toLowerCase()).filter(Boolean))] as string[]
       if (list.length > 10) throw new HttpError(400, 'ใส่อีเมลได้ไม่เกิน 10 รายการ')
@@ -767,33 +791,45 @@ async function handleApi(ctx: Ctx): Promise<Response> {
   return json({ error: 'not found' }, 404)
 }
 
-const server = Bun.serve({
+async function handle(req: Request, viaPublic: boolean): Promise<Response> {
+  // The public listener answers only for the registered public host (e.g. <pc>.<tailnet>.ts.net).
+  const ok = viaPublic ? !!oauthBase() && req.headers.get('host') === new URL(oauthBase()!).host : hostAllowed(req)
+  if (!ok) return new Response('bad host', { status: 421, headers: SECURITY_HEADERS })
+  try {
+    const ctx = makeCtx(req, viaPublic)
+    const path = ctx.url.pathname
+    if (path === '/health') return new Response('ok', { headers: SECURITY_HEADERS })
+    if (req.method === 'GET' && path in STATIC) return serveStatic(path)
+    if (path.startsWith('/auth/')) return (await handleAuth(ctx)) ?? json({ error: 'not found' }, 404)
+    if (path === '/internal/notify' && req.method === 'POST') return await handleInternal(ctx)
+    if (path.startsWith('/api/')) return await handleApi(ctx)
+    return new Response('not found', { status: 404, headers: SECURITY_HEADERS })
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500
+    if (status === 500) console.error(e)
+    return json({ error: e instanceof HttpError ? e.message : 'เกิดข้อผิดพลาดภายใน' }, status)
+  }
+}
+
+const SERVE_OPTIONS = {
   hostname: '127.0.0.1',
-  port: PORT,
   development: false, // never Bun's error page with stack traces and paths
   maxRequestBodySize: 64 * 1024, // every request body here is a small JSON object
-  async fetch(req) {
-    if (!hostAllowed(req)) return new Response('bad host', { status: 421, headers: SECURITY_HEADERS })
-    try {
-      const ctx = makeCtx(req)
-      const path = ctx.url.pathname
-      if (path === '/health') return new Response('ok', { headers: SECURITY_HEADERS })
-      if (req.method === 'GET' && path in STATIC) return serveStatic(path)
-      if (path.startsWith('/auth/')) return (await handleAuth(ctx)) ?? json({ error: 'not found' }, 404)
-      if (path === '/internal/notify' && req.method === 'POST') return await handleInternal(ctx)
-      if (path.startsWith('/api/')) return await handleApi(ctx)
-      return new Response('not found', { status: 404, headers: SECURITY_HEADERS })
-    } catch (e) {
-      const status = e instanceof HttpError ? e.status : 500
-      if (status === 500) console.error(e)
-      return json({ error: e instanceof HttpError ? e.message : 'เกิดข้อผิดพลาดภายใน' }, status)
-    }
-  },
-  error(e) {
+  error(e: Error) {
     console.error(e)
     return json({ error: 'เกิดข้อผิดพลาดภายใน' }, 500)
   },
-})
+}
+// Public listener for Tailscale Funnel; bound to 127.0.0.1 too, so only tailscaled (or this PC,
+// treated as an internet client) can reach it.
+const PUBLIC_PORT = Number(process.env.SETTINGS_PUBLIC_PORT ?? readConfig().publicPort ?? PORT + 1)
+// The public listener is optional: if its port is taken, the app still runs on this PC and the
+// Funnel card shows the error instead of the whole app failing to start.
+let publicError: string | null = null
+try { Bun.serve({ ...SERVE_OPTIONS, port: PUBLIC_PORT, fetch: (req: Request) => handle(req, true) }) }
+catch (e) { publicError = `พอร์ต ${PUBLIC_PORT}: ${(e as Error).message}`; console.error(`public listener: ${publicError}`) }
+
+const server = Bun.serve({ ...SERVE_OPTIONS, port: PORT, fetch: (req: Request) => handle(req, false) })
 
 if (readConfig().remoteAccess) enableTunnel(onTunnelUrl)
 startListening()

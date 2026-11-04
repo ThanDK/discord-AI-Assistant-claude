@@ -1,7 +1,7 @@
 // Runs discord-bot.ps1 subcommands. In safe mode only read-only commands are allowed.
 import { HttpError, SAFE, SCRIPT } from './store'
 
-const SAFE_COMMANDS = new Set(['state', 'tunnel-status'])
+const SAFE_COMMANDS = new Set(['state', 'tunnel-status', 'funnel-status'])
 const TIMEOUT_MS = 60_000
 
 export async function runScript(command: string, capture = true): Promise<string> {
