@@ -60,6 +60,34 @@ describe('memory clone', () => {
     expect(JSON.parse(readFileSync(guardPolicyFile('coordinator'), 'utf8')).memory).toEqual({ config: hash })
   })
 
+  // 2.2 security verifier MEDIUM-2/3 and LOW: the token goes to https://github.com only, and a
+  // .gitattributes the bot writes cannot run git-lfs (which would edit .git/config).
+  test('the helper answers for https://github.com only; git-lfs never runs in the clone', async () => {
+    bareRepo('ThanDK/memory')
+    await setupMemory()
+    const dir = memoryDir(HOME())
+    const fill = (url: string) => {
+      const [protocol, host] = url.split('://')
+      const p = Bun.spawnSync(['git', 'credential', 'fill'], {
+        cwd: dir, stdin: Buffer.from(`protocol=${protocol}\nhost=${host}\n\n`),
+        env: { ...process.env, GH_TOKEN: 'github_pat_FAKE_TEST_ONLY', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+      })
+      // Only whether our fake value came back: never the output itself (a real helper could answer).
+      return { ours: p.stdout.toString().split('\n').includes('password=github_pat_FAKE_TEST_ONLY'), anyPassword: /^password=/m.test(p.stdout.toString()) }
+    }
+    expect(fill('https://github.com')).toEqual({ ours: true, anyPassword: true })
+    for (const url of ['https://attacker.example', 'https://github.com.attacker.example', 'http://github.com']) expect(fill(url)).toEqual({ ours: false, anyPassword: false })
+    const hash = sha256(join(dir, '.git', 'config'))
+    mkdirSync(join(dir, 'notes'), { recursive: true })
+    writeFileSync(join(dir, 'notes', '.gitattributes'), '*.bin filter=lfs diff=lfs merge=lfs -text\n')
+    writeFileSync(join(dir, 'notes', 'x.bin'), 'RAW')
+    git(['add', 'notes/x.bin', 'notes/.gitattributes'], dir)
+    git(['commit', '-q', '-m', 'x'], dir)
+    expect(sha256(join(dir, '.git', 'config'))).toBe(hash)
+    expect(git(['show', 'HEAD:notes/x.bin'], dir)).toBe('RAW')
+    expect(memoryStatus().ready).toBe(true)
+  })
+
   test('set up again: the same clone, the same config, still ready', async () => {
     bareRepo('ThanDK/memory')
     await setupMemory()

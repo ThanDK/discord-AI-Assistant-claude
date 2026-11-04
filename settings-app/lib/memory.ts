@@ -30,10 +30,15 @@ function tokenEnv(): { GH_TOKEN?: string } {
   } catch { return {} }
 }
 
-// git asks this helper for the password of the https remote, and it answers from GH_TOKEN. The
-// empty helper set before it drops every helper configured elsewhere (Git Credential Manager), so
-// no other GitHub login is ever used for this clone.
-export const CREDENTIAL_HELPER = '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f'
+// git asks this helper for the password of the https remote, and it answers from GH_TOKEN, for
+// https://github.com only: a URL the bot can steer (an .lfsconfig it writes) gets nothing (2.2
+// security verifier, MEDIUM-2/3). The empty helper set before it drops every helper configured
+// elsewhere (Git Credential Manager, gh's github.com helper), so no other GitHub login is used.
+export const CREDENTIAL_HELPER = '!f() { test "$1" = get || return 0; p=; h=; while read -r l; do case "$l" in protocol=https) p=1;; host=github.com) h=1;; esac; done; test -n "$p" && test -n "$h" && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f'
+// Git LFS off in this clone: a .gitattributes the bot writes would otherwise run git-lfs, which
+// edits .git/config (the guard then stops every memory command until the next set up) and talks
+// to the URL an .lfsconfig names. The director only commits notes; nothing there needs LFS.
+const NO_LFS: [string, string][] = [['filter.lfs.process', ''], ['filter.lfs.clean', ''], ['filter.lfs.smudge', ''], ['filter.lfs.required', 'false']]
 // The director's commits are not the owner's: an identity of its own (.invalid never resolves).
 const IDENTITY = { name: 'Director', email: 'director@invalid' }
 
@@ -90,7 +95,7 @@ export async function setupMemory(): Promise<MemoryStatus> {
     const dir = memoryDir(home)
     const remote = memoryRemote(repo)
     if (!existsSync(dir)) {
-      await git('clone', ['-c', 'credential.helper=', '-c', `credential.helper=${CREDENTIAL_HELPER}`, 'clone', '--no-hardlinks', '--', remote, dir])
+      await git('clone', ['-c', 'credential.helper=', '-c', `credential.helper=${CREDENTIAL_HELPER}`, ...NO_LFS.flatMap(([k, v]) => ['-c', `${k}=${v}`]), 'clone', '--no-hardlinks', '--', remote, dir])
     } else {
       const g = join(dir, '.git')
       const st = existsSync(g) ? lstatSync(g) : null
@@ -100,6 +105,7 @@ export async function setupMemory(): Promise<MemoryStatus> {
     }
     await git('config', ['config', '--local', '--replace-all', 'credential.helper', ''], dir)
     await git('config', ['config', '--local', '--add', 'credential.helper', CREDENTIAL_HELPER], dir)
+    for (const [k, v] of NO_LFS) await git('config', ['config', '--local', k, v], dir)
     await git('config', ['config', '--local', 'user.name', IDENTITY.name], dir)
     await git('config', ['config', '--local', 'user.email', IDENTITY.email], dir)
     const rec: MemoryRecord = { v: 1, repo, remote, config: sha256(join(dir, '.git', 'config')), at: Date.now() }

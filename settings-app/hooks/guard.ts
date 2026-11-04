@@ -509,5 +509,8 @@ function checkGh(args: string[], inMemory: boolean): void {
     const name = eq < 0 ? a : a.slice(0, eq)
     if (name === '-R' || name.startsWith('--repo') || name === '-w' || name === '--web') refuse(a)
     if (eq >= 0 && a.slice(eq + 1).includes('/')) refuse(a)
+    // A jq program reads the environment (--jq env.GH_TOKEN prints the memory token; 2.2 security
+    // verifier, HIGH-1), and --editor starts another program.
+    if (name === '-q' || name === '--jq' || name === '-e' || name === '--editor') block(`gh ${name} is not allowed: a --jq program can read the environment and --editor starts another program`)
   }
 }
