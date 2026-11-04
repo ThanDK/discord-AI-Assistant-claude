@@ -41,6 +41,19 @@ Requirements for the director commands (next stage after v0.5):
    - The plugin limits attachments to 25 MiB and 10 files per reply.
    - How the director talks to workers securely is open and needs an ADR (GitHub Issues in `memory` as the task queue, a Discord channel per worker, or the tailnet).
 
+### The admin app must support the director (owner, 2026-11-04)
+
+> "rework ui ให้รองรับ … แชท director จะมาแสดงที่ไหน … สลับ session … สลับ รหัส claude ได้ง่ายๆ ผ่าน app … ตั้งค่า director เชิงลึก หรือ mcp ที่ต้องการ"
+
+| Page in the app | What it does | Feasibility notes | Phase |
+|---|---|---|---|
+| **Director activity** | Read-only view of what the director is doing: recent turns, tool calls, approvals, reports | Data comes from the bot's transcript (`~/.claude/projects/<bot folder>/*.jsonl`, an internal format, so it needs a parser self-test) and the audit log. Chat with the director stays in Discord. | C1 (usage) + new |
+| **Workspaces** | Switch the director's main session (coordinator ↔ Blender …), resume or fresh start | Already designed | W1/W2 |
+| **Claude account** | Show which account and plan the bot uses; switch accounts easily | Login is browser OAuth, so it always happens on this PC by the owner, and the app never sees credentials. Design: one `CLAUDE_CONFIG_DIR` per account profile, each logged in once locally; the app picks the profile at the next bot start. The plugin and the channel state must exist in each profile (to verify). | new ADR |
+| **Director settings (in depth)** | Who may command the director, routing rules A/B, model/effort per task kind, approval rules, budgets | Extends the S1 schema: new groups in `lib/settings/schema/` | S1 schema + C1–C3 |
+| **MCP catalog** | Vetted MCP list; enable per workspace on the director; for work that runs on a dev PC (e.g. Blender), the director hands that worker the install/setup instructions | MCP runs on the machine where the tool is: Blender MCP on the PC that runs Blender. Every MCP is vetted and blocked by the guard until allowed (R-8). | W1/W2 + S3 |
+| **Workers** | Status of dev A and dev B sessions, their current task, last report | Depends on the worker channel ADR | ADR-003 |
+
 ## Reference sketch (not binding)
 
 The owner also shared a sketch drafted by another AI (ChatGPT). The owner said not to hold to it closely ("บอทตัวอื่นทำ อย่ายึดมาก"). Use it for vocabulary and shape only. **Its "Claude API + Agent SDK" backend in particular is not the plan** (see below).
