@@ -211,6 +211,14 @@
   - IP ที่บันทึกต้องเป็น IP จริงของมือถือ ไม่ใช่ `funnel`
   - ถ้าได้ `funnel` แปลว่า Tailscale ไม่ใส่ `X-Forwarded-For` ต้องหาต้นเหตุก่อนแก้
 - `tests\public-test.ps1 -Base https://sonyae.tail90a0b5.ts.net` อาจต้องปรับ เพราะ Funnel ไม่มี DM-link
+- **ปรับปุ่ม "เปิด Funnel" ให้ตรวจสิทธิ์ก่อนสั่ง** (ยังไม่ได้ทำ)
+  - ถ้าไม่ตรวจ `tailscale funnel` อาจพิมพ์ลิงก์ขอสิทธิ์แล้วรอจน script timeout 60 วินาที
+  - **ชื่อสิทธิ์จริงที่ยืนยันแล้ว (2026-11-04):** ตรวจจาก `tailscale status --json`
+    - `Self.CapMap` ต้องมี `funnel` และ `https`
+    - `https://tailscale.com/cap/funnel-ports?ports=443,8443,10000` ต้องรวม 443
+    - `CertDomains` ต้องมีชื่อเครื่อง
+  - เพิ่มค่าเหล่านี้ใน `Get-FunnelInfo` และให้ `Start-Funnel` throw ข้อความที่บอกว่าต้องเปิดอะไร (DNS → HTTPS Certificates / Access controls → `nodeAttrs` `funnel`)
+- **owner ตั้งค่าแล้ว (2026-11-04):** HTTPS Certificates เปิดแล้ว, policy มี `nodeAttrs: [{target: [autogroup:member], attr: [funnel]}]`, Client Secret ตั้งแล้ว
 - อุปกรณ์ใน tailnet เดียวกันที่เปิด URL นี้ก็เข้าทาง 7879 เหมือนกัน ถือเป็น public ซึ่งถูกต้อง
 - ทางที่ดีกว่าในอนาคต: header `Tailscale-User-Login` ใช้ได้เฉพาะ request ที่มาจาก tailnet (ไม่ใช่ Funnel) แต่**ยังไม่ใช้** เพราะแยก 2 แบบที่ socket ไม่ได้
 
