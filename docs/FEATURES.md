@@ -1,7 +1,7 @@
 # FEATURES: ทำแล้ว / บางส่วน / ยังขาด (2026-11-04, HEAD `e608f44`)
 
 หน้านี้รวบรวมความสามารถทั้งหมดไว้ที่เดียว เทียบกับเป้าหมายใน [VISION.md](VISION.md) ลำดับงานที่ต้องทำดูได้ที่ [ROADMAP.md](ROADMAP.md) และ artifact สรุปอยู่ที่ https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy
-**รวม: ✅ 21 · 🟡 5 · ❌ 11** (autonomous run บน `claude/ankidun-v0.5`: 1.1-1.4 เสร็จ)
+**รวม: ✅ 22 · 🟡 5 · ❌ 10** (autonomous run บน `claude/ankidun-v0.5`: 1.1-1.5 เสร็จ)
 
 ## Director (บอต)
 
@@ -45,7 +45,7 @@
 | 🟡 | อ่านค่าตั้งผ่านทางเดียว | SETTINGS-1 (SETTINGS-2 แก้แล้วใน 1.2) | จัดลำดับใน audit 1.6 |
 | ✅ | โปรไฟล์บอตตาม Discord (รีเฟรช 10 นาที, ใช้โปรไฟล์ของเซิร์ฟเวอร์ก่อน) | `8dba90e` | — |
 | ❌ | หน้าสำหรับ Director: activity, บัญชี Claude, ตั้งค่า Director, คลัง MCP, workers | — | Stage 2 |
-| ❌ | dashboard การใช้งาน | — | C1 |
+| ✅ | dashboard การใช้งาน | 1.5 `059ab9a`: หน้า "การใช้งาน" คำตอบ token และค่าประมาณเทียบราคา API ต่อวัน ต่อ workspace ต่อโมเดล + เครื่องมือที่ใช้ (ไม่ใช่โควตา Max ที่แอปมองไม่เห็น) | ดูกับข้อมูลจริงบน production (check list 1.5) · เพดานและงบ (2.4) อยู่นอก run นี้ |
 | ❌ | คุมค่าใช้จ่าย: งบ, idle reset | — | C2/C3 |
 
 ## Ops / DevOps
