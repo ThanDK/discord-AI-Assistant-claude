@@ -180,6 +180,15 @@ test('risk gate: expensive or exposing values need confirmation (428), then save
   expect(applyChanges([{ path: 'bot.model', from: 'fable', to: 'haiku' }], LOCAL).length).toBe(1)
 })
 
+test('risk gate: resuming the last session is confirmed first; going back to fresh is not', () => {
+  const e = fails(() => applyChanges([{ path: 'bot.resumePolicy', from: 'fresh', to: 'auto' }], LOCAL))
+  expect(e.status).toBe(428)
+  expect((e.extra!.confirm as { path: string; text: string }[])[0]).toMatchObject({ path: 'bot.resumePolicy', text: expect.stringMatching(/[฀-๿]/) })
+  applyChanges([{ path: 'bot.resumePolicy', from: 'fresh', to: 'auto' }], { ...LOCAL, confirm: ['bot.resumePolicy'] })
+  expect(file(CONFIG).bot.resumePolicy).toBe('auto')
+  expect(applyChanges([{ path: 'bot.resumePolicy', from: 'auto', to: 'fresh' }], LOCAL).length).toBe(1)
+})
+
 test('risk gate off (the old endpoints confirm in the page) still saves', () => {
   expect(applyChanges([{ path: 'bot.model', to: 'opus' }], { checkFrom: false, gate: false, local: false }).length).toBe(1)
 })

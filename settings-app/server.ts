@@ -12,7 +12,7 @@ import {
   APP_DIR, COMMANDS, HOOKS, HttpError, PRESETS, ROLE_DEFAULTS, autostartEnabled, customRules, ensureLockdown,
   hookState, lockdownState, presetState, readAccess, readBotSettings, readConfig, readRoles,
   saveHooks, savePermissions, snowflake, snowflakes, syncOwners, validateRules, writeAccess, writeConfig, writeRoles,
-  SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner,
+  SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
   CHANNEL_MODES, applyTriggers, channelModeOf, triggerPatterns,
   migrateChannelModes, readCache, syncHooks, wantsRequireMention, writeJson, remoteEmails,
   workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, PLANNED_COMMANDS, CODE_ROOT, RELEASE, quietActive,
@@ -264,14 +264,17 @@ function syncDebug(why: 'start' | 'change' | 'tick', actor = 'system'): void {
   const d = decideDebug(s.debug, win, now)
   configureDevlog({ debugUntil: d.until })
   if (!d.turnOff || offFailed) return
-  writeJson(DEBUG_FILE, null)
   const reason = win ? 'expired' : 'no window (set outside the page)'
   devlog.info('devlog.debug', { actor: 'system', result: 'off', reason })
+  // Inside the try: this runs at startup and from a bare timer, where a throw would end the app
+  // (audit v0.5.0 contracts-3).
   try {
+    writeJson(DEBUG_FILE, null)
     applyChanges([{ path: 'logs.debug', to: false }], { checkFrom: false, gate: false, local: true, actor: 'system' })
     adminLog('system', 'ปิดโหมด debug ของแอปเอง', reason === 'expired' ? 'ครบเวลาที่ตั้งไว้' : 'เปิดโดยไม่ผ่านหน้าเว็บ')
   } catch (e) {
-    // Debug is already off in memory; only the file still says on (e.g. an invalid value elsewhere in "logs").
+    // Debug is already off in memory; only the files still say on (e.g. an invalid value elsewhere
+    // in "logs", or .local/devlog.json not writable).
     offFailed = true
     devlog.warn('devlog.debug', { result: 'setting not written', error: (e as Error).message })
   }
@@ -288,6 +291,8 @@ async function afterChange(applied: Applied[], actor = 'system'): Promise<Effect
   const fx: Effects = { tunnel: null, willNotify: false }
   if (restartsOf(applied).includes('bot')) markRestartNeeded()
   if (changed('triggers')) applyTriggers()
+  // The guard reads the allowed subagent models from the policy on every call: live.
+  if (changed('bot.model')) writeGuardPolicy()
   if (changed('logs.auditRetentionDays')) pruneAudit()
   if (['logs.debug', 'logs.debugHours', 'logs.devlogMaxMb', 'logs.devlogRetentionDays'].some(changed)) syncDebug('change', actor)
   if (changed('logs.devlogRetentionDays')) pruneDevlog()
@@ -1147,7 +1152,7 @@ api('POST', 'workspaces/:id/move', async ({ id, actor, log }) => {
 api('GET', 'botctl', () => json(botctlStatus()))
 
 // ---- usage (C1, ROADMAP 1.5): counts per day from the bot's session files and the audit log ----
-api('GET', 'usage', ({ ctx }) => json(usageReport(ctx.url.searchParams.get('days'))))
+api('GET', 'usage', async ({ ctx }) => json(await usageReport(ctx.url.searchParams.get('days'))))
 api('POST', 'botctl/resolve', async ({ body, actor, log }) => {
   need(body, { action: z.enum(['continue', 'rollback', 'dismiss']) })
   const op = await resolveInterrupted(body.action, actor)

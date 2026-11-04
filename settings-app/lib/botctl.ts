@@ -30,6 +30,7 @@ const DRY_FILE = join(LOCAL_DIR, 'botctl-dry.json')
 export const LIMIT_PER_HOUR = 6
 const HOUR = 3600_000
 const QUIET_MS = 5 * 60_000
+const QUIET_GRACE_MS = 60_000
 // pollMs/verifyMs: how the start is confirmed; idleMs: a bot that used a tool more recently than
 // this may be busy, so a switch then needs `force`. Tests shorten them.
 export const timing = { pollMs: 2000, verifyMs: 60_000, idleMs: 20_000 }
@@ -125,9 +126,16 @@ function save(op: Op): void {
 
 // ---- quiet: the online/offline notices stay silent while an operation stops and starts the bot.
 // hooks/notify.ts and /internal/notify honour it (quietActive in store.ts); it expires by itself,
-// so a crash in the middle never silences them for good.
-const quiet = (op: Op) => writeJson(QUIET_FILE, { until: Date.now() + QUIET_MS, op: op.id })
+// so a crash in the middle never silences them for good. It outlives the operation by a short
+// grace: the new session's SessionStart notice can run after the check that saw the bot up
+// (audit v0.5.0 CR-1).
+const quiet = (op: Op, ms = QUIET_MS) => writeJson(QUIET_FILE, { until: Date.now() + ms, op: op.id })
 const quietOff = () => rmSync(QUIET_FILE, { force: true })
+function quietGrace(op: Op): void {
+  if (!existsSync(QUIET_FILE)) return
+  // A failed write leaves the expiry the last step wrote, at most QUIET_MS away.
+  try { quiet(op, QUIET_GRACE_MS) } catch (e) { devlog.warn('botctl.quiet', { op: op.id, error: msg(e) }) }
+}
 
 let busy: Op | null = null
 const KIND_TEXT: Record<OpKind, string> = { switch: 'สลับ workspace', move: 'ย้าย workspace', start: 'เปิดบอต', stop: 'ปิดบอต', restart: 'รีสตาร์ตบอต' }
@@ -274,7 +282,7 @@ async function runTransition(op: Op): Promise<void> {
   } catch (e) {
     await rollback(op, msg(e))
   } finally {
-    quietOff()
+    quietGrace(op)
   }
 }
 
@@ -435,6 +443,8 @@ export async function manual(action: 'start' | 'stop' | 'restart', actor: string
   const active = workspaceProfiles().active
   const op = begin(action, active, active, defaultResume(), actor, { limited: false, journal: 'recent' })
   try {
+    // The grace a switch leaves does not cover the owner's own start/stop.
+    quietOff()
     if (action !== 'start') await step(op, 'stop', () => realExecutor.stop(false))
     if (action !== 'stop') {
       await step(op, 'launch', () => writeLaunch(active, op.resume), n => n)

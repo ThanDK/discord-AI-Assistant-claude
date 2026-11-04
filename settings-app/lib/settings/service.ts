@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { ACCESS_FILE, CONFIG_FILE, HttpError, assertConfigWritable, readJson, writeJson } from '../store'
 import { GROUPS, LOCKED, Root, type Settings } from './schema'
 import { LEAF, LEAVES, defaults, deleteAt, getAt, leafFor, setAt, skeleton, type Leaf } from './leaves'
-import { SCHEMA_VERSION, maxRisk, type OptionMeta, type Restart, type Store } from './meta'
+import { SCHEMA_VERSION, maxRisk, newerLayout, type OptionMeta, type Restart, type Store } from './meta'
 import { devlog } from '../devlog'
 
 z.config(z.locales.th())
@@ -124,7 +124,7 @@ function parseRepaired(raw: Record<string, any>): { values: Settings; input: Rec
 function read(stores: Stores): Read {
   const { input, explicit } = inputOf(stores)
   const r = parseRepaired(input)
-  return { ...r, explicit, readOnly: Number(stores.config.$schemaVersion) > SCHEMA_VERSION }
+  return { ...r, explicit, readOnly: newerLayout(stores.config.$schemaVersion) }
 }
 
 // Cached until either file changes on disk (the plugin writes access.json on its own).

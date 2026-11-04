@@ -14,7 +14,13 @@ const STATE_FILE = join(LOCAL_DIR, 'listen.json')
 
 export type ListenWindow = { until: number; by: string }
 let windows: Record<string, ListenWindow> = readCache(STATE_FILE, {})
-const cursors = new Map<string, string>()
+// Where each channel was read up to, and when that read happened.
+const cursors = new Map<string, { id: string; at: number }>()
+// Commands count only while the reading keeps up. After a longer gap (the emergency switch, a
+// channel in backoff, a PC asleep) the reader starts again from "now", so nothing that came in
+// meanwhile is acted on (audit v0.5.0 cost-truth-1). Longer than a few missed reads at the
+// slowest poll setting (30 s).
+const STALE_MS = 2 * 60_000
 const failures = new Map<string, number>()
 let ticks = 0
 let started = false
@@ -104,16 +110,18 @@ function canControl(channelId: string, userId: string): boolean {
   return g.allowFrom.length ? g.allowFrom.includes(userId) : a.allowFrom.includes(userId)
 }
 
-async function pollChannel(channelId: string): Promise<void> {
+export async function pollChannel(channelId: string, now = Date.now()): Promise<void> {
   const mode = channelModeOf(channelId)
-  const cursor = cursors.get(channelId)
+  const c = cursors.get(channelId)
+  const cursor = c && now - c.at < STALE_MS ? c.id : undefined
   const msgs: any[] = await discord(cursor ? `/channels/${channelId}/messages?after=${cursor}&limit=50` : `/channels/${channelId}/messages?limit=1`)
   msgs.sort((x, y) => (BigInt(x.id) < BigInt(y.id) ? -1 : 1))
   // An empty channel still gets a "now" cursor (a snowflake made from the clock), or its very
-  // first message, even an /active, would only become the cursor and never be acted on.
-  if (msgs.length) cursors.set(channelId, msgs[msgs.length - 1].id)
-  else if (!cursor) cursors.set(channelId, String((BigInt(Date.now()) - 1420070400000n) << 22n))
-  if (!cursor) return // the first poll only finds where "now" is; history is never acted on
+  // first message, even an /active, would only become the cursor and never be acted on. An empty
+  // read keeps the cursor and counts as keeping up.
+  const newest = msgs.length ? msgs[msgs.length - 1].id : (cursor ?? String((BigInt(now) - 1420070400000n) << 22n))
+  cursors.set(channelId, { id: newest, at: now })
+  if (!cursor) return // the first read only finds where "now" is; history is never acted on
 
   for (const m of msgs) {
     if (m.author?.bot) continue

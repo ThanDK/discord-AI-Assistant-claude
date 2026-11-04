@@ -5,10 +5,20 @@
 // The guard's view of one workspace (hooks/guard.ts --policy, stored at
 // .local/workspaces/<id>/guard.json): the bot's home folder, the log folder its refusals go to,
 // and the MCP tools allowed in that workspace on top of the guard's own list (none until W2 adds
-// per-workspace MCP servers). The attachment inbox is always the plugin's own.
-export type GuardPolicy = { v: 1; home: string; logs: string; tools: string[] }
-export function guardPolicy(home: string, logs: string, tools: string[] = []): GuardPolicy {
-  return { v: 1, home, logs, tools: [...new Set(tools)].sort() }
+// per-workspace MCP servers). The attachment inbox is always the plugin's own. `models`: the
+// subagent models the bot may ask for, the configured bot model and cheaper ones (audit v0.5.0
+// security-4); a subagent without a model uses the session's own.
+export type GuardPolicy = { v: 1; home: string; logs: string; tools: string[]; models: string[] }
+export function guardPolicy(home: string, logs: string, tools: string[] = [], models: string[] = []): GuardPolicy {
+  return { v: 1, home, logs, tools: [...new Set(tools)].sort(), models: [...new Set(models)].sort() }
+}
+
+// Cheapest first, by the relative API price per token (settings schema bot.ts).
+const MODEL_COST: Record<string, number> = { haiku: 0.05, sonnet: 1, opus: 2, fable: 5 }
+// The models a subagent may use when the bot runs on `model`: that one and every cheaper one.
+export function subagentModels(model: unknown): string[] {
+  const cap = MODEL_COST[typeof model === 'string' ? model : 'sonnet'] ?? MODEL_COST.sonnet
+  return Object.keys(MODEL_COST).filter(m => MODEL_COST[m] <= cap)
 }
 
 // The hook commands Claude Code runs through its shell: quoted, forward slashes. The guard gets

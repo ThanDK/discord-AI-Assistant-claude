@@ -7,7 +7,7 @@ import {
   ACCESS_FILE, BANG_PATTERN, CONFIG_DEFAULTS, CONFIG_FILE, LOCAL_DIR, SLASH_PATTERN, SNOWFLAKE,
   inferChannelModes, modeDefaults, readJson, rolesFile, savedListenWindows, writeJson, type ChannelMode,
 } from '../store'
-import { SCHEMA_VERSION } from './meta'
+import { SCHEMA_VERSION, newerLayout } from './meta'
 import { defaults } from './leaves'
 import { WORKSPACE_ID } from './schema/workspace'
 
@@ -19,8 +19,11 @@ export type MigrationCtx = {
 }
 type Raw = Record<string, any>
 
-// Files written before "$schemaVersion" existed are recognised by what they lack.
+// Files written before "$schemaVersion" existed are recognised by what they lack. A newer app's
+// file is told by the same rule the readers and writers use, so it is never migrated (audit
+// v0.5.0 contracts-6).
 export function inferVersion(raw: Raw): number {
+  if (newerLayout(raw.$schemaVersion)) return Number(raw.$schemaVersion)
   if (Number.isInteger(raw.$schemaVersion)) return raw.$schemaVersion
   if (!Array.isArray(raw.owners)) return 1
   if (!raw.triggers) return 2

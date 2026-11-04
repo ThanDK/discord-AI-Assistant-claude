@@ -36,7 +36,7 @@
   "local": {
     "$comment": "Security floors for the owner's PC, checked by scripts/check-toolchain.ps1 (no network). Raise a floor when an advisory lands; the reason goes in docs/VERSIONS.md.",
     "bun": { "min": "1.4.4", "why": "1.4.4 fixes GHSA-663w, GHSA-26q8, GHSA-cf8x" },
-    "claude": { "min": "2.1.295", "why": "hook onFailure: block (guard fail-closed)" },
+    "claude": { "min": "2.1.295", "why": "no advisory: set in ROADMAP 1.2 for a hook onFailure field that Claude Code does not have (R-35 not added); a guard that cannot run still passes (docs/GAPS.md)" },
     "git": { "min": "2.56.0.4", "why": "Git for Windows 2.56.0(3)/(4) security releases (audit F-6)" },
     "cloudflared": { "min": "2026.9.3", "why": "--allowed-mail email gate" },
     "tailscale": { "min": "1.104.4", "why": "TS-2026-010..017 fixed by 1.104.4" }

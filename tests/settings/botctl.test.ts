@@ -112,9 +112,13 @@ describe('switch', () => {
     expect(bot.calls[0].stopQuiet).toBe(true)
     expect(bot.calls[1].active).toBe('art')
     expect(bot.calls[1].launch).toMatchObject({ v: 1, workspace: 'art', resume: null })
-    // Quiet ends with the switch; the target's files were regenerated for it.
-    expect(existsSync(QUIET_FILE)).toBe(false)
-    expect(quietActive()).toBe(false)
+    // Quiet outlives the switch by a short grace only (the new session's notice can come after
+    // the check that saw it up); the target's files were regenerated for it.
+    const q = JSON.parse(readFileSync(QUIET_FILE, 'utf8'))
+    expect(q.op).toBe(op.id)
+    expect(q.until - Date.now()).toBeLessThanOrEqual(60_000)
+    expect(quietActive()).toBe(true)
+    expect(quietActive(Date.now() + 60_001)).toBe(false)
     const s = JSON.parse(readFileSync(join(WORKSPACES_ROOT, 'art', '.claude', 'settings.json'), 'utf8'))
     expect(JSON.stringify(s.hooks.PreToolUse)).toContain('/.local/workspaces/art/guard.json')
     expect(JSON.parse(readFileSync(guardPolicyFile('art'), 'utf8')).home.toLowerCase()).toBe(join(WORKSPACES_ROOT, 'art').toLowerCase())
@@ -131,6 +135,8 @@ describe('switch', () => {
     expect(stepsOf(done)).toEqual(['flip', 'generate'])
     expect(bot.calls).toEqual([])
     expect(workspaceProfiles().active).toBe('art')
+    // Nothing was stopped, so nothing was made quiet.
+    expect(existsSync(QUIET_FILE)).toBe(false)
   })
 
   test('a start that fails goes back to the workspace it came from', async () => {
@@ -145,7 +151,7 @@ describe('switch', () => {
     expect(workspaceProfiles().active).toBe('coordinator')
     expect(bot.isRunning()).toBe(true)
     expect(bot.calls.at(-1)).toMatchObject({ what: 'start', active: 'coordinator', quiet: true })
-    expect(existsSync(QUIET_FILE)).toBe(false)
+    expect(quietActive(Date.now() + 60_001)).toBe(false)
   })
 
   test('a bot whose Discord server never comes up is stopped and the switch goes back', async () => {

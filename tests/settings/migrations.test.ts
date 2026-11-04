@@ -102,6 +102,15 @@ test('a file from a newer app is refused, untouched', () => {
   expect(r.raw).toEqual(newer)
 })
 
+test('a newer version written as a string is just as newer: the same rule as the read-only check', () => {
+  // Shaped like v4, so a shape guess would migrate it.
+  const newer = { $schemaVersion: String(SCHEMA_VERSION + 1), owners: [A], triggers: {}, channelModes: {} }
+  expect(inferVersion(newer)).toBe(SCHEMA_VERSION + 1)
+  const r = migrate(newer, ctx())
+  expect(r).toMatchObject({ newer: true, steps: [] })
+  expect(r.raw).toEqual(newer)
+})
+
 test('runner: backs up, writes v5, and the second start does nothing', () => {
   seed({ config: { owners: [A], triggers: { slash: false, bang: false, keywords: [], custom: [] }, channelModes: {}, workspace: 'bot', model: 'haiku' }, access: {} })
   const before = readFileSync(CONFIG, 'utf8')

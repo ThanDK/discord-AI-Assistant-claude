@@ -100,8 +100,12 @@ function Test-WorkspaceHome([string]$Id, [object]$HomeDir) {
   if (Test-WorkspaceDir $HomeDir) { return $true }
   if (-not ($HomeDir -is [string]) -or $HomeDir -notmatch '^[A-Za-z]:[\\/]' -or $Id -cnotmatch $WorkspaceIdRule) { return $false }
   if ($HomeDir.IndexOfAny([IO.Path]::GetInvalidPathChars()) -ge 0) { return $false }
-  if (-not (Test-SamePath $HomeDir (Join-Path $WorkspacesRoot $Id))) { return $false }
-  (-not (Test-Path -LiteralPath $HomeDir)) -or (Test-NoReparse $HomeDir)
+  # A path .NET cannot read (C:\a:b) is not a home: stop must keep working on a hand-edited
+  # config (audit v0.5.0 CR-2).
+  try {
+    if (-not (Test-SamePath $HomeDir (Join-Path $WorkspacesRoot $Id))) { return $false }
+    (-not (Test-Path -LiteralPath $HomeDir)) -or (Test-NoReparse $HomeDir)
+  } catch { $false }
 }
 
 # The workspace in use: the same rule as workspaceProfiles() in settings-app/lib/store.ts, so the
@@ -201,8 +205,8 @@ function New-CleanStartInfo([string]$Exe, [string]$Arguments, [string]$Dir) {
 }
 
 # Runs a console program with the clean environment and returns its standard output.
-function Invoke-Clean([string]$Exe, [string]$Arguments) {
-  $psi = New-CleanStartInfo $Exe $Arguments $null
+function Invoke-Clean([string]$Exe, [string]$Arguments, [string]$Dir = '') {
+  $psi = New-CleanStartInfo $Exe $Arguments $Dir
   $psi.RedirectStandardOutput = $true
   $psi.CreateNoWindow = $true
   $p = [Diagnostics.Process]::Start($psi)
@@ -457,7 +461,12 @@ function Start-Bot([switch]$Foreground) {
   # check and launch two bots on one token: double replies and double Claude usage.
   $lock = Enter-BotLock 0
   if (-not $lock) { throw 'Another start or stop of the bot is already in progress.' }
-  try { Start-BotLocked -Foreground:$Foreground } finally { $lock.ReleaseMutex(); $lock.Dispose() }
+  $fg = $null
+  try { $fg = @(Start-BotLocked -Foreground:$Foreground) | Where-Object { $_ -is [Diagnostics.Process] } | Select-Object -First 1 }
+  finally { $lock.ReleaseMutex(); $lock.Dispose() }
+  # `run` waits for the bot outside the lock, so a stop (the app, stop-bot.cmd) still works while
+  # it runs (audit v0.5.0 ops-3).
+  if ($fg) { $fg.WaitForExit() }
 }
 
 function Start-BotLocked([switch]$Foreground) {
@@ -470,30 +479,36 @@ function Start-BotLocked([switch]$Foreground) {
   $claude = (Get-Command claude -ErrorAction Stop).Source
   $null = Get-Command bun -ErrorAction Stop # the plugin's MCP server runs on Bun
 
-  # Checked with the same clean environment the bot gets, so the answer is the bot's.
-  $auth = (Invoke-Clean $claude 'auth status') | ConvertFrom-Json
-  if ($auth.loggedIn -and "$($auth.authMethod)" -cne 'claude.ai') {
-    # Free must stay free: an API key or another provider bills per token (audit R-2).
-    throw "Claude Code is signed in with '$($auth.authMethod)', not a claude.ai subscription. The bot only runs on the subscription."
-  }
+  # Discord senders can steer this session, so it never gets the user's Chrome, and
+  # every tool call outside the allowlist waits for an owner's approval (manual mode).
+  $spec = Get-LaunchSpec -Consume
+  foreach ($w in $spec.Warnings) { Write-Warning $w }
+
+  # Checked with the same clean environment the bot gets, in the folder it runs in, so the answer
+  # is the bot's (audit v0.5.0 cost-truth-4).
+  $auth = (Invoke-Clean $claude 'auth status' $spec.Dir) | ConvertFrom-Json
   if (-not $auth.loggedIn) {
     # The settings app runs this hidden, where an interactive login would hang.
     if ($env:DISCORD_BOT_NONINTERACTIVE) { throw 'Claude Code CLI is not logged in. Run start-bot.cmd once to log in.' }
     Write-Host 'Claude Code CLI is not logged in; starting login (a browser window will open).' -ForegroundColor Yellow
     & $claude auth login
+    # Checked again: the login may have been with an API key (audit v0.5.0 ops-1).
+    $auth = (Invoke-Clean $claude 'auth status' $spec.Dir) | ConvertFrom-Json
+    if (-not $auth.loggedIn) { throw 'Claude Code CLI is still not logged in; the bot was not started.' }
+  }
+  if ("$($auth.authMethod)" -cne 'claude.ai') {
+    # Free must stay free: an API key or another provider bills per token (audit R-2).
+    throw "Claude Code is signed in with '$($auth.authMethod)', not a claude.ai subscription. The bot only runs on the subscription."
   }
 
-  # Discord senders can steer this session, so it never gets the user's Chrome, and
-  # every tool call outside the allowlist waits for an owner's approval (manual mode).
-  $spec = Get-LaunchSpec -Consume
-  foreach ($w in $spec.Warnings) { Write-Warning $w }
-  # The SessionStart hook DMs the owner a link to the settings app, so bring it up first.
-  Start-SettingsApp
+  # The SessionStart hook DMs the owner a link to the settings app, so bring it up first. Not
+  # when the app itself asked for this start: it is up (it called us), and a slow /health answer
+  # would otherwise make Start-SettingsApp stop it (audit v0.5.0 ops-4).
+  if (-not $env:DISCORD_BOT_NONINTERACTIVE) { Start-SettingsApp }
   if ($Foreground) {
-    # Run inside the current console (e.g. the Claude app's Terminal panel) instead of a new window.
-    $p = [Diagnostics.Process]::Start((New-CleanStartInfo $claude ($spec.Args -join ' ') $spec.Dir))
-    $p.WaitForExit()
-    return
+    # Run inside the current console (e.g. the Claude app's Terminal panel) instead of a new
+    # window; Start-Bot waits for it after releasing the start/stop lock.
+    return [Diagnostics.Process]::Start((New-CleanStartInfo $claude ($spec.Args -join ' ') $spec.Dir))
   }
   $botPid = Start-Clean $claude $spec.Args $spec.Dir 'Normal'
   [void][IO.Directory]::CreateDirectory((Split-Path $PidFile))
@@ -912,7 +927,9 @@ function Invoke-Deploy {
     if ($ptr -and $ptr.current -and (Test-ReleaseDir $ptr.current.dir $ptr.current.commit)) { $before = $ptr.current }
     $backDir = $(if ($before) { [string]$before.dir } else { $CodeRoot })
     if (-not (Stop-SettingsApp)) { throw "deploy: port $SettingsPort is held by another program; nothing was changed" }
-    $r = Start-AppFrom $dir
+    # Production is stopped from here on: an error while starting the new copy goes back to the
+    # copy that ran before, the same as a copy that does not come up (audit v0.5.0 ops-2).
+    try { $r = Start-AppFrom $dir } catch { $r = [pscustomobject]@{ ok = $false; reason = "start failed: $($_.Exception.Message)"; stderr = '' } }
     if ($r.ok) {
       $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
       Write-ReleasePointer ([ordered]@{ current = [ordered]@{ commit = $commit; dir = $dir }; previous = $before; deployedAt = $now })

@@ -130,6 +130,14 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['fetch .internal', 'WebFetch', page('http://metadata.google.internal/'), 'block'],
   ['fetch tailnet name', 'WebFetch', page('https://sonyae.tail90a0b5.ts.net/'), 'block'],
   ['fetch tailnet name.', 'WebFetch', page('https://sonyae.tail90a0b5.ts.net./'), 'block'],
+  // audit v0.5.0 security-5: names home routers and offices serve over DNS
+  ['fetch router.lan', 'WebFetch', page('http://router.lan/'), 'block'],
+  ['fetch nas.home.arpa', 'WebFetch', page('http://nas.home.arpa:5000/api'), 'block'],
+  ['fetch box.home', 'WebFetch', page('http://box.home/'), 'block'],
+  ['fetch x.localdomain', 'WebFetch', page('http://printer.localdomain/'), 'block'],
+  ['fetch wiki.corp', 'WebFetch', page('https://wiki.corp/'), 'block'],
+  ['fetch portal.intranet.', 'WebFetch', page('https://portal.intranet./'), 'block'],
+  ['fetch a public .homes name', 'WebFetch', page('https://example.homes/'), 'allow'],
   ['fetch dotless name', 'WebFetch', page('http://aperture/'), 'block'],
   ['fetch decimal loopback', 'WebFetch', page('http://2130706433/'), 'block'],
   ['fetch hex loopback', 'WebFetch', page('http://0x7f.1/'), 'block'],
@@ -231,6 +239,21 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['Task', 'Task', { prompt: 'x', description: 'y' }, 'allow'],
   ['Agent in a worktree', 'Agent', { prompt: 'x', isolation: 'worktree' }, 'block'],
   ['Task in a worktree, policy', 'Task', { prompt: 'x', isolation: 'worktree' }, 'block', BOT, P],
+  // audit v0.5.0 security-4: a subagent's model only from the policy's list (the bot model and
+  // cheaper, written by the app); never in the background
+  ['Agent, model listed', 'Agent', { prompt: 'x', model: 'haiku' }, 'allow', BOT, policyFile('models', policy({ models: ['haiku', 'sonnet'] }))],
+  ['Agent, model listed (case)', 'Agent', { prompt: 'x', model: 'Sonnet' }, 'allow', BOT, policyFile('models2', policy({ models: ['haiku', 'sonnet'] }))],
+  ['Agent, dearer model', 'Agent', { prompt: 'x', model: 'opus' }, 'block', BOT, policyFile('models3', policy({ models: ['haiku', 'sonnet'] }))],
+  ['Task, dearer model', 'Task', { prompt: 'x', model: 'fable' }, 'block', BOT, policyFile('models4', policy({ models: ['haiku', 'sonnet'] }))],
+  ['Agent, model, policy without models', 'Agent', { prompt: 'x', model: 'haiku' }, 'block', BOT, P],
+  ['Agent, model, no policy', 'Agent', { prompt: 'x', model: 'haiku' }, 'block'],
+  ['Agent, model not a string', 'Agent', { prompt: 'x', model: ['haiku'] }, 'block', BOT, policyFile('models5', policy({ models: ['haiku'] }))],
+  ['Agent, full model id', 'Agent', { prompt: 'x', model: 'claude-opus-5-5' }, 'block', BOT, policyFile('models6', policy({ models: ['haiku', 'sonnet', 'opus'] }))],
+  ['Agent in the background', 'Agent', { prompt: 'x', run_in_background: true }, 'block', BOT, P],
+  ['Agent in the background (string)', 'Agent', { prompt: 'x', run_in_background: 'yes' }, 'block'],
+  ['Agent, background false', 'Agent', { prompt: 'x', run_in_background: false }, 'allow'],
+  ['policy models not a list', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels', policy({ models: 'opus' }))],
+  ['policy models unknown name', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels2', policy({ models: ['gpt'] }))],
 ]
 
 let pass = 0

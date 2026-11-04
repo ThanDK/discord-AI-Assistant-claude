@@ -1,10 +1,11 @@
 // C1 (ROADMAP 1.5): the usage report. Synthetic session files and audit lines only (never real
 // logs): one answer per message id, subagent answers apart, local days, API-equivalent cost,
-// models without a price, incremental reading, a format the parser cannot read, and no message
-// text in the result. Runs on the throwaway data folder of setup.ts (safe mode).
+// models without a price, incremental reading, a format the parser cannot read, no message text
+// in the result, old turns trimmed and reports at the same time. Runs on the throwaway data folder
+// of setup.ts (safe mode).
 import './setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, seed } from './setup'
 import { WORKSPACES_ROOT } from '../../settings-app/lib/store'
@@ -69,7 +70,7 @@ describe('cost (API-equivalent estimate)', () => {
 })
 
 describe('the report', () => {
-  test('one answer per message id; subagent answers apart; days, sessions, workspaces, models', () => {
+  test('one answer per message id; subagent answers apart; days, sessions, workspaces, models', async () => {
     const home = join(ROOT, 'bot')
     // Claude Code writes a line per content block, each repeating the usage of the same response.
     sessionFile(home, 'aaaaaaaa-0000-4000-8000-000000000001.jsonl', [
@@ -80,7 +81,7 @@ describe('the report', () => {
       answer('msg_5', at(0), { model: '<synthetic>' }), // Claude Code's own placeholder, not a model call
       answer('msg_6', at(0), { model: 'claude-opus-5-5[1m]' }),
     ])
-    const r = usageReport(14, NOW)
+    const r = await usageReport(14, NOW)
     expect(r.days).toBe(14)
     expect(r.from).toBe('2026-10-22')
     expect(r.to).toBe('2026-11-04')
@@ -102,41 +103,41 @@ describe('the report', () => {
     expect(JSON.stringify(r)).not.toContain(SECRET)
   })
 
-  test('every listed workspace counts, each under its own name', () => {
+  test('every listed workspace counts, each under its own name', async () => {
     createWorkspace({ id: 'art', label: 'Art room', template: 'blank' })
     sessionFile(join(ROOT, 'bot'), 'aaaaaaaa-0000-4000-8000-000000000002.jsonl', [answer('m1', at(0))])
     sessionFile(join(WORKSPACES_ROOT, 'art'), 'aaaaaaaa-0000-4000-8000-000000000003.jsonl', [answer('m2', at(0)), answer('m3', at(2))])
-    const r = usageReport(7, NOW)
+    const r = await usageReport(7, NOW)
     expect(r.byWorkspace.map(w => [w.id, w.label, w.turns])).toEqual([['art', 'Art room', 2], ['coordinator', 'Coordinator', 1]])
   })
 
-  test('models without a price are counted and flagged', () => {
+  test('models without a price are counted and flagged', async () => {
     sessionFile(join(ROOT, 'bot'), 'aaaaaaaa-0000-4000-8000-000000000004.jsonl', [answer('m1', at(0), { model: 'claude-sonnet-4-6' })])
-    const r = usageReport(7, NOW)
+    const r = await usageReport(7, NOW)
     expect(r.totals).toMatchObject({ turns: 1, unpriced: 1, usd: 0 })
     expect(r.byModel[0]).toMatchObject({ model: 'claude-sonnet-4-6', priced: false })
   })
 
-  test('reads only what was added since the last report; a rewritten file is read again', () => {
+  test('reads only what was added since the last report; a rewritten file is read again', async () => {
     const file = sessionFile(join(ROOT, 'bot'), 'aaaaaaaa-0000-4000-8000-000000000005.jsonl', [answer('m1', at(0))])
-    expect(usageReport(7, NOW).totals.turns).toBe(1)
+    expect((await usageReport(7, NOW)).totals.turns).toBe(1)
     // A line still being written (no newline yet) waits for the next read.
     appendFileSync(file, JSON.stringify(answer('m2', at(0))) + '\n' + JSON.stringify(answer('m3', at(0))).slice(0, 40))
-    expect(usageReport(7, NOW).totals.turns).toBe(2)
+    expect((await usageReport(7, NOW)).totals.turns).toBe(2)
     appendFileSync(file, JSON.stringify(answer('m3', at(0))).slice(40) + '\n')
-    expect(usageReport(7, NOW).totals.turns).toBe(3)
+    expect((await usageReport(7, NOW)).totals.turns).toBe(3)
     writeFileSync(file, JSON.stringify(answer('n1', at(0))) + '\n')
-    expect(usageReport(7, NOW).totals.turns).toBe(1)
+    expect((await usageReport(7, NOW)).totals.turns).toBe(1)
   })
 
-  test('a file the parser cannot read is reported, not guessed', () => {
+  test('a file the parser cannot read is reported, not guessed', async () => {
     sessionFile(join(ROOT, 'bot'), 'aaaaaaaa-0000-4000-8000-000000000006.jsonl', Array.from({ length: 25 }, (_, i) => ({ kind: 'something-new', i, ts: at(0) })))
-    const r = usageReport(7, NOW)
+    const r = await usageReport(7, NOW)
     expect(r.parser).toMatchObject({ ok: false, unreadable: 1, files: 1 })
     expect(r.totals.turns).toBe(0)
   })
 
-  test('tool calls and blocked calls per day from the audit log; the hook test run is left out', () => {
+  test('tool calls and blocked calls per day from the audit log; the hook test run is left out', async () => {
     auditFile('2026-11-04', [
       { ts: at(0), session: 's', tool: 'Read', input: '{}', resultChars: 1 },
       { ts: at(0), session: 's', tool: 'Read', input: '{}', resultChars: 1 },
@@ -145,16 +146,33 @@ describe('the report', () => {
       { ts: at(0), session: 'test', tool: 'Write', input: '{}', resultChars: 1 },
     ])
     auditFile('2026-09-01', [{ ts: new Date(2026, 8, 1, 12).toISOString(), session: 's', tool: 'Old', input: '{}', resultChars: 1 }])
-    const r = usageReport(7, NOW)
+    const r = await usageReport(7, NOW)
     expect(r.perDay.at(-1)).toMatchObject({ tools: 3, blocked: 1 })
     expect(r.topTools).toEqual([{ tool: 'Read', calls: 2 }, { tool: 'Bash', calls: 1 }])
   })
 
-  test('the window: 1 to 90 days, 14 when not a number', () => {
-    expect(usageReport(0, NOW).days).toBe(1)
-    expect(usageReport(500, NOW).days).toBe(MAX_DAYS)
-    expect(usageReport('x', NOW).days).toBe(14)
-    expect(usageReport(null, NOW).days).toBe(14)
-    expect(usageReport(7, NOW).perDay.map(d => d.day)).toEqual(['2026-10-29', '2026-10-30', '2026-10-31', '2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04'])
+  test('the window: 1 to 90 days, 14 when not a number', async () => {
+    expect((await usageReport(0, NOW)).days).toBe(1)
+    expect((await usageReport(500, NOW)).days).toBe(MAX_DAYS)
+    expect((await usageReport('x', NOW)).days).toBe(14)
+    expect((await usageReport(null, NOW)).days).toBe(14)
+    expect((await usageReport(7, NOW)).perDay.map(d => d.day)).toEqual(['2026-10-29', '2026-10-30', '2026-10-31', '2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04'])
+  })
+
+  test('a long session keeps only the turns a report can still show (MAX_DAYS)', async () => {
+    sessionFile(join(ROOT, 'bot'), 'aaaaaaaa-0000-4000-8000-000000000007.jsonl', [answer('old', at(MAX_DAYS + 5)), answer('new', at(0))])
+    const r = await usageReport(7, NOW)
+    expect(r.totals.turns).toBe(1)
+    expect(r.parser.turns).toBe(1)
+  })
+
+  test('two reports at the same time, with different windows, each see every file they cover', async () => {
+    // An older session only the 30-day report covers, and one from today.
+    const old = sessionFile(join(ROOT, 'bot'), 'aaaaaaaa-0000-4000-8000-000000000008.jsonl', [answer('o1', at(20))])
+    utimesSync(old, new Date(at(20)), new Date(at(20)))
+    sessionFile(join(ROOT, 'bot'), 'aaaaaaaa-0000-4000-8000-000000000009.jsonl', [answer('n1', at(0))])
+    const [week, month] = await Promise.all([usageReport(7, NOW), usageReport(30, NOW)])
+    expect(week.totals.turns).toBe(1)
+    expect(month.totals.turns).toBe(2)
   })
 })

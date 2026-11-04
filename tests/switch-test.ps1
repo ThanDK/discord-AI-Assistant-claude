@@ -72,6 +72,10 @@ try {
   SetConfig @{ workspaces = [ordered]@{ coordinator = @{ label = 'C'; home = 'bot' }; art = @{ label = 'A'; home = 'workspaces\art' } } }
   $r = LaunchArgs $tmp
   Check 'a relative home is never used' ($r.Json.workspace -eq 'coordinator' -and $r.Json.cwd -eq "$tmp\bot") "$($r.Json.workspace) $($r.Json.cwd)"
+  # A path .NET cannot even resolve (audit v0.5.0 CR-2): the check says no instead of throwing.
+  SetConfig @{ workspaces = [ordered]@{ coordinator = @{ label = 'C'; home = 'bot' }; art = @{ label = 'A'; home = 'C:\a:b' } } }
+  $r = LaunchArgs $tmp
+  Check 'a home .NET cannot parse: the legacy folder, no error' ($r.Exit -eq 0 -and $r.Json.workspace -eq 'coordinator' -and $r.Json.cwd -eq "$tmp\bot") "$($r.Exit) $($r.Json.workspace) $($r.Json.cwd)"
   $j = Join-Path $tmp 'workspaces\junc'
   cmd.exe /d /c "mklink /J `"$j`" `"$tmp\elsewhere`"" | Out-Null
   SetConfig @{ workspaces = [ordered]@{ coordinator = @{ label = 'C'; home = 'bot' }; junc = @{ label = 'J'; home = $j } }; activeWorkspace = 'junc' }
@@ -180,12 +184,14 @@ try {
   $last = ([IO.File]::ReadAllText($dry) | ConvertFrom-Json).lastLaunch
   Check 'switch: the workspace in use is the new one' ($cfg.activeWorkspace -eq $id -and (Send GET '/api/workspaces').Json.active -eq $id) $cfg.activeWorkspace
   Check 'switch: discord-bot.ps1 would start the bot in its folder, resuming its session' ($last.workspace -eq $id -and $last.cwd -eq $home2 -and $last.resume -eq $planted -and @($last.args) -contains '--resume') "$($last.cwd) | $($last.resume)"
-  Check 'switch: launch.json taken, quiet over' (-not (Test-Path $launchFile) -and -not (Test-Path $quietFile)) "$(Test-Path $launchFile) $(Test-Path $quietFile)"
-
-  # While quiet, /internal/notify (what the bot's notify hook calls) sends nothing.
-  PutJson $quietFile @{ until = (NowMs) + 60000; op = 'test' }
+  # Quiet outlives the switch by a short grace (audit v0.5.0 CR-1): the new session's online
+  # notice can come after the check that saw the bot up. /internal/notify is what the bot's
+  # notify hook calls, and it sends nothing while quiet.
+  $q = $(if (Test-Path $quietFile) { [IO.File]::ReadAllText($quietFile) | ConvertFrom-Json } else { $null })
+  $left = $(if ($q) { [long]$q.until - (NowMs) } else { -1 })
+  Check 'switch: launch.json taken; quiet kept for at most 60 s more' (-not (Test-Path $launchFile) -and $q.op -eq $op.id -and $left -gt 0 -and $left -le 60000) "$(Test-Path $launchFile) $($q.op) $left"
   $r = Send POST '/internal/notify' @{ mode = 'online' } -Headers @{ 'x-settings-key' = $key } -NoApp
-  Check 'quiet: the online notice is not sent' ($r.Status -eq 200 -and $r.Json.quiet -eq $true -and $r.Json.sent -eq 0) "$($r.Status) quiet=$($r.Json.quiet)"
+  Check 'quiet: the online notice right after the switch is not sent' ($r.Status -eq 200 -and $r.Json.quiet -eq $true -and $r.Json.sent -eq 0) "$($r.Status) quiet=$($r.Json.quiet)"
   Remove-Item -LiteralPath $quietFile -Force -ErrorAction SilentlyContinue
 
   $r = Send POST '/api/workspaces/coordinator/activate' @{ resume = 'fresh'; force = $true }
@@ -198,7 +204,9 @@ try {
   $op = WaitOp
   $cfg = [IO.File]::ReadAllText("$root\bot.config.json") | ConvertFrom-Json
   Check 'a start that fails: rolled back to the workspace it came from' ($op.state -eq 'rolled-back' -and $cfg.activeWorkspace -eq 'coordinator' -and (& $steps $op) -match 'rollback-flip,rollback-generate,rollback-launch,rollback-start,rollback-verify$' -and $op.error -match 'dry-run: start failed') "$($op.state) $($cfg.activeWorkspace) $(& $steps $op)"
-  Check 'rolled back: the bot runs again in the repo folder' ((([IO.File]::ReadAllText($dry) | ConvertFrom-Json).lastLaunch.cwd) -eq $botHome -and -not (Test-Path $quietFile)) '-'
+  $q = $(if (Test-Path $quietFile) { [IO.File]::ReadAllText($quietFile) | ConvertFrom-Json } else { $null })
+  Check 'rolled back: the bot runs again in the repo folder, quiet for the grace only' ((([IO.File]::ReadAllText($dry) | ConvertFrom-Json).lastLaunch.cwd) -eq $botHome -and $q.op -eq $op.id -and ([long]$q.until - (NowMs)) -le 60000) "$($q.op) $($op.id)"
+  Remove-Item -LiteralPath $quietFile -Force -ErrorAction SilentlyContinue
 
   PutJson $dry @{ running = $true }
   [void][IO.Directory]::CreateDirectory("$root\logs")

@@ -129,7 +129,10 @@ const SAFE_TOOLS = new Set(['mcp__plugin_discord_discord__react', 'mcp__plugin_d
 const fullPath = (v: unknown): v is string => typeof v === 'string' && /^[a-z]:[\\/]/i.test(v) && !/(^|[\\/])\.\.([\\/]|$)/.test(v)
 const overlaps = (a: string, b: string) => a === b || a.startsWith(b + '/') || b.startsWith(a + '/')
 
-type Policy = { home: string; logs: string; tools: string[] }
+// models: the subagent models the bot may ask for (the configured bot model and cheaper ones,
+// written by the app from bot settings; audit v0.5.0 security-4). Missing = none.
+type Policy = { home: string; logs: string; tools: string[]; models: string[] }
+const SUBAGENT_MODELS = /^(haiku|sonnet|opus|fable)$/
 // The policy file is written by the settings app (lib/project.ts guardPolicy); this re-checks
 // what a damaged or hand-edited file could get wrong (docs/research/panel-architecture.md "Guard
 // policy per workspace"). It never widens what the guard allows beyond the bot's own home: the
@@ -140,7 +143,8 @@ function readPolicy(file: string): Policy {
   let p: any
   try { p = readJsonFile(file) } catch { block(`guard policy ${file} is missing or not JSON`) }
   if (p?.v !== 1 || !fullPath(p.home) || !fullPath(p.logs) || !Array.isArray(p.tools) || p.tools.length > 200
-    || !p.tools.every((t: unknown) => typeof t === 'string' && /^mcp__[A-Za-z0-9_-]{1,120}$/.test(t) && !t.startsWith('mcp__plugin_discord_'))) {
+    || !p.tools.every((t: unknown) => typeof t === 'string' && /^mcp__[A-Za-z0-9_-]{1,120}$/.test(t) && !t.startsWith('mcp__plugin_discord_'))
+    || (p.models !== undefined && (!Array.isArray(p.models) || p.models.length > 4 || !p.models.every((m: unknown) => typeof m === 'string' && SUBAGENT_MODELS.test(m))))) {
     block(`guard policy ${file} is not valid`)
   }
   // The bot's home may not be, sit inside or contain: a drive root, the profile root, ~/.claude,
@@ -160,7 +164,7 @@ function readPolicy(file: string): Policy {
   // to a missing one would fail silently).
   const logs = slash(realOf(p.logs))
   if (basename(logs) !== 'logs' || !existsSync(p.logs) || overlaps(logs, home)) block(`guard policy ${file}: logs must be an existing logs folder outside the bot's home`)
-  return { home: p.home, logs: p.logs, tools: p.tools }
+  return { home: p.home, logs: p.logs, tools: p.tools, models: p.models ?? [] }
 }
 // WebFetch may only reach the public web: not this PC, the LAN, the tailnet or file:// (the
 // settings app, local services and files would all be one approved fetch away). The WHATWG URL
@@ -206,10 +210,11 @@ function privateHost(hostname: string): boolean {
   const kind = isIP(h)
   if (kind === 4) return privateV4(h)
   if (kind === 6) return privateV6(h)
-  // localhost, mDNS (.local), cloud and company (.internal) and tailnet (.ts.net) names, and
-  // names without a dot, which Windows resolves on the LAN (LLMNR/NetBIOS) or through the
-  // Tailscale MagicDNS search domain.
-  return !h.includes('.') || /(^|\.)(localhost|local|internal|ts\.net)$/.test(h)
+  // localhost, mDNS (.local), cloud and company (.internal) and tailnet (.ts.net) names, the names
+  // home routers and offices serve over DNS (.lan, .home.arpa, .home, .localdomain, .corp,
+  // .intranet; audit v0.5.0 security-5), and names without a dot, which Windows resolves on the
+  // LAN (LLMNR/NetBIOS) or through the Tailscale MagicDNS search domain.
+  return !h.includes('.') || /(^|\.)(localhost|local|internal|ts\.net|lan|home\.arpa|home|localdomain|corp|intranet)$/.test(h)
 }
 
 const input = await Bun.stdin.text().then(t => JSON.parse(t)).catch(() => block('unreadable hook input'))
@@ -311,6 +316,13 @@ try {
       // `isolation` would have Claude Code itself create a git worktree outside the bot folder.
       // (Whether a subagent's own tool calls reach this hook is checked on the real bot, R-36.)
       if (args.isolation !== undefined) block('subagents in their own worktree are not allowed')
+      // Audit v0.5.0 security-4: a subagent on a dearer model than the owner chose, or one left
+      // running in the background, spends the shared Max quota past the app's cost confirmation.
+      // Without `model` a subagent uses the session's own model.
+      if (args.run_in_background !== undefined && args.run_in_background !== false) block('background subagents are not allowed')
+      if (args.model !== undefined && !(typeof args.model === 'string' && (policy?.models ?? []).includes(args.model.toLowerCase()))) {
+        block(`subagent model ${String(args.model)} is not allowed here (allowed: ${(policy?.models ?? []).join(', ') || 'the bot model only'})`)
+      }
       break
     default:
       // R-8: an allowlist, not a list of dangerous argument names. A tool this guard doesn't

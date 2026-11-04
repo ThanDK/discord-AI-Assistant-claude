@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { CONFIG, LOCAL, ROOT, seed } from './setup'
-import { guardPolicy, hookCommands } from '../../settings-app/lib/project'
+import { guardPolicy, hookCommands, subagentModels } from '../../settings-app/lib/project'
 import {
   HOOKS, LOG_DIR, applyTriggers, ensureLockdown, guardPolicyFile, hookCommand, hookState, lockdownState, readAccess,
   readBotSettings, saveHooks, syncHooks, triggerPatterns, writeJson,
@@ -16,9 +16,18 @@ const BOT_SETTINGS = join(ROOT, 'bot', '.claude', 'settings.json')
 const policyOnDisk = () => JSON.parse(readFileSync(guardPolicyFile(), 'utf8'))
 
 describe('projectors (lib/project.ts)', () => {
-  test('guard policy: version, folders, sorted unique tools', () => {
-    expect(guardPolicy('C:\\w', 'C:\\l', ['mcp__b__y', 'mcp__a__x', 'mcp__b__y'])).toEqual({ v: 1, home: 'C:\\w', logs: 'C:\\l', tools: ['mcp__a__x', 'mcp__b__y'] })
-    expect(guardPolicy('C:\\w', 'C:\\l').tools).toEqual([])
+  test('guard policy: version, folders, sorted unique tools and subagent models', () => {
+    expect(guardPolicy('C:\\w', 'C:\\l', ['mcp__b__y', 'mcp__a__x', 'mcp__b__y'], ['sonnet', 'haiku'])).toEqual({ v: 1, home: 'C:\\w', logs: 'C:\\l', tools: ['mcp__a__x', 'mcp__b__y'], models: ['haiku', 'sonnet'] })
+    expect(guardPolicy('C:\\w', 'C:\\l')).toMatchObject({ tools: [], models: [] })
+  })
+
+  test('subagent models: the bot model and every cheaper one; anything unknown counts as sonnet', () => {
+    expect(subagentModels('haiku')).toEqual(['haiku'])
+    expect(subagentModels('sonnet')).toEqual(['haiku', 'sonnet'])
+    expect(subagentModels('opus')).toEqual(['haiku', 'sonnet', 'opus'])
+    expect(subagentModels('fable')).toEqual(['haiku', 'sonnet', 'opus', 'fable'])
+    expect(subagentModels('gpt')).toEqual(['haiku', 'sonnet'])
+    expect(subagentModels(undefined)).toEqual(['haiku', 'sonnet'])
   })
 
   test('hook paths a shell would expand are refused (a mangled guard path fails open)', () => {
@@ -43,7 +52,8 @@ describe('the bot settings the app writes', () => {
     ensureLockdown()
     syncHooks()
     const p = policyOnDisk()
-    expect(p).toEqual(guardPolicy(join(ROOT, 'bot'), LOG_DIR))
+    // No model in the config: the default (sonnet) and cheaper.
+    expect(p).toEqual(guardPolicy(join(ROOT, 'bot'), LOG_DIR, [], ['haiku', 'sonnet']))
     expect(guardPolicyFile()).toBe(join(LOCAL, 'workspaces', 'current', 'guard.json'))
     const s = readBotSettings()
     expect(s.disableAllHooks).toBe(false)

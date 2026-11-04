@@ -53,9 +53,12 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >=
 const modelOf = (v: unknown) => (typeof v === 'string' ? v.replace(/\[.*$/, '').trim() : '')
 
 // ---- incremental reading: complete lines only, split on the newline byte (never inside a UTF-8 character) ----
+// The reading yields to the event loop after every chunk, so a first long read never holds up the
+// app's other requests, /health above all (audit v0.5.0 CR-3).
 type Reader = { offset: number; carry: Buffer; lines: number }
 const CHUNK = 4 << 20
-function readNew(file: string, r: Reader, onLine: (line: string) => void): 'ok' | 'shrunk' | 'gone' {
+const yieldNow = () => new Promise<void>(resolve => setImmediate(resolve))
+async function readNew(file: string, r: Reader, onLine: (line: string) => void): Promise<'ok' | 'shrunk' | 'gone'> {
   let fd = -1
   try {
     fd = openSync(file, 'r')
@@ -76,6 +79,7 @@ function readNew(file: string, r: Reader, onLine: (line: string) => void): 'ok' 
         r.lines++
         onLine(line)
       }
+      await yieldNow()
     }
     return 'ok'
   } catch {
@@ -124,8 +128,9 @@ function takeCall(f: AuditFile, line: string): void {
 
 const fresh = (): Reader => ({ offset: 0, carry: Buffer.alloc(0), lines: 0 })
 
-// Every session file of every listed workspace written since `fromMs`, read up to now.
-function scanSessions(fromMs: number): SessionFile[] {
+// Every session file of every listed workspace written since `fromMs`, read up to now. A long
+// session keeps only the turns a report can still show (from `horizon`, MAX_DAYS back).
+async function scanSessions(fromMs: number, horizon: string): Promise<SessionFile[]> {
   const seen = new Set<string>()
   const { profiles } = workspaceProfiles()
   for (const [id, p] of Object.entries(profiles)) {
@@ -140,10 +145,11 @@ function scanSessions(fromMs: number): SessionFile[] {
       seen.add(file)
       let f = sessionFiles.get(file)
       if (!f || f.workspace !== id) sessionFiles.set(file, f = { ...fresh(), ids: new Set(), turns: [], bad: 0, workspace: id })
-      if (readNew(file, f, line => takeTurn(f!, line)) === 'shrunk') {
+      if (await readNew(file, f, line => takeTurn(f!, line)) === 'shrunk') {
         sessionFiles.set(file, f = { ...fresh(), ids: new Set(), turns: [], bad: 0, workspace: id })
-        readNew(file, f, line => takeTurn(f!, line))
+        await readNew(file, f, line => takeTurn(f!, line))
       }
+      if (f.turns.length && f.turns[0].day < horizon) f.turns = f.turns.filter(t => t.day >= horizon)
     }
   }
   for (const file of sessionFiles.keys()) if (!seen.has(file)) sessionFiles.delete(file)
@@ -152,7 +158,7 @@ function scanSessions(fromMs: number): SessionFile[] {
 
 // The audit files whose (UTC) date can hold a local day in the window.
 const AUDIT_FILE = /^audit-(\d{4}-\d{2}-\d{2})\.jsonl$/
-function scanAudit(fromDay: string): AuditFile[] {
+async function scanAudit(fromDay: string): Promise<AuditFile[]> {
   const seen = new Set<string>()
   let names: string[] = []
   try { names = readdirSync(LOG_DIR) } catch { names = [] }
@@ -164,13 +170,23 @@ function scanAudit(fromDay: string): AuditFile[] {
     seen.add(file)
     let f = auditFiles.get(file)
     if (!f) auditFiles.set(file, f = { ...fresh(), calls: [] })
-    if (readNew(file, f, line => takeCall(f!, line)) === 'shrunk') {
+    if (await readNew(file, f, line => takeCall(f!, line)) === 'shrunk') {
       auditFiles.set(file, f = { ...fresh(), calls: [] })
-      readNew(file, f, line => takeCall(f!, line))
+      await readNew(file, f, line => takeCall(f!, line))
     }
   }
   for (const file of auditFiles.keys()) if (!seen.has(file)) auditFiles.delete(file)
   return [...auditFiles.values()]
+}
+
+// One scan at a time: the readers above keep their place in each file across awaits. A report
+// that comes in meanwhile waits for the running scan, then reads only what was added since. The
+// chain goes on after a failed scan; that scan's own caller gets the error.
+let scanning: Promise<unknown> = Promise.resolve()
+function scanOnce<T>(run: () => Promise<T>): Promise<T> {
+  const next = scanning.then(run)
+  scanning = next.then(() => undefined, () => undefined)
+  return next
 }
 
 export type Bucket = {
@@ -190,7 +206,7 @@ function add(b: Bucket, t: Turn): void {
   else b.usd += usd
 }
 
-export function usageReport(daysWanted: unknown, now = new Date()) {
+export async function usageReport(daysWanted: unknown, now = new Date()) {
   // No value (the parameter left out) means the default, not 0.
   const n = daysWanted === null || daysWanted === undefined || daysWanted === '' ? NaN : Number(daysWanted)
   const days = Number.isInteger(n) ? Math.min(MAX_DAYS, Math.max(1, n)) : 14
@@ -199,8 +215,9 @@ export function usageReport(daysWanted: unknown, now = new Date()) {
   const from = dayList[0]
   const to = dayList[dayList.length - 1]
   const inRange = (d: string) => d >= from && d <= to
+  const horizon = dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (MAX_DAYS - 1)).toISOString())!
 
-  const files = scanSessions(start.getTime())
+  const { files, audit } = await scanOnce(async () => ({ files: await scanSessions(start.getTime(), horizon), audit: await scanAudit(from) }))
   const perDay = new Map(dayList.map(d => [d, { ...emptyBucket(), tools: 0, blocked: 0 }]))
   const totals = emptyBucket()
   const byWorkspace = new Map<string, Bucket>()
@@ -224,7 +241,7 @@ export function usageReport(daysWanted: unknown, now = new Date()) {
     }
   }
   const tools = new Map<string, number>()
-  for (const f of scanAudit(from)) {
+  for (const f of audit) {
     for (const c of f.calls) {
       if (!inRange(c.day)) continue
       const d = perDay.get(c.day)!
@@ -234,11 +251,11 @@ export function usageReport(daysWanted: unknown, now = new Date()) {
     }
   }
   const { profiles } = workspaceProfiles()
-  const round = (b: Bucket) => ({ ...b, usd: Math.round(b.usd * 1e6) / 1e6 })
+  const round = <B extends Bucket>(b: B) => ({ ...b, usd: Math.round(b.usd * 1e6) / 1e6 })
   return {
     days, from, to, priceSource: PRICE_SOURCE, prices: PRICES,
     totals: { ...round(totals), sessions: sessions.size },
-    perDay: dayList.map(day => ({ day, ...round(perDay.get(day)!), tools: perDay.get(day)!.tools, blocked: perDay.get(day)!.blocked })),
+    perDay: dayList.map(day => ({ day, ...round(perDay.get(day)!) })),
     byWorkspace: [...byWorkspace].map(([id, b]) => ({ id, label: profiles[id]?.label ?? id, ...round(b) })).sort((a, b) => b.turns - a.turns),
     byModel: [...byModel].map(([model, b]) => ({ model, priced: model in PRICES, ...round(b) })).sort((a, b) => b.turns - a.turns),
     topTools: [...tools].map(([tool, calls]) => ({ tool, calls })).sort((a, b) => b.calls - a.calls).slice(0, 10),

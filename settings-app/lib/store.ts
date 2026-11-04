@@ -4,12 +4,12 @@ import { dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { LEAVES, defaults } from './settings/leaves'
-import { SCHEMA_VERSION } from './settings/meta'
+import { SCHEMA_VERSION, newerLayout } from './settings/meta'
 import { Listen } from './settings/schema'
 import { EMAIL_RE } from './settings/schema/remote'
 import { badPattern } from './settings/schema/triggers'
 import { WORKSPACE_ID } from './settings/schema/workspace'
-import { guardPolicy, hookCommands } from './project'
+import { guardPolicy, hookCommands, subagentModels } from './project'
 export { EMAIL_RE }
 
 // SETTINGS_ROOT points a test instance at a copy of the data; code and the helper script always
@@ -204,7 +204,7 @@ export function readConfig(): Config {
 // A file written by a newer app version may hold keys this code would drop or misread on the
 // way back: it stays as it is until this app is updated (lib/settings/migrations.ts).
 export function assertConfigWritable(raw: { $schemaVersion?: unknown }): void {
-  if (Number(raw.$schemaVersion) > SCHEMA_VERSION) {
+  if (newerLayout(raw.$schemaVersion)) {
     throw new HttpError(409, `bot.config.json มาจากแอปเวอร์ชันใหม่กว่า (layout v${raw.$schemaVersion} > v${SCHEMA_VERSION}) จึงเปิดแบบอ่านอย่างเดียว อัปเดตแอปก่อนแก้ค่า`)
   }
 }
@@ -460,7 +460,7 @@ export const hookCommand = (key: keyof typeof HOOKS, id?: string) => hookCommand
 // every tool (fail closed), so the order only matters for the bot's first call after a change.
 export function writeGuardPolicy(id?: string, home: string = botDir()): void {
   mkdirSync(LOG_DIR, { recursive: true })
-  writeJson(guardPolicyFile(id), guardPolicy(home, LOG_DIR))
+  writeJson(guardPolicyFile(id), guardPolicy(home, LOG_DIR, [], subagentModels(readConfig().model)))
 }
 // Our hook entries for one workspace's settings.json (the guard always; the others as chosen).
 export function hookEntries(choice: Record<string, boolean>, id?: string): Record<string, any[]> {
