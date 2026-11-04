@@ -37,11 +37,12 @@
 | ชุด | ผล |
 |---|---|
 | guard | 50/50 |
-| bun test settings (ใหม่) | 88/88 |
+| bun test settings (ใหม่) | 90/90 |
 | settings-api (ใหม่) | 24/24 |
 | staging | 22/22 |
 | oauth | 11/11 |
 | funnel | 17/17 |
 | API บน staging | 50/51 (ข้อ lookup owner ต้องใช้ token จริง) |
-| http (ใหม่) | 49/49 |
-| restart-check | True ทุกบรรทัด ไม่มี DM (deploy 5 ครั้ง) |
+| http (ใหม่) | 64/64 |
+| shutdown (ใหม่) | 7/7 |
+| restart-check | True ทุกบรรทัด ไม่มี DM (deploy 6 ครั้ง) |

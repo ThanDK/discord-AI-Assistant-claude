@@ -225,6 +225,7 @@
    - ทดสอบ: API + ตรวจด้วยมือบน staging (บันทึกว่าไม่ได้ทำอัตโนมัติ)
 2. **ตรวจ `onFailure: "block"`** (ข้อ B.1 ด้านล่าง) ยังไม่ได้ทำ
 3. **audit v0.5** (`docs/review/v0.5-audit/`, session อื่น, snapshot `fba9d88` = ก่อน P2 เลขบรรทัดใน `server.ts` เลื่อนแล้ว; `REPORT.md` ยังไม่มี ณ ตอนบันทึก)
+   - **REPORT.md กลุ่ม 1 ในไฟล์แอป/ps1 แก้แล้วใน `df91f2d`** (R-2, R-4, R-5, R-11, R-21 ส่วน ps1; ตาราง VERSIONS.md) · ยังเหลือ: guard R-3/R-7/R-34 และ `.cmd` R-21 (รอ owner มอบหมาย), R-6 ผูกลิงก์ `/auth/dm` กับ browser (ต้องคุยเรื่องแอป Discord บนมือถือก่อน), R-5 (ข) · **การเปิดบอตจริงครั้งแรกหลัง R-2 คือการตรวจสุดท้าย (ถาม owner ก่อน)**
    - **แก้แล้วใน `d00946a`** (ตาราง: VERSIONS.md "แก้ตาม audit v0.5"): F-2, A-2 (ส่วน JSON เสีย), E-4, E-5, E-8, pre-check สิทธิ์ของ `Start-Funnel`, E-2/E-3 · ก่อนหน้า: A-7 บางส่วน (COOP/CORP), C-10 (เฉพาะ `bun install`), D-20 (`__proto__`)
    - **ยกไปทำต่อ (อยู่ในหรือติดกับโค้ดที่ P2/S1 แตะ เรียงตามความสำคัญ)**
      1. **A-1 (medium):** map `pending` ของ OAuth ใน `oauth.ts` ร่วมกันทุก client (เต็มที่ 200) → คนนอก ~10 IP ล็อกการ login ผ่าน Funnel ได้ ซึ่งตอนนี้เป็นทางเข้าเดียวจากข้างนอก · ทางแก้ที่ audit เสนอ: transaction แบบ stateless ใน cookie `oauth_tx` (seal ด้วย AES-GCM)
@@ -408,7 +409,7 @@ owner อยากสลับ session หลักของบอตระห�
 
 ```powershell
 bun tests/guard-test.ts                 # 50/50
-bun test ./tests/settings/              # 88/88 (schema-lint, defaults, migration, service, notices, log retention) บนโฟลเดอร์ชั่วคราว ไม่แตะไฟล์จริง
+bun test ./tests/settings/              # 90/90 (schema-lint, defaults, migration, service, notices, log retention) บนโฟลเดอร์ชั่วคราว ไม่แตะไฟล์จริง
 tests\staging.ps1 setup                 # คัดลอกข้อมูลไป tests/staging (ไม่มี token/key/sessions)
 tests\staging.ps1 start                 # staging บน 7979 (+ public 7980), SETTINGS_SAFE=1
 tests\settings-api-test.ps1             # 24/24 (รันก่อนชุดอื่น: ตรวจ migration ของสำเนาจริง)
@@ -416,7 +417,9 @@ tests\staging-test.ps1                  # 22/22
 tests\oauth-test.ps1                    # 11/11
 tests\funnel-test.ps1                   # 17/17
 tests\local-api-test.ps1                # 50/51 บน staging (ข้อ lookup owner ต้องใช้ token บอตจริง = ปกติ)
-tests\http-test.ps1                     # 49/49 (header, %0A, ลำดับ 401/403/404, body limit, body เสีย, prototype key)
+tests\http-test.ps1                     # 64/64 (header, %0A, 401/403/404, body limit, body เสีย/ขาดช่อง, ผู้อนุมัติ, prototype key)
+tests\shutdown-test.ps1                 # 7/7 รันท้ายสุด (ปิด/เปิด staging เอง): หน้าต่างฟังถูกปิดก่อนแอปหยุด
+.\discord-bot.ps1 env-check             # ชื่อ env ที่บอต/แอปได้รับ (ไม่มีค่า): ต้องไม่มี CLAUDE*, ANTHROPIC_*, GUARD_*
 tests\staging.ps1 stop                  # ต้องหยุดก่อน deploy: staging ใช้ path server.ts เดียวกับของจริง
 tests\restart-check.ps1                 # deploy: รีสตาร์ตแอปจริง, ต้องได้ True ทุกบรรทัด, ไม่มี DM (ตรวจ Cloudflare/Funnel ตามที่เปิดอยู่)
 ```

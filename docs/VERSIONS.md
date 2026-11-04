@@ -79,6 +79,18 @@
 
 ผลรวม: bun 85/85, http 49/49, staging 22/22, oauth 11/11, funnel 17/17, settings-api 24/24, API 50/51, guard 50/50, restart-check True ทุกบรรทัด
 
+### แก้ตาม REPORT.md กลุ่ม 1 ในไฟล์ของแอปและ ps1 (`df91f2d`)
+
+| ข้อ | แก้อย่างไร | ทดสอบ |
+|---|---|---|
+| R-2 env ของบอต | allowlist เดียว `settings-app/lib/child-env.json` ใช้ทั้ง `script.ts` (แอป → ps1) และ ps1 (→ claude, แอป, `claude auth status`) ผ่าน `ProcessStartInfo` ที่ล้าง env · หน้าต่างใหม่ใช้ PowerShell ตัวกลางที่มี env สะอาดสั่ง Start-Process · เลิก assign `$env:` · ปฏิเสธถ้า `authMethod` ไม่ใช่ `claude.ai` · คำสั่งใหม่ `env-check` | parent ที่มี `ANTHROPIC_API_KEY`, `CLAUDE_CODE_SIMPLE`, `GUARD_NO_LOG`, `DISCORD_STATE_DIR` + env ของ session Claude Code: ไม่มีตัวไหนหลุด (ส่งแค่ 37 ชื่อ), Path ของ parent ไม่เปลี่ยน, claude ยัง login ด้วย claude.ai · bun: allowlist · **ยังไม่ได้เปิดบอตจริง** (ส่ง DM ต้องถามก่อน) |
+| R-4 ผู้อนุมัติ | บันทึกผู้ใช้ต้องมี `dm: true` จริงจึงเข้ารายชื่อ DM · จับคู่ได้ viewer เป็นค่าเริ่มต้น API คืน `role` + `approver: true` · หน้าเว็บยืนยันด้วยข้อความจาก server (ชื่อ, @username, ID, โหมดอนุมัติ, "ได้ปุ่มเหมือน owner") แบบ danger เว้นแต่ dontAsk · ผู้ใช้ใหม่ในหน้าเว็บเริ่มที่ DM ปิด | http-test 4 ข้อ + bun (`pairingConfirm`) |
+| R-5 หน้าต่างฟัง | `settings-stop` ขอ `POST /internal/shutdown` (local + key) ก่อน: คืน `requireMention` แต่เก็บ window ไว้ เริ่มใหม่แล้วเปิดต่อ · `notifyOwners('paired')` มี `.catch` | `tests/shutdown-test.ps1` 7/7 (รวม `listen.json` เสียแล้วแอปยังขึ้น) |
+| R-11 ส่วนที่สอง | route ของการ์ดเดิมต้องมีช่องที่การ์ดส่งเสมอ (zod ต่อ route) `{}` = 400 · `{}` ไป `/api/funnel` ไม่ปิด Funnel, ไป `/api/oauth` ไม่ลบที่อยู่ | http-test 11 ข้อ |
+| R-21 (ส่วน ps1) | ทางลัดเปิดเครื่องใช้ path เต็มของ PowerShell จาก `[Environment]::SystemDirectory` | parse + review |
+
+ผลรวม: bun 90/90, http 64/64, shutdown 7/7, staging 22/22, oauth 11/11, funnel 17/17, settings-api 24/24, API 50/51, `scripts/ci/checks.ps1` 5/5, restart-check True ทุกบรรทัด (deploy นี้เปิดแอปผ่าน env สะอาดเป็นครั้งแรก) · ยังไม่ทำ: guard (R-3, R-7, R-34) และ `.cmd` (R-21) รอ owner มอบหมาย, ผูกลิงก์ `/auth/dm` กับ browser (R-6 ส่วนท้าย: เสี่ยงทำให้ login จากแอป Discord บนมือถือใช้ไม่ได้ ต้องคุยก่อน), R-5 (ข) ลำดับตอนเริ่ม + โหมดอ่านอย่างเดียว
+
 ### owner อนุมัติ ADR-002 + อายุเก็บ audit log 90 วัน
 
 - owner ตอบ "Accept all" ต่อคำแนะนำทั้ง 6 ข้อ (2026-11-04) บันทึกใน ADR-002 หัวข้อ "การตัดสินใจของ owner"

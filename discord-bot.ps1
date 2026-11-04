@@ -115,18 +115,20 @@ function Invoke-Clean([string]$Exe, [string]$Arguments) {
 # already has the clean one runs Start-Process; the launch spec it reads is removed first.
 function Start-Clean([string]$Exe, [string[]]$ArgumentList, [string]$Dir, [string]$WindowStyle = 'Normal') {
   $ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
-  $inner = '$s = $env:CLEAN_LAUNCH | ConvertFrom-Json; Remove-Item Env:CLEAN_LAUNCH; ' +
+  $inner = '$ProgressPreference = ''SilentlyContinue''; $s = $env:CLEAN_LAUNCH | ConvertFrom-Json; Remove-Item Env:CLEAN_LAUNCH; ' +
     '$a = @{ FilePath = $s.exe; WorkingDirectory = $s.dir; WindowStyle = $s.style; PassThru = $true }; ' +
     'if (@($s.args).Count) { $a.ArgumentList = [string[]]@($s.args) }; (Start-Process @a).Id'
   $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($inner))
   $psi = New-CleanStartInfo $ps "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc" $Dir
   $psi.Environment['CLEAN_LAUNCH'] = ConvertTo-Json -Compress -InputObject @{ exe = $Exe; args = @($ArgumentList); dir = $Dir; style = $WindowStyle }
   $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
   $psi.CreateNoWindow = $true
   $p = [Diagnostics.Process]::Start($psi)
+  $err = $p.StandardError.ReadToEndAsync()
   $out = $p.StandardOutput.ReadToEnd()
   $p.WaitForExit()
-  if ($p.ExitCode -ne 0) { throw "Could not start $Exe (exit code $($p.ExitCode))." }
+  if ($p.ExitCode -ne 0) { throw "Could not start $Exe (exit code $($p.ExitCode)): $($err.Result.Trim())" }
   [int](@($out.Trim() -split "`r?`n")[-1])
 }
 
