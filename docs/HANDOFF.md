@@ -433,6 +433,7 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 | คลิกใน browser pane แล้วไปโดนเมนูข้าง ๆ, screenshot หมดเวลา (2026-11-05) | pane ถูกซ่อน: viewport เหลือ 384×216 | ตรวจด้วย `get_page_text`/`read_page` และสั่งผ่าน element (click ของ `data-action` ใน javascript) หรือขอให้ owner เปิด pane ก่อนถ่ายภาพ |
 | ตัวรันเทสต์ค้างที่ `tests\staging.ps1 start` (2026-11-05) | ใช้ `& powershell.exe ... > log` ซึ่งอ่าน output ผ่าน pipe แล้ว bun ของ staging ถือ pipe นั้นไว้ (กับดักเดียวกับข้อ deploy ค้าง) | รันแต่ละชุดด้วย `Start-Process -RedirectStandardOutput <ไฟล์>` (handle ของไฟล์ ไม่ใช่ pipe) อย่างตัวรันใน §7 |
 | ข้อเทสต์เดิมล้มหลังแก้ตาม audit โดยตั้งใจ (2026-11-04, switch-test 44/46) | เทสต์ล็อกพฤติกรรมเดิมไว้ (ช่วงเงียบหายทันทีหลังสลับ) ที่ CR-1 เปลี่ยน | ก่อนแก้พฤติกรรม grep หาเทสต์ทุกภาษาที่ล็อกไว้ (`tests\*.ps1` ด้วย ไม่ใช่แค่ unit) แล้วแก้พร้อมกัน |
+| `guard-test` ล้ม 6 ข้อ `policy: ...` (block แทน allow) เมื่อ checkout อยู่ใต้ `AppData` เช่น worktree ใน `%TEMP%` (2026-11-05) | เทสต์ใช้ `bot\` ของ checkout เป็น home ของ policy และ guard ปฏิเสธ home ใต้ AppData โดยตั้งใจ (1.2) | ตรวจ commit ใน checkout ที่อยู่นอก AppData (เช่นใต้ `%USERPROFILE%` หรือ `C:\`) ไม่ใช่บั๊กของ guard |
 
 ## 10. คำถามที่ยังไม่ได้ตรวจ (อย่าเดา ตรวจจากเอกสารทางการหรือของจริง)
 
