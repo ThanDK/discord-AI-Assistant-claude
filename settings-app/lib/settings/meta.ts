@@ -44,6 +44,9 @@ export type Meta = {
   confirm?: string // Thai text shown before a high-risk change
   tightenOnly?: boolean // the maximum is today's value: it can only be made stricter
   locked?: string // shown read-only here; the reason, in Thai
+  // No field on the page (ADR-002, owner ANKIDUN 2026-11-05: only what an owner decides in normal
+  // use). Its default, validation, the API and the file it is stored in work like any setting's.
+  internal?: boolean
   since: string
 }
 

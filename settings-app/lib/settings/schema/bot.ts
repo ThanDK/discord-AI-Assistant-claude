@@ -16,7 +16,7 @@ const COST_CONFIRM = 'ค่านี้กินโควตามากกว�
 export const Bot = z.object({
   model: z.enum(MODELS).default('sonnet').meta(m({
     title: 'โมเดล', description: 'โมเดลที่ session หลักของบอตใช้ (มีผลเมื่อเริ่มบอตใหม่)',
-    scope: 'workspace', restart: 'bot', risk: 'medium', store: 'config', at: 'model', legacy: true, since: '0.1.0',
+    scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'model', legacy: true, since: '0.1.0',
     options: {
       sonnet: { label: 'Sonnet', help: 'สมดุลระหว่างความเร็วกับความฉลาด · กินโควตา 1× (แนะนำ)', cost: 1 },
       haiku: { label: 'Haiku', help: 'เร็วและประหยัดที่สุด · ประมาณ 1/20 ของ Sonnet (เมื่อ context ไม่เกิน 100K token · เกินแล้วประมาณ 1/4)', cost: 0.05 },
@@ -26,7 +26,7 @@ export const Bot = z.object({
   })),
   effort: z.enum(EFFORTS).default('medium').meta(m({
     title: 'ระดับความคิด', description: 'ยิ่งสูงยิ่งคิดนานและกินโควตามากขึ้น (มีผลเมื่อเริ่มบอตใหม่)',
-    scope: 'workspace', restart: 'bot', risk: 'medium', store: 'config', at: 'effort', legacy: true, since: '0.1.0',
+    scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'effort', legacy: true, since: '0.1.0',
     options: {
       low: { label: 'ต่ำ', rank: 1 }, medium: { label: 'กลาง', rank: 2 }, high: { label: 'สูง', rank: 3 },
       xhigh: { label: 'สูงมาก', rank: 4, risk: 'high', confirm: COST_CONFIRM },
@@ -35,7 +35,7 @@ export const Bot = z.object({
   })),
   permissionMode: z.enum(PERMISSION_MODES).default('manual').meta(m({
     title: 'โหมดอนุมัติ', description: 'บอตทำอะไรได้เองเมื่อเจอเครื่องมือที่ไม่ได้อนุญาตไว้ (มีผลเมื่อเริ่มบอตใหม่)',
-    scope: 'workspace', restart: 'bot', risk: 'medium', store: 'config', at: 'permissionMode', legacy: true, since: '0.1.0',
+    scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'permissionMode', legacy: true, since: '0.1.0',
     options: {
       manual: { label: 'ถามก่อนทุกครั้ง', help: 'ส่งปุ่มอนุญาต/ปฏิเสธไปที่ DM ของทุกคนที่คุยกับบอตทาง DM ได้ · คำสั่ง shell นอกกฎถูก hook กันไว้เสมอ' },
       dontAsk: { label: 'ทำเฉพาะที่อนุญาต', help: 'ไม่ถามเลย อะไรนอกรายการอนุญาตถูกปฏิเสธทันที' },
@@ -44,14 +44,14 @@ export const Bot = z.object({
   })),
   sessionName: z.string().regex(SESSION_NAME, { error: 'ชื่อเซสชันใช้ได้เฉพาะ A-Z, 0-9, . _ - (ไม่เกิน 40 ตัว)' }).default('discord-coordinator').meta(m({
     title: 'ชื่อเซสชัน', description: 'ชื่อที่ Claude Code แสดงสำหรับ session ของบอต',
-    scope: 'workspace', restart: 'bot', risk: 'low', store: 'config', at: 'sessionName', legacy: true, since: '0.1.0',
+    scope: 'app', restart: 'bot', risk: 'low', store: 'config', at: 'sessionName', legacy: true, internal: true, since: '0.1.0',
   })),
   // W2 (ROADMAP 1.4): applies when the app starts the bot (the bot card, a workspace switch).
   // A start from start-bot.cmd or at Windows sign-in is always fresh. Resumed only by the session
   // file's path inside that workspace's own folder (lib/botctl.ts resumeCandidate).
   resumePolicy: z.enum(['fresh', 'auto']).default('fresh').meta(m({
-    title: 'ทำต่อจาก session เดิม', description: 'เมื่อแอปเปิดบอตหรือสลับ workspace: เริ่ม session ใหม่ หรือทำต่อจาก session ล่าสุดของ workspace นั้น (เฉพาะเมื่อยังใหม่และ context ไม่ใหญ่เกินค่าด้านล่าง) · การเปิดจาก start-bot.cmd หรือตอนเปิดคอมเริ่มใหม่เสมอ',
-    scope: 'workspace', restart: 'live', risk: 'low', store: 'config', since: '0.5.0',
+    title: 'ทำต่อจาก session เดิม', description: 'เมื่อแอปเปิดบอตหรือสลับ workspace: เริ่ม session ใหม่ หรือทำต่อจาก session ล่าสุดของ workspace นั้น (เฉพาะเมื่อยังใหม่และ context ไม่ใหญ่เกินไป) · การเปิดจาก start-bot.cmd หรือตอนเปิดคอมเริ่มใหม่เสมอ',
+    scope: 'app', restart: 'live', risk: 'low', store: 'config', since: '0.5.0',
     // Resuming carries the old context into every message, so turning it on is confirmed first
     // (audit v0.5.0 contracts-4); going back to fresh is a downgrade.
     options: {
@@ -64,11 +64,11 @@ export const Bot = z.object({
   })),
   resumeMaxAgeHours: z.int().min(1).max(168).default(24).meta(m({
     title: 'ทำต่อได้ถ้า session ล่าสุดเก่าไม่เกิน', description: 'นับจากครั้งสุดท้ายที่ session นั้นถูกเขียน · ใช้เมื่อเลือก "ทำต่อถ้าเพิ่งใช้"',
-    scope: 'workspace', restart: 'live', risk: 'low', store: 'config', unit: 'ชั่วโมง', since: '0.5.0',
+    scope: 'app', restart: 'live', risk: 'low', store: 'config', unit: 'ชั่วโมง', internal: true, since: '0.5.0',
   })),
   resumeMaxContextTokens: z.int().min(10_000).max(200_000).default(60_000).meta(m({
     title: 'ทำต่อได้ถ้า context ไม่เกิน', description: 'ขนาด context ของคำตอบล่าสุดใน session นั้น · ใหญ่กว่านี้เริ่มใหม่ (ทุกข้อความต้องส่ง context ทั้งหมดไปด้วย) · ใช้เมื่อเลือก "ทำต่อถ้าเพิ่งใช้"',
-    scope: 'workspace', restart: 'live', risk: 'medium', store: 'config', unit: 'token', since: '0.5.0',
+    scope: 'app', restart: 'live', risk: 'medium', store: 'config', unit: 'token', internal: true, since: '0.5.0',
   })),
   autoStartBot: z.boolean().default(false).meta(m({
     title: 'เปิดบอตเองเมื่อเปิดคอม', description: 'เมื่อแอปเริ่มพร้อม Windows ให้เปิดบอตด้วย (การเปิดบอตส่ง DM "ออนไลน์" ถึง owner)',

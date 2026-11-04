@@ -18,12 +18,12 @@ export const Profile = z.looseObject({
 export const Workspace = z.object({
   profiles: z.record(z.string().regex(WORKSPACE_ID), Profile).default({}).meta(m({
     title: 'Workspace ทั้งหมด', description: 'แต่ละ workspace = โฟลเดอร์ของบอต + ค่าของตัวเอง',
-    scope: 'app', restart: 'bot', risk: 'high', store: 'config', at: 'workspaces', since: '0.5.0',
+    scope: 'app', restart: 'bot', risk: 'high', store: 'config', at: 'workspaces', internal: true, since: '0.5.0',
     locked: 'สร้างและแก้ที่หน้า Workspace',
   })),
   active: z.string().regex(WORKSPACE_ID).default('coordinator').meta(m({
     title: 'Workspace ที่ใช้อยู่', description: 'session หลักของบอตทำงานใน workspace นี้',
-    scope: 'app', restart: 'bot', risk: 'high', store: 'config', at: 'activeWorkspace', since: '0.5.0',
+    scope: 'app', restart: 'bot', risk: 'high', store: 'config', at: 'activeWorkspace', internal: true, since: '0.5.0',
     locked: 'สลับที่หน้า Workspace (หยุดบอต → สร้างไฟล์ → เริ่มใหม่ ย้อนกลับเองถ้าไม่สำเร็จ)',
   })),
 })

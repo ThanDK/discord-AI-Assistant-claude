@@ -4,12 +4,12 @@ import { z } from 'zod'
 import { m } from '../meta'
 
 const seconds = (min: number, max: number, def: number, title: string, description: string, unit = 'วินาที') =>
-  z.int().min(min).max(max).default(def).meta(m({ title, description, scope: 'app', restart: 'live', risk: 'low', store: 'config', unit, since: '0.5.0' }))
+  z.int().min(min).max(max).default(def).meta(m({ title, description, scope: 'app', restart: 'live', risk: 'low', store: 'config', unit, internal: true, since: '0.5.0' }))
 
 export const System = z.object({
   settingsPort: z.int().min(1024).max(65535).default(7878).meta(m({
     title: 'พอร์ตของแอปตั้งค่า', description: 'แอปฟังที่ 127.0.0.1:<พอร์ต> (Funnel ใช้พอร์ตถัดไป)',
-    scope: 'app', restart: 'app', risk: 'critical', store: 'config', at: 'settingsPort', legacy: true, since: '0.1.0',
+    scope: 'app', restart: 'app', risk: 'critical', store: 'config', at: 'settingsPort', legacy: true, internal: true, since: '0.1.0',
     // hooks/notify.ts still calls 7878 and the Discord redirect URI holds the port (catalogue B5.1).
     locked: 'แก้ได้หลังเฟส S3 เมื่อ hook แจ้งเตือนและ redirect ของ Discord อ่านพอร์ตจากที่เดียวกัน',
   })),

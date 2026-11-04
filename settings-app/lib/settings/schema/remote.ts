@@ -38,7 +38,7 @@ export const Remote = z.object({
     if (why) ctx.addIssue({ code: 'custom', message: why })
   }).default('').meta(m({
     title: 'ที่อยู่สำหรับ Login with Discord', description: 'https ที่ลงทะเบียนเป็น redirect ใน Discord Developer Portal (เปิด Funnel แล้วแอปตั้งให้เอง) · ที่อยู่ Quick Tunnel ใช้ไม่ได้ · เว้นว่าง = ปุ่ม "เข้าสู่ระบบด้วย Discord" ใช้ได้เฉพาะบนคอมนี้ และทาง Funnel จะใช้ไม่ได้ (ถ้ากำลังเข้าทาง Funnel จะหลุดทันที)',
-    scope: 'app', restart: 'live', risk: 'high', store: 'config', at: 'oauthBaseUrl', emptyUnset: true, since: '0.5.0',
+    scope: 'app', restart: 'live', risk: 'high', store: 'config', at: 'oauthBaseUrl', emptyUnset: true, internal: true, since: '0.5.0',
     confirm: 'ที่อยู่นี้คือทางเข้าจากอินเทอร์เน็ตของ Login with Discord ยืนยันหรือไม่',
   })),
 })

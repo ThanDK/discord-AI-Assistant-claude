@@ -50,10 +50,12 @@ export function createStore() {
       emit(null)
     },
 
+    // Every setting, the internal ones too: the overview's checks read them.
     leaves: () => leaves,
     leaf: path => byPath.get(path),
     groups: () => groupsOf(info, leaves),
-    leavesIn: group => leaves.filter(l => l.group === group),
+    // The fields a group's card shows: an internal setting has none.
+    leavesIn: group => leaves.filter(l => l.group === group && !l.meta.internal),
 
     saved: path => getAt(base, path),
     defaultOf: path => getAt(info?.defaults, path),

@@ -105,6 +105,6 @@ export const Triggers = z.object({
     })
     .default([]).meta(m({
       title: 'regex เพิ่มเติม', description: 'สำหรับผู้ใช้ขั้นสูง: รูปแบบ regex (ไม่สนตัวพิมพ์) ที่ปลุกบอต',
-      scope: 'app', restart: 'live', risk: 'medium', store: 'config', at: 'triggers.custom', widget: 'regex-list', since: '0.2.0',
+      scope: 'app', restart: 'live', risk: 'medium', store: 'config', at: 'triggers.custom', widget: 'regex-list', internal: true, since: '0.2.0',
     })),
 })

@@ -82,22 +82,53 @@ test('an invalid stored value can be repaired: saving the default or a reset wri
 })
 
 test('a save into a section the file still holds wrongly is refused and lists the stored field', () => {
-  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), listen: { pollSeconds: 10, activeMax: 10 } }))
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt-5' }))
   const before = readFileSync(CONFIG, 'utf8')
-  const e = fails(() => applyChanges([{ path: 'listen.pollSeconds', from: 10, to: 5 }], LOCAL))
+  const e = fails(() => applyChanges([{ path: 'bot.effort', from: 'medium', to: 'high' }], LOCAL))
   expect(e.status).toBe(400)
-  expect((e.extra!.issues as { path: string }[]).map(i => i.path)).toEqual(['listen.activeDefault'])
+  expect((e.extra!.issues as { path: string }[]).map(i => i.path)).toEqual(['bot.model'])
   expect(e.message).toContain('ค่าในไฟล์ไม่ถูกต้อง')
   expect(readFileSync(CONFIG, 'utf8')).toBe(before)
   // Fixed in the same save: written, and the next read shows exactly what was saved.
-  applyChanges([{ path: 'listen.pollSeconds', from: 10, to: 5 }, { path: 'listen.activeDefault', from: 10, to: 10 }], LOCAL)
-  expect(file(CONFIG).listen).toEqual({ pollSeconds: 5, activeMax: 10, activeDefault: 10 })
-  expect(readSettings().values.listen).toEqual({ pollSeconds: 5, activeDefault: 10, activeMax: 10 })
+  applyChanges([{ path: 'bot.effort', from: 'medium', to: 'high' }, { path: 'bot.model', from: 'sonnet', to: 'sonnet' }], LOCAL)
+  expect([file(CONFIG).model, file(CONFIG).effort]).toEqual(['sonnet', 'high'])
+  expect(readSettings().values.bot.effort).toBe('high')
   expect(readSettings().invalid).toEqual([])
   // A bad stored value in another section does not block this one.
   writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt-5' }))
   expect(applyChanges([{ path: 'listen.pollSeconds', from: 3, to: 5 }], LOCAL).length).toBe(1)
   expect(file(CONFIG).model).toBe('gpt-5')
+})
+
+test('an internal setting the file holds wrongly has no field to fix it in, so it holds up no other save', () => {
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), bot: { resumeMaxAgeHours: 9999 } }))
+  expect(readSettings().invalid.map(i => i.path)).toEqual(['bot.resumeMaxAgeHours'])
+  expect(applyChanges([{ path: 'bot.effort', from: 'medium', to: 'high' }], LOCAL).map(a => a.path)).toEqual(['bot.effort'])
+  expect(file(CONFIG).effort).toBe('high')
+  // Left as it was, still repaired on every read and still reported.
+  expect(file(CONFIG).bot.resumeMaxAgeHours).toBe(9999)
+  expect(readSettings().values.bot.resumeMaxAgeHours).toBe(24)
+  expect(readSettings().invalid.map(i => i.path)).toEqual(['bot.resumeMaxAgeHours'])
+  // Set on purpose through the API, the same value is refused as before; a good one fixes it.
+  expect(fails(() => applyChanges([{ path: 'bot.resumeMaxAgeHours', from: 24, to: 9999 }], LOCAL)).status).toBe(400)
+  applyChanges([{ path: 'bot.resumeMaxAgeHours', from: 24, to: 12 }], LOCAL)
+  expect(readSettings().invalid).toEqual([])
+})
+
+test('the debug switch still saves when another setting of its section is wrong in the file', () => {
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), logs: { devlogMaxMb: 9999 } }))
+  expect(applyChanges([{ path: 'logs.debug', from: false, to: true }], { ...LOCAL, confirm: ['logs.debug'] }).length).toBe(1)
+  expect(file(CONFIG).logs).toEqual({ devlogMaxMb: 9999, debug: true })
+})
+
+test('a rule across internal settings: a wrong stored pair holds up nothing, a save that breaks it is refused', () => {
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), listen: { pollSeconds: 10, activeMax: 10 } })) // default start 15 > 10
+  expect(applyChanges([{ path: 'listen.pollSeconds', from: 10, to: 5 }], LOCAL).length).toBe(1)
+  expect(readSettings().invalid.map(i => i.path)).toEqual(['listen.activeDefault'])
+  writeFileSync(CONFIG, JSON.stringify(baseConfig()))
+  const e = fails(() => applyChanges([{ path: 'listen.activeMax', from: 120, to: 5 }], LOCAL))
+  expect(e.status).toBe(400)
+  expect((e.extra!.issues as { path: string }[]).map(i => i.path)).toEqual(['listen.activeDefault'])
 })
 
 test('writes only the changed key, in its own file, and keeps everything else', () => {

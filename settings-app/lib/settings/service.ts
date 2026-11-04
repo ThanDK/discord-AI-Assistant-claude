@@ -238,11 +238,14 @@ function prepare(changes: Change[], seen: Set<string>, opts: ApplyOptions): { st
 
   // Validate what will be on disk. A value the files hold wrongly in a section this save touches
   // is refused too (and listed), so the owner fixes it in the same save instead of seeing a
-  // "saved" that the next read repairs away again (audit SETTINGS-3).
+  // "saved" that the next read repairs away again (audit SETTINGS-3). An internal setting has no
+  // field to fix it in: its stored value never holds up a save of another setting, the next read
+  // still repairs it, and the overview names it.
   const after = read(next)
   const sections = new Set(changes.map(c => c.path.split('.')[0]))
+  const storedInternal = (i: Invalid) => !seen.has(i.path) && !!LEAF.get(i.path)?.meta.internal && cur.invalid.some(x => x.path === i.path)
   const issues = after.invalid
-    .filter(i => !i.path || sections.has(i.path.split('.')[0]))
+    .filter(i => !i.path || (sections.has(i.path.split('.')[0]) && !storedInternal(i)))
     .sort((a, b) => Number(!seen.has(a.path)) - Number(!seen.has(b.path))) // the fields this save sets first
   if (issues.length) {
     const first = issues[0]

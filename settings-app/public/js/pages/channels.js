@@ -122,9 +122,7 @@ export function render() {
   ${simulatorCard()}
   <div class="card"><details class="advanced card-details"><summary><b>ตัวอย่างการตั้งค่าตามการใช้งาน</b></summary>
     <div class="usecases">${USE_CASES.map(([title, how]) => html`<div class="usecase"><b>${title}</b><span>${how}</span></div>`)}</div>
-  </details></div>
-  ${renderGroup(store, 'listen')}
-  ${renderGroup(store, 'delivery')}`
+  </details></div>`
 }
 
 export function mount() { simulate() }

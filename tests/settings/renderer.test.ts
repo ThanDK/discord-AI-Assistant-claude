@@ -96,15 +96,54 @@ describe('every setting in the schema renders', () => {
   })
   test('a group card holds its fields; a disabled reason shows under the field', () => {
     const s = store()
-    const out = frag(renderGroup(s, 'remote', { disabled: { 'remote.oauthBaseUrl': 'Funnel เปิดอยู่' } }))
-    for (const p of ['remote.enabled', 'remote.emails', 'remote.oauthBaseUrl']) expect(out).toContain(`data-field-wrap="${p}"`)
-    expect(out).toContain('Funnel เปิดอยู่')
+    const out = frag(renderGroup(s, 'remote', { disabled: { 'remote.emails': 'แก้ตอนนี้ไม่ได้' } }))
+    for (const p of ['remote.enabled', 'remote.emails']) expect(out).toContain(`data-field-wrap="${p}"`)
+    expect(out).toContain('แก้ตอนนี้ไม่ได้')
     expect(out).toContain('data-disabled=')
     expect(frag(renderLocked(info().locked))).toContain(info().locked[0].reason)
   })
   test('a value the file holds that failed validation is shown on its field', () => {
     const s = store({ invalid: [{ path: 'triggers.custom', message: 'regex ไม่ถูกต้อง: ..' }] })
     expect(field(s, 'triggers.custom')).toContain('ค่าในไฟล์ไม่ถูกต้อง')
+  })
+})
+
+// ANKIDUN's decision (ADR-002, 2026-11-05): a field is on the page only when an owner decides it
+// in normal use. Changing this list is a deliberate decision, not a side effect of a new setting.
+const FIELDS = [
+  'access.dmPolicy', 'bot.autoStartBot', 'bot.effort', 'bot.model', 'bot.permissionMode', 'bot.resumePolicy',
+  'director.memoryRepo', 'director.workers', 'logs.debug', 'notify.offline', 'notify.online', 'notify.url',
+  'remote.emails', 'remote.enabled', 'triggers.bang', 'triggers.keywords', 'triggers.slash',
+]
+
+describe('which settings have a field on the page', () => {
+  const internal = LEAVES.filter(l => l.meta.internal)
+  test('exactly the 17 agreed settings', () => {
+    expect(LEAVES.filter(l => !l.meta.internal).map(l => l.path).sort()).toEqual(FIELDS)
+    expect(internal.length).toBe(34)
+  })
+  test('the group cards show those and nothing else', () => {
+    const s = store()
+    expect(s.groups().flatMap((g: any) => s.leavesIn(g.id).map((l: any) => l.path)).sort()).toEqual(FIELDS)
+    expect(frag(renderGroup(s, 'remote'))).not.toContain('remote.oauthBaseUrl')
+    for (const g of ['security', 'system', 'listen', 'delivery', 'workspace']) expect(frag(renderGroup(s, g))).toBe('')
+  })
+  test('the page store still knows every internal setting: value, default and invalid notice', () => {
+    const s = store({ invalid: [{ path: 'listen.pollSeconds', message: 'ผิด' }] })
+    expect(s.leaves().length).toBe(LEAVES.length)
+    for (const l of internal) expect(s.leaf(l.path)?.meta.internal).toBe(true)
+    expect(s.value('security.sessionTtlDays')).toBe(7)
+    expect(s.defaultOf('listen.pollSeconds')).toBe(3)
+    expect(s.invalidOf('listen.pollSeconds')).toBe('ผิด')
+  })
+  test('an internal setting keeps its default, validation and API', () => {
+    expect(defaults().system.statusCacheSec).toBe(8)
+    expect(LEAF.get('listen.pollSeconds')!.schema.safeParse(1).success).toBe(false)
+    expect(applyChanges([{ path: 'listen.pollSeconds', to: 9 }], { checkFrom: false, gate: true, local: true }).map(a => a.path)).toEqual(['listen.pollSeconds'])
+    expect(JSON.parse(readFileSync(CONFIG, 'utf8')).listen.pollSeconds).toBe(9)
+  })
+  test('the model, effort and approval mode apply to the whole app (discord-bot.ps1 reads one value)', () => {
+    for (const l of LEAVES.filter(x => x.path.startsWith('bot.'))) expect([l.path, l.meta.scope]).toEqual([l.path, 'app'])
   })
 })
 

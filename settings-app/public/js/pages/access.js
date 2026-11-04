@@ -5,7 +5,6 @@ import { ago, confirmDialog, device, notice, toast, toggle, avatar } from '../co
 import { ACTIONS, CHANGES, app, reload, userOf } from '../core/state.js'
 import { settingsStore as store } from '../forms/store.js'
 import { renderGroup } from '../forms/render.js'
-import { rerenderField } from '../forms/save.js'
 
 // The Cloudflare tunnel's live state (the switch itself is the remote.enabled setting below).
 export function remoteStatusCard(full) {
@@ -22,11 +21,6 @@ export function remoteStatusCard(full) {
   </div></div>`
 }
 
-// The last Funnel status this page read: while Funnel serves this app, its address is the only
-// value the public listener can answer, so the free-text field is locked (audit R-12, D-3).
-let funnel = null
-const funnelOn = () => !!(funnel?.ours && funnel?.public)
-
 function loginCard() {
   const O = app.S.oauth
   return html`<div class="card"><div class="card-head"><h2>เข้าสู่ระบบด้วย Discord</h2><span class="grow"></span>${O.clientId && O.secretSet ? html`<span class="pill on">พร้อมใช้</span>` : html`<span class="pill off">ยังไม่ได้ตั้งค่า</span>`}</div><div class="card-body stack">
@@ -39,8 +33,6 @@ function loginCard() {
   </div></div>`
 }
 
-const remoteDisabled = () => (funnelOn() ? { 'remote.oauthBaseUrl': 'Funnel เปิดอยู่: ที่อยู่นี้คือที่อยู่ของ Funnel แอปตั้งให้เอง · ปิด Funnel ก่อนถ้าจะเปลี่ยน' } : {})
-
 export function render() {
   const S = app.S
   const ME = app.ME
@@ -48,7 +40,7 @@ export function render() {
   const hookOff = N && !(S.hooks.notify?.on)
   return html`
   ${remoteStatusCard(true)}
-  ${renderGroup(store, 'remote', { disabled: remoteDisabled() })}
+  ${renderGroup(store, 'remote')}
   ${loginCard()}
   ${renderGroup(store, 'notify', {
     description: 'ส่งถึง owner ทุกคน · ลิงก์เข้าสู่ระบบที่กดขอเองจะส่งเสมอ',
@@ -78,8 +70,6 @@ export async function mount() {
   const box = $('#funnel-box')
   if (!box) return
   const f = await api('GET', '/api/funnel').catch(e => ({ error: e.message }))
-  const was = funnelOn()
-  funnel = f.error ? null : f
   const O = app.S.oauth
   if (!$('#funnel-box')) return
   $('#funnel-box').innerHTML = frag(
@@ -91,12 +81,6 @@ export async function mount() {
       <div class="actions">${f.ours && f.public
         ? html`<button class="btn sm danger" data-action="funnel" data-on="0">ปิด Funnel</button>`
         : html`<button class="btn sm primary" data-action="funnel" data-on="1" data-url="${f.url}"${attr('disabled', !O.secretSet)} title="${O.secretSet ? '' : 'ตั้ง Client Secret ก่อน'}">เปิด Funnel</button>`}</div></div>`)
-  // The address field follows the Funnel state just read.
-  if (was !== funnelOn()) {
-    const card = $('[data-group="remote"]')
-    if (card) card.dataset.disabled = JSON.stringify(remoteDisabled())
-    rerenderField('remote.oauthBaseUrl')
-  }
 }
 
 Object.assign(ACTIONS, {
