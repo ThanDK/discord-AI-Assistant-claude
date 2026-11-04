@@ -1,0 +1,250 @@
+// C1 (ROADMAP 1.5, ADR-002): what the bot used, per day, from its own files. Answers (turns) and
+// tokens come from Claude Code's session files of every workspace (lib/transcripts.ts: an internal
+// format, checked on this PC), tool calls and blocked calls from the audit log. The money column is
+// an estimate of what the same tokens would cost on the Claude API (PRICES): the bot runs on the
+// Max subscription, whose quota use this app cannot see. Nothing here returns message text, only
+// counts. Files are read incrementally: each one from where the last read stopped.
+import { closeSync, fstatSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { LOG_DIR, workspaceHomePath, workspaceProfiles } from './store'
+import { SESSION_FILE, projectDirOf } from './transcripts'
+
+// Claude API list prices, USD per million tokens: Anthropic's claude-api skill bundled with Claude
+// Code 2.1.317, table cached 2026-10-06 (docs/research/claude-usage-data.md). Cache writes cost 1.25x
+// the input price for the 5-minute cache and 2x for the 1-hour cache. Haiku 5.5's cache read price
+// is not listed there, so 0.1x input (the general rule) is used. Other models are counted, not priced.
+export const PRICE_SOURCE = 'ราคา Claude API ตามตารางของ Anthropic ณ 2026-10-06'
+type Price = { input: number; output: number; cacheRead: number; longInput?: number; longOutput?: number }
+export const PRICES: Record<string, Price> = {
+  'claude-fable-5-1': { input: 10, output: 50, cacheRead: 0.25 },
+  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2 },
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.2 },
+  // A prompt over 100K tokens is billed at the higher pair.
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, longInput: 0.5, longOutput: 2.5 },
+}
+const LONG_PROMPT = 100_000
+export const MAX_DAYS = 90
+
+// One API response of the bot (Claude Code writes one line per content block of a response, each
+// repeating its usage, so a response counts once, by its message id).
+export type Turn = {
+  day: string; model: string; subagent: boolean; session: string
+  input: number; output: number; cacheRead: number; write5m: number; write1h: number
+}
+export function costOf(t: Turn): number | null {
+  const p = PRICES[t.model]
+  if (!p) return null
+  const prompt = t.input + t.cacheRead + t.write5m + t.write1h
+  const long = p.longInput !== undefined && prompt > LONG_PROMPT
+  const inP = long ? p.longInput! : p.input
+  const outP = long ? p.longOutput! : p.output
+  return (t.input * inP + t.write5m * inP * 1.25 + t.write1h * inP * 2 + t.cacheRead * p.cacheRead + t.output * outP) / 1e6
+}
+
+// The local calendar day of an ISO time (the owners read days in their own time zone).
+export function dayOf(iso: unknown): string | null {
+  if (typeof iso !== 'string') return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0)
+// "claude-opus-5-5[1m]" and the like: the model, without a context-size tag.
+const modelOf = (v: unknown) => (typeof v === 'string' ? v.replace(/\[.*$/, '').trim() : '')
+
+// ---- incremental reading: complete lines only, split on the newline byte (never inside a UTF-8 character) ----
+type Reader = { offset: number; carry: Buffer; lines: number }
+const CHUNK = 4 << 20
+function readNew(file: string, r: Reader, onLine: (line: string) => void): 'ok' | 'shrunk' | 'gone' {
+  let fd = -1
+  try {
+    fd = openSync(file, 'r')
+    const size = fstatSync(fd).size
+    if (size < r.offset) return 'shrunk'
+    while (r.offset < size) {
+      const buf = Buffer.alloc(Math.min(CHUNK, size - r.offset))
+      const got = readSync(fd, buf, 0, buf.length, r.offset)
+      if (got <= 0) break
+      r.offset += got
+      let data = r.carry.length ? Buffer.concat([r.carry, buf.subarray(0, got)]) : buf.subarray(0, got)
+      const end = data.lastIndexOf(0x0a)
+      if (end < 0) { r.carry = Buffer.from(data); continue }
+      r.carry = Buffer.from(data.subarray(end + 1))
+      data = data.subarray(0, end)
+      for (const line of data.toString('utf8').split('\n')) {
+        if (!line.trim()) continue
+        r.lines++
+        onLine(line)
+      }
+    }
+    return 'ok'
+  } catch {
+    return 'gone'
+  } finally {
+    if (fd >= 0) closeSync(fd)
+  }
+}
+
+type SessionFile = Reader & { ids: Set<string>; turns: Turn[]; bad: number; workspace: string }
+type AuditFile = Reader & { calls: { day: string; tool: string; blocked: boolean }[] }
+const sessionFiles = new Map<string, SessionFile>()
+const auditFiles = new Map<string, AuditFile>()
+
+function takeTurn(f: SessionFile, line: string): void {
+  // Only an answer carries usage; other lines are skipped without parsing them.
+  if (!line.includes('"usage"')) return
+  let o: any
+  try { o = JSON.parse(line) } catch { f.bad++; return }
+  const u = o?.message?.usage
+  if (o?.type !== 'assistant' || !u || typeof u !== 'object') return
+  const id = typeof o.message.id === 'string' ? o.message.id : typeof o.requestId === 'string' ? o.requestId : null
+  const day = dayOf(o.timestamp)
+  const model = modelOf(o.message.model)
+  if (!id || !day) { f.bad++; return }
+  // Claude Code's own placeholder answers (errors, interruptions) are not model calls.
+  if (f.ids.has(id) || model === '<synthetic>') return
+  f.ids.add(id)
+  const write1h = num(u.cache_creation?.ephemeral_1h_input_tokens)
+  f.turns.push({
+    day, model, subagent: o.isSidechain === true, session: typeof o.sessionId === 'string' ? o.sessionId : '',
+    input: num(u.input_tokens), output: num(u.output_tokens), cacheRead: num(u.cache_read_input_tokens),
+    write5m: Math.max(0, num(u.cache_creation_input_tokens) - write1h), write1h,
+  })
+}
+
+function takeCall(f: AuditFile, line: string): void {
+  let o: any
+  try { o = JSON.parse(line) } catch { return }
+  // The hook test run writes session "test" (lib/logs.ts hides it too).
+  if (o?.session === 'test') return
+  const day = dayOf(o?.ts)
+  if (!day || typeof o.tool !== 'string') return
+  f.calls.push({ day, tool: o.tool.slice(0, 80), blocked: o.blocked === true })
+}
+
+const fresh = (): Reader => ({ offset: 0, carry: Buffer.alloc(0), lines: 0 })
+
+// Every session file of every listed workspace written since `fromMs`, read up to now.
+function scanSessions(fromMs: number): SessionFile[] {
+  const seen = new Set<string>()
+  const { profiles } = workspaceProfiles()
+  for (const [id, p] of Object.entries(profiles)) {
+    if (!p.valid) continue
+    const dir = projectDirOf(workspaceHomePath(p.home))
+    let names: string[] = []
+    try { names = readdirSync(dir) } catch { continue }
+    for (const name of names) {
+      if (!SESSION_FILE.test(name)) continue
+      const file = join(dir, name)
+      try { if (statSync(file).mtimeMs < fromMs) continue } catch { continue }
+      seen.add(file)
+      let f = sessionFiles.get(file)
+      if (!f || f.workspace !== id) sessionFiles.set(file, f = { ...fresh(), ids: new Set(), turns: [], bad: 0, workspace: id })
+      if (readNew(file, f, line => takeTurn(f!, line)) === 'shrunk') {
+        sessionFiles.set(file, f = { ...fresh(), ids: new Set(), turns: [], bad: 0, workspace: id })
+        readNew(file, f, line => takeTurn(f!, line))
+      }
+    }
+  }
+  for (const file of sessionFiles.keys()) if (!seen.has(file)) sessionFiles.delete(file)
+  return [...sessionFiles.values()]
+}
+
+// The audit files whose (UTC) date can hold a local day in the window.
+const AUDIT_FILE = /^audit-(\d{4}-\d{2}-\d{2})\.jsonl$/
+function scanAudit(fromDay: string): AuditFile[] {
+  const seen = new Set<string>()
+  let names: string[] = []
+  try { names = readdirSync(LOG_DIR) } catch { names = [] }
+  const earliest = new Date(Date.parse(`${fromDay}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+  for (const name of names) {
+    const m = AUDIT_FILE.exec(name)
+    if (!m || m[1] < earliest) continue
+    const file = join(LOG_DIR, name)
+    seen.add(file)
+    let f = auditFiles.get(file)
+    if (!f) auditFiles.set(file, f = { ...fresh(), calls: [] })
+    if (readNew(file, f, line => takeCall(f!, line)) === 'shrunk') {
+      auditFiles.set(file, f = { ...fresh(), calls: [] })
+      readNew(file, f, line => takeCall(f!, line))
+    }
+  }
+  for (const file of auditFiles.keys()) if (!seen.has(file)) auditFiles.delete(file)
+  return [...auditFiles.values()]
+}
+
+export type Bucket = {
+  turns: number; subagentTurns: number; input: number; output: number; cacheRead: number; cacheWrite: number
+  usd: number; unpriced: number
+}
+const emptyBucket = (): Bucket => ({ turns: 0, subagentTurns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, usd: 0, unpriced: 0 })
+function add(b: Bucket, t: Turn): void {
+  if (t.subagent) b.subagentTurns++
+  else b.turns++
+  b.input += t.input
+  b.output += t.output
+  b.cacheRead += t.cacheRead
+  b.cacheWrite += t.write5m + t.write1h
+  const usd = costOf(t)
+  if (usd === null) b.unpriced++
+  else b.usd += usd
+}
+
+export function usageReport(daysWanted: unknown, now = new Date()) {
+  // No value (the parameter left out) means the default, not 0.
+  const n = daysWanted === null || daysWanted === undefined || daysWanted === '' ? NaN : Number(daysWanted)
+  const days = Number.isInteger(n) ? Math.min(MAX_DAYS, Math.max(1, n)) : 14
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1))
+  const dayList = Array.from({ length: days }, (_, i) => dayOf(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i).toISOString())!)
+  const from = dayList[0]
+  const to = dayList[dayList.length - 1]
+  const inRange = (d: string) => d >= from && d <= to
+
+  const files = scanSessions(start.getTime())
+  const perDay = new Map(dayList.map(d => [d, { ...emptyBucket(), tools: 0, blocked: 0 }]))
+  const totals = emptyBucket()
+  const byWorkspace = new Map<string, Bucket>()
+  const byModel = new Map<string, Bucket>()
+  const sessions = new Set<string>()
+  let lines = 0
+  let bad = 0
+  let unreadable = 0
+  for (const f of files) {
+    lines += f.lines
+    bad += f.bad
+    // A file with real content but no answer read from it: the format may have changed.
+    if (f.lines >= 20 && f.turns.length === 0) unreadable++
+    for (const t of f.turns) {
+      if (!inRange(t.day)) continue
+      add(perDay.get(t.day)!, t)
+      add(totals, t)
+      add(byWorkspace.get(f.workspace) ?? byWorkspace.set(f.workspace, emptyBucket()).get(f.workspace)!, t)
+      add(byModel.get(t.model || '?') ?? byModel.set(t.model || '?', emptyBucket()).get(t.model || '?')!, t)
+      if (!t.subagent && t.session) sessions.add(t.session)
+    }
+  }
+  const tools = new Map<string, number>()
+  for (const f of scanAudit(from)) {
+    for (const c of f.calls) {
+      if (!inRange(c.day)) continue
+      const d = perDay.get(c.day)!
+      if (c.blocked) { d.blocked++; continue }
+      d.tools++
+      tools.set(c.tool, (tools.get(c.tool) ?? 0) + 1)
+    }
+  }
+  const { profiles } = workspaceProfiles()
+  const round = (b: Bucket) => ({ ...b, usd: Math.round(b.usd * 1e6) / 1e6 })
+  return {
+    days, from, to, priceSource: PRICE_SOURCE, prices: PRICES,
+    totals: { ...round(totals), sessions: sessions.size },
+    perDay: dayList.map(day => ({ day, ...round(perDay.get(day)!), tools: perDay.get(day)!.tools, blocked: perDay.get(day)!.blocked })),
+    byWorkspace: [...byWorkspace].map(([id, b]) => ({ id, label: profiles[id]?.label ?? id, ...round(b) })).sort((a, b) => b.turns - a.turns),
+    byModel: [...byModel].map(([model, b]) => ({ model, priced: model in PRICES, ...round(b) })).sort((a, b) => b.turns - a.turns),
+    topTools: [...tools].map(([tool, calls]) => ({ tool, calls })).sort((a, b) => b.calls - a.calls).slice(0, 10),
+    parser: { ok: unreadable === 0, files: files.length, lines, turns: files.reduce((s, f) => s + f.turns.length, 0), bad, unreadable },
+  }
+}
+
+// For tests: forget what was read.
+export function resetUsageCache(): void { sessionFiles.clear(); auditFiles.clear() }

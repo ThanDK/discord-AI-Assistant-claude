@@ -20,6 +20,7 @@ import {
 import { runMigrations } from './lib/settings/migrations'
 import { createWorkspace, listWorkspaces, preflight, readClaudeMd, removeWorkspace, renameWorkspace, writeClaudeMd } from './lib/workspaces'
 import { botctlStatus, manual, recoverJournal, requestMove, requestSwitch, resolveInterrupted } from './lib/botctl'
+import { usageReport } from './lib/usage'
 import { cutoffText } from './lib/settings/cutoff'
 import { broadRules } from './lib/rules'
 import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from './lib/settings/service'
@@ -1144,6 +1145,9 @@ api('POST', 'workspaces/:id/move', async ({ id, actor, log }) => {
   return json({ ok: true, op }, 202)
 })
 api('GET', 'botctl', () => json(botctlStatus()))
+
+// ---- usage (C1, ROADMAP 1.5): counts per day from the bot's session files and the audit log ----
+api('GET', 'usage', ({ ctx }) => json(usageReport(ctx.url.searchParams.get('days'))))
 api('POST', 'botctl/resolve', async ({ body, actor, log }) => {
   need(body, { action: z.enum(['continue', 'rollback', 'dismiss']) })
   const op = await resolveInterrupted(body.action, actor)

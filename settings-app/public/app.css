@@ -348,3 +348,11 @@ dialog::backdrop { background: rgba(10, 11, 14, .5); backdrop-filter: blur(2px) 
 .danger-text { color: var(--danger); display: inline-flex; gap: 5px; align-items: center }
 .danger-text .ic { width: 14px; height: 14px }
 .list-item.broad { border-color: color-mix(in srgb, var(--danger) 45%, transparent) }
+/* Usage page (C1): one bar series on the accent color; recessive grid and labels */
+.section-title { font-size: 14px; font-weight: 650; margin: 18px 0 8px }
+.chart-wrap { overflow-x: auto; margin: 0 -4px }
+.usage-chart { display: block; width: 100%; min-width: 520px; height: auto }
+.usage-chart line { stroke: var(--border-strong); stroke-width: 1 }
+.usage-chart text { fill: var(--muted); font-size: 11px }
+.usage-chart .bar path { fill: var(--accent) }
+.usage-chart .bar:hover path { fill: var(--accent-hover) }
