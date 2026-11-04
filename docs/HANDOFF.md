@@ -169,8 +169,9 @@
 | บอต | **ปิดอยู่** (owner เปิดเองจากแอปหรือ `start-bot.cmd`; การเปิดจะส่ง DM "ออนไลน์") |
 | แอปตั้งค่า | รันอยู่ที่ 7878 + 7879 (deploy `12c7b1b` แล้ว) |
 | Cloudflare tunnel | เปิดอยู่ (cloudflared pid 19688) + ด่าน OTP อีเมล 1 อีเมล |
-| Tailscale | 1.104.5 เชื่อมต่อแล้ว ชื่อเครื่อง `sonyae.tail90a0b5.ts.net` (100.66.142.88) **Funnel ยังไม่เปิด** |
-| Login with Discord | โค้ดพร้อม แต่ **ยังไม่มี `.local/discord-oauth-secret`** ปุ่มจึงซ่อน (login ล่าสุดของ owner `300861432600330240` เป็นแบบ DM-link) |
+| Tailscale | 1.104.5 ชื่อเครื่อง `sonyae.tail90a0b5.ts.net` (100.66.142.88) · **Funnel เปิดแล้ว** (2026-11-04 03:23Z, 443 → 127.0.0.1:7879, `oauthBaseUrl` ตั้งให้อัตโนมัติ) · ยังไม่มี login ผ่าน Funnel ใน admin log ณ ตอนบันทึก |
+| Login with Discord | **ใช้ได้จริงแล้ว** ทั้งการแลก code กับ Discord จริงบน localhost (admin log 03:11Z, 03:18Z) และ secret ที่ตั้งแล้ว |
+| DM แจ้งเตือน "ออนไลน์" | ยังส่งลิงก์ใช้ครั้งเดียวผ่าน `publicOrigin()` (Cloudflare) ถ้าปิด Cloudflare จะกลายเป็น localhost · **ต้องเปลี่ยนให้ชี้ไปที่ Funnel URL โดยไม่มี token** ก่อนปิด Cloudflare (ลิงก์ DM ใช้บน Funnel ไม่ได้อยู่แล้ว) |
 | model / effort | sonnet / medium |
 | คำเรียกบอต | Claude, Sensei, นาย (owner ขอคง "นาย" ไว้) |
 | DM policy | pairing (owner `300861432600330240` ตั้ง) |
