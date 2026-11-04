@@ -11,6 +11,7 @@ import { Remote } from './remote'
 import { Security } from './security'
 import { System } from './system'
 import { Workspace } from './workspace'
+import { Logs } from './logs'
 
 // Ordered as the page shows them.
 export const GROUPS = [
@@ -36,10 +37,11 @@ export const Root = z.looseObject({
   remote: Remote,
   security: Security,
   system: System,
+  logs: Logs,
   workspace: Workspace,
 })
 
 export type Settings = z.output<typeof Root>
 
 export { LOCKED } from './locked'
-export { Bot, Access, Delivery, Triggers, Listen, Notify, Remote, Security, System, Workspace }
+export { Bot, Access, Delivery, Triggers, Listen, Notify, Remote, Security, System, Logs, Workspace }

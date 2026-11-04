@@ -1,5 +1,5 @@
 // Admin log (who changed what in this app) and reader for the bot's tool audit log.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOG_DIR } from './store'
 
@@ -26,6 +26,22 @@ function tail(prefix: string, limit: number): any[] {
 }
 
 export const readAdminLog = (limit = 100): AdminEntry[] => tail('admin-', limit)
+
+// Deletes the daily audit files (hooks/audit.ts, hooks/guard.ts: audit-YYYY-MM-DD.jsonl, UTC)
+// whose day is more than `days` before today; 0 keeps everything. Only names of exactly that
+// shape are ever touched, so the admin log and anything else in logs/ stay. Returns the names.
+const AUDIT_FILE = /^audit-(\d{4}-\d{2}-\d{2})\.jsonl$/
+export function pruneAuditLogs(days: number, now = new Date()): string[] {
+  if (!(days > 0) || !existsSync(LOG_DIR)) return []
+  const cutoff = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - days)).toISOString().slice(0, 10)
+  const removed: string[] = []
+  for (const f of readdirSync(LOG_DIR)) {
+    const day = AUDIT_FILE.exec(f)?.[1]
+    if (!day || day >= cutoff) continue
+    try { unlinkSync(join(LOG_DIR, f)); removed.push(f) } catch (e) { console.error(`audit retention: ${f}: ${(e as Error).message}`) }
+  }
+  return removed
+}
 
 export function readAuditLog(limit = 100, tool?: string): any[] {
   // Entries written by the hook test run carry session "test"; hide them.

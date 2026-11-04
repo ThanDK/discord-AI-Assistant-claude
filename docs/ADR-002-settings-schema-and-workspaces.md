@@ -1,6 +1,6 @@
 # ADR-002: ตั้งค่าแบบ schema เดียว + projector + botctl + workspace
 
-- สถานะ: **เสนอ** (2026-11-04) · แผนหลักมาจาก [research/panel-architecture.md](research/panel-architecture.md) · P2 และ S1 เริ่มทำแล้ว (ไม่เปลี่ยนพฤติกรรม) · **ข้อที่ owner ต้องตัดสินใจอยู่ท้ายไฟล์**
+- สถานะ: **อนุมัติ** (owner, 2026-11-04: ตอบ "Accept all" ต่อคำแนะนำทั้ง 6 ข้อในตารางท้ายไฟล์ ผ่าน coordinator session) · แผนหลักมาจาก [research/panel-architecture.md](research/panel-architecture.md) · P2 และ S1 deploy แล้ว (`1403354`, `05207ac`, แก้ตาม audit `d00946a`) · ข้อ 3 (อายุเก็บ audit log 90 วัน) ทำแล้ว ข้ออื่นใช้ในเฟสที่ระบุ
 - ผู้ขอ: owner ("ครอบคลุมทุกอย่าง… รองรับ feature ในอนาคต… ห้าม hard", "สลับ session หลักไปทำ Blender ได้")
 - ต่อจาก [ADR-001](ADR-001-login-and-rework.md) (ทางเลือก A: Hono + zod + oauth4webapi, Funnel, Login with Discord)
 
@@ -112,17 +112,19 @@
 
 ลำดับ: P2 → S1 → S2 → S3 → W1 → W2 → C1 → C2 → C3 → H (P3 เสร็จแล้ว)
 
-## สิ่งที่ owner ต้องตัดสินใจ
+## การตัดสินใจของ owner
 
-ไม่มีข้อไหนบล็อก P2/S1 (S1 ใช้ค่าแนะนำเป็นค่าเริ่มต้นแบบ "ปิด" หรือ "เท่าเดิม" ไว้ก่อน) แต่ต้องตอบก่อนเฟสที่ระบุ
+**อนุมัติทั้ง 6 ข้อตามคำแนะนำ** (owner, 2026-11-04: "Accept all" ผ่าน coordinator session) ใช้ในเฟสที่ระบุ
 
-| # | เรื่อง | ทางเลือก | แนะนำ | ต้องตอบก่อน |
-|---|---|---|---|---|
-| 1 | **`workspacesRoot`** โฟลเดอร์แม่ของ workspace ใหม่ | `%USERPROFILE%\DiscordBotWorkspaces` / ไดรฟ์อื่น เช่น `D:\BotWorkspaces` | `%USERPROFILE%\DiscordBotWorkspaces` (นอก repo, นอก `~/.claude`, ไม่ใช่ราก drive) | W1 |
-| 2 | **ค่าเริ่มต้นของ budget** (นับข้อความ) | ต่อคน 20/ชม. 100/วัน, ต่อห้อง 60/ชม. 300/วัน, รวม 0 (ปิด), owner = เตือนอย่างเดียว, เกินแล้ว = ปิดเสียงคนนั้นชั่วคราว | ใช้ค่านี้แต่ **`budgets.enabled = false`** จนกว่า C1 จะเก็บการใช้งานจริง ~1 สัปดาห์ แล้วค่อยปรับตัวเลขจากข้อมูลจริง | C3 |
-| 3 | **อายุเก็บ audit log** (มีข้อความ Discord อยู่ในนั้น) | 0 = เก็บตลอด (ตอนนี้) / 7-365 วัน | **90 วัน** (พอสำหรับย้อนดู และไม่สะสมข้อความคนอื่นไว้ตลอด) | S1 มีช่องนี้แล้ว ค่าเริ่มต้นยังเป็น 0 จนกว่า owner ตอบ |
-| 4 | **ย้าย coordinator ออกจาก repo** | คง `bot/` ไว้ / ย้ายไป `<workspacesRoot>\coordinator` | **ย้าย** หลัง W2 สลับได้จริง (ปิด GAPS ความปลอดภัย #6 และคำถาม HANDOFF §10.1) ต้องรีสตาร์ตบอต 1 ครั้ง + owner กด trust โฟลเดอร์ใหม่ครั้งแรก | W2 |
-| 5 | **ตรวจ Blender MCP** | ใช้ตัวไหน / ไม่ใช้ | ตรวจตอน W2 เสร็จ: repo ต้นทาง, OSV, อายุเวอร์ชัน, pin; `execute_blender_code` (รัน Python ได้ทุกอย่าง = รันโค้ดบนเครื่องในนามของ owner) **block + deny เป็นค่าเริ่มต้น** และเปิดได้เฉพาะ workspace ที่ audience = owners-only · **ยังไม่ได้ยืนยันว่า package ไหนเป็นตัวจริง (UNVERIFIED)** | W2 / template blender |
-| 6 | **idle-reset** (เริ่ม session ใหม่เมื่อเงียบนาน เพื่อไม่ให้ context บวมกินโควตา) | 0 = ปิด / N นาที | **ปิดเป็นค่าเริ่มต้น** เปิดต่อ workspace ได้ (แนะนำ 180 นาที, ห่างกันอย่างน้อย 6 ชม., เฉพาะเมื่อ context > 50k) | C3 |
+| # | เรื่อง | ตัดสินแล้ว | ใช้ในเฟส / สถานะ |
+|---|---|---|---|
+| 1 | **`workspacesRoot`** โฟลเดอร์แม่ของ workspace ใหม่ | **`%USERPROFILE%\DiscordBotWorkspaces`** (นอก repo, นอก `~/.claude`, ไม่ใช่ราก drive) · เหตุผลเพิ่มจาก audit C-1: `C:\Discord Project` สืบทอดสิทธิ์ "Authenticated Users: Modify" จาก `C:\` ส่วนโฟลเดอร์ใน profile ของผู้ใช้เป็นส่วนตัวโดยค่าเริ่มต้น | W1 |
+| 2 | **ค่าเริ่มต้นของ budget** (นับข้อความ) | ต่อคน 20/ชม. 100/วัน, ต่อห้อง 60/ชม. 300/วัน, รวม 0 (ปิด), owner = เตือนอย่างเดียว, เกินแล้ว = ปิดเสียงคนนั้นชั่วคราว · **`budgets.enabled = false`** จนกว่า C1 เก็บการใช้งานจริง ~1 สัปดาห์ แล้วปรับตัวเลขจากข้อมูลจริง | C3 |
+| 3 | **อายุเก็บ audit log** (มีข้อความ Discord อยู่ในนั้น) | **90 วัน** | **ทำแล้ว:** setting `logs.auditRetentionDays` ค่าเริ่มต้น 90 (0 = เก็บตลอด, 7-365) ลบ `logs/audit-<วันที่>.jsonl` ที่เก่ากว่าตอนแอปเริ่ม ทุกวัน และทันทีที่ค่าเปลี่ยน · ไม่แตะ admin log · (ตอนเขียน ADR ผมระบุผิดว่า S1 มีช่องนี้แล้ว: ที่จริงตอน S1 ไม่ได้ใส่ เพราะช่องที่ไม่มีโค้ดลบจริงจะหลอกคนตั้ง) |
+| 4 | **ย้าย coordinator ออกจาก repo** | **ย้าย** ไป `<workspacesRoot>\coordinator` หลัง W2 สลับได้จริง (ปิด GAPS ความปลอดภัย #6 และคำถาม HANDOFF §10.1) · ต้องรีสตาร์ตบอต 1 ครั้ง (**ถามก่อน**) + owner กด trust โฟลเดอร์ใหม่ครั้งแรก | หลัง W2 |
+| 5 | **ตรวจ Blender MCP** | ตรวจตอน W2: repo ต้นทาง, advisory ของ repo + OSV, อายุเวอร์ชัน, pin · `execute_blender_code` (รัน Python ได้ทุกอย่าง = รันโค้ดบนเครื่องในนามของ owner) **block + deny เป็นค่าเริ่มต้น** เปิดได้เฉพาะ workspace ที่ audience = owners-only · **ตรวจด้วยว่า add-on ของ Blender เปิดพอร์ตรับคำสั่งบนเครื่องหรือไม่** (ถ้าเปิด โปรแกรมอื่นบนเครื่องสั่ง Blender ได้โดยไม่ผ่าน guard) · ยังไม่ได้ยืนยันว่า package ไหนเป็นตัวจริง (UNVERIFIED) | W2 / template blender |
+| 6 | **idle-reset** (เริ่ม session ใหม่เมื่อเงียบนาน เพื่อไม่ให้ context บวมกินโควตา) | **ปิดเป็นค่าเริ่มต้น** เปิดต่อ workspace ได้ · เมื่อเปิด: เงียบ 180 นาที, ห่างกันอย่างน้อย 6 ชม., เฉพาะเมื่อ context > 50k token | C3 |
+
+**ข้อเสนอที่ยังไม่ได้อนุมัติ:** เก็บ admin log (ใครแก้อะไร ไม่มีเนื้อหาข้อความ) 365 วัน (เสนอโดย coordinator session) · ตอนนี้ admin log ยังเก็บตลอดและไม่มีโค้ดลบ
 
 อ้างอิง: [panel-architecture.md](research/panel-architecture.md) (แผนเต็ม), [settings-catalogue.md](research/settings-catalogue.md), [claude-code-settings.md](research/claude-code-settings.md), [VERSIONS.md](VERSIONS.md) (การตรวจ dependency)

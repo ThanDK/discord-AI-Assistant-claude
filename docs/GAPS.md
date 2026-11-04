@@ -46,8 +46,7 @@
 
 ## ดูแลระบบ (จากงานวิจัย setting)
 
-1. **[รอ owner] `logs/` ไม่มีการลบของเก่า** และ `inbox/` ของ plugin (ไฟล์แนบที่โหลดมา) ไม่ถูกล้าง
-   - ADR-002 ข้อ 3 แนะนำ 90 วัน · ยังไม่ใส่ใน schema เพราะค่าที่ไม่มีผลจริงจะหลอกคนตั้ง (ทำพร้อมโค้ดลบ)
+1. **audit log เก็บ 90 วันแล้ว** (owner อนุมัติ ADR-002 ข้อ 3, setting `logs.auditRetentionDays`) · ที่ยังไม่มีการลบ: admin log (**[รอ owner]** ข้อเสนอ 365 วัน ยังไม่อนุมัติ) และ `inbox/` ของ plugin (ไฟล์แนบที่โหลดมา)
 2. **ค่าหลายตัวประกาศซ้ำหลายที่** ([research](research/settings-catalogue.md) B4) · S1 รวมแล้ว: รายชื่อโมเดล/effort/โหมด (ฝั่ง TS), `EMAIL_RE`, ค่าเริ่มต้นของ config/triggers/notify/โหมดห้อง, อายุลิงก์ (รวมข้อความ DM), rate limit, 15/120
    - ยังซ้ำ: port (store/server/ps1/notify.ts), คำ `/active` `/quiet` (listen.ts, app.js, `bot/CLAUDE.md`), รายการต่าง ๆ ใน `app.js` (S2 จะอ่านจาก `/api/schema`), ประเภทห้อง 0/5, path ของ cloudflared
    - กฎที่ต้องอยู่ทั้ง TS และ PS โดยตั้งใจ: โหมดอนุมัติ, model, effort, sessionName, กฎโฟลเดอร์ (ps1 ตรวจซ้ำก่อนเริ่มบอต)

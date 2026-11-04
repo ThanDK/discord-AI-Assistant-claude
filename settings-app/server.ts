@@ -24,7 +24,7 @@ import { botUser, guildChannels, sendDM, userInfo, usersInfo } from './lib/disco
 import { disableTunnel, enableTunnel, publicHost, publicOrigin, rotateTunnel, tunnelState } from './lib/tunnel'
 import { runScript } from './lib/script'
 import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
-import { adminLog, readAdminLog, readAuditLog } from './lib/logs'
+import { adminLog, pruneAuditLogs, readAdminLog, readAuditLog } from './lib/logs'
 import { noticeText, type Door, type NoticeKind } from './lib/notices'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
@@ -183,11 +183,18 @@ let botBusy = false
 
 // ---------- settings (lib/settings: one schema, docs/ADR-002) ----------
 
+// Audit log retention (logs.auditRetentionDays): at start, once a day, and when it changes.
+function pruneAudit(): void {
+  const removed = pruneAuditLogs(settings().logs.auditRetentionDays)
+  if (removed.length) adminLog('system', 'ลบ audit log ที่เก่ากว่าอายุเก็บ', removed.join(', '))
+}
+
 // What a saved setting sets in motion; the service itself only validates and writes files.
 async function afterChange(applied: Applied[]): Promise<void> {
   const changed = (path: string) => applied.some(a => a.path === path || a.path.startsWith(path + '.'))
   if (restartsOf(applied).includes('bot')) markRestartNeeded()
   if (changed('triggers')) applyTriggers()
+  if (changed('logs.auditRetentionDays')) pruneAudit()
   if (changed('remote.enabled')) {
     if (settings().remote.enabled) enableTunnel(onTunnelUrl)
     else await disableTunnel()
@@ -920,6 +927,8 @@ const server = Bun.serve({ ...SERVE_OPTIONS, port: PORT, fetch: (req: Request) =
 
 if (readConfig().remoteAccess) enableTunnel(onTunnelUrl)
 startListening()
+pruneAudit()
+setInterval(pruneAudit, 24 * 3600_000)
 mkdirSync(LOCAL_DIR, { recursive: true })
 writeFileSync(join(LOCAL_DIR, 'settings.pid'), String(process.pid))
 console.log(`settings app on http://127.0.0.1:${server.port}`)

@@ -77,6 +77,7 @@ test('defaults are exactly the values the app used before settings existed', () 
       rateLimits: { oauthPerIp: 20, linkPerIp: 30, keyPerIp: 20, dmPerIp: 5, dmPerOwner: 3, notifyPerHour: 6, notifyUrlPerHour: 6 },
     },
     system: { settingsPort: 7878, statusCacheSec: 8, scriptTimeoutSec: 60, discordTimeoutSec: 15, userCacheMin: 10, channelCacheSec: 60 },
+    logs: { auditRetentionDays: 90 }, // the one new default: ADR-002 owner decision 3 (2026-11-04)
     workspace: { profiles: {}, active: 'coordinator' },
   })
 })
@@ -129,6 +130,9 @@ test('value rules carried over from the old endpoints', () => {
   expect(r.oauthBaseUrl.safeParse('https://a-b.trycloudflare.com').success).toBe(false)
   expect(Root.shape.bot.shape.sessionName.safeParse('a b').success).toBe(false)
   expect(Root.shape.delivery.shape.textChunkLimit.safeParse(199).success).toBe(false)
+  const keep = Root.shape.logs.shape.auditRetentionDays
+  for (const ok of [0, 7, 90, 365]) expect(keep.safeParse(ok).success).toBe(true)
+  for (const bad of [1, 6, 366, -1, 30.5]) expect(keep.safeParse(bad).success).toBe(false)
 })
 
 test('hand-written config values that break the rules never reach the plugin', () => {

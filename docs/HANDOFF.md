@@ -202,10 +202,9 @@
 
 ## 5. สิ่งที่ owner ต้องทำ (บอก owner สั้น ๆ เฉพาะที่ยังไม่ทำ)
 
-ข้อ 1-5 เดิม (redirect, Client Secret, ทดสอบ Login with Discord, เปิด Funnel, ปิด Cloudflare) **ทำแล้ว** ณ 2026-11-04
+ข้อ 1-5 เดิม (redirect, Client Secret, ทดสอบ Login with Discord, เปิด Funnel, ปิด Cloudflare) **ทำแล้ว** ณ 2026-11-04 · **การตัดสินใจ 6 ข้อของ ADR-002 อนุมัติทั้งหมดแล้ว** (2026-11-04 "Accept all"; ค่าที่ได้อยู่ใน [ADR-002 "การตัดสินใจของ owner"](ADR-002-settings-schema-and-workspaces.md#การตัดสินใจของ-owner) ใช้ตามเฟส: workspacesRoot = `%USERPROFILE%\DiscordBotWorkspaces` ใน W1, ย้าย coordinator หลัง W2, Blender ใน W2, budget + idle-reset ใน C3, อายุ audit log 90 วันทำแล้ว)
 
-1. **ตัดสินใจ 6 ข้อใน [ADR-002](ADR-002-settings-schema-and-workspaces.md#สิ่งที่-owner-ต้องตัดสินใจ)** (ไม่บล็อก S2; ต้องตอบก่อนเฟสที่ระบุในตาราง)
-   - `workspacesRoot` (ก่อน W1) · ค่า budget (ก่อน C3) · อายุเก็บ audit log (แนะนำ 90 วัน) · ย้าย coordinator ออกจาก repo (ก่อน W2) · Blender MCP (W2) · idle-reset (C3)
+1. (ข้อเสนอที่ยังไม่อนุมัติ) เก็บ admin log 365 วัน — ตอนนี้เก็บตลอด
 2. **ยืนยันว่า ANKIDUN (`421631328803356672`) ควรเป็น owner** — ไฟล์ config มีชื่ออยู่ใน `owners` แต่ข้อมูลจาก coordinator session บอกว่าเหลือ owner คนเดียว · owner ได้ DM แจ้งเตือนและกดอนุมัติเครื่องมือได้ · การลบ `667670291333382145` เป็นความตั้งใจแล้ว (บัญชีทดสอบ)
 3. (ค้างจาก GAPS) ตั้งเพดาน extra usage = 0 ที่ claude.ai → Settings → Usage
 
@@ -409,7 +408,7 @@ owner อยากสลับ session หลักของบอตระห�
 
 ```powershell
 bun tests/guard-test.ts                 # 50/50
-bun test ./tests/settings/              # 85/85 (schema-lint, defaults, migration, service, notices) บนโฟลเดอร์ชั่วคราว ไม่แตะไฟล์จริง
+bun test ./tests/settings/              # 88/88 (schema-lint, defaults, migration, service, notices, log retention) บนโฟลเดอร์ชั่วคราว ไม่แตะไฟล์จริง
 tests\staging.ps1 setup                 # คัดลอกข้อมูลไป tests/staging (ไม่มี token/key/sessions)
 tests\staging.ps1 start                 # staging บน 7979 (+ public 7980), SETTINGS_SAFE=1
 tests\settings-api-test.ps1             # 24/24 (รันก่อนชุดอื่น: ตรวจ migration ของสำเนาจริง)
