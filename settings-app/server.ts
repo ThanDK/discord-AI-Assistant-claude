@@ -27,7 +27,7 @@ import { botUser, guildChannels, sendDM, userInfo, usersInfo } from './lib/disco
 import { disableTunnel, enableTunnel, publicHost, publicOrigin, rotateTunnel, tunnelState } from './lib/tunnel'
 import { runScript } from './lib/script'
 import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
-import { adminLog, pruneAuditLogs, readAdminLog, readAuditLog } from './lib/logs'
+import { adminLog, pruneAuditPerSettings, readAdminLog, readAuditLog } from './lib/logs'
 import { noticeText, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
 import { mkdirSync, statSync, writeFileSync } from 'node:fs'
 
@@ -192,8 +192,9 @@ let botBusy = false
 // ---------- settings (lib/settings: one schema, docs/ADR-002) ----------
 
 // Audit log retention (logs.auditRetentionDays): at start, once a day, and when it changes.
+// Skipped (with a warning) when the stored value is invalid or the read degraded (SETTINGS-5).
 function pruneAudit(): void {
-  const removed = pruneAuditLogs(settings().logs.auditRetentionDays)
+  const { removed } = pruneAuditPerSettings(readSettings())
   if (removed.length) adminLog('system', 'ลบ audit log ที่เก่ากว่าอายุเก็บ', removed.join(', '))
 }
 

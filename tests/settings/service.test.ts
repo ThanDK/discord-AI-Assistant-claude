@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { HttpError, assertConfigWritable, readConfig, writeConfig } from '../../settings-app/lib/store'
 import { applyChanges, readSettings, riskGate, settings, type Applied } from '../../settings-app/lib/settings/service'
 import { LEAF } from '../../settings-app/lib/settings/leaves'
+import { lifetimes } from '../../settings-app/lib/auth'
 
 const A = '100000000000000001'
 const CH = '200000000000000001'
@@ -45,11 +46,58 @@ test('a hand-edited bad value falls back to its default and is reported; the res
   expect(r.invalid.map(i => i.path).sort()).toEqual(['bot.model', 'listen.pollSeconds'])
 })
 
-test('a broken rule across fields drops only that section\'s values', () => {
-  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), listen: { activeMax: 10 } })) // default start 15 > 10
+test('a broken rule across fields clamps the one setting it names and keeps the rest of the section', () => {
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), listen: { pollSeconds: 10, activeMax: 10 } })) // default start 15 > 10
   const r = readSettings()
-  expect(r.values.listen).toEqual({ pollSeconds: 3, activeDefault: 15, activeMax: 120 })
-  expect(r.invalid.map(i => i.path)).toContain('listen.activeMax')
+  expect(r.values.listen).toEqual({ pollSeconds: 10, activeDefault: 10, activeMax: 10 }) // start = min(start, max)
+  expect(r.invalid.map(i => i.path)).toEqual(['listen.activeDefault']) // the notice sits on the field the rule names
+})
+
+test('a repair never loosens a tighten-only limit: idle is clamped to the session, nothing else moves (SETTINGS-4)', () => {
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), security: { sessionTtlDays: 1, rateLimits: { dmPerIp: 1, keyPerIp: 2 } } }))
+  const r = readSettings()
+  expect(r.values.security.sessionTtlDays).toBe(1)
+  expect(r.values.security.idleTtlHours).toBe(24) // the default 72 h exceeds a 1-day session
+  expect(r.values.security.rateLimits).toMatchObject({ dmPerIp: 1, keyPerIp: 2, oauthPerIp: 20 })
+  expect(r.invalid.map(i => i.path)).toEqual(['security.idleTtlHours'])
+  expect(lifetimes()).toEqual({ sessionMs: 86_400_000, idleMs: 24 * 3_600_000 }) // and at use, in lib/auth.ts
+  // A value wrong on its own takes the stricter valid value and leaves its neighbours alone.
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), security: { sessionTtlDays: 1, idleTtlHours: 'x', loginLinkMinutes: 60, rateLimits: { dmPerIp: 0, keyPerIp: 2 } } }))
+  const s = readSettings().values.security
+  expect([s.sessionTtlDays, s.idleTtlHours, s.loginLinkMinutes, s.rateLimits.dmPerIp, s.rateLimits.keyPerIp]).toEqual([1, 1, 15, 1, 2])
+})
+
+test('an invalid stored value can be repaired: saving the default or a reset writes the file (SETTINGS-3)', () => {
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt-5' }))
+  expect(readSettings().values.bot.model).toBe('sonnet') // what the page shows
+  expect(applyChanges([{ path: 'bot.model', from: 'sonnet', to: 'sonnet' }], LOCAL).map(a => a.path)).toEqual(['bot.model'])
+  expect(file(CONFIG).model).toBe('sonnet')
+  expect(readSettings().invalid).toEqual([])
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt-5' }))
+  expect(applyChanges([{ path: 'bot.model', from: 'sonnet', to: null }], LOCAL).length).toBe(1)
+  expect(file(CONFIG).model).toBe('sonnet') // a key discord-bot.ps1 reads: the reset writes the default
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), listen: { pollSeconds: 1 } }))
+  expect(applyChanges([{ path: 'listen.pollSeconds', from: 3, to: null }], LOCAL).length).toBe(1)
+  expect(file(CONFIG).listen).toEqual({}) // any other key: the reset removes it
+})
+
+test('a save into a section the file still holds wrongly is refused and lists the stored field', () => {
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), listen: { pollSeconds: 10, activeMax: 10 } }))
+  const before = readFileSync(CONFIG, 'utf8')
+  const e = fails(() => applyChanges([{ path: 'listen.pollSeconds', from: 10, to: 5 }], LOCAL))
+  expect(e.status).toBe(400)
+  expect((e.extra!.issues as { path: string }[]).map(i => i.path)).toEqual(['listen.activeDefault'])
+  expect(e.message).toContain('ค่าในไฟล์ไม่ถูกต้อง')
+  expect(readFileSync(CONFIG, 'utf8')).toBe(before)
+  // Fixed in the same save: written, and the next read shows exactly what was saved.
+  applyChanges([{ path: 'listen.pollSeconds', from: 10, to: 5 }, { path: 'listen.activeDefault', from: 10, to: 10 }], LOCAL)
+  expect(file(CONFIG).listen).toEqual({ pollSeconds: 5, activeMax: 10, activeDefault: 10 })
+  expect(readSettings().values.listen).toEqual({ pollSeconds: 5, activeDefault: 10, activeMax: 10 })
+  expect(readSettings().invalid).toEqual([])
+  // A bad stored value in another section does not block this one.
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt-5' }))
+  expect(applyChanges([{ path: 'listen.pollSeconds', from: 3, to: 5 }], LOCAL).length).toBe(1)
+  expect(file(CONFIG).model).toBe('gpt-5')
 })
 
 test('writes only the changed key, in its own file, and keeps everything else', () => {

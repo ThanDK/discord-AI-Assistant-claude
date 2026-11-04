@@ -1,6 +1,7 @@
 // Turns schema leaves into form fields. Every field shows its badges (restart, risk, scope), a
-// reset-to-default button, a dirty marker, the error of the last save and a value the file holds
-// that failed validation. Pure: returns html`` fragments; DOM work is in save.js.
+// reset-to-default button, a dirty marker, the error of the last save, a value the file holds
+// that failed validation and a value someone saved while the edit was open. Pure: returns
+// html`` fragments; DOM work is in save.js.
 import { attr, attrIf, html } from '../core/html.js'
 import { icon } from '../core/icons.js'
 import { notice, seg, toggle } from '../core/ui.js'
@@ -53,7 +54,7 @@ export function renderField(store, leaf, opts = {}) {
   const id = fieldId(path)
   const value = store.value(path)
   const dirty = store.isDirty(path)
-  const atDefault = store.isDefault(path)
+  const canReset = store.canReset(path)
   const locked = kind === 'locked'
   const disabled = !!opts.disabled || store.readOnly
   const widget = (WIDGET_RENDER[kind] ?? WIDGET_RENDER.json)({ id, path, value, leaf, disabled })
@@ -61,6 +62,7 @@ export function renderField(store, leaf, opts = {}) {
   const label = inline || kind === 'text' || kind === 'number' || kind === 'json' ? html`<label class="sfield-title" for="${id}">${meta.title}</label>` : html`<span class="sfield-title">${meta.title}</span>`
   const err = store.errorOf(path)
   const bad = store.invalidOf(path)
+  const meanwhile = store.savedMeanwhile(path)
   return html`<div class="sfield w-${kind}${dirty ? ' dirty' : ''}${locked ? ' locked' : ''}${err ? ' has-error' : ''}" data-field-wrap="${path}">
     <div class="sfield-head">${label}<span class="dirty-mark"${attr('hidden', !dirty)}>ยังไม่บันทึก</span><span class="grow"></span>${inline ? widget : ''}</div>
     <div class="fbadges">${badgesOf(meta).map(([t, c]) => html`<span class="badge ${c}">${t}</span>`)}</div>
@@ -69,9 +71,10 @@ export function renderField(store, leaf, opts = {}) {
     ${opts.disabled ? html`<span class="hint field-why">${icon('info')}${opts.disabled}</span>` : ''}
     ${err ? html`<div class="field-error" role="alert">${err}</div>` : ''}
     ${bad ? notice('warn', html`ค่าในไฟล์ไม่ถูกต้อง แอปใช้ค่าเริ่มต้นแทน: ${bad}`) : ''}
+    ${meanwhile ? html`<div data-stale>${notice('warn', html`มีคนบันทึกค่านี้เป็น <span class="mono">${show(store.saved(path), leaf)}</span> ระหว่างที่แก้อยู่ ตอนบันทึกจะให้เลือกว่าจะใช้ค่าไหน`)}</div>` : ''}
     ${locked || disabled ? '' : html`<div class="sfield-foot">
       <button type="button" class="link-btn" data-action="field-discard" data-path="${path}"${attr('hidden', !dirty)}>${icon('undo')}ยกเลิกการแก้</button>
-      <button type="button" class="link-btn" data-action="field-reset" data-path="${path}"${attr('hidden', atDefault)}>${icon('refresh')}คืนค่าเริ่มต้น (${show(store.defaultOf(path), leaf)})</button>
+      <button type="button" class="link-btn" data-action="field-reset" data-path="${path}"${attr('hidden', !canReset)}>${icon('refresh')}คืนค่าเริ่มต้น (${show(store.defaultOf(path), leaf)})</button>
     </div>`}
   </div>`
 }

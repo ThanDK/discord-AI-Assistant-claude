@@ -1,5 +1,8 @@
-// The DOM side of the settings store: field events, the one save bar for every unsaved edit
-// (on any page), 409/428 handling and the beforeunload warning (GAPS UI #1, #2).
+// The DOM side of the settings store: field events, the save bar, 409/428 handling and the
+// beforeunload warning (GAPS UI #1, #2) for the fields generated from the schema (on any page).
+// Not covered yet: the hand-written cards on the สิทธิ์ page (permission presets, custom rules,
+// hooks) keep their edits in the DOM only, so they have no save-bar entry or beforeunload, and a
+// reload() re-render drops them (v0.5-delta FRONTEND-2, scheduled for S3).
 import { $, $$, frag, html } from '../core/html.js'
 import { icon } from '../core/icons.js'
 import { api, confirmRisk } from '../core/api.js'
@@ -44,7 +47,8 @@ function refreshChrome(path) {
   const discard = wrap.querySelector('[data-action="field-discard"]')
   if (discard) discard.hidden = !dirty
   const reset = wrap.querySelector('[data-action="field-reset"]')
-  if (reset) reset.hidden = store.isDefault(path)
+  if (reset) reset.hidden = !store.canReset(path)
+  if (!store.savedMeanwhile(path)) wrap.querySelector('[data-stale]')?.remove()
 }
 
 export function renderSaveBar() {

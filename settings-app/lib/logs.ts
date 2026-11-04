@@ -43,6 +43,27 @@ export function pruneAuditLogs(days: number, now = new Date()): string[] {
   return removed
 }
 
+// The prune the app runs (at start, daily, after a save). Deleting has no undo, so it runs only
+// on a retention the owner really set: never on a repaired value (an invalid one falls back to a
+// default the owner did not choose) or on a degraded read (the files could not be read or
+// repaired, so defaults or an older read stand in). Then it skips and says why in the app log.
+// Takes the read (service.ts readSettings) as an argument so this module stays off the schema.
+export type RetentionRead = {
+  values: { logs: { auditRetentionDays: number } }
+  invalid: readonly { path: string }[]
+  degraded?: boolean
+}
+export function pruneAuditPerSettings(r: RetentionRead, now = new Date()): { removed: string[]; skipped: string | null } {
+  const skipped = r.degraded ? 'อ่านค่าตั้งไม่ครบ (degraded read)'
+    : r.invalid.some(i => !i.path || i.path === 'logs.auditRetentionDays') ? 'logs.auditRetentionDays ในไฟล์ไม่ถูกต้อง'
+    : null
+  if (skipped) {
+    console.warn(`audit retention: skipped, nothing deleted: ${skipped}`)
+    return { removed: [], skipped }
+  }
+  return { removed: pruneAuditLogs(r.values.logs.auditRetentionDays, now), skipped: null }
+}
+
 export function readAuditLog(limit = 100, tool?: string): any[] {
   // Entries written by the hook test run carry session "test"; hide them.
   const rows = tail('audit-', limit * 3).filter(r => r.session !== 'test')

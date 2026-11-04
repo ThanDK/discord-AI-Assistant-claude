@@ -9,9 +9,15 @@ import { settings } from './settings/service'
 const KEY_FILE = join(LOCAL_DIR, 'settings.key')
 const SESSIONS_FILE = join(LOCAL_DIR, 'sessions.json')
 // Lifetimes come from settings (security.*, tighten-only: today's values are the maximum).
-const sessionTtl = () => settings().security.sessionTtlDays * 86_400_000
-// A session nobody has used for this long ends even before sessionTtl.
-const idleTtl = () => settings().security.idleTtlHours * 3_600_000
+// A session nobody has used for idleMs ends even before sessionMs. Idle never exceeds the
+// session lifetime: that limit is applied here, where it is used, whatever the file holds.
+export function lifetimes(): { sessionMs: number; idleMs: number } {
+  const s = settings().security
+  const sessionMs = s.sessionTtlDays * 86_400_000
+  return { sessionMs, idleMs: Math.min(s.idleTtlHours * 3_600_000, sessionMs) }
+}
+const sessionTtl = () => lifetimes().sessionMs
+const idleTtl = () => lifetimes().idleMs
 export const linkMinutes = () => settings().security.loginLinkMinutes
 export const LOCAL_USER = 'local'
 

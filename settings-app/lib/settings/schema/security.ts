@@ -30,5 +30,8 @@ export const Security = z.object({
     notifyUrlPerHour: limit(6, 'DM ที่อยู่สาธารณะใหม่', 'ครั้งต่อชั่วโมง'),
   }),
 }).superRefine((s, ctx) => {
+  // A save that breaks this is refused. A file that breaks it is repaired by lowering the leaf
+  // the rule names (idle, the stricter direction) and nothing else in the section
+  // (service.ts parseRepaired); lib/auth.ts also caps idle by the session lifetime where it is used.
   if (s.idleTtlHours > s.sessionTtlDays * 24) ctx.addIssue({ code: 'custom', message: 'เวลาออกจากระบบเมื่อไม่ได้ใช้ต้องไม่เกินอายุ session สูงสุด', path: ['idleTtlHours'] })
 })

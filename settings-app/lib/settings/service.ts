@@ -16,7 +16,9 @@ const FILES: Record<Store, string> = { config: CONFIG_FILE, access: ACCESS_FILE 
 const readStores = (): Stores => ({ config: readJson<any>(CONFIG_FILE, {}), access: readJson<any>(ACCESS_FILE, {}) })
 
 export type Invalid = { path: string; message: string }
-type Read = { values: Settings; input: Record<string, any>; explicit: string[]; invalid: Invalid[]; readOnly: boolean }
+// degraded: the values are not what the files say (they could not be read or repaired, so the
+// defaults or the last good read stand in). Nothing destructive may act on such a read.
+type Read = { values: Settings; input: Record<string, any>; explicit: string[]; invalid: Invalid[]; readOnly: boolean; degraded: boolean }
 
 // What the files hold, as schema input. Unset settings are left out so their defaults apply.
 function inputOf(stores: Stores): { input: Record<string, any>; explicit: string[] } {
@@ -31,36 +33,91 @@ function inputOf(stores: Stores): { input: Record<string, any>; explicit: string
   return { input, explicit }
 }
 
-// A hand-edited or old value that no longer validates falls back to its default (and is
-// reported), so one bad value never takes every other setting, or the app, down with it.
-function parseRepaired(raw: Record<string, any>): { values: Settings; input: Record<string, any>; invalid: Invalid[] } {
+// The smallest and largest value a number setting accepts; null for any other kind.
+function bounds(leaf: Leaf): { min: number; max: number } | null {
+  let s: any = leaf.schema
+  while (!(s instanceof z.ZodNumber) && typeof s?.unwrap === 'function') s = s.unwrap()
+  return s instanceof z.ZodNumber && Number.isFinite(s.minValue) && Number.isFinite(s.maxValue) ? { min: s.minValue!, max: s.maxValue! } : null
+}
+
+// A value that is wrong on its own falls back to its default (undefined = drop it), except a
+// tighten-only limit: its default is its loosest value, so it takes the stricter valid value
+// instead. 30 days becomes the maximum, 0 the minimum, and a value that isn't a number the
+// minimum (the owner only ever writes one of these to make it stricter). Audit SETTINGS-4.
+function ownRepair(leaf: Leaf, v: unknown): unknown {
+  const b = bounds(leaf)
+  if (!leaf.meta.tightenOnly || !b) return undefined
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN
+  const to = Number.isFinite(n) ? Math.min(b.max, Math.max(b.min, Math.floor(n))) : b.min
+  return leaf.schema.safeParse(to).success ? to : undefined
+}
+
+// A rule across fields names the setting that has to come down (listen: start <= max,
+// security: idle <= session), so that setting is lowered to the largest value the rule accepts:
+// a clamp, which is also the stricter value for a tighten-only limit. No other setting is touched.
+// undefined: no lower value satisfies the rule.
+function lowered(input: Record<string, any>, leaf: Leaf): number | undefined {
+  const b = bounds(leaf)
+  const from = getAt(input, leaf.path) ?? leaf.default
+  if (!b || typeof from !== 'number') return undefined
+  const passes = (x: number) => {
+    const t = structuredClone(input)
+    setAt(t, leaf.path, x)
+    const r = Root.safeParse(t)
+    return r.success || !r.error.issues.some(i => leafFor(i.path) === leaf)
+  }
+  if (!passes(b.min)) return undefined
+  let lo = b.min
+  let hi = Math.ceil(from) - 1 // the rule fails at `from` and holds at `lo`
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if (passes(mid)) lo = mid
+    else hi = mid - 1
+  }
+  return lo
+}
+
+// A hand-edited or old value that no longer validates is repaired (and reported), so one bad
+// value never takes every other setting, or the app, down with it. Only the setting an issue
+// names is ever changed: a repair never resets the rest of its section.
+function parseRepaired(raw: Record<string, any>): { values: Settings; input: Record<string, any>; invalid: Invalid[]; degraded: boolean } {
   const input = structuredClone(raw)
   const invalid: Invalid[] = []
-  for (let round = 0; round < 25; round++) {
+  const report = (path: string, message: string) => { if (!invalid.some(i => i.path === path)) invalid.push({ path, message }) }
+  for (let round = 0; round < 50; round++) {
     const r = Root.safeParse(input)
-    if (r.success) return { values: r.data, input, invalid }
+    if (r.success) return { values: r.data, input, invalid, degraded: false }
+    const issues = r.error.issues.flatMap(i => { const leaf = leafFor(i.path); return leaf ? [{ leaf, message: i.message }] : [] })
+    const wrongAlone = issues.filter(i => { const v = getAt(input, i.leaf.path); return v !== undefined && !i.leaf.schema.safeParse(v).success })
     let fixed = false
-    for (const issue of r.error.issues) {
-      const leaf = leafFor(issue.path)
-      if (leaf && getAt(input, leaf.path) !== undefined) {
-        deleteAt(input, leaf.path)
-        invalid.push({ path: leaf.path, message: issue.message })
+    if (wrongAlone.length) {
+      // Values that are wrong on their own first, all at once; the rules across fields are
+      // judged next round, on values that are each valid.
+      const done = new Set<Leaf>()
+      for (const { leaf, message } of wrongAlone) {
+        if (done.has(leaf)) continue
+        done.add(leaf)
+        const to = ownRepair(leaf, getAt(input, leaf.path))
+        if (to === undefined) deleteAt(input, leaf.path)
+        else setAt(input, leaf.path, to)
+        report(leaf.path, message)
         fixed = true
-        continue
       }
-      // A rule across fields that points at a setting still on its default: drop the other
-      // values set in that section instead.
-      const section = issue.path.slice(0, -1).map(String).join('.')
-      for (const l of LEAVES) {
-        if (!section || !l.path.startsWith(section + '.') || getAt(input, l.path) === undefined) continue
-        deleteAt(input, l.path)
-        invalid.push({ path: l.path, message: issue.message })
+    } else {
+      // Then one rule across fields at a time, each on what the previous repairs left.
+      for (const { leaf, message } of issues) {
+        const to = lowered(input, leaf)
+        if (to === undefined && getAt(input, leaf.path) === undefined) continue
+        if (to === undefined) deleteAt(input, leaf.path)
+        else setAt(input, leaf.path, to)
+        report(leaf.path, message)
         fixed = true
+        break
       }
     }
     if (!fixed) break
   }
-  return { values: defaults(), input: skeleton(), invalid: [...invalid, { path: '', message: 'อ่านค่าตั้งไม่ได้ ใช้ค่าเริ่มต้นทั้งหมด' }] }
+  return { values: defaults(), input: skeleton(), invalid: [...invalid, { path: '', message: 'อ่านค่าตั้งไม่ได้ ใช้ค่าเริ่มต้นทั้งหมด' }], degraded: true }
 }
 
 function read(stores: Stores): Read {
@@ -80,10 +137,11 @@ function load(): Read {
     return cache.read
   } catch (e) {
     // A file another program is writing right now: keep the last good read for the timers and
-    // limits that call this, rather than failing them; the next call reads again.
+    // limits that call this, rather than failing them; the next call reads again. Either way the
+    // read is degraded: it is not what the files say now.
     console.error(`settings: ${(e as Error).message}`)
-    if (cache) return cache.read
-    return { values: defaults(), input: skeleton(), explicit: [], invalid: [], readOnly: false }
+    if (cache) return { ...cache.read, degraded: true }
+    return { values: defaults(), input: skeleton(), explicit: [], invalid: [], readOnly: false, degraded: true }
   }
 }
 
@@ -94,7 +152,7 @@ const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).dige
 
 export function readSettings() {
   const r = load()
-  return { values: r.values, explicit: r.explicit, invalid: r.invalid, readOnly: r.readOnly, version: hash(r.values) }
+  return { values: r.values, explicit: r.explicit, invalid: r.invalid, readOnly: r.readOnly, degraded: r.degraded, version: hash(r.values) }
 }
 
 // Everything the page needs to render a form: JSON Schema (with the x-* metadata), defaults,
@@ -126,8 +184,8 @@ export type ApplyOptions = {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-// Validates the whole document with the changes applied, then writes only what changed.
-// `to: null` puts a setting back to its default.
+// Validates the files as the write will leave them (every section the changes touch), then
+// writes only what changed. `to: null` puts a setting back to its default.
 export function applyChanges(changes: Change[], opts: ApplyOptions): Applied[] {
   const seen = new Set<string>()
   for (const c of changes) {
@@ -138,6 +196,19 @@ export function applyChanges(changes: Change[], opts: ApplyOptions): Applied[] {
     if (seen.has(c.path)) throw new HttpError(400, `${leaf.meta.title}: อยู่ในคำขอเดียวกันสองครั้ง`)
     seen.add(c.path)
   }
+  for (let attempt = 1; ; attempt++) {
+    const { stores, next, applied } = prepare(changes, seen, opts)
+    if (!applied.length) return []
+    // Re-read just before writing: when the plugin changed a file meanwhile, prepare again from
+    // what is on disk now, so its edit is kept and every check runs on the document written.
+    if (attempt < 3 && !same(readStores(), stores)) continue
+    for (const s of new Set(applied.map(a => a.leaf.meta.store))) writeJson(FILES[s], next[s])
+    cache = null
+    return applied
+  }
+}
+
+function prepare(changes: Change[], seen: Set<string>, opts: ApplyOptions): { stores: Stores; next: Stores; applied: Applied[] } {
   const stores = readStores() // not the cache: a write must start from what is on disk now
   assertConfigWritable(stores.config)
   const cur = read(stores)
@@ -147,38 +218,41 @@ export function applyChanges(changes: Change[], opts: ApplyOptions): Applied[] {
     if (conflicts.length) throw new HttpError(409, 'มีคนแก้ค่าเหล่านี้ไปก่อนแล้ว โหลดค่าล่าสุดแล้วลองใหม่', { conflicts })
   }
 
-  const next = structuredClone(cur.input)
+  // The files exactly as this write will leave them: the stored keys (not the repaired view)
+  // with only the changed ones replaced, each as the schema stores it (trimmed, lower-cased...).
+  const next = structuredClone(stores)
   for (const c of changes) {
-    if (c.to === null) deleteAt(next, c.path)
-    else setAt(next, c.path, structuredClone(c.to))
-  }
-  const parsed = Root.safeParse(next)
-  if (!parsed.success) {
-    const issues = parsed.error.issues.map(i => ({ path: leafFor(i.path)?.path ?? i.path.join('.'), message: i.message }))
-    const title = LEAF.get(issues[0].path)?.meta.title
-    throw new HttpError(400, title ? `${title}: ${issues[0].message}` : issues[0].message, { issues })
+    const leaf = LEAF.get(c.path)!
+    const { store, at, legacy, emptyUnset } = leaf.meta
+    const parsed = c.to === null ? { success: true as const, data: leaf.default } : leaf.schema.safeParse(c.to)
+    const to = parsed.success ? parsed.data : c.to // a bad value is refused just below, with every other issue
+    if ((c.to === null && !legacy) || (emptyUnset && to === '')) deleteAt(next[store], at!)
+    else setAt(next[store], at!, structuredClone(to))
   }
 
+  // Validate what will be on disk. A value the files hold wrongly in a section this save touches
+  // is refused too (and listed), so the owner fixes it in the same save instead of seeing a
+  // "saved" that the next read repairs away again (audit SETTINGS-3).
+  const after = read(next)
+  const sections = new Set(changes.map(c => c.path.split('.')[0]))
+  const issues = after.invalid
+    .filter(i => !i.path || sections.has(i.path.split('.')[0]))
+    .sort((a, b) => Number(!seen.has(a.path)) - Number(!seen.has(b.path))) // the fields this save sets first
+  if (issues.length) {
+    const first = issues[0]
+    const title = LEAF.get(first.path)?.meta.title
+    const stored = !seen.has(first.path) && cur.invalid.some(i => i.path === first.path) // wrong before this save
+    const text = !title ? first.message : stored ? `${title}: ค่าในไฟล์ไม่ถูกต้อง (${first.message}) แก้ค่านี้ในการบันทึกครั้งเดียวกัน` : `${title}: ${first.message}`
+    throw new HttpError(400, text, { issues })
+  }
+
+  // A change is what moves the file. It is compared with the stored value, not with the
+  // repaired one, so a reset or the default saved over an invalid stored value is written.
   const applied = changes
-    .map(c => ({ path: c.path, from: getAt(cur.values, c.path), to: getAt(parsed.data, c.path), leaf: LEAF.get(c.path)! }))
-    .filter(a => !same(a.from, a.to))
+    .filter(c => { const { store, at } = LEAF.get(c.path)!.meta; return !same(getAt(stores[store], at!), getAt(next[store], at!)) })
+    .map(c => ({ path: c.path, from: getAt(cur.values, c.path), to: getAt(after.values, c.path), leaf: LEAF.get(c.path)! }))
   riskGate(applied, opts)
-  if (!applied.length) return []
-
-  // Re-read just before writing: the plugin may have changed access.json in the meantime.
-  const fresh = readStores()
-  assertConfigWritable(fresh.config)
-  const touched = new Set<Store>()
-  for (const a of applied) {
-    const { store, at, legacy, emptyUnset } = a.leaf.meta
-    const reset = changes.find(c => c.path === a.path)!.to === null
-    if ((emptyUnset && a.to === '') || (reset && !legacy)) deleteAt(fresh[store], at!)
-    else setAt(fresh[store], at!, structuredClone(a.to))
-    touched.add(store)
-  }
-  for (const s of touched) writeJson(FILES[s], fresh[s])
-  cache = null
-  return applied
+  return { stores, next, applied }
 }
 
 // The risk of a change is the setting's own or that of the value chosen (e.g. model = fable).

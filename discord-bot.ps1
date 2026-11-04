@@ -119,11 +119,15 @@ function Invoke-Clean([string]$Exe, [string]$Arguments) {
 # Starts a program in its own window (or hidden) with the clean environment and returns its PID.
 # Start-Process can't take an environment in PowerShell 5.1, so a short-lived PowerShell that
 # already has the clean one runs Start-Process; the launch spec it reads is removed first.
+# That PowerShell also adds two variables of its own (PSExecutionPolicyPreference from
+# -ExecutionPolicy, PSModulePath), removed right before Start-Process: only then, because the
+# cmdlets before it (ConvertFrom-Json, Remove-Item) are found through PSModulePath (audit OPS-1).
 function Start-Clean([string]$Exe, [string[]]$ArgumentList, [string]$Dir, [string]$WindowStyle = 'Normal') {
   $ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
   $inner = '$ProgressPreference = ''SilentlyContinue''; $s = $env:CLEAN_LAUNCH | ConvertFrom-Json; Remove-Item Env:CLEAN_LAUNCH; ' +
     '$a = @{ FilePath = $s.exe; WorkingDirectory = $s.dir; WindowStyle = $s.style; PassThru = $true }; ' +
-    'if (@($s.args).Count) { $a.ArgumentList = [string[]]@($s.args) }; (Start-Process @a).Id'
+    'if (@($s.args).Count) { $a.ArgumentList = [string[]]@($s.args) }; ' +
+    'Remove-Item Env:PSExecutionPolicyPreference, Env:PSModulePath -ErrorAction SilentlyContinue; (Start-Process @a).Id'
   $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($inner))
   $psi = New-CleanStartInfo $ps "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc" $Dir
   $psi.Environment['CLEAN_LAUNCH'] = ConvertTo-Json -Compress -InputObject @{ exe = $Exe; args = @($ArgumentList); dir = $Dir; style = $WindowStyle }
@@ -138,7 +142,10 @@ function Start-Clean([string]$Exe, [string[]]$ArgumentList, [string]$Dir, [strin
   [int](@($out.Trim() -split "`r?`n")[-1])
 }
 
-# Which variable names a process started by this script receives (names only, never values).
+# Which variable names a process started by this script receives (names only, never values),
+# checked against the allowlist: exit 1 when any name outside child-env.json's windows + tools and
+# the fixed names Get-CleanEnv sets appears (PROMPT: cmd.exe, the probe, adds it itself), or when
+# one of those fixed names is missing (then the probe read nothing and proved nothing).
 function Test-CleanEnv {
   $tmp = [IO.Path]::GetTempFileName()
   try {
@@ -148,9 +155,16 @@ function Test-CleanEnv {
     Start-Sleep -Milliseconds 200
     $names = @(Get-Content $tmp | ForEach-Object { ($_ -split '=', 2)[0] } | Where-Object { $_ })
   } finally { Remove-Item $tmp -ErrorAction SilentlyContinue }
+  $spec = [IO.File]::ReadAllText((Join-Path $Root 'settings-app\lib\child-env.json')) | ConvertFrom-Json
+  $fixed = @('Path', 'CLAUDE_CODE_USE_POWERSHELL_TOOL', 'NoDefaultCurrentDirectoryInExePath')
+  $allowed = @($spec.windows) + @($spec.tools) + $fixed + @('PROMPT')
+  # Case-sensitive: the child gets each name exactly as the allowlist spells it (Git Bash needs Path).
+  $unexpected = @($names | Where-Object { $allowed -cnotcontains $_ })
+  $missing = @($fixed | Where-Object { $names -cnotcontains $_ })
   $claude = Get-Command claude -ErrorAction SilentlyContinue
   $auth = $(if ($claude) { (Invoke-Clean $claude.Source 'auth status') | ConvertFrom-Json } else { $null })
-  ConvertTo-Json -Compress -InputObject @{ names = $names; claudeLoggedIn = [bool]$auth.loggedIn; authMethod = "$($auth.authMethod)" }
+  ConvertTo-Json -Compress -InputObject @{ names = $names; unexpected = $unexpected; missing = $missing; claudeLoggedIn = [bool]$auth.loggedIn; authMethod = "$($auth.authMethod)" }
+  if ($unexpected.Count -or $missing.Count) { exit 1 }
 }
 
 function Get-Token {
@@ -687,5 +701,5 @@ switch ($Command) {
   'funnel-start'  { Start-Funnel }
   'funnel-stop'   { Stop-Funnel }
   'funnel-status' { Get-FunnelInfo | Select-Object -Property * -ExcludeProperty exe | ConvertTo-Json -Compress } # JSON only (parsed by the settings app)
-  'env-check'     { Test-CleanEnv } # names only: what the bot and the settings app would receive (audit R-2)
+  'env-check'     { Test-CleanEnv } # names only: what the bot and the settings app would receive; exit 1 = a name outside the allowlist (audit R-2, OPS-1)
 }
