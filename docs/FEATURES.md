@@ -1,7 +1,7 @@
 # FEATURES: ทำแล้ว / บางส่วน / ยังขาด (2026-11-04, HEAD `e608f44`)
 
 หน้านี้รวบรวมความสามารถทั้งหมดไว้ที่เดียว เทียบกับเป้าหมายใน [VISION.md](VISION.md) ลำดับงานที่ต้องทำดูได้ที่ [ROADMAP.md](ROADMAP.md) และ artifact สรุปอยู่ที่ https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy
-**รวม: ✅ 21 · 🟡 5 · ❌ 11** (autonomous run บน `claude/ankidun-v0.5`: 1.1, 1.2, 1.3 เสร็จ)
+**รวม: ✅ 21 · 🟡 5 · ❌ 11** (autonomous run บน `claude/ankidun-v0.5`: 1.1-1.4 เสร็จ)
 
 ## Director (บอต)
 
@@ -12,7 +12,7 @@
 | ✅ | กฎการปลุกบอต: mention, คำเรียก, regex แบบปลอดภัย | `d00946a` | — |
 | ✅ | โหมดฟัง `/active` ปิดเองเมื่อสั่งหยุดตามแผน | R-5 (`df91f2d`) | กรณี crash: supervisor (1.1) เปิดแอปใหม่ แล้วแอปอ่าน `listen.json` ต่อ (ยังไม่ได้ทดสอบ crash ระหว่างที่ window เปิดอยู่) |
 | ✅ | อนุมัติเครื่องมือทาง DM; การจับคู่ต้องยืนยันก่อนได้สิทธิ์อนุมัติ | R-4 | — |
-| 🟡 | สลับ workspace (เช่น Blender) | W1 เสร็จ (`d52d4d0`): สร้าง workspace จาก template, แก้ CLAUDE.md, preflight, หน้า Workspace | การสลับจริง W2 (1.4) |
+| 🟡 | สลับ workspace (เช่น Blender) | W1 + W2 เสร็จบนเครื่อง dev (`d52d4d0`, `a295400`): สร้างจาก template, แก้ CLAUDE.md, preflight, สลับผ่าน botctl (quiet, rollback, งานค้างรอ owner), ย้าย coordinator ออกจาก repo, resume policy · ยังไม่มีเครื่องมือ Blender | สลับจริง + trust โฟลเดอร์ + ย้าย บน production (ROADMAP check list 1.4) · Blender MCP ไป 2.3 |
 | ❌ | คลัง MCP แยกตาม workspace | R-8 + policy ต่อ workspace พร้อมแล้ว (1.2 `10b250e`: policy เพิ่มเครื่องมือ MCP ได้) | W1/W2 |
 | ❌ | push ความจำลง repo `memory` | — | ADR-003 · owner สร้าง repo และ token |
 | ❌ | สั่งงาน worker dev A/B แล้วรับผลและรูปกลับ | — | ADR-003 |
