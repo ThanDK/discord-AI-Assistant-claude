@@ -46,7 +46,9 @@ function avatarUrl(u: any): string {
 const userCache = new Map<string, { at: number; info: UserInfo | null }>()
 export async function userInfo(id: string): Promise<UserInfo | null> {
   const hit = userCache.get(id)
-  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.info
+  // A failed lookup (timeout, 429) is retried after 30 s, not 10 min: a cached miss hides the
+  // owner's username and breaks "log in with your Discord name" for that whole time.
+  if (hit && Date.now() - hit.at < (hit.info ? 10 * 60_000 : 30_000)) return hit.info
   let info: UserInfo | null = null
   try {
     const u = await discord(`/users/${id}`)

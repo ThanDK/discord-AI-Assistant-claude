@@ -37,7 +37,9 @@ if (-not (Test-Path $ConfigFile)) { Copy-Item (Join-Path $Root 'bot.config.examp
 $Config     = Get-Content $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
 $BotDir     = Join-Path $Root $Config.workspace
 $PidFile    = Join-Path $BotDir '.bot.pid'
-$StateDir   = $(if ($env:DISCORD_STATE_DIR) { $env:DISCORD_STATE_DIR } else { Join-Path $env:USERPROFILE '.claude\channels\discord' })
+# DISCORD_STATE_DIR only for a safe-mode test instance: a variable leaked into a normal shell
+# must never send `setup` (the token) or a real bot to a test copy.
+$StateDir   = $(if ($env:DISCORD_STATE_DIR -and $env:SETTINGS_SAFE -eq '1') { $env:DISCORD_STATE_DIR } else { Join-Path $env:USERPROFILE '.claude\channels\discord' })
 $EnvFile    = Join-Path $StateDir '.env'
 $AccessFile = Join-Path $StateDir 'access.json'
 $Api        = 'https://discord.com/api/v10'
@@ -85,10 +87,12 @@ function Save-Config {
   # Re-read first so a change the settings app made meanwhile isn't overwritten, then write
   # UTF-8 without BOM to a temp file and swap it in (the app never sees a half-written file).
   $fresh = Get-Content $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
-  $fresh.clientId = $Config.clientId
+  $fresh | Add-Member -NotePropertyName clientId -NotePropertyValue $Config.clientId -Force
   $tmp = "$ConfigFile.$PID.tmp"
   [IO.File]::WriteAllText($tmp, ($fresh | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false))
-  Move-Item -Force $tmp $ConfigFile
+  # File.Replace swaps in one step; Move-Item -Force on PS 5.1 deletes the target first, and in
+  # that gap the settings app would read a missing config as defaults (no owners).
+  [IO.File]::Replace($tmp, $ConfigFile, $null)
 }
 
 function Protect-EnvFile {
@@ -219,15 +223,15 @@ function Get-BotProcesses {
 function Start-Bot([switch]$Foreground) {
   # Two starts at once (autostart + a click, two owners) would both pass the "already running?"
   # check and launch two bots on one token: double replies and double Claude usage.
-  $mutex = New-Object System.Threading.Mutex($false, 'Local\DiscordCoordinatorBotStart')
-  if (-not $mutex.WaitOne(0)) { throw 'Another start of the bot is already in progress.' }
-  try { Start-BotLocked -Foreground:$Foreground } finally { $mutex.ReleaseMutex(); $mutex.Dispose() }
+  $lock = Enter-BotLock 0
+  if (-not $lock) { throw 'Another start or stop of the bot is already in progress.' }
+  try { Start-BotLocked -Foreground:$Foreground } finally { $lock.ReleaseMutex(); $lock.Dispose() }
 }
 
 function Start-BotLocked([switch]$Foreground) {
   $procs = Get-BotProcesses
   if ($procs.Roots.Count) { Write-Host "Bot is already running (PID $($procs.Roots.ProcessId -join ', '))."; return }
-  if ($procs.Orphans.Count) { Stop-Bot }
+  if ($procs.Orphans.Count) { Stop-BotLocked }
 
   Update-SessionPath
   if (-not (Get-Token)) { throw "No token yet. Run: .\discord-bot.ps1 setup" }
@@ -251,6 +255,9 @@ function Start-BotLocked([switch]$Foreground) {
   if ($Config.model) { $botArgs += '--model', $Config.model }
   if ($Config.effort) { $botArgs += '--effort', $Config.effort }
   if ($Config.sessionName) { $botArgs += '-n', $Config.sessionName }
+  # One shell for the bot: Git Bash. The PowerShell tool would be a second command language for
+  # the guard hook to model (it evaluates "(expr)" arguments, for one).
+  $env:CLAUDE_CODE_USE_POWERSHELL_TOOL = '0'
   if ($Foreground) {
     # Run inside the current console (e.g. the Claude app's Terminal panel) instead of a new window.
     Push-Location $BotDir
@@ -262,24 +269,40 @@ function Start-BotLocked([switch]$Foreground) {
   Write-Host "Bot started in a new window (PID $($p.Id)). Keep that window open; closing it takes the bot offline." -ForegroundColor Green
 }
 
+function Enter-BotLock([int]$WaitMs) {
+  # One lock for start and stop: a stop that arrives while a start is still checking waits for
+  # it and then stops what it started, instead of finding nothing and letting the bot come up.
+  $m = New-Object System.Threading.Mutex($false, 'Local\DiscordCoordinatorBotStart')
+  try { $got = $m.WaitOne($WaitMs) } catch [System.Threading.AbandonedMutexException] { $got = $true } # holder was killed
+  if (-not $got) { $m.Dispose(); return $null }
+  return $m
+}
+
 function Stop-Bot {
+  $lock = Enter-BotLock 45000
+  if (-not $lock) { throw 'A start of the bot is still running; try again in a moment.' }
+  try { Stop-BotLocked } finally { $lock.ReleaseMutex(); $lock.Dispose() }
+}
+
+function Stop-BotLocked {
   $procs = Get-BotProcesses
-  if (-not @($procs.Roots + $procs.Orphans).Count) { Write-Host 'Bot is not running.'; Remove-Item $PidFile -ErrorAction SilentlyContinue; return }
-  # Killing the process skips SessionEnd hooks, so send the offline notice from here.
-  $botSettings = Join-Path $BotDir '.claude\settings.json'
-  if ($procs.Roots.Count -and (Test-Path $botSettings) -and ((Get-Content $botSettings -Raw) -match 'hooks/notify\.ts')) {
-    Update-SessionPath
-    try { $null = & bun $NotifyHook offline } catch {}
-    # The notice can take a while; look again so a PID freed and reused meanwhile isn't killed.
-    $procs = Get-BotProcesses
-  }
   $targets = @($procs.Roots + $procs.Orphans)
+  if (-not $targets.Count) { Write-Host 'Bot is not running.'; Remove-Item $PidFile -ErrorAction SilentlyContinue; return }
+  $botSettings = Join-Path $BotDir '.claude\settings.json'
+  $notify = $procs.Roots.Count -and (Test-Path $botSettings) -and ((Get-Content $botSettings -Raw) -match 'hooks/notify\.ts')
   foreach ($t in $targets) {
     # /T takes the Bun MCP server down with its claude parent.
     $null = & taskkill.exe /PID $t.ProcessId /T /F
   }
   Remove-Item $PidFile -ErrorAction SilentlyContinue
   Write-Host "Stopped $($targets.Count) bot process tree(s)." -ForegroundColor Green
+  # Killing skips SessionEnd hooks, so the offline notice is sent from here: after the kill (a
+  # slow Discord can't delay or abort the stop) and in the background (the caller's timeout
+  # can't cut it off halfway and trigger a second, fallback DM).
+  if ($notify) {
+    Update-SessionPath
+    Start-Process -FilePath (Get-Command bun).Source -ArgumentList ('"' + $NotifyHook + '"'), 'offline' -WindowStyle Hidden
+  }
 }
 
 function Show-Status {
@@ -383,8 +406,14 @@ function Start-Tunnel {
   # Cloudflare's own email one-time-PIN gate in front of the app (Protected Quick Tunnels,
   # cloudflared 2026.9.3+). Start-Process joins arguments unquoted, so only plain addresses
   # pass; the settings app validates the same pattern before saving.
-  $mails = @($Config.remoteEmails | Where-Object { $_ -match '^(\*|[A-Za-z0-9._%+-]+)@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' })
-  if ($mails.Count) { $cfArgs += '--allowed-mail', ($mails -join ',') }
+  # Lowercased and matched case-sensitively, exactly like remoteEmails() in lib/store.ts.
+  $mails = @($Config.remoteEmails | ForEach-Object { "$_".Trim().ToLower() } | Where-Object { $_ -cmatch '^(\*|[a-z0-9._%+-]+)@[a-z0-9.-]+\.[a-z]{2,}$' })
+  if ($mails.Count) {
+    # An older cloudflared would exit on the unknown flag and the app would keep restarting it.
+    $ver = [regex]::Match((& $cf --version 2>&1 | Out-String), '(\d+)\.(\d+)\.(\d+)').Value
+    if (-not $ver -or [version]$ver -lt [version]'2026.9.3') { throw "The email gate needs cloudflared 2026.9.3 or newer (found $ver). Run: winget upgrade Cloudflare.cloudflared" }
+    $cfArgs += '--allowed-mail', ($mails -join ',')
+  }
   $p = Start-Process -FilePath $cf -ArgumentList $cfArgs `
     -WindowStyle Hidden -RedirectStandardError $TunnelLog -RedirectStandardOutput "$TunnelLog.out" -PassThru
   $state = @{ pid = $p.Id; log = $TunnelLog; startedAt = (Get-Date).ToString('o'); mails = ($mails -join ',') } | ConvertTo-Json -Compress

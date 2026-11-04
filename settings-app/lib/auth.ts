@@ -3,7 +3,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LOCAL_DIR, readJson, restrictToOwner, writeJson } from './store'
+import { LOCAL_DIR, readCache, readJson, restrictToOwner, writeJson } from './store'
 
 const KEY_FILE = join(LOCAL_DIR, 'settings.key')
 const SESSIONS_FILE = join(LOCAL_DIR, 'sessions.json')
@@ -55,7 +55,7 @@ export type Session = {
   ua: string
 }
 
-let sessions: Record<string, Session> = readJson(SESSIONS_FILE, {})
+let sessions: Record<string, Session> = readCache(SESSIONS_FILE, {})
 let lastPersist = 0
 function persist(): void {
   const fresh = !existsSync(SESSIONS_FILE)

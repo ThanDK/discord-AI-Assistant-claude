@@ -5,7 +5,7 @@
 // restarts (reboot, crash, "new address"), and owners are DM'd only when it actually changed.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LOCAL_DIR, SAFE, readJson, remoteEmails, writeJson } from './store'
+import { LOCAL_DIR, SAFE, readCache, remoteEmails, writeJson } from './store'
 import { runScript } from './script'
 
 const STATE_FILE = join(LOCAL_DIR, 'tunnel.json')
@@ -14,7 +14,12 @@ const CHECK_MS = 20_000
 // Not api.trycloudflare.com: cloudflared names that host in its own "failed to request quick
 // Tunnel" error, and adopting it would DM owners a login link for Cloudflare's API host.
 const URL_RE = /https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/g
-const VERIFY_EVERY = 3 // while on, confirm the pid is still our cloudflared every 3rd check (a reused pid looks alive)
+const VERIFY_EVERY = 3 // while on, confirm the tunnel still works every 3rd check (a reused pid looks alive)
+// A tunnel that won't come up (PC offline, Cloudflare refusing) is retried less and less often,
+// so a free, rate-limited service isn't asked for a new tunnel every minute.
+const BACKOFF_MS = [0, 60_000, 120_000, 300_000, 900_000]
+let failures = 0
+let nextTryAt = 0
 
 export type TunnelState = { status: 'off' | 'starting' | 'on' | 'error'; url: string | null; error: string | null; since: number | null }
 
@@ -35,7 +40,7 @@ export const tunnelState = () => ({ ...state, installed: !!findCloudflared() })
 export const publicOrigin = () => (state.status === 'on' && state.url ? state.url : null)
 export const publicHost = () => (state.url ? new URL(state.url).host : null)
 
-const recorded = () => readJson<{ pid?: number; log?: string; mails?: string } | null>(STATE_FILE, null)
+const recorded = () => readCache<{ pid?: number; log?: string; mails?: string } | null>(STATE_FILE, null)
 // The email gate is fixed when cloudflared starts, so a tunnel started with another list is replaced.
 const gateMatches = () => (recorded()?.mails ?? '') === remoteEmails().join(',')
 
@@ -74,20 +79,28 @@ async function adopt(url: string): Promise<void> {
   // Turned off while this tunnel was starting: don't open it after all.
   if (!wanted) { if (!SAFE) await runScript('tunnel-stop').catch(() => {}); state = { status: 'off', url: null, error: null, since: null }; return }
   state = { status: 'on', url, error: null, since: state.url === url && state.since ? state.since : Date.now() }
-  if (readJson<{ url?: string }>(NOTIFIED_FILE, {}).url === url) return
+  if (readCache<{ url?: string }>(NOTIFIED_FILE, {}).url === url) return
   // Recorded only once owners were actually told, so a failed or rate-limited DM is retried
   // on the next restart instead of leaving them without the new address.
   if (await onUrl(url).catch(() => false)) writeJson(NOTIFIED_FILE, { url, at: Date.now() })
 }
 
 async function startNew(): Promise<void> {
+  if (!wanted) return
   if (SAFE) { state = { status: 'error', url: null, error: 'โหมดทดสอบ: ไม่เปิด tunnel', since: null }; return }
   if (!findCloudflared()) { state = { status: 'error', url: null, error: 'ยังไม่ได้ติดตั้ง cloudflared (winget install Cloudflare.cloudflared)', since: null }; return }
   state = { status: 'starting', url: null, error: null, since: Date.now() }
   await runScript('tunnel-start', false) // stops any tunnel of ours first
   const url = await waitForUrl(45_000)
-  if (url) await adopt(url)
-  else state = { status: 'error', url: null, error: 'cloudflared ไม่ได้ที่อยู่ภายใน 45 วินาที จะลองใหม่อัตโนมัติ', since: null }
+  if (url) { failures = 0; await adopt(url); return }
+  failures++
+  nextTryAt = Date.now() + BACKOFF_MS[Math.min(failures, BACKOFF_MS.length - 1)]
+  state = { status: 'error', url: null, error: `cloudflared ไม่ได้ที่อยู่ภายใน 45 วินาที จะลองใหม่เองใน ${Math.round((nextTryAt - Date.now()) / 60_000)} นาที`, since: null }
+}
+
+// Cheap end-to-end check: the public URL reaches this app. PowerShell only when it doesn't.
+async function healthy(url: string): Promise<boolean> {
+  try { return (await fetch(`${url}/health`, { signal: AbortSignal.timeout(10_000) })).ok } catch { return false }
 }
 
 async function check(): Promise<void> {
@@ -96,7 +109,7 @@ async function check(): Promise<void> {
   try {
     const pid = recorded()?.pid
     if (pid && pidAlive(pid) && gateMatches()) {
-      if (state.status === 'on' && (++checks % VERIFY_EVERY !== 0 || (await ours()) !== false)) return
+      if (state.status === 'on' && (++checks % VERIFY_EVERY !== 0 || (state.url && (await healthy(state.url))) || (await ours()) !== false)) return
       // First look at a tunnel left running by an earlier run (or still coming up).
       const mine = await ours()
       if (mine === null) return
@@ -107,6 +120,7 @@ async function check(): Promise<void> {
     } else if (state.status === 'on') {
       console.error('tunnel: cloudflared stopped, starting a new one')
     }
+    if (Date.now() < nextTryAt) return
     await startNew()
   } catch (e) {
     state = { status: 'error', url: null, error: (e as Error).message, since: null }
@@ -133,5 +147,7 @@ export async function disableTunnel(): Promise<void> {
 export async function rotateTunnel(): Promise<void> {
   if (busy) throw new Error('กำลังจัดการ tunnel อยู่ ลองใหม่อีกสักครู่')
   busy = true
+  failures = 0 // an owner asked for it: try now, whatever the backoff says
+  nextTryAt = 0
   try { await startNew() } finally { busy = false }
 }

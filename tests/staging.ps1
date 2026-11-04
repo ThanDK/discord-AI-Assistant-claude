@@ -29,9 +29,15 @@ switch ($Action) {
   }
   'start' {
     Stop-Staging
+    # Start-Process in PS 5.1 can't take an environment, so set it only around the launch:
+    # left in this session it would leak into later production commands (boot, start).
     $env:SETTINGS_SAFE = '1'; $env:SETTINGS_ROOT = $root; $env:DISCORD_STATE_DIR = $state; $env:SETTINGS_PORT = '7979'
-    Start-Process -FilePath (Get-Command bun).Source -ArgumentList '"C:\Discord Project\settings-app\server.ts"' -WorkingDirectory 'C:\Discord Project\settings-app' `
-      -WindowStyle Hidden -RedirectStandardOutput "$scratch\staging.out" -RedirectStandardError "$scratch\staging.err"
+    try {
+      Start-Process -FilePath (Get-Command bun).Source -ArgumentList '"C:\Discord Project\settings-app\server.ts"' -WorkingDirectory 'C:\Discord Project\settings-app' `
+        -WindowStyle Hidden -RedirectStandardOutput "$scratch\staging.out" -RedirectStandardError "$scratch\staging.err"
+    } finally {
+      Remove-Item Env:SETTINGS_SAFE, Env:SETTINGS_ROOT, Env:DISCORD_STATE_DIR, Env:SETTINGS_PORT -ErrorAction SilentlyContinue
+    }
     for ($i = 0; $i -lt 30; $i++) { try { if ((Invoke-WebRequest http://127.0.0.1:7979/health -UseBasicParsing -TimeoutSec 2).Content -eq 'ok') { 'staging up on 7979'; return } } catch {}; Start-Sleep -Milliseconds 300 }
     'staging did not start'; Get-Content "$scratch\staging.err" -Tail 20
   }

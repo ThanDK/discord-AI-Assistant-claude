@@ -4,13 +4,14 @@ $s = Split-Path $PSCommandPath
 $p = 'C:\Discord Project'
 function Tunnels { @(Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" | ForEach-Object ProcessId) -join ',' }
 function LastDm($id) { (& bun "$s\dm-peek.ts" $id 1 | Select-Object -Last 1) }
-$owners = '667670291333382145', '421631328803356672'
+$owners = @((Get-Content "$p\bot.config.json" -Raw -Encoding UTF8 | ConvertFrom-Json).owners)
 $before = @{ tunnels = Tunnels; notified = Get-Content "$p\.local\tunnel-notified.json" -Raw; record = Get-Content "$p\.local\tunnel.json" -Raw }
 $dmBefore = @{}; foreach ($o in $owners) { $dmBefore[$o] = LastDm $o }
 $url = ($before.notified | ConvertFrom-Json).url
 
 & "$p\discord-bot.ps1" settings-stop
-& "$p\discord-bot.ps1" boot
+# settings-start, not boot: boot would also start the bot when autoStartBot is on (and DM owners).
+& "$p\discord-bot.ps1" settings-start
 
 Add-Type -AssemblyName System.Net.Http
 $client = New-Object System.Net.Http.HttpClient((New-Object System.Net.Http.HttpClientHandler -Property @{ UseCookies = $false }))

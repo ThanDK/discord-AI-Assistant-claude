@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const LOG_DIR = join(resolve(import.meta.dir, '..', '..'), 'logs')
-const TOKEN_LIKE = /[MN][A-Za-z\d_-]{23,28}\.[\w-]{6,7}\.[\w-]{27,}/g
+const TOKEN_LIKE = /[MNO][A-Za-z\d_-]{23,28}\.[\w-]{6,7}\.[\w-]{27,}/g
 
 try {
   const input = JSON.parse(await Bun.stdin.text())

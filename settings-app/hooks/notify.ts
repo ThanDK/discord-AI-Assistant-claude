@@ -21,12 +21,15 @@ try {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-settings-key': key },
     body: JSON.stringify({ mode }),
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(25_000),
   })
   if (mode === 'online' && r.ok) console.log('The settings app notified the bot owners by Discord DM.')
   // The app answered (even with an error): it owns the sending, so no second DM from here.
   process.exit(0)
-} catch {}
+} catch (e) {
+  // A slow app is still sending its DMs: a fallback now would DM every owner twice.
+  if ((e as Error).name === 'TimeoutError') process.exit(0)
+}
 
 // Fallback only when the settings app isn't reachable at all. Plain notice, no link.
 const text = mode === 'online' ? '🟢 บอตออนไลน์แล้ว (แอปตั้งค่าไม่ได้เปิดอยู่ ดับเบิลคลิก settings.cmd บนคอมเพื่อเปิด)' : '🔴 บอตออฟไลน์แล้ว'

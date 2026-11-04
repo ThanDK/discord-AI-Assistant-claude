@@ -4,7 +4,7 @@
 // connection) and only people already allowed in that channel can use them; the bot itself
 // never gets to change its own access.
 import { join } from 'node:path'
-import { LOCAL_DIR, SAFE, channelModeOf, readAccess, readConfig, readJson, wantsRequireMention, writeAccess, writeJson } from './store'
+import { LOCAL_DIR, SAFE, channelModeOf, readAccess, readConfig, readCache, wantsRequireMention, writeAccess, writeJson } from './store'
 import { discord } from './discord'
 import { adminLog } from './logs'
 
@@ -12,7 +12,7 @@ const STATE_FILE = join(LOCAL_DIR, 'listen.json')
 const POLL_MS = 3000
 
 export type ListenWindow = { until: number; by: string }
-let windows: Record<string, ListenWindow> = readJson(STATE_FILE, {})
+let windows: Record<string, ListenWindow> = readCache(STATE_FILE, {})
 const cursors = new Map<string, string>()
 const failures = new Map<string, number>()
 let ticks = 0
@@ -96,7 +96,10 @@ async function pollChannel(channelId: string): Promise<void> {
   const cursor = cursors.get(channelId)
   const msgs: any[] = await discord(cursor ? `/channels/${channelId}/messages?after=${cursor}&limit=50` : `/channels/${channelId}/messages?limit=1`)
   msgs.sort((x, y) => (BigInt(x.id) < BigInt(y.id) ? -1 : 1))
+  // An empty channel still gets a "now" cursor (a snowflake made from the clock), or its very
+  // first message, even an /active, would only become the cursor and never be acted on.
   if (msgs.length) cursors.set(channelId, msgs[msgs.length - 1].id)
+  else if (!cursor) cursors.set(channelId, String((BigInt(Date.now()) - 1420070400000n) << 22n))
   if (!cursor) return // the first poll only finds where "now" is; history is never acted on
 
   for (const m of msgs) {
@@ -111,11 +114,12 @@ async function pollChannel(channelId: string): Promise<void> {
       const until = startWindow(channelId, minutes, m.author.id)
       adminLog(m.author.id, 'เปิดโหมดฟังทุกข้อความ (คำสั่งใน Discord)', `${channelId} · ${minutes} นาที`)
       const capped = asked > mode.activeMax ? ` (ตั้งได้สูงสุด ${mode.activeMax} นาที)` : ''
-      await postToChannel(channelId, `👂 บอตจะฟังทุกข้อความในห้องนี้ ${minutes} นาที ถึง ${clock(until)}${capped}\nไม่ต้อง @mention ระหว่างนี้ · พิมพ์ /quiet เพื่อหยุดก่อนเวลา`, m.id)
+      // A failed confirmation must not stop the loop: a /quiet later in this batch still counts.
+      await postToChannel(channelId, `👂 บอตจะฟังทุกข้อความในห้องนี้ ${minutes} นาที ถึง ${clock(until)}${capped}\nไม่ต้อง @mention ระหว่างนี้ · พิมพ์ /quiet เพื่อหยุดก่อนเวลา`, m.id).catch(() => {})
     } else {
       const had = endWindow(channelId)
       if (had) adminLog(m.author.id, 'หยุดโหมดฟัง (คำสั่งใน Discord)', channelId)
-      await postToChannel(channelId, had ? '🔇 หยุดฟังแล้ว กลับไปโหมดต้องเรียกบอตก่อน' : 'ตอนนี้บอตไม่ได้อยู่ในโหมดฟังทุกข้อความ', m.id)
+      await postToChannel(channelId, had ? '🔇 หยุดฟังแล้ว กลับไปโหมดต้องเรียกบอตก่อน' : 'ตอนนี้บอตไม่ได้อยู่ในโหมดฟังทุกข้อความ', m.id).catch(() => {})
     }
   }
 }

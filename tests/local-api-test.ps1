@@ -1,8 +1,15 @@
 # Exercises every settings-app API endpoint on 127.0.0.1 without anything reaching Discord:
 # no bot start/stop, no tunnel changes, no /active posts, no pairing approvals, no DMs to owners.
 # Config files are snapshotted before and compared after.
-# Defaults target production; staging: -Port 7979 -Root <scratchpad>\staging -StateDir <scratchpad>\staging-state -Safe
-param([int]$Port = 7878, [string]$Root = 'C:\Discord Project', [string]$StateDir = "$env:USERPROFILE\.claude\channels\discord", [switch]$Safe)
+# Defaults target the safe-mode staging copy (tests\staging.ps1 start). Production only with
+# -Production: it writes real files, and an owner editing in the app meanwhile can lose changes.
+param([switch]$Production, [int]$Port = 0, [string]$Root = '', [string]$StateDir = '', [switch]$Safe)
+$tests = Split-Path $PSCommandPath
+if ($Production) {
+  if (-not $Port) { $Port = 7878 }; if (-not $Root) { $Root = 'C:\Discord Project' }; if (-not $StateDir) { $StateDir = "$env:USERPROFILE\.claude\channels\discord" }
+} else {
+  if (-not $Port) { $Port = 7979 }; if (-not $Root) { $Root = "$tests\staging" }; if (-not $StateDir) { $StateDir = "$tests\staging-state" }; $Safe = [switch]$true
+}
 Add-Type -AssemblyName System.Net.Http
 $base = "http://127.0.0.1:$Port"
 $handler = New-Object System.Net.Http.HttpClientHandler

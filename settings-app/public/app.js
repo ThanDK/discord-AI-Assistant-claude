@@ -72,18 +72,24 @@ const NAV = [
 const ROLE_LABEL = { owner: 'Owner', dev: 'Dev', viewer: 'Viewer' }
 const ROLE_DESC = {
   owner: 'เข้าแอปนี้ได้จากทุกที่และแก้ได้ทุกอย่าง ได้ปุ่มอนุมัติคำสั่งของบอตใน DM',
-  dev: 'ใช้คำสั่งทำงานของทีมได้ เช่น /progress-record, /next',
-  viewer: 'คุยถามตอบและดูสถานะได้อย่างเดียว',
+  dev: 'ใช้คำสั่งทำงานของทีมได้ เช่น /progress-record, /next · ถ้าเปิด DM จะได้ปุ่มอนุมัติคำสั่งของบอตด้วย',
+  viewer: 'คุยถามตอบและดูสถานะได้อย่างเดียว · ถ้าเปิด DM จะได้ปุ่มอนุมัติคำสั่งของบอตด้วย',
 }
+// Relative cost per token from the API list prices (2026-10): subscription quota is used up
+// in roughly the same proportion.
 const MODELS = [
-  ['opus', 'Opus', 'ฉลาดที่สุด เหมาะกับงานวางแผนและวิเคราะห์'],
-  ['sonnet', 'Sonnet', 'สมดุลระหว่างความเร็วกับความฉลาด'],
-  ['haiku', 'Haiku', 'เร็วและประหยัดโควตาที่สุด'],
-  ['fable', 'Fable', 'อีกตระกูลรุ่นของ Claude ตามสิทธิ์ของบัญชี'],
+  ['sonnet', 'Sonnet', 'สมดุลระหว่างความเร็วกับความฉลาด · กินโควตา 1× (แนะนำ)'],
+  ['haiku', 'Haiku', 'เร็วและประหยัดที่สุด · ประมาณ 1/20 ของ Sonnet'],
+  ['opus', 'Opus', 'ฉลาดกว่า เหมาะกับงานวางแผนและวิเคราะห์ · ประมาณ 2× ของ Sonnet'],
+  ['fable', 'Fable', 'รุ่นสูงสุด คิดตลอดเวลาปิดไม่ได้ · ประมาณ 5× ของ Sonnet'],
 ]
+const EXPENSIVE_MODELS = ['opus', 'fable']
+const EXPENSIVE_EFFORTS = ['xhigh', 'max']
+// Allow rules this broad let anyone who can steer the bot use them without asking.
+const BROAD_RULE = /^(Bash|PowerShell|Edit|Write|Read|WebFetch)(\((\*|\*\*|\*:\*)?\))?$/
 const EFFORTS = [['low', 'ต่ำ'], ['medium', 'กลาง'], ['high', 'สูง'], ['xhigh', 'สูงมาก'], ['max', 'สูงสุด']]
 const MODES = [
-  ['manual', 'ถามก่อนทุกครั้ง', 'อะไรที่ไม่ได้อนุญาตไว้ บอตจะส่งปุ่มอนุญาต/ปฏิเสธมาให้ owner กดใน DM', true],
+  ['manual', 'ถามก่อนทุกครั้ง', 'อะไรที่ไม่ได้อนุญาตไว้ บอตจะส่งปุ่มอนุญาต/ปฏิเสธไปที่ DM ของทุกคนที่คุยกับบอตทาง DM ได้ (ไม่ใช่แค่ owner) · คำสั่ง shell นอกกฎถูก hook กันไว้เสมอแม้มีคนกดอนุญาต', true],
   ['dontAsk', 'ทำเฉพาะที่อนุญาต', 'ไม่ถามเลย อะไรนอกรายการอนุญาตถูกปฏิเสธทันที เหมาะตอนไม่มีใครคอยกด'],
   ['auto', 'ให้ AI ตัดสินเอง', 'ตัวจัดประเภทของ Claude ตัดสินว่าคำสั่งไหนเสี่ยง ไม่แนะนำสำหรับบอตที่รับคำสั่งจาก Discord'],
 ]
@@ -119,6 +125,7 @@ const LOCK_ITEMS = [
   ['syncedSkillsBlocked', 'ไม่มี skills ที่ sync จาก claude.ai'],
   ['readsConfined', 'อ่านไฟล์ได้เฉพาะในโฟลเดอร์ของบอตและไฟล์แนบจาก Discord'],
   ['tokenDenied', 'อ่านไฟล์ Bot Token ไม่ได้'],
+  ['guardHook', 'hook กันทุกเครื่องมือ: ไม่ออกนอกโฟลเดอร์บอต ไม่แก้ตั้งค่าตัวเอง shell ทำได้เฉพาะตามกฎ'],
 ]
 
 // ---------- state ----------
@@ -228,11 +235,11 @@ function closeModal() { const d = $('#modal'); if (d.open) d.close() }
 
 function confirmDialog({ title, text, okLabel = 'ยืนยัน', danger = false }) {
   return new Promise(resolve => {
-    const d = modal({
-      title,
-      body: html`<p class="confirm-text">${text}</p>`,
-      foot: html`<button type="button" class="btn" data-confirm="no">ยกเลิก</button><button type="button" class="btn ${danger ? 'danger solid' : 'primary'}" data-confirm="yes">${okLabel}</button>`,
-    })
+    // Its own <dialog>, stacked on top: answering never wipes the form a confirmation came from.
+    const d = document.createElement('dialog')
+    d.innerHTML = frag(html`<div class="modal-head"><span class="grow">${title}</span><button type="button" class="icon-btn" data-action="close-modal" aria-label="ปิด">${icon('x')}</button></div><div class="modal-body"><p class="confirm-text">${text}</p></div><div class="modal-foot"><button type="button" class="btn" data-confirm="no">ยกเลิก</button><button type="button" class="btn ${danger ? 'danger solid' : 'primary'}" data-confirm="yes">${okLabel}</button></div>`)
+    document.body.append(d)
+    d.showModal()
     let settled = false
     const done = v => {
       if (settled) return
@@ -240,6 +247,7 @@ function confirmDialog({ title, text, okLabel = 'ยืนยัน', danger = f
       d.removeEventListener('click', onClick)
       d.removeEventListener('close', onClose)
       if (d.open) d.close()
+      d.remove()
       resolve(v)
     }
     const onClick = e => {
@@ -294,7 +302,7 @@ function renderApp() {
       </header>
       <div class="content">
         ${S.safe ? html`<div class="banner">${icon('flask')}<span class="grow">โหมดทดสอบ: แอปตัวนี้ไม่ส่งอะไรเข้า Discord ไม่เปิด/ปิดบอต และไม่เปิด tunnel</span></div>` : ''}
-        ${needsRestart ? html`<div class="banner">${icon('info')}<span class="grow">มีการตั้งค่าที่จะมีผลหลังรีสตาร์ตบอต</span><button class="btn sm primary" data-action="bot" data-cmd="restart">รีสตาร์ตเลย</button></div>` : ''}
+        ${needsRestart || S.needsRestart ? html`<div class="banner">${icon('info')}<span class="grow">มีการตั้งค่าที่จะมีผลหลังรีสตาร์ตบอต</span><button class="btn sm primary" data-action="bot" data-cmd="restart">รีสตาร์ตเลย</button></div>` : ''}
         ${PAGES[r]()}
       </div>
     </div>
@@ -328,9 +336,18 @@ function warnings() {
   for (const c of S.channels.filter(c => c.enabled && c.missing)) {
     w.push(['warn', `ห้อง ${c.id} ไม่มีในเซิร์ฟเวอร์แล้ว แต่ยังเปิดใช้อยู่`, html`<button class="btn sm" data-action="delete-channel" data-id="${c.id}">ลบออก</button>`])
   }
-  if (!Object.values(S.lockdown).every(Boolean)) w.push(['danger', 'การล็อกความปลอดภัยของบอตไม่ครบ ให้รีสตาร์ตแอปตั้งค่า (stop-bot แล้ว start-bot)'])
+  if (!Object.values(S.lockdown).every(Boolean)) w.push(['danger', 'การล็อกความปลอดภัยของบอตไม่ครบ ให้ปิดแล้วเปิดแอปตั้งค่าใหม่บนคอม (แอปใส่ค่าล็อกให้ตอนเริ่ม) แล้วรีสตาร์ตบอต'])
   if (S.config.permissionMode === 'auto') w.push(['warn', 'โหมดอนุมัติเป็น "ให้ AI ตัดสินเอง" แนะนำ "ถามก่อนทุกครั้ง" สำหรับบอตที่รับคำสั่งจาก Discord', html`<a class="btn sm" href="#/bot">เปลี่ยน</a>`])
-  const broad = S.permissions.custom.allow.filter(r => /^(Bash|PowerShell|Edit|Write|Read|WebFetch)(\((\*|\*\*|\*:\*)?\))?$/.test(r))
+  // The plugin sends its Allow/Deny buttons to everyone on the DM allowlist, not only owners.
+  const approvers = S.users.filter(u => u.dm && !u.owner)
+  if (approvers.length && S.config.permissionMode !== 'dontAsk') {
+    w.push(['danger', `${approvers.map(u => u.name || u.id).join(', ')} ไม่ใช่ owner แต่เปิด DM อยู่ จึงได้ปุ่มอนุมัติคำสั่งของบอตด้วย (กดให้บอตใช้เครื่องมือบนคอมคุณได้) · ปิด DM ของคนนั้น หรือใช้โหมด "ทำเฉพาะที่อนุญาต"`, html`<button class="btn sm" data-action="edit-user" data-id="${approvers[0].id}">แก้ไข</button>`])
+  }
+  for (const u of S.users.filter(u => u.unset)) w.push(['warn', `${u.name || u.id} ยังไม่มีบทบาทใน roles.json บอตจะไม่ทำตามคำขอของคนนี้ กดบันทึกผู้ใช้ครั้งหนึ่งเพื่อกำหนดบทบาท`, html`<button class="btn sm" data-action="edit-user" data-id="${u.id}">ตั้งบทบาท</button>`])
+  const short = S.triggers.keywords.filter(k => k.length < 4)
+  if (short.length) w.push(['warn', `คำเรียกบอต "${short.join('", "')}" สั้นและอาจอยู่ในคำอื่น (เช่น "นาย" อยู่ใน "ทนาย", "เจ้านาย") บอตจะตื่นบ่อยและกินโควตา`, html`<a class="btn sm" href="#/channels">แก้</a>`])
+  if (EXPENSIVE_MODELS.includes(S.config.model) && EXPENSIVE_EFFORTS.includes(S.config.effort)) w.push(['warn', `บอตใช้ ${S.config.model} ระดับความคิด ${S.config.effort} ซึ่งกินโควตามากที่สุด`, html`<a class="btn sm" href="#/bot">เปลี่ยน</a>`])
+  const broad = S.permissions.custom.allow.filter(r => BROAD_RULE.test(r))
   if (broad.length) w.push(['danger', `กฎ "อนุญาต" กว้างเกินไป: ${broad.join(', ')}`, html`<a class="btn sm" href="#/permissions">ตรวจ</a>`])
   if (S.owners.length === 1) w.push(['info', 'มี owner คนเดียว ถ้าเข้าบัญชี Discord นี้ไม่ได้ จะเข้าแอปนี้จากภายนอกไม่ได้ แนะนำให้มี owner สำรองอีกคน'])
   if (S.remote.enabled && S.remote.status === 'error') w.push(['danger', `เข้าถึงจากทุกที่มีปัญหา: ${S.remote.error ?? 'ไม่ทราบสาเหตุ'}`])
@@ -349,7 +366,8 @@ function botCard() {
 
 function remoteCard(full) {
   const R = S.remote
-  const [cls, text] = !R.enabled ? ['off', 'ปิดอยู่'] : R.status === 'on' ? ['on', 'ใช้งานได้'] : R.status === 'starting' ? ['mid', 'กำลังเปิด…'] : ['off', 'มีปัญหา']
+  // Switched off but the tunnel still answers (stopping it failed): say so, never "off".
+  const [cls, text] = !R.enabled ? (R.status === 'on' ? ['mid', 'ยังปิดไม่สำเร็จ'] : ['off', 'ปิดอยู่']) : R.status === 'on' ? ['on', 'ใช้งานได้'] : R.status === 'starting' ? ['mid', 'กำลังเปิด…'] : ['off', 'มีปัญหา']
   return html`<div class="card"><div class="card-head"><h2>เข้าถึงจากทุกที่</h2><span class="grow"></span><span class="pill ${cls}">${text}</span></div><div class="card-body">
     <label class="switch-row"><span><b>ให้ owner เข้าแอปนี้ผ่านอินเทอร์เน็ต</b><span class="hint">ผ่าน Cloudflare Tunnel (HTTPS) ไม่ต้องเปิดพอร์ตเราเตอร์ เข้าสู่ระบบด้วยลิงก์ใช้ครั้งเดียวจาก DM Discord</span></span>${toggle({ change: 'remote', on: R.enabled, disabled: !R.installed && !R.enabled })}</label>
     ${R.enabled && R.url ? html`<div class="url-box"><span class="mono grow">${R.url}</span><button class="icon-btn" data-action="copy" data-text="${R.url}" title="คัดลอก" aria-label="คัดลอก">${icon('copy')}</button><a class="icon-btn" href="${R.url}" target="_blank" rel="noopener noreferrer" title="เปิด" aria-label="เปิด">${icon('external')}</a></div>` : ''}
@@ -357,6 +375,10 @@ function remoteCard(full) {
     ${!R.installed ? html`<div class="stack" style="margin-top:12px">${notice('warn', 'ยังไม่ได้ติดตั้ง cloudflared (winget install Cloudflare.cloudflared)')}</div>` : ''}
     ${full && R.enabled ? html`<p class="hint" style="margin:12px 0 0">ที่อยู่นี้คงเดิมแม้แอปตั้งค่ารีสตาร์ต และจะเปลี่ยนเฉพาะเมื่อ tunnel เริ่มใหม่ (รีบูตคอม, tunnel หลุด หรือกดขอที่อยู่ใหม่) ซึ่งตอนนั้นบอตจะส่งที่อยู่ใหม่ทาง DM ให้ owner · Quick Tunnel ฟรีและไม่ต้องมีบัญชี แต่ Cloudflare ไม่รับประกันว่าจะใช้ได้ตลอด</p>
       <div class="btn-row"><button class="btn" data-action="rotate-url">${icon('refresh')}ขอที่อยู่ใหม่</button></div>` : ''}
+    ${full ? html`<div class="field" style="margin-top:16px"><span class="field-label">ด่านยืนยันอีเมลของ Cloudflare ${R.emails?.length ? html`<span class="badge dev">เปิดอยู่</span>` : html`<span class="badge">ปิดอยู่</span>`}</span>
+      <span class="hint">ระบบสำเร็จรูปของ Cloudflare (ฟรี ไม่ต้องมีบัญชี): ก่อนถึงหน้าแอป ต้องกรอกรหัสที่ Cloudflare ส่งไปอีเมลเหล่านี้ เป็นด่านที่สองนอกจากลิงก์ทาง DM · ใช้ได้กับเบราว์เซอร์ · บันทึกแล้วที่อยู่จะเปลี่ยนหนึ่งครั้ง · ถ้าอีเมลผิดจะเข้าจากข้างนอกไม่ได้จนกว่าจะแก้บนคอม · เว้นว่าง = ปิดด่าน</span>
+      <div class="input-row"><input type="text" id="remote-emails" value="${(R.emails ?? []).join(', ')}" placeholder="owner@example.com, คนที่สอง@example.com" autocomplete="off" spellcheck="false"><button type="button" class="btn" data-action="save-remote-emails">${icon('check')}บันทึก</button></div>
+    </div>` : ''}
   </div></div>`
 }
 
@@ -367,7 +389,7 @@ function triggersCard() {
   const always = (title, sub) => html`<div class="row">${icon('check', 'ok')}<div class="main-text"><div class="title">${title}</div><div class="sub">${sub}</div></div><span class="badge">เปิดเสมอ</span></div>`
   return html`<div class="card"><div class="card-head"><h2>วิธีเรียกบอตในห้อง</h2><span class="badge dev">มีผลทันที · ใช้กับทุกห้อง</span></div><div class="card-body">
     <p class="hint" style="margin:0 0 4px">ใช้กับห้องที่อยู่ในโหมด "เรียกก่อน" ส่วนใน DM คนที่อยู่ในรายชื่อพิมพ์อะไรบอตก็รับเลย ไม่ต้องเรียก</p>
-    ${always('@mention บอต', 'พิมพ์ @ แล้วเลือกชื่อบอต (รวมถึง @ยศของบอต)')}
+    ${always('@mention บอต', 'พิมพ์ @ แล้วเลือกชื่อบอต · @ยศของบอต, @everyone และ @here ก็ปลุกบอตด้วย')}
     ${always('ตอบกลับ (Reply) ข้อความของบอต', 'คุยต่อเนื่องได้โดยไม่ต้อง @mention ซ้ำ')}
     <label class="switch-row"><span><b>คำสั่งขึ้นต้นด้วย /</b><span class="hint">เช่น <span class="mono">/progress-record</span> <span class="mono">/status</span> · ถ้า Discord เด้งเมนูคำสั่งขึ้นมา พิมพ์ต่อแล้วกด Enter ได้เลย หรือใช้ ! แทน</span></span>${toggle({ id: 'tr-slash', on: T.slash })}</label>
     <label class="switch-row"><span><b>คำสั่งขึ้นต้นด้วย !</b><span class="hint">เช่น <span class="mono">!progress-record</span> · ไม่ชนกับเมนูคำสั่งของ Discord</span></span>${toggle({ id: 'tr-bang', on: T.bang })}</label>
@@ -409,14 +431,18 @@ function useCasesCard() {
 function decide(c, sender, text, mentioned, replied) {
   if (S.dmPolicy === 'disabled') return [false, 'นโยบาย DM เป็น "ปิดทั้งหมด" บอตทิ้งทุกข้อความ รวมถึงในห้อง']
   if (!c) return [false, 'เลือกห้องก่อน']
-  if (c.allowFrom.length && !c.allowFrom.includes(sender)) return [false, sender === 'stranger' ? 'คนอื่นในเซิร์ฟเวอร์ไม่ได้รับอนุญาตในห้องนี้' : 'คนนี้ไม่ได้รับอนุญาตในห้องนี้']
+  // The app's /active handling (listen.ts canControl/windowMinutes) runs before the plugin's gate.
   const act = text.match(ACTIVE_RE)
   if (c.mode === 'activatable' && (act || QUIET_RE.test(text))) {
     const can = S.owners.includes(sender) || (c.allowFrom.length ? c.allowFrom.includes(sender) : S.users.some(u => u.id === sender && u.dm))
-    if (!can) return [false, 'คนนี้ไม่มีสิทธิ์ใช้ /active ในห้องนี้']
-    const mins = act ? Math.max(1, Math.min(c.activeMax, Number(act[1] || c.activeDefault))) : 0
+    if (can) {
+    const asked = Number(act?.[1] ?? 0)
+    const mins = Math.max(1, Math.min(c.activeMax, asked > 0 ? asked : c.activeDefault))
     return ['app', act ? `แอปเปิดโหมดฟังทุกข้อความ ${mins} นาที แล้วตอบยืนยันในห้อง` : 'แอปหยุดโหมดฟัง แล้วตอบยืนยันในห้อง']
+    }
+    // Not allowed to control listening: the app ignores it and it goes on to the normal checks below.
   }
+  if (c.allowFrom.length && !c.allowFrom.includes(sender)) return [false, sender === 'stranger' ? 'คนอื่นในเซิร์ฟเวอร์ไม่ได้รับอนุญาตในห้องนี้' : 'คนนี้ไม่ได้รับอนุญาตในห้องนี้']
   if (c.mode === 'listen') return [true, 'ห้องนี้ตั้งเป็น "ฟังทุกข้อความ"']
   if (isListening(c)) return [true, `ห้องนี้อยู่ในโหมดฟังชั่วคราวถึง ${clock(c.activeUntil)}`]
   if (mentioned) return [true, 'มี @mention บอต']
@@ -496,14 +522,14 @@ const PAGES = {
       ${users.length ? users.map(u => html`<div class="row">
         ${avatar(u.avatar, u.name)}
         <div class="main-text"><div class="title">${u.name || 'ไม่พบชื่อ'}${u.id === ME.id ? html`<span class="badge">คุณ</span>` : ''}</div><div class="sub">${u.username ? `@${u.username} · ` : ''}<span class="mono">${u.id}</span></div></div>
-        <div class="tags"><span class="badge ${u.role}">${ROLE_LABEL[u.role]}</span>${u.dm ? html`<span class="badge">DM ได้</span>` : html`<span class="badge danger">ปิด DM</span>`}${u.channels.length ? html`<span class="badge">${u.channels.length} ห้อง</span>` : ''}${u.topics.length ? html`<span class="badge">${u.topics.length} หัวข้อ</span>` : ''}</div>
+        <div class="tags">${u.unset ? html`<span class="badge warn">ยังไม่ตั้งบทบาท</span>` : html`<span class="badge ${u.role}">${ROLE_LABEL[u.role]}</span>`}${u.dm && !u.owner ? html`<span class="badge warn">กดอนุมัติได้</span>` : ''}${u.dm ? html`<span class="badge">DM ได้</span>` : html`<span class="badge danger">ปิด DM</span>`}${u.channels.length ? html`<span class="badge">${u.channels.length} ห้อง</span>` : ''}${u.topics.length ? html`<span class="badge">${u.topics.length} หัวข้อ</span>` : ''}</div>
         <div class="actions"><button class="icon-btn" data-action="edit-user" data-id="${u.id}" title="แก้ไข" aria-label="แก้ไข">${icon('edit')}</button><button class="icon-btn danger" data-action="delete-user" data-id="${u.id}" title="ลบ" aria-label="ลบ">${icon('trash')}</button></div>
       </div>`) : empty('ยังไม่มีผู้ใช้ กด "เพิ่มผู้ใช้" หรือให้คนนั้น DM หาบอตเพื่อขอจับคู่')}
     </div></div>`
   },
 
   channels() {
-    const groups = {}
+    const groups = Object.create(null)
     for (const c of S.channels) (groups[c.missing ? 'ห้องที่ไม่มีแล้วใน Discord' : c.category || 'ไม่มีหมวด'] ??= []).push(c)
     const D = S.delivery
     return html`
@@ -544,7 +570,7 @@ const PAGES = {
     </div></div>
     <div class="card"><div class="card-head"><h2>กฎเพิ่มเติม</h2><span class="badge owner">มีผลหลังรีสตาร์ต</span></div><div class="card-body">
       <p class="hint" style="margin:0 0 12px">รูปแบบเดียวกับ permission ของ Claude Code เช่น <span class="mono">Bash(npm test:*)</span> · <span class="mono">Read(./docs/**)</span> · <span class="mono">WebFetch(domain:github.com)</span> · กฎ "ห้าม" ชนะทุกกฎ</p>
-      <div class="grid cols-3 tight">${[['allow', 'อนุญาต', 'ทำได้ทันทีโดยไม่ถาม'], ['ask', 'ถามก่อน', 'ส่งปุ่มอนุมัติไปที่ DM owner'], ['deny', 'ห้าม', 'ปฏิเสธเสมอ']].map(([k, l, d]) => html`<div class="rule-col">
+      <div class="grid cols-3 tight">${[['allow', 'อนุญาต', 'ทำได้ทันทีโดยไม่ถาม'], ['ask', 'ถามก่อน', S.config.permissionMode === 'dontAsk' ? 'โหมด "ทำเฉพาะที่อนุญาต" อยู่: กฎนี้ถูกปฏิเสธเหมือน "ห้าม"' : 'ส่งปุ่มอนุมัติไปที่ DM ของทุกคนที่คุย DM ได้'], ['deny', 'ห้าม', 'ปฏิเสธเสมอ']].map(([k, l, d]) => html`<div class="rule-col">
         <div class="rule-head ${k}"><b>${l}</b><span class="hint">${d}</span></div>
         <div class="list-edit" id="rules-${k}">${P.custom[k].map(listItem)}</div>
         <div class="input-row"><input type="text" placeholder="เพิ่มกฎ" data-enter="add-rule" data-list="${k}"><button type="button" class="btn" data-action="add-rule" data-list="${k}" aria-label="เพิ่ม">${icon('plus')}</button></div>
@@ -552,7 +578,7 @@ const PAGES = {
     </div><div class="card-foot"><button class="btn primary" data-action="save-permissions">${icon('check')}บันทึกสิทธิ์</button></div></div>
     <div class="card"><div class="card-head"><h2>Hooks</h2><span class="badge owner">มีผลหลังรีสตาร์ต</span></div><div class="card-body">
       <p class="hint" style="margin:0 0 4px">สคริปต์ที่ Claude Code รันเองทุกครั้ง ไม่ขึ้นกับว่า AI ตัดสินใจอย่างไร</p>
-      ${Object.entries(S.hooks).map(([k, h]) => html`<label class="switch-row"><span><b>${h.label}</b></span>${toggle({ id: `hook-${k}`, on: h.on })}</label>`)}
+      ${Object.entries(S.hooks).map(([k, h]) => html`<label class="switch-row"><span><b>${h.label}</b></span>${toggle({ id: `hook-${k}`, on: h.on || k === 'guard', disabled: k === 'guard' })}</label>`)}
     </div><div class="card-foot"><button class="btn primary" data-action="save-hooks">${icon('check')}บันทึก hooks</button></div></div>
     <div class="card"><div class="card-head"><h2>การล็อกความปลอดภัย</h2><span class="badge owner">ล็อกถาวร</span></div><div class="card-body">
       <p class="hint" style="margin:0 0 4px">บอตรับข้อความจาก Discord จึงถูกล็อกเหล่านี้ไว้เสมอ แอปใส่ค่าซ้ำทุกครั้งที่บันทึก แก้จากหน้านี้ไม่ได้โดยตั้งใจ</p>
@@ -640,7 +666,7 @@ function userModal(u) {
             <span class="hint">เปิด Developer Mode ใน Discord (User Settings → Advanced) แล้วคลิกขวาที่ชื่อ → Copy User ID</span><div id="u-preview"></div></div>`
         : html`<div class="hero">${avatar(u.avatar, u.name)}<div class="grow"><b>${u.name || 'ไม่พบชื่อ'}</b><div class="mono muted">${u.id}</div></div></div>`}
       <div class="field"><span class="field-label">บทบาท</span><div class="choices">${['owner', 'dev', 'viewer'].map(r => html`<label class="choice"><input type="radio" name="u-role" value="${r}" data-change="user-role"${attr('checked', u.role === r)}><b>${ROLE_LABEL[r]}</b><span>${ROLE_DESC[r]}</span></label>`)}</div></div>
-      <label class="switch-row"><span><b>คุยกับบอตทาง DM ได้</b><span class="hint">ได้ปุ่มอนุมัติคำสั่งของบอตด้วย · owner เปิดไว้เสมอ</span></span>${toggle({ id: 'u-dm', on: u.dm || u.role === 'owner', disabled: u.role === 'owner' })}</label>
+      <label class="switch-row"><span><b>คุยกับบอตทาง DM ได้</b><span class="hint">ได้ปุ่มอนุมัติคำสั่งของบอตด้วย (กดให้บอตใช้เครื่องมือบนคอมคุณได้) · เปิดให้เฉพาะคนที่ไว้ใจเท่า owner · owner เปิดไว้เสมอ</span></span>${toggle({ id: 'u-dm', on: u.dm || u.role === 'owner', disabled: u.role === 'owner' })}</label>
       <div id="u-commands-field"${attr('hidden', u.role === 'owner')}>
         <label class="switch-row"><span><b>ใช้คำสั่งตามค่าเริ่มต้นของบทบาท</b><span class="hint">ปิดเพื่อเลือกคำสั่งเอง · บอตตรวจตามนี้ (AI ช่วยคุม)</span></span>${toggle({ id: 'u-cmd-default', change: 'user-cmd-default', on: !custom })}</label>
         <div class="cmd-grid" id="u-cmds"${attr('hidden', !custom)}>${S.commands.map(cmd => html`<label class="check"><input type="checkbox" value="${cmd}"${attr('checked', picked.includes(cmd) || picked.includes('*'))}><span class="mono">${cmd}</span></label>`)}</div>
@@ -775,7 +801,7 @@ const ACTIONS = {
     if (cmd !== 'stop') needsRestart = false
     toast(cmd === 'stop' ? 'ปิดบอตแล้ว' : 'สั่งเปิดบอตแล้ว รอเชื่อม Discord สักครู่', 'ok')
     renderApp()
-    if (cmd !== 'stop') { setTimeout(pollStatus, 4000); setTimeout(pollStatus, 10000) }
+    if (cmd !== 'stop') { setTimeout(pollStatus, 9000); setTimeout(pollStatus, 18000) }
   },
 
   async 'save-bot'() {
@@ -786,6 +812,8 @@ const ACTIONS = {
       sessionName: $('#session-name').value.trim(),
     }
     if (body.permissionMode === 'auto' && S.config.permissionMode !== 'auto' && !(await confirmDialog({ title: 'ใช้โหมดให้ AI ตัดสินเอง?', text: 'บอตรับข้อความจาก Discord ถ้ามีคนแฝงคำสั่งมา AI อาจตัดสินพลาดได้ โหมด "ถามก่อนทุกครั้ง" ปลอดภัยกว่า', okLabel: 'ใช้โหมดนี้', danger: true }))) return
+    const pricier = (EXPENSIVE_MODELS.includes(body.model) && body.model !== S.config.model) || (EXPENSIVE_EFFORTS.includes(body.effort) && body.effort !== S.config.effort)
+    if (pricier && !(await confirmDialog({ title: 'ตั้งค่าที่กินโควตามากขึ้น?', text: `${body.model} · ระดับความคิด ${body.effort} ใช้โควตามากกว่า Sonnet ระดับกลางหลายเท่า (Opus ~2×, Fable ~5×, ความคิดสูงเพิ่มอีก) ถ้าบัญชี Claude เปิด extra usage ไว้ อาจเสียเงินจริง`, okLabel: 'ใช้ค่านี้', danger: true }))) return
     await api('PUT', '/api/config', body)
     needsRestart = true
     toast('บันทึกแล้ว รีสตาร์ตบอตเพื่อให้มีผล', 'ok')
@@ -801,7 +829,7 @@ const ACTIONS = {
   async approve(el) {
     if (!(await confirmDialog({ title: 'อนุมัติการจับคู่?', text: `ให้ ${el.dataset.name} (รหัส ${el.dataset.code}) คุยกับบอตทาง DM ได้ ตรวจแล้วว่าตรงกับรหัสที่บอตส่งให้คนนั้น`, okLabel: 'อนุมัติ' }))) return
     const r = await api('POST', `/api/pairing/${el.dataset.code}/approve`, {})
-    toast(r.owner ? 'อนุมัติแล้ว และตั้งเป็น owner คนแรก' : 'อนุมัติแล้ว บอตส่งข้อความยืนยันให้คนนั้นแล้ว', 'ok')
+    toast(r.owner ? 'อนุมัติแล้ว และตั้งเป็น owner คนแรก' : (S.status?.running ? 'อนุมัติแล้ว บอตจะส่งข้อความยืนยันให้คนนั้นภายในไม่กี่วินาที' : 'อนุมัติแล้ว บอตจะส่งข้อความยืนยันเมื่อบอตออนไลน์'), 'ok')
     await reload()
   },
   async deny(el) {
@@ -936,7 +964,7 @@ const ACTIONS = {
     const presets = {}
     for (const k of Object.keys(S.permissions.presets)) presets[k] = $(`input[name="preset-${k}"]:checked`)?.value
     const custom = { allow: listValues('#rules-allow'), ask: listValues('#rules-ask'), deny: listValues('#rules-deny') }
-    const broad = custom.allow.filter(r => /^(Bash|PowerShell|Edit|Write)(\((\*|\*\*|\*:\*)?\))?$/.test(r))
+    const broad = custom.allow.filter(r => BROAD_RULE.test(r))
     if (broad.length && !(await confirmDialog({ title: 'กฎกว้างมาก', text: `${broad.join(', ')} จะให้บอตทำได้แทบทุกอย่างโดยไม่ถาม ใครที่สั่งบอตได้ก็ใช้สิทธิ์นี้ได้`, okLabel: 'บันทึกต่อ', danger: true }))) return
     await api('PUT', '/api/permissions', { presets, custom })
     needsRestart = true
@@ -960,6 +988,14 @@ const ACTIONS = {
     if (!r) return
     toast('กำลังสร้างที่อยู่ใหม่ ลิงก์จะส่งไปทาง DM', 'ok')
     setTimeout(() => reload().catch(() => {}), 7000)
+  },
+
+  async 'save-remote-emails'() {
+    const emails = $('#remote-emails').value.split(/[,\s]+/).map(s => s.trim()).filter(Boolean)
+    const r = await withCutoffConfirm('PUT', '/api/remote-emails', { emails }, 'เปลี่ยนด่านอีเมลของ Cloudflare?')
+    if (!r) return
+    toast(emails.length ? 'เปิดด่านอีเมลแล้ว กำลังสร้างที่อยู่ใหม่ ลิงก์จะส่งไปทาง DM' : 'ปิดด่านอีเมลแล้ว กำลังสร้างที่อยู่ใหม่', 'ok')
+    setTimeout(() => reload().catch(() => {}), 8000)
   },
 
   async revoke(el) {
@@ -1028,6 +1064,8 @@ const CHANGES = {
   'user-role'(el) {
     const owner = el.value === 'owner'
     const dm = $('#u-dm')
+    // Leaving owner: DM was forced on, and DM means approval buttons, so it starts off.
+    if (!owner && dm.disabled) dm.checked = false
     dm.disabled = owner
     if (owner) dm.checked = true
     $('#u-commands-field').hidden = owner
@@ -1042,9 +1080,21 @@ const CHANGES = {
 }
 
 async function run(fn, el, e) {
-  if (el.dataset.busy) return
+  if (el.dataset.busy) {
+    // The browser already flipped this switch; put it back so it never shows an unsent value.
+    if (e?.type === 'change' && el.type === 'checkbox') el.checked = !el.checked
+    return
+  }
   el.dataset.busy = '1'
-  try { await fn(el, e) } catch (err) { if (!err.silent) toast(err.message, 'danger') } finally { delete el.dataset.busy }
+  try {
+    await fn(el, e)
+  } catch (err) {
+    if (!err.silent) toast(err.message, 'danger')
+    // A failed switch or choice must show what the server really has, not what was clicked.
+    if (e?.type === 'change' && S) await reload().catch(() => {})
+  } finally {
+    delete el.dataset.busy
+  }
 }
 
 document.addEventListener('click', e => {
@@ -1140,15 +1190,14 @@ async function boot() {
     return
   }
   const keyMatch = location.hash.match(/k=([0-9a-f]+)/)
-  const reason = new URLSearchParams(location.search).get('login')
-  if (keyMatch || reason) history.replaceState(null, '', '/')
+  if (keyMatch) history.replaceState(null, '', '/') // keep the key out of the address bar and history
   if (keyMatch) {
     try { await api('POST', '/auth/key', { key: keyMatch[1] }) } catch (e) { toast(e.message, 'danger') }
   }
   try {
     ME = await api('GET', '/api/me')
   } catch {
-    showLogin(reason)
+    showLogin()
     return
   }
   try {

@@ -38,10 +38,16 @@ export function readJson<T>(file: string, fallback: T): T {
     try {
       return JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, ''))
     } catch (e) {
-      if (attempt >= 4) throw new HttpError(503, `อ่านไฟล์ ${file} ไม่ได้ (${(e as Error).message}) แก้ไฟล์ให้เป็น JSON ที่ถูกต้องแล้วลองใหม่`)
+      if (attempt >= 2) throw new HttpError(503, `อ่านไฟล์ ${file} ไม่ได้ (${(e as Error).message}) แก้ไฟล์ให้เป็น JSON ที่ถูกต้องแล้วลองใหม่`)
       pause(50 * (attempt + 1))
     }
   }
+}
+
+// For files the app can rebuild (sessions, listen windows, tunnel records): a damaged one,
+// e.g. after a power cut, must not stop the app from starting.
+export function readCache<T>(file: string, fallback: T): T {
+  try { return readJson(file, fallback) } catch { return fallback }
 }
 
 // Write-then-rename: the channel server re-reads access.json on every message and moves a
@@ -58,7 +64,7 @@ export function writeJson(file: string, data: unknown): void {
       return
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code
-      if (attempt >= 9 || !['EPERM', 'EBUSY', 'EACCES'].includes(code ?? '')) {
+      if (attempt >= 4 || !['EPERM', 'EBUSY', 'EACCES'].includes(code ?? '')) {
         try { unlinkSync(tmp) } catch {}
         throw e
       }
@@ -158,9 +164,11 @@ export const writeConfig = (c: Config) => writeJson(CONFIG_FILE, c)
 
 // Addresses for Cloudflare's email-PIN gate (`cloudflared --allowed-mail`). Kept to a plain
 // pattern because discord-bot.ps1 passes them on an unquoted command line.
+// Both sides lowercase before filtering (discord-bot.ps1 does the same), so the list the
+// tunnel was started with always compares equal to this one; a mismatch restarts the tunnel.
 export const EMAIL_RE = /^(\*|[a-z0-9._%+-]+)@[a-z0-9.-]+\.[a-z]{2,}$/
 export const remoteEmails = (c: Config = readConfig()): string[] =>
-  (Array.isArray(c.remoteEmails) ? c.remoteEmails : []).map(String).filter(e => EMAIL_RE.test(e))
+  (Array.isArray(c.remoteEmails) ? c.remoteEmails : []).map(e => String(e).trim().toLowerCase()).filter(e => EMAIL_RE.test(e))
 
 // One-time move from the single `ownerId` of v1 to an `owners` list; anyone v1 tagged
 // with the owner role keeps owner rights.
@@ -313,12 +321,16 @@ export const PRESET_DEFAULTS: Record<string, string> = { git: 'allow', gh: 'ask'
 
 const hookCommand = (file: string, arg = '') => `bun "${HOOKS_DIR.replace(/\\/g, '/')}/${file}"${arg ? ` ${arg}` : ''}`
 export const OUR_HOOK = '/settings-app/hooks/'
-export const HOOKS: Record<string, { label: string; event: string; matcher: string; command: string }> = {
-  notify: { label: 'แจ้ง owner ทาง DM เมื่อบอตออนไลน์/ออฟไลน์ พร้อมลิงก์เข้าแอป', event: 'SessionStart', matcher: 'startup', command: hookCommand('notify.ts', 'online') },
-  // Every tool: a tool the guard doesn't know about (PowerShell, MCP tools) must still pass it.
-  guard: { label: 'กันบอตออกนอกโฟลเดอร์ของตัวเอง อ่านข้อมูลลับ และแก้ไฟล์ตั้งค่าของตัวเอง (ปิดไม่ได้)', event: 'PreToolUse', matcher: '*', command: hookCommand('guard.ts') },
-  audit: { label: 'บันทึกทุกเครื่องมือที่บอตใช้ (ดูได้ในหน้าบันทึก)', event: 'PostToolUse', matcher: '*', command: hookCommand('audit.ts') },
+export const HOOKS: Record<string, { label: string; event: string; matcher: string; file: string; command: string }> = {
+  notify: { label: 'แจ้ง owner ทาง DM เมื่อบอตออนไลน์/ออฟไลน์ พร้อมลิงก์เข้าแอป', event: 'SessionStart', matcher: 'startup', file: 'notify.ts', command: hookCommand('notify.ts', 'online') },
+  // Every tool, so a tool the guard doesn't model (PowerShell, a new built-in) is refused by
+  // its default branch instead of never being checked; known-safe tools exit at once.
+  guard: { label: 'กันบอตออกนอกโฟลเดอร์ของตัวเอง อ่านข้อมูลลับ และแก้ไฟล์ตั้งค่าของตัวเอง (ปิดไม่ได้)', event: 'PreToolUse', matcher: '*', file: 'guard.ts', command: hookCommand('guard.ts') },
+  audit: { label: 'บันทึกทุกเครื่องมือที่บอตใช้ (ดูได้ในหน้าบันทึก)', event: 'PostToolUse', matcher: '*', file: 'audit.ts', command: hookCommand('audit.ts') },
 }
+// Matched by file name, not the full command: the command holds the checkout's absolute path,
+// and after the folder moves an exact match would read every hook as off and syncHooks would drop them.
+const isOurHook = (cmd: unknown, file: string) => String(cmd ?? '').replace(/\\/g, '/').includes(OUR_HOOK + file)
 
 export const readBotSettings = () => readJson<any>(botSettingsFile(), {})
 
@@ -361,12 +373,9 @@ export function lockdownState() {
     syncedSkillsBlocked: local.syncClaudeAiSkills === false,
     readsConfined: s.permissions?.blockReadsOutsideWorkingDirectories === true,
     tokenDenied: ALWAYS_DENY.every(r => (s.permissions?.deny ?? []).includes(r)),
-    guardHook: hookState(s).guard && guardMatcherCurrent(s),
+    guardHook: (s.hooks?.PreToolUse ?? []).some((e: any) => e.matcher === HOOKS.guard.matcher && (e.hooks ?? []).some((x: any) => x.command === HOOKS.guard.command)),
   }
 }
-
-const guardMatcherCurrent = (s: any) =>
-  (s.hooks?.PreToolUse ?? []).some((e: any) => e.matcher === HOOKS.guard.matcher && (e.hooks ?? []).some((x: any) => x.command === HOOKS.guard.command))
 
 export function presetState(perms: any): Record<string, string> {
   const out: Record<string, string> = {}
@@ -412,7 +421,7 @@ export function savePermissions(presets: Record<string, string>, custom: { allow
 export function hookState(settings: any): Record<string, boolean> {
   const out: Record<string, boolean> = {}
   for (const [k, h] of Object.entries(HOOKS)) {
-    out[k] = (settings.hooks?.[h.event] ?? []).some((e: any) => (e.hooks ?? []).some((x: any) => x.command === h.command))
+    out[k] = (settings.hooks?.[h.event] ?? []).some((e: any) => (e.hooks ?? []).some((x: any) => isOurHook(x.command, h.file)))
   }
   return out
 }

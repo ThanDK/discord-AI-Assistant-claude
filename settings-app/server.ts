@@ -8,7 +8,7 @@ import {
   saveHooks, savePermissions, snowflake, snowflakes, syncOwners, validateRules, writeAccess, writeConfig, writeRoles,
   SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner,
   CHANNEL_MODES, applyTriggers, channelModeOf, migrateTriggers, triggerPatterns,
-  migrateChannelModes, readJson, syncHooks, wantsRequireMention, writeJson, EMAIL_RE, remoteEmails,
+  migrateChannelModes, readCache, syncHooks, wantsRequireMention, writeJson, EMAIL_RE, remoteEmails,
 } from './lib/store'
 import { clock, endWindow, listenWindows, pollFailures, postToChannel, startListening, startWindow } from './lib/listen'
 import * as auth from './lib/auth'
@@ -24,10 +24,13 @@ restrictDirToOwner(LOG_DIR)
 migrateConfig()
 migrateTriggers()
 migrateChannelModes()
+const settingsBefore = JSON.stringify(readBotSettings())
 ensureLockdown()
 syncHooks()
 syncOwners()
 applyTriggers()
+// The running bot read the old file when it started; it only gets the new hooks/rules on restart.
+if (JSON.stringify(readBotSettings()) !== settingsBefore) writeJson(join(LOCAL_DIR, 'restart.json'), { changedAt: Date.now() })
 
 const PORT = Number(process.env.SETTINGS_PORT ?? readConfig().settingsPort ?? 7878)
 const LOCAL_HOSTS = [`127.0.0.1:${PORT}`, `localhost:${PORT}`]
@@ -51,8 +54,6 @@ const SECURITY_HEADERS: Record<string, string> = {
 
 const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', ...extra } })
-const redirect = (location: string, extra: Record<string, string> = {}) =>
-  new Response(null, { status: 302, headers: { ...SECURITY_HEADERS, Location: location, ...extra } })
 
 // ---------- request context ----------
 
@@ -100,6 +101,8 @@ type NotifyKind = 'online' | 'offline' | 'paired' | 'url'
 async function notifyOwners(kind: NotifyKind, only?: string): Promise<number> {
   const cfg = readConfig()
   if (kind !== 'paired' && cfg.notify[kind] === false) return 0
+  // A bot stuck in a restart loop must not DM owners a fresh login link on every start.
+  if ((kind === 'online' || kind === 'offline') && !only && !auth.allow(`notify-${kind}`, 6, 3600_000)) return 0
   const base = publicOrigin() ?? LOCAL_ORIGIN
   const where = publicOrigin() ? 'ใช้ได้ทุกที่' : 'ตอนนี้เปิดได้เฉพาะบนคอมที่รันบอต'
   let sent = 0
@@ -142,7 +145,7 @@ function botState(fresh = false): Promise<any> {
 const RESTART_FILE = join(LOCAL_DIR, 'restart.json')
 const markRestartNeeded = () => writeJson(RESTART_FILE, { changedAt: Date.now() })
 function needsRestart(status: any): boolean {
-  const changedAt = readJson<{ changedAt?: number }>(RESTART_FILE, {}).changedAt ?? 0
+  const changedAt = readCache<{ changedAt?: number }>(RESTART_FILE, {}).changedAt ?? 0
   const since = Date.parse(status?.since ?? '')
   return !!status?.running && changedAt > (Number.isNaN(since) ? 0 : since)
 }
@@ -408,8 +411,13 @@ function saveTriggers(body: any): void {
   for (const p of custom) {
     let re: RegExp
     try { re = new RegExp(p, 'i') } catch { throw new HttpError(400, `regex ไม่ถูกต้อง: ${p}`) }
-    // e.g. "^(help|)" with a stray "|": it matches every message and turns every channel into listen-all.
-    if (re.test('')) throw new HttpError(400, `regex นี้ตรงกับทุกข้อความ (รวมข้อความว่าง): ${p}`)
+    // e.g. "^(help|)" with a stray "|", or ".", ".+", "\S": a pattern that wakes the bot on
+    // ordinary chat in every channel. Samples cover Thai and English small talk.
+    if (re.test('') || ['a', 'ก', 'ok', 'สวัสดีครับ วันนี้เป็นไงบ้าง', 'hello how are you'].every(s => re.test(s))) {
+      throw new HttpError(400, `regex นี้ตรงกับข้อความทั่วไปแทบทุกข้อความ บอตจะตื่นตลอดและกินโควตา: ${p}`)
+    }
+    // Nested quantifiers like (a+)+ can hang the plugin's message loop on a crafted message.
+    if (/\([^)]*[+*][^)]*\)[+*{]/.test(p)) throw new HttpError(400, `regex นี้มี quantifier ซ้อนกัน (เสี่ยงค้าง): ${p}`)
   }
   for (const k of keywords) if (k.length < 2) throw new HttpError(400, `คำเรียกสั้นเกินไป: ${k} (บอตจะตื่นทุกข้อความที่มีคำนี้)`)
   const cfg = readConfig()
@@ -512,7 +520,8 @@ async function handleInternal(ctx: Ctx): Promise<Response> {
   // Called by hooks/notify.ts on this PC only.
   if (!ctx.local || !auth.checkKey(ctx.req.headers.get('x-settings-key'))) return json({ error: 'forbidden' }, 403)
   const body: any = await ctx.req.json().catch(() => ({}))
-  const kind = oneOf(body.mode, ['online', 'offline', 'paired'] as const, 'mode')
+  // 'paired' is sent only to the newly paired person from the approve route, never from here.
+  const kind = oneOf(body.mode, ['online', 'offline'] as const, 'mode')
   return json({ ok: true, sent: await notifyOwners(kind) })
 }
 
@@ -538,9 +547,9 @@ async function handleApi(ctx: Ctx): Promise<Response> {
       const info = await userInfo(snowflake(id, 'User ID'))
       return info ? json(info) : json({ error: 'ไม่พบผู้ใช้ Discord ที่มี ID นี้' }, 404)
     }
-    case 'GET status': return json({ bot: await botState(), remote: { enabled: readConfig().remoteAccess, ...tunnelState() } })
+    case 'GET status': return json({ bot: await botState(), remote: { enabled: readConfig().remoteAccess, emails: remoteEmails(), ...tunnelState() } })
     case 'GET logs': {
-      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') ?? 100)))
+      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100))
       if (url.searchParams.get('kind') === 'admin') {
         const rows = readAdminLog(limit)
         const infos = await usersInfo(rows.map(r => r.actor).filter(a => /^\d{17,20}$/.test(a)))
@@ -551,8 +560,10 @@ async function handleApi(ctx: Ctx): Promise<Response> {
     }
 
     case 'PUT config': {
+      const before = readConfig()
       saveConfig(body)
-      if (['model', 'effort', 'permissionMode', 'sessionName'].some(k => k in body)) markRestartNeeded()
+      const after = readConfig()
+      if ((['model', 'effort', 'permissionMode', 'sessionName'] as const).some(k => before[k] !== after[k])) markRestartNeeded()
       log('แก้ตั้งค่าบอต', JSON.stringify(body))
       return json({ ok: true, restart: true })
     }
@@ -629,6 +640,7 @@ async function handleApi(ctx: Ctx): Promise<Response> {
       if (list.length > 10) throw new HttpError(400, 'ใส่อีเมลได้ไม่เกิน 10 รายการ')
       for (const e of list) if (!EMAIL_RE.test(e)) throw new HttpError(400, `อีเมลไม่ถูกต้อง: ${e}`)
       const cfg = readConfig()
+      if (list.join(',') === remoteEmails(cfg).join(',')) return json({ ok: true, emails: list }) // unchanged: keep the tunnel
       if (cfg.remoteAccess && !ctx.local && body.confirmCutoff !== true) {
         return json({ error: 'ที่อยู่สาธารณะจะเปลี่ยน (ลิงก์ใหม่ส่งทาง DM) และต้องยืนยันรหัสจากอีเมลก่อนเข้าแอป ถ้าพิมพ์อีเมลผิดจะเข้าจากข้างนอกไม่ได้จนกว่าจะแก้บนคอม', needsConfirm: true }, 409)
       }
@@ -701,7 +713,7 @@ const server = Bun.serve({
     } catch (e) {
       const status = e instanceof HttpError ? e.status : 500
       if (status === 500) console.error(e)
-      return json({ error: status === 500 ? 'เกิดข้อผิดพลาดภายใน' : (e as Error).message }, status)
+      return json({ error: e instanceof HttpError ? e.message : 'เกิดข้อผิดพลาดภายใน' }, status)
     }
   },
   error(e) {
