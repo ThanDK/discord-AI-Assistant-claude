@@ -79,11 +79,8 @@ export function createSession(userId: string, via: Session['via'], ip: string, u
 }
 
 export function readCookie(header: string | null, name: string): string | null {
-  for (const part of (header ?? '').split(';')) {
-    const [k, ...v] = part.trim().split('=')
-    if (k === name) return decodeURIComponent(v.join('='))
-  }
-  return null
+  // Bun's parser never throws on malformed escapes (decodeURIComponent did, outside any try).
+  return new Bun.CookieMap(header ?? '').get(name)
 }
 
 export function lookupSession(token: string | null): Session | null {
@@ -149,8 +146,15 @@ export function consumeLink(token: string | null): string | null {
 // ---------- rate limiting ----------
 
 const buckets = new Map<string, number[]>()
+const BUCKET_TTL = 3_600_000 // longer than any window passed to allow()
+let lastSweep = 0
 export function allow(bucket: string, max: number, windowMs: number): boolean {
   const now = Date.now()
+  // Keys are per client IP and anyone can make new ones through the tunnel, so old ones go.
+  if (now - lastSweep > 60_000) {
+    lastSweep = now
+    for (const [k, hits] of buckets) if (!hits.length || now - hits[hits.length - 1] > BUCKET_TTL) buckets.delete(k)
+  }
   const hits = (buckets.get(bucket) ?? []).filter(t => now - t < windowMs)
   if (hits.length >= max) { buckets.set(bucket, hits); return false }
   hits.push(now)

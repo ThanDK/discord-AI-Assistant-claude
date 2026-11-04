@@ -4,7 +4,7 @@
 // connection) and only people already allowed in that channel can use them; the bot itself
 // never gets to change its own access.
 import { join } from 'node:path'
-import { LOCAL_DIR, SAFE, channelModeOf, readAccess, readConfig, readJson, writeAccess, writeJson } from './store'
+import { LOCAL_DIR, SAFE, channelModeOf, readAccess, readConfig, readJson, wantsRequireMention, writeAccess, writeJson } from './store'
 import { discord } from './discord'
 import { adminLog } from './logs'
 
@@ -40,14 +40,32 @@ export function startWindow(channelId: string, minutes: number, by: string): num
   return until
 }
 
-// Ends a window and puts the channel back to what its mode says.
+// Ends a window and puts the channel back to what its mode says. access.json goes first: if
+// that write fails the window is still recorded, so the next tick retries instead of leaving
+// the channel listening to everything with nothing left to end it.
 export function endWindow(channelId: string): boolean {
   const had = !!windows[channelId]
+  setRequireMention(channelId, wantsRequireMention(channelId, false))
   delete windows[channelId]
   save()
-  setRequireMention(channelId, channelModeOf(channelId).mode !== 'listen')
   return had
 }
+
+// The app is the only writer of requireMention; anything else that changed it (the plugin's
+// own /discord:access, a stale write) is put back to what mode + window say.
+function reconcile(): void {
+  const a = readAccess()
+  let changed = false
+  for (const [id, g] of Object.entries(a.groups)) {
+    const want = wantsRequireMention(id, !!(windows[id] && windows[id].until > Date.now()))
+    if (g.requireMention !== want) { g.requireMention = want; changed = true }
+  }
+  if (changed) writeAccess(a)
+}
+
+// "/active 0" or no number means the channel's default; the simulator in app.js uses the same rule.
+export const windowMinutes = (asked: number, m: { activeDefault: number; activeMax: number }) =>
+  Math.max(1, Math.min(m.activeMax, asked > 0 ? asked : m.activeDefault))
 
 export async function postToChannel(channelId: string, content: string, replyTo?: string): Promise<void> {
   if (SAFE) { console.log(`[safe mode] post to ${channelId} not sent: ${content.split('\n')[0]}`); return }
@@ -88,8 +106,8 @@ async function pollChannel(channelId: string): Promise<void> {
     if (!active && !QUIET_CMD.test(text)) continue
     if (!canControl(channelId, m.author.id)) continue // silently ignored, like the plugin does
     if (active) {
-      const asked = active[1] ? Number(active[1]) : mode.activeDefault
-      const minutes = Math.max(1, Math.min(mode.activeMax, asked || mode.activeDefault))
+      const asked = Number(active[1] ?? 0)
+      const minutes = windowMinutes(asked, mode)
       const until = startWindow(channelId, minutes, m.author.id)
       adminLog(m.author.id, 'เปิดโหมดฟังทุกข้อความ (คำสั่งใน Discord)', `${channelId} · ${minutes} นาที`)
       const capped = asked > mode.activeMax ? ` (ตั้งได้สูงสุด ${mode.activeMax} นาที)` : ''
@@ -111,7 +129,10 @@ async function tick(): Promise<void> {
     adminLog('system', 'หมดเวลาโหมดฟัง', id)
     await postToChannel(id, '⏱️ หมดเวลาฟังทุกข้อความ กลับไปโหมดต้องเรียกบอตก่อน').catch(() => {})
   }
+  if (ticks % 10 === 0) reconcile()
 
+  // The emergency switch (DM policy "disabled") also stops /active handling.
+  if (readAccess().dmPolicy === 'disabled') return
   const groups = readAccess().groups
   const targets = Object.entries(readConfig().channelModes).filter(([id, m]) => m.mode === 'activatable' && groups[id]).map(([id]) => id)
   for (const id of cursors.keys()) if (!targets.includes(id)) cursors.delete(id)
@@ -131,8 +152,9 @@ async function tick(): Promise<void> {
 export function startListening(): void {
   if (started || SAFE) return
   started = true
-  // A restart mid-window: keep the channel open until the saved end time.
-  for (const [id, w] of Object.entries(windows)) if (w.until > Date.now()) setRequireMention(id, false)
+  // A restart mid-window keeps the channel open until the saved end time; windows that ended
+  // while the app was down are closed by the first tick.
+  reconcile()
   const loop = async () => {
     try { await tick() } catch (e) { console.error(`listen: ${(e as Error).message}`) }
     setTimeout(loop, POLL_MS)

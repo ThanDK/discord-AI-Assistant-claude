@@ -8,6 +8,7 @@ import {
   saveHooks, savePermissions, snowflake, snowflakes, syncOwners, validateRules, writeAccess, writeConfig, writeRoles,
   SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner,
   CHANNEL_MODES, applyTriggers, channelModeOf, migrateTriggers, triggerPatterns,
+  migrateChannelModes, readJson, syncHooks, wantsRequireMention, writeJson,
 } from './lib/store'
 import { clock, endWindow, listenWindows, pollFailures, postToChannel, startListening, startWindow } from './lib/listen'
 import * as auth from './lib/auth'
@@ -22,7 +23,9 @@ restrictDirToOwner(LOCAL_DIR)
 restrictDirToOwner(LOG_DIR)
 migrateConfig()
 migrateTriggers()
+migrateChannelModes()
 ensureLockdown()
+syncHooks()
 syncOwners()
 applyTriggers()
 
@@ -114,16 +117,39 @@ async function notifyOwners(kind: NotifyKind, only?: string): Promise<number> {
   return sent
 }
 
-function onTunnelUrl(url: string): void {
+// True when owners were told (or chose not to be): only then is the URL recorded as notified.
+async function onTunnelUrl(url: string): Promise<boolean> {
   console.log(`public url ${url}`)
-  if (auth.allow('notify-url', 6, 3600_000)) void notifyOwners('url')
+  if (readConfig().notify.url === false) return true
+  if (!auth.allow('notify-url', 6, 3600_000)) return false
+  return (await notifyOwners('url')) > 0
 }
 
 // ---------- bot process control (delegates to discord-bot.ps1 through lib/script) ----------
 
-async function botState(): Promise<any> {
-  try { return JSON.parse(await runScript('state')) } catch (e) { return { running: false, error: (e as Error).message } }
+// The script scans every process through WMI, and each open tab polls status, so one answer
+// is shared for a few seconds.
+let stateCache: { at: number; value: Promise<any> } | null = null
+function botState(fresh = false): Promise<any> {
+  if (fresh || !stateCache || Date.now() - stateCache.at > 8_000) {
+    stateCache = { at: Date.now(), value: runScript('state').then(JSON.parse).catch(e => ({ running: false, error: (e as Error).message })) }
+  }
+  return stateCache.value
 }
+
+// Settings that only reach the bot when it restarts. The browser can't remember this across
+// reloads and devices, so the change time is kept here and compared with the bot's start time.
+const RESTART_FILE = join(LOCAL_DIR, 'restart.json')
+const markRestartNeeded = () => writeJson(RESTART_FILE, { changedAt: Date.now() })
+function needsRestart(status: any): boolean {
+  const changedAt = readJson<{ changedAt?: number }>(RESTART_FILE, {}).changedAt ?? 0
+  const since = Date.parse(status?.since ?? '')
+  return !!status?.running && changedAt > (Number.isNaN(since) ? 0 : since)
+}
+
+// One start/stop/restart at a time: two overlapping starts both pass the script's "already
+// running?" check and launch two bots on one token (double replies, double usage).
+let botBusy = false
 
 // ---------- validation helpers ----------
 
@@ -179,6 +205,7 @@ async function fullState(ctx: Ctx) {
       : { id: me, name: infos[me]?.name ?? me, avatar: infos[me]?.avatar ?? null, local: ctx.local },
     bot,
     status,
+    needsRestart: needsRestart(status),
     config: { model: cfg.model, effort: cfg.effort, permissionMode: cfg.permissionMode, sessionName: cfg.sessionName, autoStartBot: cfg.autoStartBot, remoteAccess: cfg.remoteAccess, guildId: cfg.guildId },
     owners: cfg.owners,
     dmPolicy: a.dmPolicy,
@@ -193,6 +220,8 @@ async function fullState(ctx: Ctx) {
         owner,
         dm: a.allowFrom.includes(id),
         role: owner ? 'owner' : r?.role ?? 'dev',
+        // Not in roles.json (e.g. paired with the plugin's own /discord:access): the bot takes no action for them.
+        unset: !owner && !r,
         commands: owner ? null : r?.commands ?? null,
         topics: r?.topics ?? [],
         channels: Object.entries(a.groups).filter(([, g]) => g.allowFrom.includes(id)).map(([cid]) => cid),
@@ -353,11 +382,10 @@ function saveChannel(id: string, body: any): void {
   const cfg = readConfig()
   cfg.channelModes[id] = { mode, activeDefault, activeMax }
   writeConfig(cfg)
-  const listening = mode === 'listen' || (mode === 'activatable' && !!listenWindows()[id])
+  // A running listen window keeps running whatever the mode; it ends on its own (with a post).
   const a = readAccess()
-  a.groups[id] = { requireMention: !listening, allowFrom }
+  a.groups[id] = { requireMention: wantsRequireMention(id, !!listenWindows()[id]), allowFrom }
   writeAccess(a)
-  if (mode !== 'activatable' && listenWindows()[id]) endWindow(id)
 }
 
 function deleteChannel(id: string): void {
@@ -378,7 +406,10 @@ function saveTriggers(body: any): void {
   const keywords = clean(body.keywords, 10, 'คำเรียก')
   const custom = clean(body.custom, 10, 'regex ')
   for (const p of custom) {
-    try { new RegExp(p, 'i') } catch { throw new HttpError(400, `regex ไม่ถูกต้อง: ${p}`) }
+    let re: RegExp
+    try { re = new RegExp(p, 'i') } catch { throw new HttpError(400, `regex ไม่ถูกต้อง: ${p}`) }
+    // e.g. "^(help|)" with a stray "|": it matches every message and turns every channel into listen-all.
+    if (re.test('')) throw new HttpError(400, `regex นี้ตรงกับทุกข้อความ (รวมข้อความว่าง): ${p}`)
   }
   for (const k of keywords) if (k.length < 2) throw new HttpError(400, `คำเรียกสั้นเกินไป: ${k} (บอตจะตื่นทุกข้อความที่มีคำนี้)`)
   const cfg = readConfig()
@@ -519,12 +550,19 @@ async function handleApi(ctx: Ctx): Promise<Response> {
       return json(readAuditLog(limit, url.searchParams.get('tool') ?? undefined))
     }
 
-    case 'PUT config': saveConfig(body); log('แก้ตั้งค่าบอต', JSON.stringify(body)); return json({ ok: true, restart: true })
+    case 'PUT config': {
+      saveConfig(body)
+      if (['model', 'effort', 'permissionMode', 'sessionName'].some(k => k in body)) markRestartNeeded()
+      log('แก้ตั้งค่าบอต', JSON.stringify(body))
+      return json({ ok: true, restart: true })
+    }
     case 'POST bot/:id': {
       const action = oneOf(id, ['start', 'stop', 'restart'] as const, 'คำสั่ง')
-      await runScript(action, false)
+      if (botBusy) throw new HttpError(409, 'กำลังสั่งบอตอยู่ รอให้เสร็จก่อน')
+      botBusy = true
+      try { await runScript(action, false) } finally { botBusy = false }
       log({ start: 'เปิดบอต', stop: 'ปิดบอต', restart: 'รีสตาร์ตบอต' }[action])
-      return json({ ok: true, bot: await botState() })
+      return json({ ok: true, bot: await botState(true) })
     }
 
     case 'PUT dm-policy': {
@@ -570,8 +608,8 @@ async function handleApi(ctx: Ctx): Promise<Response> {
     case 'PUT triggers': saveTriggers(body); log('แก้วิธีเรียกบอต', JSON.stringify(readConfig().triggers)); return json({ ok: true })
     case 'PUT delivery': saveDelivery(body); log('แก้การส่งข้อความ'); return json({ ok: true })
 
-    case 'PUT permissions': savePermissionsBody(body); log('แก้สิทธิ์เครื่องมือ'); return json({ ok: true, restart: true })
-    case 'PUT hooks': saveHooks(body ?? {}); log('แก้ hooks', JSON.stringify(body)); return json({ ok: true, restart: true })
+    case 'PUT permissions': savePermissionsBody(body); markRestartNeeded(); log('แก้สิทธิ์เครื่องมือ'); return json({ ok: true, restart: true })
+    case 'PUT hooks': saveHooks(body ?? {}); markRestartNeeded(); log('แก้ hooks', JSON.stringify(body)); return json({ ok: true, restart: true })
 
     case 'PUT remote': {
       const enabled = body.enabled === true
@@ -632,22 +670,28 @@ async function handleApi(ctx: Ctx): Promise<Response> {
 const server = Bun.serve({
   hostname: '127.0.0.1',
   port: PORT,
+  development: false, // never Bun's error page with stack traces and paths
+  maxRequestBodySize: 64 * 1024, // every request body here is a small JSON object
   async fetch(req) {
-    if (!hostAllowed(req)) return new Response('bad host', { status: 421 })
-    const ctx = makeCtx(req)
-    const path = ctx.url.pathname
+    if (!hostAllowed(req)) return new Response('bad host', { status: 421, headers: SECURITY_HEADERS })
     try {
+      const ctx = makeCtx(req)
+      const path = ctx.url.pathname
       if (path === '/health') return new Response('ok', { headers: SECURITY_HEADERS })
       if (req.method === 'GET' && path in STATIC) return serveStatic(path)
       if (path.startsWith('/auth/')) return (await handleAuth(ctx)) ?? json({ error: 'not found' }, 404)
-      if (path === '/internal/notify' && req.method === 'POST') return handleInternal(ctx)
+      if (path === '/internal/notify' && req.method === 'POST') return await handleInternal(ctx)
       if (path.startsWith('/api/')) return await handleApi(ctx)
       return new Response('not found', { status: 404, headers: SECURITY_HEADERS })
     } catch (e) {
       const status = e instanceof HttpError ? e.status : 500
       if (status === 500) console.error(e)
-      return json({ error: (e as Error).message }, status)
+      return json({ error: status === 500 ? 'เกิดข้อผิดพลาดภายใน' : (e as Error).message }, status)
     }
+  },
+  error(e) {
+    console.error(e)
+    return json({ error: 'เกิดข้อผิดพลาดภายใน' }, 500)
   },
 })
 

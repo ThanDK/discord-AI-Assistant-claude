@@ -2,6 +2,7 @@
 import { HttpError, SAFE, SCRIPT } from './store'
 
 const SAFE_COMMANDS = new Set(['state', 'tunnel-status'])
+const TIMEOUT_MS = 60_000
 
 export async function runScript(command: string, capture = true): Promise<string> {
   if (SAFE && !SAFE_COMMANDS.has(command)) throw new HttpError(409, `โหมดทดสอบ: ไม่รันคำสั่ง ${command}`)
@@ -13,9 +14,16 @@ export async function runScript(command: string, capture = true): Promise<string
     stderr: capture ? 'pipe' : 'ignore',
     env: { ...process.env, DISCORD_BOT_NONINTERACTIVE: '1' },
   })
-  const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new HttpError(504, `${command} ใช้เวลานานเกินไป`)), 60_000))
-  await Promise.race([proc.exited, timeout])
-  if (!capture) return ''
+  // A hung script is killed rather than left running: a late "start" would launch the bot
+  // after the owner was already told it failed.
+  let timedOut = false
+  const timer = setTimeout(() => { timedOut = true; proc.kill() }, TIMEOUT_MS)
+  try { await proc.exited } finally { clearTimeout(timer) }
+  if (timedOut) throw new HttpError(504, `${command} ใช้เวลานานเกินไป`)
+  if (!capture) {
+    if (proc.exitCode !== 0) throw new HttpError(500, `คำสั่ง ${command} ไม่สำเร็จ (code ${proc.exitCode}) · ดูสาเหตุด้วย status-bot.cmd หรือ start-bot.cmd บนคอม`)
+    return ''
+  }
   const [out, err] = await Promise.all([new Response(proc.stdout as ReadableStream).text(), new Response(proc.stderr as ReadableStream).text()])
   if (proc.exitCode !== 0) throw new HttpError(500, (err || out).trim().slice(0, 500))
   return out

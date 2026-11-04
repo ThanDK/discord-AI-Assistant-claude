@@ -15,10 +15,14 @@ export function botToken(): string | null {
 }
 
 export async function discord(path: string, init: RequestInit = {}, retry = true): Promise<any> {
+  // One gate for every caller: a safe-mode instance never changes anything on Discord, even
+  // if it was pointed at a state folder that still holds a token.
+  if (SAFE && (init.method ?? 'GET') !== 'GET') throw new HttpError(409, 'โหมดทดสอบ: ไม่ส่งอะไรเข้า Discord')
   const token = botToken()
   if (!token) throw new HttpError(409, 'ยังไม่ได้ตั้ง Bot Token (ดับเบิลคลิก setup-token.cmd)')
   const r = await fetch(API + path, {
     ...init,
+    signal: AbortSignal.timeout(15_000),
     headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'DiscordBot (claude-code-settings, 2.0)' },
   })
   if (r.status === 429 && retry) {
