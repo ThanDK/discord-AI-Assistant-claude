@@ -1,8 +1,8 @@
 // Runs discord-bot.ps1 subcommands. In safe mode only read-only commands are allowed.
 import { HttpError, SAFE, SCRIPT } from './store'
+import { settings } from './settings/service'
 
 const SAFE_COMMANDS = new Set(['state', 'tunnel-status', 'funnel-status'])
-const TIMEOUT_MS = 60_000
 
 export async function runScript(command: string, capture = true): Promise<string> {
   if (SAFE && !SAFE_COMMANDS.has(command)) throw new HttpError(409, `โหมดทดสอบ: ไม่รันคำสั่ง ${command}`)
@@ -17,7 +17,7 @@ export async function runScript(command: string, capture = true): Promise<string
   // A hung script is killed rather than left running: a late "start" would launch the bot
   // after the owner was already told it failed.
   let timedOut = false
-  const timer = setTimeout(() => { timedOut = true; proc.kill() }, TIMEOUT_MS)
+  const timer = setTimeout(() => { timedOut = true; proc.kill() }, settings().system.scriptTimeoutSec * 1000)
   try { await proc.exited } finally { clearTimeout(timer) }
   if (timedOut) throw new HttpError(504, `${command} ใช้เวลานานเกินไป`)
   if (!capture) {

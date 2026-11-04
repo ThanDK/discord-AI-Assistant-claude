@@ -9,7 +9,7 @@
 | v0.2.0 | 2026-11-03 | เข้าถึงจากทุกที่ (Cloudflare Quick Tunnel), login ด้วยลิงก์ใช้ครั้งเดียวทาง DM, บทบาท owner/dev/viewer, โหมดห้อง + /active, ล็อกความปลอดภัยของบอต | public 21/22, local 52/52 |
 | v0.3.0 | 2026-11-03 | HSTS, หมดอายุเมื่อไม่ใช้ 3 วัน, สวิตช์แจ้งเตือน DM, โหมดทดสอบ (staging), tunnel อยู่รอดเมื่อรีสตาร์ตแอป | staging 22/22, public 22/22, local 52/52 |
 | v0.4.0 | 2026-11-04 | ตรวจทั้งระบบ 2 รอบ (12 มุมมอง, ~130 ข้อ) แก้ guard, server, สคริปต์, UI และเพิ่มด่าน OTP อีเมลของ Cloudflare | guard 50/50, staging 22/22 + 45/51 (6 ข้อต้องใช้ token จริง), public 22/22, production API 52/52, deploy ไม่มี DM |
-| v0.5.0 (กำลังทำ) | 2026-11-04 | P1 Login with Discord (OAuth2 + PKCE) · P3 Tailscale Funnel บน listener แยก (เข้าได้เฉพาะ Discord) · เอกสารส่งต่อ + skill `project-handoff` · งานวิจัย setting 3 ชุด (`docs/research/`) · pre-code workspace (กฎโฟลเดอร์ใน app/guard/ps1, การ์ดอ่านอย่างเดียว) · ps1 ตรวจ permissionMode/model/effort ก่อนเริ่มบอต (ปิดช่อง bypass ที่พิมพ์มือ) · [ADR-002](ADR-002-settings-schema-and-workspaces.md) · **P2** route ทั้งหมดย้ายไป Hono 4.13.13 (zod 4.6.7 ติดตั้งพร้อมกัน) | guard 50/50, staging 22/22, oauth 11/11, funnel 17/17, API staging 50/51 (เดิม 45/51; ดู P2), http 32/32 (ใหม่) |
+| v0.5.0 (กำลังทำ) | 2026-11-04 | P1 Login with Discord (OAuth2 + PKCE) · P3 Tailscale Funnel บน listener แยก (เข้าได้เฉพาะ Discord) · เอกสารส่งต่อ + skill `project-handoff` · งานวิจัย setting 3 ชุด (`docs/research/`) · pre-code workspace (กฎโฟลเดอร์ใน app/guard/ps1, การ์ดอ่านอย่างเดียว) · ps1 ตรวจ permissionMode/model/effort ก่อนเริ่มบอต (ปิดช่อง bypass ที่พิมพ์มือ) · [ADR-002](ADR-002-settings-schema-and-workspaces.md) · **P2** route ทั้งหมดย้ายไป Hono 4.13.13 (zod 4.6.7 ติดตั้งพร้อมกัน) · **S1** schema เดียวของทุก setting (zod + meta), migration v1-v5, `GET /api/schema`, `GET/PATCH /api/settings`, endpoint เดิมสร้างบน service | guard 50/50, staging 22/22, oauth 11/11, funnel 17/17, API staging 50/51 (เดิม 45/51; ดู P2), http 32/32, settings-api 24/24, bun test 81/81 |
 
 ## Dependency ที่ตรวจแล้ว (settings-app)
 
@@ -42,6 +42,25 @@
   - `staging-test.ps1` ตั้ง `remoteAccess` เองก่อนตรวจ tunnel (เดิมพึ่งค่าที่คัดลอกจาก production; owner ปิด Cloudflare แล้วจึงตก 2 ข้อ)
   - `local-api-test.ps1` ใช้ channel id สมมุติเมื่อไม่มี token → route ห้องทั้ง 4 ตัวถูกทดสอบบน staging เป็นครั้งแรก (45/51 → 50/51; ข้อที่เหลือ `lookup owner` ต้องเรียก Discord จริง) และอ่าน admin log หลังการเขียนของตัวเอง
   - `restart-check.ps1` ตรวจทางเข้าที่เปิดอยู่จริง: Cloudflare (เมื่อเปิด) และ Funnel `https://<pc>.ts.net/health` (เมื่อเปิด)
+
+### S1 — schema เดียวของทุก setting (behaviour เท่าเดิม)
+
+- **`settings-app/lib/settings/`** ([ADR-002](ADR-002-settings-schema-and-workspaces.md))
+  - `meta.ts`: `m()` + ชนิดของ metadata (scope, restart, risk, store, legacy, tightenOnly, locked, options พร้อมป้ายราคา) · `SCHEMA_VERSION = 5`
+  - `schema/*.ts`: 10 กลุ่ม 41 ค่า (bot, access, delivery, triggers, listen, notify, remote, security, system, workspace) + `locked.ts` (invariant 8 ข้อที่แสดงอย่างเดียว)
+  - `leaves.ts`: เดินทั้ง schema ครั้งเดียว ได้รายการค่า + default + ตัวช่วย path ที่ไม่ยอมผ่าน `__proto__`
+  - `migrations.ts`: v1 (`ownerId`) → v2 (owners) → v3 (triggers) → v4 (channelModes) → **v5** (`$schemaVersion`, `workspaces.coordinator` = โฟลเดอร์ที่ใช้อยู่, `activeWorkspace`) · สำรองไฟล์ไป `.local/backups/` ก่อนเขียน · ไฟล์ที่ใหม่กว่าแอป = อ่านอย่างเดียวทุกทางที่เขียน
+  - `service.ts`: `settings()` (cache ตาม mtime ของ 2 ไฟล์), ค่าที่ผิดในไฟล์กลับเป็น default ทีละค่าและรายงาน, `applyChanges` (ตรวจทั้งเอกสาร → เขียนเฉพาะ key ที่เปลี่ยน ลงไฟล์และตำแหน่งเดิม), ชนกันรายช่อง (409), risk gate (high = 428 ยืนยัน, critical = เฉพาะคอมนี้)
+- **API ใหม่:** `GET /api/schema` (JSON Schema + `x-*` + defaults + groups + locked, ETag), `GET /api/settings`, `PATCH /api/settings` `{changes:[{path,from,to}], confirm?}` (`to: null` = กลับค่าเริ่มต้น) บันทึก admin log ทีละค่า
+- **endpoint เดิมสร้างบน service:** `PUT config`, `dm-policy`, `delivery`, `triggers`, `notify`, `oauth`, `remote`, `remote-emails` และการตั้ง `oauthBaseUrl` ของ `PUT funnel` (request/response เดิม, หน้าเว็บเดิมใช้ได้, ไม่ถามยืนยันซ้ำเพราะหน้าเว็บถามแล้ว)
+- **ค่าคงที่ที่ตอนนี้อ่านจาก settings** (default = ค่าเดิมทุกตัว, มีเทสต์ล็อก): อายุ session 7 วัน / ไม่ใช้ 72 ชม. / ลิงก์ DM 15 นาที (รวมข้อความใน DM) · rate limit 7 ตัว · poll `/active` 3 วินาที · เวลาฟังเริ่มต้น/สูงสุด 15/120 · cache สถานะบอต 8 วินาที · timeout สคริปต์ 60 วินาที · timeout Discord 15 วินาที · cache ชื่อผู้ใช้ 10 นาที · cache รายชื่อห้อง 60 วินาที
+- **ค่าเริ่มต้นแหล่งเดียว:** `CONFIG_DEFAULTS`, ค่าเริ่มต้นของ triggers/notify/โหมดห้อง ใน `store.ts` มาจาก schema แล้ว รายชื่อโมเดล/effort/โหมด และ `EMAIL_RE` อยู่ใน schema ที่เดียว (ฝั่ง TS)
+- **แก้ที่ต้นเหตุ:** `readConfig()` เคยใส่ default ไว้หน้าไฟล์ ลำดับ key ในไฟล์ของ owner จึงขึ้นกับลำดับของ default → ตอนนี้เติมเฉพาะ key ที่ขาดต่อท้าย การเขียนไม่สลับลำดับไฟล์อีก
+- **ลดอายุ session แล้วมีผลกับ session เดิมด้วย** (ตรวจ `created` เพิ่ม) ค่าเท่าเดิมให้ผลเท่าเดิม
+- **เทสต์**
+  - `bun test ./tests/settings/` **81/81**: schema-lint (ชื่อ/คำอธิบายไทย, กลุ่ม, risk, restart, store, ป้ายของทุก enum, ข้อความยืนยันของค่าเสี่ยง, default parse ผ่าน, `x-*` รอด `toJSONSchema`), default = ค่าเดิมทุกตัว, migration fixture v1-v5 (idempotent, ใหม่กว่าไม่แตะ, key ที่ไม่รู้จักอยู่ครบ, backup), service (เขียนเฉพาะ key ที่เปลี่ยน, ชนกัน 409, 428/ยืนยัน, critical เฉพาะคอมนี้, ค่าล็อก 403, `__proto__`, ไฟล์ใหม่กว่า, ลำดับ key)
+  - `tests/settings-api-test.ps1` **24/24** บน staging: สำเนา config จริง migrate เป็น v5 + backup ตรงไฟล์เดิม + key เดิมครบ 16 ตัว, schema/settings/PATCH ผ่าน HTTP รวม 409/428/400/403/CSRF/401 และคืนค่าทุกอย่าง
+- **ยังไม่ได้ทำใน S1 (ดู HANDOFF §6)**: หน้าเว็บยังใช้การ์ดเดิม (S2), เวลาตรวจ tunnel/backoff, port (ล็อกจนถึง S3), อายุเก็บ log (รอ owner ตัดสินใจ ADR-002 ข้อ 3)
 
 ## v0.4.0 — ตรวจทั้งระบบและอุดช่องโหว่
 

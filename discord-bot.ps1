@@ -370,8 +370,12 @@ function Start-SettingsApp {
   $stamp = Join-Path $appDir 'node_modules\.installed-lock.sha256'
   $installed = if (Test-Path $stamp) { ([IO.File]::ReadAllText($stamp)).Trim() } else { '' }
   if ($installed -ne $lockHash) {
+    # bun prints progress on stderr; under 'Stop' a redirected stderr line would throw, so the
+    # exit code alone decides.
     Push-Location $appDir
-    try { & $bun install --frozen-lockfile | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'bun install --frozen-lockfile failed' } } finally { Pop-Location }
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { & $bun install --frozen-lockfile 2>&1 | Out-Null; $code = $LASTEXITCODE } finally { $ErrorActionPreference = $eap; Pop-Location }
+    if ($code -ne 0) { throw 'bun install --frozen-lockfile failed' }
     [IO.File]::WriteAllText($stamp, $lockHash)
   }
   # Full path in the command line keeps it distinguishable from the plugin's own `bun server.ts`.

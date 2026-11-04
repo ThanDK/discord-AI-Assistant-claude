@@ -2,6 +2,7 @@
 // competes with the running bot for events.
 import { readFileSync } from 'node:fs'
 import { ENV_FILE, HttpError, SAFE } from './store'
+import { settings } from './settings/service'
 
 const API = 'https://discord.com/api/v10'
 
@@ -22,7 +23,7 @@ export async function discord(path: string, init: RequestInit = {}, retry = true
   if (!token) throw new HttpError(409, 'ยังไม่ได้ตั้ง Bot Token (ดับเบิลคลิก setup-token.cmd)')
   const r = await fetch(API + path, {
     ...init,
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(settings().system.discordTimeoutSec * 1000),
     headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'DiscordBot (claude-code-settings, 2.0)' },
   })
   if (r.status === 429 && retry) {
@@ -46,9 +47,9 @@ function avatarUrl(u: any): string {
 const userCache = new Map<string, { at: number; info: UserInfo | null }>()
 export async function userInfo(id: string): Promise<UserInfo | null> {
   const hit = userCache.get(id)
-  // A failed lookup (timeout, 429) is retried after 30 s, not 10 min: a cached miss hides the
-  // owner's username and breaks "log in with your Discord name" for that whole time.
-  if (hit && Date.now() - hit.at < (hit.info ? 10 * 60_000 : 30_000)) return hit.info
+  // A failed lookup (timeout, 429) is retried after 30 s, not the full cache time: a cached miss
+  // hides the owner's username and breaks "log in with your Discord name" for that whole time.
+  if (hit && Date.now() - hit.at < (hit.info ? settings().system.userCacheMin * 60_000 : 30_000)) return hit.info
   let info: UserInfo | null = null
   try {
     const u = await discord(`/users/${id}`)
@@ -67,7 +68,7 @@ export async function usersInfo(ids: string[]): Promise<Record<string, UserInfo 
 export type ChannelInfo = { id: string; name: string; category: string; type: number }
 let channelCache: { at: number; guild: string; value: ChannelInfo[] } | null = null
 export async function guildChannels(guildId: string): Promise<ChannelInfo[]> {
-  if (channelCache && channelCache.guild === guildId && Date.now() - channelCache.at < 60_000) return channelCache.value
+  if (channelCache && channelCache.guild === guildId && Date.now() - channelCache.at < settings().system.channelCacheSec * 1000) return channelCache.value
   const all: any[] = await discord(`/guilds/${guildId}/channels`)
   const cats = new Map(all.filter(c => c.type === 4).map(c => [c.id, c]))
   const value = all

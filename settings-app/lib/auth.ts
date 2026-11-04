@@ -4,13 +4,15 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOCAL_DIR, readCache, readJson, restrictToOwner, writeJson } from './store'
+import { settings } from './settings/service'
 
 const KEY_FILE = join(LOCAL_DIR, 'settings.key')
 const SESSIONS_FILE = join(LOCAL_DIR, 'sessions.json')
-export const SESSION_TTL = 7 * 24 * 3600_000
-// A session nobody has used for this long ends even before SESSION_TTL.
-export const IDLE_TTL = 3 * 24 * 3600_000
-export const LINK_TTL = 15 * 60_000
+// Lifetimes come from settings (security.*, tighten-only: today's values are the maximum).
+const sessionTtl = () => settings().security.sessionTtlDays * 86_400_000
+// A session nobody has used for this long ends even before sessionTtl.
+const idleTtl = () => settings().security.idleTtlHours * 3_600_000
+export const linkMinutes = () => settings().security.loginLinkMinutes
 export const LOCAL_USER = 'local'
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
@@ -63,7 +65,8 @@ function persist(): void {
   if (fresh) restrictToOwner(SESSIONS_FILE)
   lastPersist = Date.now()
 }
-const expired = (s: Session, now = Date.now()) => s.expires < now || now - s.lastSeen > IDLE_TTL
+// `created` is checked too, so a shorter lifetime also ends sessions made before the change.
+const expired = (s: Session, now = Date.now()) => s.expires < now || now - s.created > sessionTtl() || now - s.lastSeen > idleTtl()
 
 function prune(): void {
   for (const [h, s] of Object.entries(sessions)) if (expired(s)) delete sessions[h]
@@ -73,7 +76,7 @@ export function createSession(userId: string, via: Session['via'], ip: string, u
   prune()
   const token = randomBytes(32).toString('base64url')
   const now = Date.now()
-  sessions[sha(token)] = { id: randomBytes(6).toString('hex'), userId, via, created: now, expires: now + SESSION_TTL, lastSeen: now, ip, ua: ua.slice(0, 200) }
+  sessions[sha(token)] = { id: randomBytes(6).toString('hex'), userId, via, created: now, expires: now + sessionTtl(), lastSeen: now, ip, ua: ua.slice(0, 200) }
   persist()
   return token
 }
@@ -132,7 +135,7 @@ const links = new Map<string, { userId: string; expires: number }>()
 export function mintLink(userId: string): string {
   for (const [h, l] of links) if (l.expires < Date.now()) links.delete(h)
   const token = randomBytes(32).toString('base64url')
-  links.set(sha(token), { userId, expires: Date.now() + LINK_TTL })
+  links.set(sha(token), { userId, expires: Date.now() + linkMinutes() * 60_000 })
   return token
 }
 export function consumeLink(token: string | null): string | null {
@@ -162,7 +165,7 @@ export function allow(bucket: string, max: number, windowMs: number): boolean {
   return true
 }
 
-export function sessionCookie(token: string, secure: boolean, maxAgeSec = SESSION_TTL / 1000): string {
+export function sessionCookie(token: string, secure: boolean, maxAgeSec = sessionTtl() / 1000): string {
   // Lax, not Strict: the login link is opened from the Discord app (a cross-site
   // navigation), and Strict would drop the cookie on the first page after it.
   return `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAgeSec)}${secure ? '; Secure' : ''}`

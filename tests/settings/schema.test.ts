@@ -1,0 +1,132 @@
+// Schema-lint: the metadata contract every setting must keep (docs/ADR-002 §1). Bun does not
+// type-check, so this is what catches a field the page could not render or risk-check, and a
+// zod upgrade that changes what z.toJSONSchema emits.
+import './setup'
+import { describe, expect, test } from 'bun:test'
+import { GROUPS, LOCKED, Root } from '../../settings-app/lib/settings/schema'
+import { LEAVES, defaults } from '../../settings-app/lib/settings/leaves'
+import { RESTARTS, RISKS, SCOPES, STORES } from '../../settings-app/lib/settings/meta'
+import { CONFIG_DEFAULTS } from '../../settings-app/lib/store'
+import { schemaInfo } from '../../settings-app/lib/settings/service'
+
+const THAI = /[฀-๿]/
+const groupIds = new Set(GROUPS.map(g => g.id))
+
+describe('every setting carries complete metadata', () => {
+  test('there are settings at all', () => expect(LEAVES.length).toBeGreaterThan(30))
+  for (const leaf of LEAVES) {
+    test(leaf.path, () => {
+      const m = leaf.meta
+      expect(m.title).toMatch(THAI)
+      expect(m.description).toMatch(THAI)
+      expect(groupIds.has(m.group as any)).toBe(true)
+      expect(SCOPES).toContain(m.scope)
+      expect(RESTARTS).toContain(m.restart)
+      expect(RISKS).toContain(m.risk)
+      expect(STORES).toContain(m.store)
+      expect(m.since).toMatch(/^\d+\.\d+\.\d+$/)
+      if (m.locked !== undefined) expect(m.locked).toMatch(THAI)
+      // The default parses, and an enum has a label for every value.
+      expect(leaf.schema.safeParse(leaf.default).success).toBe(true)
+      const values = (leaf.schema as any).unwrap?.()?.options as string[] | undefined
+      if (Array.isArray(values)) for (const v of values) expect(m.options?.[v]?.label).toBeTruthy()
+      if (m.options) for (const o of Object.values(m.options)) if (o.risk === 'high' || o.risk === 'critical') expect(o.confirm).toMatch(THAI)
+      if (m.risk === 'high' || m.risk === 'critical') expect(m.confirm ?? m.locked).toMatch(THAI)
+    })
+  }
+})
+
+test('no two settings write the same place in the same file', () => {
+  const where = LEAVES.map(l => `${l.meta.store}:${l.meta.at}`)
+  expect(new Set(where).size).toBe(where.length)
+})
+
+test('every group is used and has a Thai title', () => {
+  for (const g of GROUPS) {
+    expect(g.title.length).toBeGreaterThan(0)
+    expect(LEAVES.some(l => l.meta.group === g.id)).toBe(true)
+  }
+})
+
+test('locked invariants explain themselves in Thai', () => {
+  for (const l of LOCKED) expect(l.reason).toMatch(THAI)
+})
+
+test('JSON Schema keeps the x-* metadata (catches a zod upgrade that drops it)', () => {
+  const js = schemaInfo().jsonSchema as any
+  const bot = js.properties.bot.properties
+  expect(bot.model.title).toBe('โมเดล')
+  expect(bot.model['x-risk']).toBe('medium')
+  expect(bot.model['x-options'].fable.risk).toBe('high')
+  expect(bot.model.enum).toContain('sonnet')
+  expect(js.properties.security.properties.rateLimits.properties.dmPerIp['x-tightenOnly']).toBe(true)
+  expect(js.properties.system.properties.settingsPort['x-locked']).toMatch(THAI)
+})
+
+test('defaults are exactly the values the app used before settings existed', () => {
+  expect(defaults()).toEqual({
+    bot: { model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'discord-coordinator', autoStartBot: false },
+    access: { dmPolicy: 'pairing' },
+    delivery: { ackReaction: '', replyToMode: 'first', textChunkLimit: 2000, chunkMode: 'length' },
+    triggers: { slash: false, bang: false, keywords: [], custom: [] },
+    listen: { pollSeconds: 3, activeDefault: 15, activeMax: 120 },
+    notify: { online: true, offline: true, url: true },
+    remote: { enabled: false, emails: [], oauthBaseUrl: '' },
+    security: {
+      sessionTtlDays: 7, idleTtlHours: 72, loginLinkMinutes: 15,
+      rateLimits: { oauthPerIp: 20, linkPerIp: 30, keyPerIp: 20, dmPerIp: 5, dmPerOwner: 3, notifyPerHour: 6, notifyUrlPerHour: 6 },
+    },
+    system: { settingsPort: 7878, statusCacheSec: 8, scriptTimeoutSec: 60, discordTimeoutSec: 15, userCacheMin: 10, channelCacheSec: 60 },
+    workspace: { profiles: {}, active: 'coordinator' },
+  })
+})
+
+test('the keys discord-bot.ps1 reads keep the old CONFIG_DEFAULTS', () => {
+  expect(CONFIG_DEFAULTS).toEqual({
+    model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'discord-coordinator',
+    settingsPort: 7878, remoteAccess: false, autoStartBot: false,
+  })
+})
+
+test('tighten-only settings cannot go above today', () => {
+  const tight = LEAVES.filter(l => l.meta.tightenOnly)
+  expect(tight.length).toBeGreaterThanOrEqual(10)
+  for (const l of tight) expect(l.schema.safeParse((l.default as number) + 1).success).toBe(false)
+})
+
+test('the approval modes never include a bypass', () => {
+  const modes = (Root.shape.bot.shape.permissionMode as any).unwrap().options
+  expect(modes).toEqual(['manual', 'dontAsk', 'auto'])
+  for (const bad of ['bypassPermissions', 'acceptEdits', 'plan', 'default']) expect(Root.shape.bot.shape.permissionMode.safeParse(bad).success).toBe(false)
+})
+
+test('cross-field rules', () => {
+  const base = defaults()
+  expect(Root.safeParse({ ...base, listen: { ...base.listen, activeDefault: 200, activeMax: 100 } }).success).toBe(false)
+  expect(Root.safeParse({ ...base, security: { ...base.security, sessionTtlDays: 1, idleTtlHours: 48 } }).success).toBe(false)
+})
+
+test('value rules carried over from the old endpoints', () => {
+  const t = Root.shape.triggers.shape
+  expect(t.custom.safeParse(['.*']).success).toBe(false) // wakes on everything
+  expect(t.custom.safeParse(['(a+)+$']).success).toBe(false) // nested quantifier
+  expect(t.custom.safeParse(['[']).success).toBe(false) // not a regex
+  expect(t.custom.safeParse(['^deploy\\b']).success).toBe(true)
+  expect(t.keywords.safeParse(['x']).success).toBe(false) // too short
+  expect(t.keywords.safeParse(Array.from({ length: 11 }, (_, i) => `kw${i}`)).success).toBe(false)
+  const r = Root.shape.remote.shape
+  expect(r.emails.parse([' A@Example.COM '])).toEqual(['a@example.com'])
+  expect(r.emails.safeParse(['not-an-email']).success).toBe(false)
+  expect(r.oauthBaseUrl.safeParse('https://pc.tail1.ts.net').success).toBe(true)
+  expect(r.oauthBaseUrl.safeParse('https://pc.tail1.ts.net/x').success).toBe(false)
+  expect(r.oauthBaseUrl.safeParse('http://pc.tail1.ts.net').success).toBe(false)
+  expect(r.oauthBaseUrl.safeParse('https://a-b.trycloudflare.com').success).toBe(false)
+  expect(Root.shape.bot.shape.sessionName.safeParse('a b').success).toBe(false)
+  expect(Root.shape.delivery.shape.textChunkLimit.safeParse(199).success).toBe(false)
+})
+
+test('error messages are Thai (service.ts sets the locale when it loads)', () => {
+  const r = Root.shape.bot.shape.model.safeParse('gpt-5')
+  expect(r.success).toBe(false)
+  expect(r.error!.issues[0].message).toMatch(THAI)
+})

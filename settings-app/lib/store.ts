@@ -3,6 +3,11 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { spawnSync } from 'node:child_process'
+import { LEAVES, defaults } from './settings/leaves'
+import { SCHEMA_VERSION } from './settings/meta'
+import { Listen } from './settings/schema'
+import { EMAIL_RE } from './settings/schema/remote'
+export { EMAIL_RE }
 
 // SETTINGS_ROOT points a test instance at a copy of the data; code and the helper script always
 // come from this checkout. SETTINGS_SAFE=1 makes that instance unable to reach Discord, start or
@@ -24,7 +29,8 @@ export const INBOX_DIR = join(STATE_DIR, 'inbox')
 export const STARTUP_SHORTCUT = join(process.env.APPDATA ?? '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Discord Coordinator.lnk')
 
 export class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message) }
+  // `extra` goes into the JSON answer next to `error` (e.g. the fields that conflicted).
+  constructor(public status: number, message: string, public extra?: Record<string, unknown>) { super(message) }
 }
 
 const pause = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
@@ -110,10 +116,15 @@ export type Triggers = { slash: boolean; bang: boolean; keywords: string[]; cust
 // type /active to make it hear everything for a while; 'listen' = hears every allowed message.
 export type ChannelMode = { mode: 'mention' | 'activatable' | 'listen'; activeDefault: number; activeMax: number }
 export const CHANNEL_MODES = ['mention', 'activatable', 'listen'] as const
-export const MODE_DEFAULTS: ChannelMode = { mode: 'mention', activeDefault: 15, activeMax: 120 }
+// A channel without its own times gets the listen defaults from settings (schema/listen.ts).
+// Parsed here from the schema itself, because lib/settings/service.ts imports this file.
+export function modeDefaults(): ChannelMode {
+  const l = Listen.safeParse(readConfig().listen ?? {})
+  const { activeDefault, activeMax } = l.success ? l.data : defaults().listen
+  return { mode: 'mention', activeDefault, activeMax }
+}
 // Which DMs owners get. Login links an owner asks for are always sent.
 export type Notify = { online: boolean; offline: boolean; url: boolean }
-const NOTIFY_DEFAULTS: Notify = { online: true, offline: true, url: true }
 
 export type Config = {
   workspace: string
@@ -134,53 +145,40 @@ export type Config = {
   [k: string]: unknown
 }
 
-// Same as bot.config.example.json: the cheaper everyday model, not the most expensive one.
-const CONFIG_DEFAULTS = {
-  model: 'sonnet',
-  effort: 'medium',
-  permissionMode: 'manual',
-  sessionName: 'discord-coordinator',
-  settingsPort: 7878,
-  remoteAccess: false,
-  autoStartBot: false,
-}
-const TRIGGER_DEFAULTS: Triggers = { slash: false, bang: false, keywords: [], custom: [] }
+// The top-level keys discord-bot.ps1 reads, with the schema's defaults (sonnet/medium: the
+// cheaper everyday model, not the most expensive one). They are always present in the file.
+export const CONFIG_DEFAULTS: Record<string, unknown> = Object.fromEntries(
+  LEAVES.filter(l => l.meta.store === 'config' && l.meta.legacy).map(l => [l.meta.at!, l.default]))
 
 export function readConfig(): Config {
   const raw = readJson<any>(CONFIG_FILE, {})
   const owners: string[] = Array.isArray(raw.owners) ? raw.owners : raw.ownerId ? [raw.ownerId] : []
   const { ownerId: _legacy, ...rest } = raw
+  const d = defaults()
+  // Missing keys are added after the file's own, so a write never reorders the owner's file.
+  for (const [k, v] of Object.entries(CONFIG_DEFAULTS)) if (!Object.hasOwn(rest, k)) rest[k] = v
   return {
-    ...CONFIG_DEFAULTS,
     ...rest,
     owners: [...new Set(owners.filter(o => SNOWFLAKE.test(o)))],
-    triggers: { ...TRIGGER_DEFAULTS, ...(raw.triggers ?? {}) },
+    triggers: { ...d.triggers, ...(raw.triggers ?? {}) },
     channelModes: raw.channelModes ?? {},
-    notify: { ...NOTIFY_DEFAULTS, ...(raw.notify ?? {}) },
+    notify: { ...d.notify, ...(raw.notify ?? {}) },
+  } as Config
+}
+
+// A file written by a newer app version may hold keys this code would drop or misread on the
+// way back: it stays as it is until this app is updated (lib/settings/migrations.ts).
+export function assertConfigWritable(raw: { $schemaVersion?: unknown }): void {
+  if (Number(raw.$schemaVersion) > SCHEMA_VERSION) {
+    throw new HttpError(409, `bot.config.json มาจากแอปเวอร์ชันใหม่กว่า (layout v${raw.$schemaVersion} > v${SCHEMA_VERSION}) จึงเปิดแบบอ่านอย่างเดียว อัปเดตแอปก่อนแก้ค่า`)
   }
 }
+export const writeConfig = (c: Config) => { assertConfigWritable(c); writeJson(CONFIG_FILE, c) }
 
-export const writeConfig = (c: Config) => writeJson(CONFIG_FILE, c)
-
-// Addresses for Cloudflare's email-PIN gate (`cloudflared --allowed-mail`). Kept to a plain
-// pattern because discord-bot.ps1 passes them on an unquoted command line.
 // Both sides lowercase before filtering (discord-bot.ps1 does the same), so the list the
 // tunnel was started with always compares equal to this one; a mismatch restarts the tunnel.
-export const EMAIL_RE = /^(\*|[a-z0-9._%+-]+)@[a-z0-9.-]+\.[a-z]{2,}$/
 export const remoteEmails = (c: Config = readConfig()): string[] =>
   (Array.isArray(c.remoteEmails) ? c.remoteEmails : []).map(e => String(e).trim().toLowerCase()).filter(e => EMAIL_RE.test(e))
-
-// One-time move from the single `ownerId` of v1 to an `owners` list; anyone v1 tagged
-// with the owner role keeps owner rights.
-export function migrateConfig(): void {
-  const raw = readJson<any>(CONFIG_FILE, {})
-  if (Array.isArray(raw.owners)) return
-  const fromRoles = Object.entries(readRoles().users).filter(([, u]) => u.role === 'owner').map(([id]) => id)
-  const owners = [...new Set([raw.ownerId, ...fromRoles].filter(id => typeof id === 'string' && SNOWFLAKE.test(id)))]
-  delete raw.ownerId
-  writeJson(CONFIG_FILE, { ...CONFIG_DEFAULTS, ...raw, owners })
-  syncOwners()
-}
 
 // ---- Workspace profiles (pre-code: switching arrives with the / commands, HANDOFF §6D) ----
 // `workspace` stays the single source of truth for the bot's folder, because the guard and
@@ -258,36 +256,35 @@ export function applyTriggers(): void {
   writeAccess(a)
 }
 
-// v2 edited mentionPatterns directly; keep those as custom patterns the first time.
-export function migrateTriggers(): void {
-  const raw = readJson<any>(CONFIG_FILE, {})
-  if (raw.triggers) return
-  const existing = readAccess().mentionPatterns ?? []
-  raw.triggers = { ...TRIGGER_DEFAULTS, custom: existing.filter(p => p !== SLASH_PATTERN && p !== BANG_PATTERN) }
-  writeJson(CONFIG_FILE, raw)
-}
-
 // The mode lives in config only. requireMention in access.json is derived from it (and from
 // any running listen window) and never read back, or a temporary window would look like
 // "listen" and become permanent.
 export function channelModeOf(id: string): ChannelMode {
-  return { ...MODE_DEFAULTS, ...(readConfig().channelModes[id] ?? {}) }
+  return { ...modeDefaults(), ...(readConfig().channelModes[id] ?? {}) }
 }
 
 export const wantsRequireMention = (id: string, listening: boolean) => !(channelModeOf(id).mode === 'listen' || listening)
 
-// Groups enabled before channelModes existed (or through the plugin's own /discord:access)
-// get an explicit mode once, read from access.json while no listen window can be running.
+// The mode a group without one gets, read from access.json while no listen window can be running:
+// requireMention false outside a window means the channel was set to hear everything.
+export function inferChannelModes(groups: Access['groups'], modes: Record<string, ChannelMode>, listening: Record<string, unknown>, base: ChannelMode): Record<string, ChannelMode> {
+  const added: Record<string, ChannelMode> = {}
+  for (const [id, g] of Object.entries(groups)) {
+    if (Object.hasOwn(modes, id)) continue
+    added[id] = { ...base, mode: g.requireMention === false && !listening[id] ? 'listen' : 'mention' }
+  }
+  return added
+}
+
+// Groups enabled through the plugin's own /discord:access (after the v4 migration did the same
+// for older groups) get an explicit mode at every start.
 export function migrateChannelModes(): void {
   const cfg = readConfig()
   const windows = readJson<Record<string, unknown>>(join(LOCAL_DIR, 'listen.json'), {})
-  let changed = false
-  for (const [id, g] of Object.entries(readAccess().groups)) {
-    if (cfg.channelModes[id]) continue
-    cfg.channelModes[id] = { ...MODE_DEFAULTS, mode: g.requireMention === false && !windows[id] ? 'listen' : 'mention' }
-    changed = true
-  }
-  if (changed) writeConfig(cfg)
+  const added = inferChannelModes(readAccess().groups, cfg.channelModes, windows, modeDefaults())
+  if (!Object.keys(added).length) return
+  Object.assign(cfg.channelModes, added)
+  writeConfig(cfg)
 }
 
 // ---------- roles.json (soft per-user rules the bot itself checks) ----------

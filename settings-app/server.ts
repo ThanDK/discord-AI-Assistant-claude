@@ -7,13 +7,15 @@ import { secureHeaders } from 'hono/secure-headers'
 import { bodyLimit } from 'hono/body-limit'
 import {
   APP_DIR, COMMANDS, HOOKS, HttpError, PRESETS, ROLE_DEFAULTS, autostartEnabled, customRules, ensureLockdown,
-  hookState, lockdownState, migrateConfig, presetState, readAccess, readBotSettings, readConfig, readRoles,
+  hookState, lockdownState, presetState, readAccess, readBotSettings, readConfig, readRoles,
   saveHooks, savePermissions, snowflake, snowflakes, syncOwners, validateRules, writeAccess, writeConfig, writeRoles,
   SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner,
-  CHANNEL_MODES, applyTriggers, channelModeOf, migrateTriggers, triggerPatterns,
-  migrateChannelModes, readCache, syncHooks, wantsRequireMention, writeJson, EMAIL_RE, remoteEmails,
+  CHANNEL_MODES, applyTriggers, channelModeOf, triggerPatterns,
+  migrateChannelModes, readCache, syncHooks, wantsRequireMention, writeJson, remoteEmails,
   workspaceProfiles,
 } from './lib/store'
+import { runMigrations } from './lib/settings/migrations'
+import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from './lib/settings/service'
 import { clock, endWindow, listenWindows, pollFailures, postToChannel, startListening, startWindow } from './lib/listen'
 import * as auth from './lib/auth'
 import { botUser, guildChannels, sendDM, userInfo, usersInfo } from './lib/discord'
@@ -26,8 +28,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 // Sessions, the local key and the logs (which quote Discord messages) are owner-only.
 restrictDirToOwner(LOCAL_DIR)
 restrictDirToOwner(LOG_DIR)
-migrateConfig()
-migrateTriggers()
+// bot.config.json up to the current layout (backed up to .local/backups first), before anything reads it.
+runMigrations()
 migrateChannelModes()
 const settingsBefore = JSON.stringify(readBotSettings())
 ensureLockdown()
@@ -110,6 +112,9 @@ function mutationAllowed(ctx: Ctx): boolean {
 
 const baseUrl = (ctx?: Ctx) => (ctx?.local ? LOCAL_ORIGIN : publicOrigin() ?? LOCAL_ORIGIN)
 const actorOf = (ctx: Ctx) => ctx.session!.userId
+// Per-IP and per-owner limits (security.rateLimits; tighten-only). Login windows are 10 minutes.
+const limits = () => settings().security.rateLimits
+const TEN_MIN = 600_000
 
 // ---------- owner notifications by DM ----------
 
@@ -118,18 +123,19 @@ async function notifyOwners(kind: NotifyKind, only?: string): Promise<number> {
   const cfg = readConfig()
   if (kind !== 'paired' && cfg.notify[kind] === false) return 0
   // A bot stuck in a restart loop must not DM owners a fresh login link on every start.
-  if ((kind === 'online' || kind === 'offline') && !only && !auth.allow(`notify-${kind}`, 6, 3600_000)) return 0
+  if ((kind === 'online' || kind === 'offline') && !only && !auth.allow(`notify-${kind}`, limits().notifyPerHour, 3600_000)) return 0
   const base = publicOrigin() ?? LOCAL_ORIGIN
   const where = publicOrigin() ? 'ใช้ได้ทุกที่' : 'ตอนนี้เปิดได้เฉพาะบนคอมที่รันบอต'
+  const mins = auth.linkMinutes()
   let sent = 0
   for (const id of only ? [only] : cfg.owners) {
     // <...> also stops Discord from previewing the URL (see sendDM).
     const link = kind === 'offline' ? '' : `<${base}/auth/link?t=${auth.mintLink(id)}>`
     const text = {
-      online: `🟢 บอตออนไลน์แล้ว · ${cfg.model} · effort ${cfg.effort} · โหมด ${cfg.permissionMode}\n⚙️ เข้าแอปตั้งค่า (${where}): ${link}\nลิงก์ใช้ได้ครั้งเดียว ภายใน 15 นาที`,
+      online: `🟢 บอตออนไลน์แล้ว · ${cfg.model} · effort ${cfg.effort} · โหมด ${cfg.permissionMode}\n⚙️ เข้าแอปตั้งค่า (${where}): ${link}\nลิงก์ใช้ได้ครั้งเดียว ภายใน ${mins} นาที`,
       offline: '🔴 บอตออฟไลน์แล้ว',
       paired: `👑 คุณเป็น owner ของบอตนี้แล้ว\n⚙️ เข้าแอปตั้งค่า (${where}): ${link}`,
-      url: `🌐 แอปตั้งค่ามีที่อยู่ใหม่: <${base}/>\n🔐 เข้าสู่ระบบ: ${link}\nลิงก์ใช้ได้ครั้งเดียว ภายใน 15 นาที (ที่อยู่เดิมใช้ไม่ได้แล้ว)`,
+      url: `🌐 แอปตั้งค่ามีที่อยู่ใหม่: <${base}/>\n🔐 เข้าสู่ระบบ: ${link}\nลิงก์ใช้ได้ครั้งเดียว ภายใน ${mins} นาที (ที่อยู่เดิมใช้ไม่ได้แล้ว)`,
     }[kind]
     try { await sendDM(id, text); sent++ } catch (e) { console.error(`notify ${kind} -> ${id}: ${(e as Error).message}`) }
   }
@@ -140,7 +146,7 @@ async function notifyOwners(kind: NotifyKind, only?: string): Promise<number> {
 async function onTunnelUrl(url: string): Promise<boolean> {
   console.log(`public url ${url}`)
   if (readConfig().notify.url === false) return true
-  if (!auth.allow('notify-url', 6, 3600_000)) return false
+  if (!auth.allow('notify-url', limits().notifyUrlPerHour, 3600_000)) return false
   return (await notifyOwners('url')) > 0
 }
 
@@ -150,7 +156,7 @@ async function onTunnelUrl(url: string): Promise<boolean> {
 // is shared for a few seconds.
 let stateCache: { at: number; value: Promise<any> } | null = null
 function botState(fresh = false): Promise<any> {
-  if (fresh || !stateCache || Date.now() - stateCache.at > 8_000) {
+  if (fresh || !stateCache || Date.now() - stateCache.at > settings().system.statusCacheSec * 1000) {
     stateCache = { at: Date.now(), value: runScript('state').then(JSON.parse).catch(e => ({ running: false, error: (e as Error).message })) }
   }
   return stateCache.value
@@ -170,12 +176,32 @@ function needsRestart(status: any): boolean {
 // running?" check and launch two bots on one token (double replies, double usage).
 let botBusy = false
 
+// ---------- settings (lib/settings: one schema, docs/ADR-002) ----------
+
+// What a saved setting sets in motion; the service itself only validates and writes files.
+async function afterChange(applied: Applied[]): Promise<void> {
+  const changed = (path: string) => applied.some(a => a.path === path || a.path.startsWith(path + '.'))
+  if (restartsOf(applied).includes('bot')) markRestartNeeded()
+  if (changed('triggers')) applyTriggers()
+  if (changed('remote.enabled')) {
+    if (settings().remote.enabled) enableTunnel(onTunnelUrl)
+    else await disableTunnel()
+  } else if (changed('remote.emails') && settings().remote.enabled && !SAFE) {
+    // The gate is set when cloudflared starts: the running tunnel is replaced with one that has it.
+    void rotateTunnel().catch(e => console.error(`email gate: ${(e as Error).message}`))
+  }
+}
+
+// The old per-card endpoints save through the same schema, but without the confirmation step:
+// the current page asks before it sends (critical settings still need this PC).
+async function saveLegacy(ctx: Ctx, changes: Change[]): Promise<Applied[]> {
+  const applied = applyChanges(changes, { checkFrom: false, gate: false, local: ctx.local })
+  await afterChange(applied)
+  return applied
+}
+
 // ---------- validation helpers ----------
 
-const MODELS = ['opus', 'sonnet', 'haiku', 'fable']
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
-// bypassPermissions and plan are deliberately not offered for a Discord-facing session.
-const PERMISSION_MODES = ['manual', 'dontAsk', 'auto']
 const ROLES = ['owner', 'dev', 'viewer']
 
 function oneOf<T extends string>(v: unknown, list: readonly T[], what: string): T {
@@ -287,19 +313,6 @@ async function fullState(ctx: Ctx) {
 }
 
 // ---------- mutations ----------
-
-function saveConfig(body: any): void {
-  const cfg = readConfig()
-  const next = {
-    model: oneOf(body.model ?? cfg.model, MODELS, 'โมเดล'),
-    effort: oneOf(body.effort ?? cfg.effort, EFFORTS, 'ระดับความคิด'),
-    permissionMode: oneOf(body.permissionMode ?? cfg.permissionMode, PERMISSION_MODES, 'โหมดอนุมัติ'),
-    sessionName: String(body.sessionName ?? cfg.sessionName),
-    autoStartBot: typeof body.autoStartBot === 'boolean' ? body.autoStartBot : cfg.autoStartBot,
-  }
-  if (!/^[A-Za-z0-9._-]{1,40}$/.test(next.sessionName)) throw new HttpError(400, 'ชื่อเซสชันใช้ได้เฉพาะ A-Z, 0-9, . _ - (ไม่เกิน 40 ตัว)')
-  writeConfig({ ...cfg, ...next })
-}
 
 function saveUser(id: string, body: any): void {
   snowflake(id, 'User ID')
@@ -426,46 +439,22 @@ function deleteChannel(id: string): void {
   writeAccess(a)
 }
 
-function saveTriggers(body: any): void {
-  const clean = (v: unknown, max: number, label: string) => {
-    const list = [...new Set((Array.isArray(v) ? v : []).map(x => String(x).trim()).filter(Boolean))]
-    if (list.length > max) throw new HttpError(400, `${label}ได้ไม่เกิน ${max} รายการ`)
-    for (const x of list) if (x.length > 80) throw new HttpError(400, `${label}ยาวเกินไป: ${x}`)
-    return list
-  }
-  const keywords = clean(body.keywords, 10, 'คำเรียก')
-  const custom = clean(body.custom, 10, 'regex ')
-  for (const p of custom) {
-    let re: RegExp
-    try { re = new RegExp(p, 'i') } catch { throw new HttpError(400, `regex ไม่ถูกต้อง: ${p}`) }
-    // e.g. "^(help|)" with a stray "|", or ".", ".+", "\S": a pattern that wakes the bot on
-    // ordinary chat in every channel. Samples cover Thai and English small talk.
-    if (re.test('') || ['a', 'ก', 'ok', 'สวัสดีครับ วันนี้เป็นไงบ้าง', 'hello how are you'].every(s => re.test(s))) {
-      throw new HttpError(400, `regex นี้ตรงกับข้อความทั่วไปแทบทุกข้อความ บอตจะตื่นตลอดและกินโควตา: ${p}`)
-    }
-    // Nested quantifiers like (a+)+ can hang the plugin's message loop on a crafted message.
-    if (/\([^)]*[+*][^)]*\)[+*{]/.test(p)) throw new HttpError(400, `regex นี้มี quantifier ซ้อนกัน (เสี่ยงค้าง): ${p}`)
-  }
-  for (const k of keywords) if (k.length < 2) throw new HttpError(400, `คำเรียกสั้นเกินไป: ${k} (บอตจะตื่นทุกข้อความที่มีคำนี้)`)
-  const cfg = readConfig()
-  cfg.triggers = { slash: body.slash === true, bang: body.bang === true, keywords, custom }
-  writeConfig(cfg)
-  applyTriggers()
-}
-
-function saveDelivery(body: any): void {
-  const a = readAccess()
-  const ack = String(body.ackReaction ?? '').trim()
-  if (ack.length > 64) throw new HttpError(400, 'อีโมจิยาวเกินไป')
-  if (ack) a.ackReaction = ack
-  else delete a.ackReaction
-  a.replyToMode = oneOf(body.replyToMode ?? 'first', ['off', 'first', 'all'] as const, 'การตอบกลับแบบอ้างอิง')
-  const limit = Number(body.textChunkLimit ?? 2000)
-  if (!Number.isInteger(limit) || limit < 200 || limit > 2000) throw new HttpError(400, 'ความยาวต่อข้อความต้องอยู่ระหว่าง 200-2000')
-  a.textChunkLimit = limit
-  a.chunkMode = oneOf(body.chunkMode ?? 'length', ['length', 'newline'] as const, 'วิธีตัดข้อความ')
-  writeAccess(a)
-}
+// The old cards send whole lists: they are cleaned as the page always cleaned them, and the
+// schema (lib/settings/schema/triggers.ts) decides what is allowed.
+const cleanList = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(x => String(x).trim()).filter(Boolean))]
+const triggerChanges = (body: any): Change[] => [
+  { path: 'triggers.slash', to: body.slash === true },
+  { path: 'triggers.bang', to: body.bang === true },
+  { path: 'triggers.keywords', to: cleanList(body.keywords) },
+  { path: 'triggers.custom', to: cleanList(body.custom) },
+]
+// A field the card leaves out goes back to its default (null), as the card has always meant.
+const deliveryChanges = (body: any): Change[] => [
+  { path: 'delivery.ackReaction', to: String(body.ackReaction ?? '').trim() },
+  { path: 'delivery.replyToMode', to: body.replyToMode ?? null },
+  { path: 'delivery.textChunkLimit', to: body.textChunkLimit == null ? null : Number(body.textChunkLimit) },
+  { path: 'delivery.chunkMode', to: body.chunkMode ?? null },
+]
 
 function savePermissionsBody(body: any): void {
   const custom = {
@@ -542,7 +531,7 @@ app.get('/auth/methods', c => json({ discord: oauthReady() && !!oauthRedirectBas
 app.get('/auth/discord/start', async c => {
   const ctx = c.var.ctx
   const base = oauthRedirectBase(ctx)
-  if (!auth.allow(`oauth-ip:${ctx.ip}`, 20, 600_000)) return redirectTo('/?login=slow')
+  if (!auth.allow(`oauth-ip:${ctx.ip}`, limits().oauthPerIp, TEN_MIN)) return redirectTo('/?login=slow')
   if (!base) return redirectTo('/?login=failed')
   // The tx cookie must be set on the same host Discord sends the browser back to.
   if (ctx.local && ctx.req.headers.get('host') !== `localhost:${PORT}`) return redirectTo(`http://localhost:${PORT}/auth/discord/start`)
@@ -559,7 +548,7 @@ app.get('/auth/discord/callback', async c => {
   const ctx = c.var.ctx
   const base = oauthRedirectBase(ctx)
   const clearTx = `${TX_COOKIE}=; Path=/auth/discord; HttpOnly; SameSite=Lax; Max-Age=0`
-  if (!auth.allow(`oauth-ip:${ctx.ip}`, 20, 600_000)) return redirectTo('/?login=slow', { 'Set-Cookie': clearTx })
+  if (!auth.allow(`oauth-ip:${ctx.ip}`, limits().oauthPerIp, TEN_MIN)) return redirectTo('/?login=slow', { 'Set-Cookie': clearTx })
   if (!base) return redirectTo('/?login=failed', { 'Set-Cookie': clearTx })
   let userId: string
   try {
@@ -593,7 +582,7 @@ app.post('/auth/*', async (c, next) => {
 // scanners and chat previews (which fetch but never click) can't spend the one-time token.
 app.post('/auth/link', c => {
   const ctx = c.var.ctx
-  if (!auth.allow(`link-ip:${ctx.ip}`, 30, 600_000)) return json({ error: 'ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่' }, 429)
+  if (!auth.allow(`link-ip:${ctx.ip}`, limits().linkPerIp, TEN_MIN)) return json({ error: 'ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่' }, 429)
   if (/bot|crawler|spider|preview|facebookexternalhit|embedly|slack|whatsapp|telegram/i.test(ctx.req.headers.get('user-agent') ?? '')) return json({ error: 'forbidden' }, 403)
   const userId = auth.consumeLink(String(c.var.body.t ?? ''))
   if (!userId || !readConfig().owners.includes(userId)) return json({ error: 'ลิงก์หมดอายุหรือถูกใช้ไปแล้ว', expired: true }, 410)
@@ -605,7 +594,7 @@ app.post('/auth/link', c => {
 app.post('/auth/key', c => {
   const ctx = c.var.ctx
   if (!ctx.local) return json({ error: 'key ใช้ได้เฉพาะบนคอมที่รันบอต' }, 403)
-  if (!auth.allow(`key-ip:${ctx.ip}`, 20, 600_000)) return json({ error: 'ลองหลายครั้งเกินไป' }, 429)
+  if (!auth.allow(`key-ip:${ctx.ip}`, limits().keyPerIp, TEN_MIN)) return json({ error: 'ลองหลายครั้งเกินไป' }, 429)
   if (!auth.checkKey(c.var.body.key)) return json({ error: 'key ไม่ถูกต้อง เปิดใหม่ด้วย settings.cmd' }, 401)
   const token = auth.createSession(auth.LOCAL_USER, 'local', ctx.ip, ctx.req.headers.get('user-agent') ?? '')
   return json({ ok: true }, 200, { 'Set-Cookie': auth.sessionCookie(token, false) })
@@ -613,16 +602,16 @@ app.post('/auth/key', c => {
 
 app.post('/auth/dm', async c => {
   const ctx = c.var.ctx
-  if (!auth.allow(`dm-ip:${ctx.ip}`, 5, 600_000)) return json({ error: 'ขอลิงก์บ่อยเกินไป ลองใหม่อีก 10 นาที' }, 429)
+  if (!auth.allow(`dm-ip:${ctx.ip}`, limits().dmPerIp, TEN_MIN)) return json({ error: 'ขอลิงก์บ่อยเกินไป ลองใหม่อีก 10 นาที' }, 429)
   const who = String(c.var.body.who ?? '').trim().replace(/^@/, '').toLowerCase()
   if (!who) return json({ error: 'กรอกชื่อผู้ใช้ Discord หรือ User ID' }, 400)
   const owners = readConfig().owners
   const infos = await usersInfo(owners)
   const match = owners.find(id => id === who || infos[id]?.username.toLowerCase() === who || infos[id]?.name.toLowerCase() === who)
-  if (match && auth.allow(`dm-user:${match}`, 3, 600_000)) {
+  if (match && auth.allow(`dm-user:${match}`, limits().dmPerOwner, TEN_MIN)) {
     const link = `${baseUrl(ctx)}/auth/link?t=${auth.mintLink(match)}`
     const from = ctx.local ? 'จากคอมที่รันบอต' : `จาก IP ${ctx.ip}`
-    await sendDM(match, `🔐 มีคำขอเข้าสู่ระบบแอปตั้งค่าบอต ${from}\nกดเพื่อเข้าสู่ระบบ (ใช้ได้ครั้งเดียว ภายใน 15 นาที): <${link}>\nถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร ลิงก์จะหมดอายุเอง`)
+    await sendDM(match, `🔐 มีคำขอเข้าสู่ระบบแอปตั้งค่าบอต ${from}\nกดเพื่อเข้าสู่ระบบ (ใช้ได้ครั้งเดียว ภายใน ${auth.linkMinutes()} นาที): <${link}>\nถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร ลิงก์จะหมดอายุเอง`)
       .catch(e => console.error(`login dm -> ${match}: ${(e as Error).message}`))
   }
   // Same answer either way, so the page can't be used to find out who the owners are.
@@ -650,7 +639,7 @@ app.use('/api/*', async (c, next) => {
 })
 
 type ApiReq = { ctx: Ctx; body: any; id: string; actor: string; log: (action: string, detail?: string) => void }
-function api(method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, fn: (r: ApiReq) => Response | Promise<Response>): void {
+function api(method: 'GET' | 'PUT' | 'PATCH' | 'POST' | 'DELETE', path: string, fn: (r: ApiReq) => Response | Promise<Response>): void {
   app.on(method, `/api/${path}`, c => {
     const ctx = c.var.ctx
     const actor = actorOf(ctx)
@@ -683,11 +672,36 @@ api('GET', 'logs', async ({ ctx }) => {
   return json(readAuditLog(limit, q.get('tool') ?? undefined))
 })
 
-api('PUT', 'config', ({ body, log }) => {
-  const before = readConfig()
-  saveConfig(body)
-  const after = readConfig()
-  if ((['model', 'effort', 'permissionMode', 'sessionName'] as const).some(k => before[k] !== after[k])) markRestartNeeded()
+// ---- settings through the schema (lib/settings, ADR-002) ----
+api('GET', 'schema', () => {
+  const info = schemaInfo()
+  return json(info, 200, { ETag: `"${info.hash}"` })
+})
+api('GET', 'settings', () => json(readSettings()))
+// Body: { changes: [{ path, from, to }], confirm?: [path] }. `from` is the value the page showed:
+// a field someone else changed meanwhile answers 409 with its current value instead of being
+// overwritten. High-risk values answer 428 with the Thai text to confirm; `to: null` = default.
+api('PATCH', 'settings', async ({ ctx, body, log }) => {
+  const list: unknown[] = Array.isArray(body.changes) ? body.changes : []
+  if (!list.length || list.length > 50) throw new HttpError(400, 'ต้องมีรายการที่จะแก้ 1-50 รายการ')
+  const changes: Change[] = list.map(c => {
+    if (!c || typeof c !== 'object' || typeof (c as any).path !== 'string' || !Object.hasOwn(c, 'from') || !Object.hasOwn(c, 'to')) {
+      throw new HttpError(400, 'แต่ละรายการต้องมี path, from และ to')
+    }
+    return { path: (c as any).path, from: (c as any).from, to: (c as any).to }
+  })
+  const confirm = Array.isArray(body.confirm) ? body.confirm.filter((p: unknown) => typeof p === 'string') : []
+  const applied = applyChanges(changes, { checkFrom: true, gate: true, local: ctx.local, confirm })
+  await afterChange(applied)
+  for (const a of applied) log('แก้ตั้งค่า', `${a.path}: ${JSON.stringify(a.from)} → ${JSON.stringify(a.to)}`)
+  return json({ ok: true, applied: applied.map(({ path, from, to }) => ({ path, from, to })), restart: restartsOf(applied), ...readSettings() })
+})
+
+api('PUT', 'config', async ({ ctx, body, log }) => {
+  const changes: Change[] = (['model', 'effort', 'permissionMode', 'sessionName'] as const)
+    .filter(k => body[k] != null).map(k => ({ path: `bot.${k}`, to: body[k] }))
+  if (typeof body.autoStartBot === 'boolean') changes.push({ path: 'bot.autoStartBot', to: body.autoStartBot })
+  await saveLegacy(ctx, changes)
   log('แก้ตั้งค่าบอต', JSON.stringify(body))
   return json({ ok: true, restart: true })
 })
@@ -700,11 +714,9 @@ api('POST', 'bot/:id', async ({ id, log }) => {
   return json({ ok: true, bot: await botState(true) })
 })
 
-api('PUT', 'dm-policy', ({ body, log }) => {
-  const a = readAccess()
-  a.dmPolicy = oneOf(body.dmPolicy, ['pairing', 'allowlist', 'disabled'] as const, 'นโยบาย DM')
-  writeAccess(a)
-  log('เปลี่ยนนโยบาย DM', a.dmPolicy)
+api('PUT', 'dm-policy', async ({ ctx, body, log }) => {
+  await saveLegacy(ctx, [{ path: 'access.dmPolicy', to: body.dmPolicy }])
+  log('เปลี่ยนนโยบาย DM', settings().access.dmPolicy)
   return json({ ok: true })
 })
 api('PUT', 'users/:id', ({ id, body, log }) => {
@@ -748,8 +760,13 @@ api('DELETE', 'channels/:id/active', async ({ id, log }) => {
   await postToChannel(id, '🔇 owner หยุดโหมดฟังแล้ว กลับไปโหมดต้องเรียกบอตก่อน').catch(() => {})
   return json({ ok: true })
 })
-api('PUT', 'triggers', ({ body, log }) => { saveTriggers(body); log('แก้วิธีเรียกบอต', JSON.stringify(readConfig().triggers)); return json({ ok: true }) })
-api('PUT', 'delivery', ({ body, log }) => { saveDelivery(body); log('แก้การส่งข้อความ'); return json({ ok: true }) })
+api('PUT', 'triggers', async ({ ctx, body, log }) => {
+  // Re-applied even when nothing changed, as before: saving again repairs mentionPatterns.
+  if (!(await saveLegacy(ctx, triggerChanges(body))).length) applyTriggers()
+  log('แก้วิธีเรียกบอต', JSON.stringify(readConfig().triggers))
+  return json({ ok: true })
+})
+api('PUT', 'delivery', async ({ ctx, body, log }) => { await saveLegacy(ctx, deliveryChanges(body)); log('แก้การส่งข้อความ'); return json({ ok: true }) })
 
 api('PUT', 'permissions', ({ body, log }) => { savePermissionsBody(body); markRestartNeeded(); log('แก้สิทธิ์เครื่องมือ'); return json({ ok: true, restart: true }) })
 api('PUT', 'hooks', ({ body, log }) => { saveHooks(body ?? {}); markRestartNeeded(); log('แก้ hooks', JSON.stringify(body)); return json({ ok: true, restart: true }) })
@@ -759,25 +776,17 @@ api('PUT', 'remote', async ({ ctx, body, log }) => {
   if (!enabled && !ctx.local && body.confirmCutoff !== true) {
     return json({ error: 'คุณกำลังใช้งานผ่านอินเทอร์เน็ต ถ้าปิดจะหลุดทันที', needsConfirm: true }, 409)
   }
-  const cfg = readConfig()
-  cfg.remoteAccess = enabled
-  writeConfig(cfg)
-  if (enabled) enableTunnel(onTunnelUrl)
-  else await disableTunnel()
+  // Unchanged still re-runs the tunnel switch, as before: "on" again retries a tunnel that failed.
+  if (!(await saveLegacy(ctx, [{ path: 'remote.enabled', to: enabled }])).length) {
+    if (enabled) enableTunnel(onTunnelUrl)
+    else await disableTunnel()
+  }
   log(enabled ? 'เปิดการเข้าถึงจากทุกที่' : 'ปิดการเข้าถึงจากทุกที่')
   return json({ ok: true, remote: tunnelState() })
 })
-api('PUT', 'oauth', ({ body, log }) => {
+api('PUT', 'oauth', async ({ ctx, body, log }) => {
   const v = String(body.baseUrl ?? '').trim().replace(/\/+$/, '')
-  if (v) {
-    let u: URL
-    try { u = new URL(v) } catch { throw new HttpError(400, 'ที่อยู่ไม่ถูกต้อง') }
-    if (u.protocol !== 'https:' || u.origin !== v) throw new HttpError(400, 'ต้องเป็น https://ชื่อโฮสต์ อย่างเดียว (ไม่มี path) เช่น https://my-pc.tail1234.ts.net')
-    if (/\.trycloudflare\.com$/i.test(u.hostname)) throw new HttpError(400, 'ที่อยู่ Quick Tunnel เปลี่ยนทุกครั้ง ใช้เป็น redirect ของ Discord ไม่ได้')
-  }
-  const cfg = readConfig()
-  cfg.oauthBaseUrl = v || undefined
-  writeConfig(cfg)
+  await saveLegacy(ctx, [{ path: 'remote.oauthBaseUrl', to: v }])
   log('ตั้งที่อยู่สำหรับ Login with Discord', v || 'ลบ')
   return json({ ok: true, baseUrl: oauthBase() })
 })
@@ -790,32 +799,26 @@ api('PUT', 'funnel', async ({ ctx, body, log }) => {
   if (!enabled && ctx.viaPublic && body.confirmCutoff !== true) return json({ error: 'คุณกำลังเข้าผ่าน Funnel อยู่ ปิดแล้วหน้านี้จะหลุดทันที', needsConfirm: true }, 409)
   await runScript(enabled ? 'funnel-start' : 'funnel-stop')
   const st = JSON.parse(await runScript('funnel-status'))
-  if (enabled && st.url && !oauthBase()) { const cfg = readConfig(); cfg.oauthBaseUrl = st.url; writeConfig(cfg) }
+  if (enabled && st.url && !oauthBase()) await saveLegacy(ctx, [{ path: 'remote.oauthBaseUrl', to: st.url }])
   log(enabled ? 'เปิด Tailscale Funnel' : 'ปิด Tailscale Funnel', st.url ?? '')
   return json({ ok: true, funnel: st, baseUrl: oauthBase() })
 })
-api('PUT', 'remote-emails', ({ ctx, body, log }) => {
-  const list = [...new Set((Array.isArray(body.emails) ? body.emails : []).map((e: unknown) => String(e).trim().toLowerCase()).filter(Boolean))] as string[]
-  if (list.length > 10) throw new HttpError(400, 'ใส่อีเมลได้ไม่เกิน 10 รายการ')
-  for (const e of list) if (!EMAIL_RE.test(e)) throw new HttpError(400, `อีเมลไม่ถูกต้อง: ${e}`)
+api('PUT', 'remote-emails', async ({ ctx, body, log }) => {
+  const list = cleanList((Array.isArray(body.emails) ? body.emails : []).map((e: unknown) => String(e).toLowerCase()))
   const cfg = readConfig()
   if (list.join(',') === remoteEmails(cfg).join(',')) return json({ ok: true, emails: list }) // unchanged: keep the tunnel
   if (cfg.remoteAccess && !ctx.local && body.confirmCutoff !== true) {
     return json({ error: 'ที่อยู่สาธารณะจะเปลี่ยน (ลิงก์ใหม่ส่งทาง DM) และต้องยืนยันรหัสจากอีเมลก่อนเข้าแอป ถ้าพิมพ์อีเมลผิดจะเข้าจากข้างนอกไม่ได้จนกว่าจะแก้บนคอม', needsConfirm: true }, 409)
   }
-  cfg.remoteEmails = list
-  writeConfig(cfg)
-  // The gate is set when cloudflared starts: the running tunnel is replaced with one that has it.
-  if (cfg.remoteAccess && !SAFE) void rotateTunnel().catch(e => console.error(`email gate: ${(e as Error).message}`))
+  await saveLegacy(ctx, [{ path: 'remote.emails', to: list }]) // a running tunnel restarts with the gate (afterChange)
   log('ตั้งด่านอีเมลของ Cloudflare', list.join(', ') || 'ปิด')
   return json({ ok: true, emails: list })
 })
-api('PUT', 'notify', ({ body, log }) => {
-  const cfg = readConfig()
-  for (const k of ['online', 'offline', 'url'] as const) if (typeof body[k] === 'boolean') cfg.notify[k] = body[k]
-  writeConfig(cfg)
-  log('แก้การแจ้งเตือนทาง DM', JSON.stringify(cfg.notify))
-  return json({ ok: true, notify: cfg.notify })
+api('PUT', 'notify', async ({ ctx, body, log }) => {
+  await saveLegacy(ctx, (['online', 'offline', 'url'] as const).filter(k => typeof body[k] === 'boolean').map(k => ({ path: `notify.${k}`, to: body[k] })))
+  const notify = readConfig().notify
+  log('แก้การแจ้งเตือนทาง DM', JSON.stringify(notify))
+  return json({ ok: true, notify })
 })
 api('POST', 'remote/rotate', ({ ctx, body, log }) => {
   if (!readConfig().remoteAccess) throw new HttpError(400, 'ยังไม่ได้เปิดการเข้าถึงจากทุกที่')
@@ -853,7 +856,7 @@ app.notFound(c => (/^\/(api|auth)\//.test(c.req.path) ? json({ error: 'not found
 app.onError(e => {
   const status = e instanceof HttpError ? e.status : 500
   if (status === 500) console.error(e)
-  return json({ error: e instanceof HttpError ? e.message : 'เกิดข้อผิดพลาดภายใน' }, status)
+  return json(e instanceof HttpError ? { ...e.extra, error: e.message } : { error: 'เกิดข้อผิดพลาดภายใน' }, status)
 })
 
 const SERVE_OPTIONS = {

@@ -1,4 +1,4 @@
-# สิ่งที่ยังขาด (อัปเดต 2026-11-04 หลัง P3)
+# สิ่งที่ยังขาด (อัปเดต 2026-11-04 หลัง P2 + S1)
 
 เรียงจากสำคัญมากไปน้อย ข้อที่ **[รอ owner]** ต้องให้ owner ตัดสินใจหรือลงมือเอง
 
@@ -7,15 +7,16 @@
 - ด่าน OTP อีเมลเปิดแล้ว
 - Graphify ติดตั้งแล้ว
 - คำเรียก "นาย": owner ขอคงไว้
-- Login with Discord + Funnel: โค้ดเสร็จแล้ว (P1, P3) เหลือ owner ตั้ง secret และเปิด Funnel
+- Login with Discord + Funnel: ใช้ได้จริงแล้ว (secret ตั้งแล้ว, Funnel เปิด) และ Cloudflare ปิดอยู่ (`remoteAccess: false`)
+- router/secure headers ย้ายไป Hono แล้ว (P2) · ค่าเริ่มต้นและการตรวจค่าของ setting ส่วนใหญ่อยู่ใน schema เดียวแล้ว (S1)
 
 ## ความปลอดภัย
 
-1. **[รอ owner] login ผ่าน internet ยังเป็นลิงก์ DM** จนกว่าจะตั้ง Client Secret และเปิด Funnel
-   - หลังจากนั้นพิจารณาปิด Cloudflare tunnel
+1. **[รอ owner] ทางเข้าจาก internet:** Funnel + Login with Discord ใช้ได้แล้ว และ Cloudflare ปิดอยู่ · ถ้าจะไม่กลับไปใช้ Cloudflare อีก ควรเลิกส่งลิงก์ DM ผ่าน `publicOrigin()` (HANDOFF §4 "DM แจ้งเตือน")
 2. **ข้อความ "ปิดทั้งหมด (ฉุกเฉิน)" ของ dmPolicy `disabled` ทำให้เข้าใจผิด**
    - plugin ยังส่งปุ่มอนุมัติสิทธิ์และรับการกด แม้ตั้งเป็น disabled ([research](research/settings-catalogue.md) A4.2)
    - ปุ่มฉุกเฉินจริงต้องปิดบอต หรือใช้ `dontAsk`
+   - ข้อความใน schema (S1) แก้ให้ถูกแล้ว หน้าเว็บเดิม (`app.js`) ยังใช้ข้อความเก่าจนถึง S2
 3. **plugin ลบ key ที่ไม่รู้จักออกจาก access.json ทุกครั้งที่เขียน** ห้ามเก็บข้อมูลของแอปในไฟล์นั้น
 4. **ที่อยู่ state ของ plugin หาด้วยกฎ 4 แบบ** (plugin, store.ts, guard.ts, ps1) ต้องรวมเหลือแหล่งเดียว
 5. **ALWAYS_DENY ใช้ path ของ `.env` แบบตายตัว** ไม่ตาม state folder
@@ -45,10 +46,11 @@
 
 ## ดูแลระบบ (จากงานวิจัย setting)
 
-1. **`logs/` ไม่มีการลบของเก่า** และ `inbox/` ของ plugin (ไฟล์แนบที่โหลดมา) ไม่ถูกล้าง
-   - ควรเพิ่ม `logs.retentionDays` / `inbox.retentionDays`
-2. **ค่าหลายตัวประกาศซ้ำหลายที่:** port, TTL ของลิงก์, คำสั่ง /active, รายชื่อโมเดล ฯลฯ ([research](research/settings-catalogue.md) B4)
-   - ต้องรวมเป็น schema เดียวก่อนทำหน้า admin แบบ schema-driven
+1. **[รอ owner] `logs/` ไม่มีการลบของเก่า** และ `inbox/` ของ plugin (ไฟล์แนบที่โหลดมา) ไม่ถูกล้าง
+   - ADR-002 ข้อ 3 แนะนำ 90 วัน · ยังไม่ใส่ใน schema เพราะค่าที่ไม่มีผลจริงจะหลอกคนตั้ง (ทำพร้อมโค้ดลบ)
+2. **ค่าหลายตัวประกาศซ้ำหลายที่** ([research](research/settings-catalogue.md) B4) · S1 รวมแล้ว: รายชื่อโมเดล/effort/โหมด (ฝั่ง TS), `EMAIL_RE`, ค่าเริ่มต้นของ config/triggers/notify/โหมดห้อง, อายุลิงก์ (รวมข้อความ DM), rate limit, 15/120
+   - ยังซ้ำ: port (store/server/ps1/notify.ts), คำ `/active` `/quiet` (listen.ts, app.js, `bot/CLAUDE.md`), รายการต่าง ๆ ใน `app.js` (S2 จะอ่านจาก `/api/schema`), ประเภทห้อง 0/5, path ของ cloudflared
+   - กฎที่ต้องอยู่ทั้ง TS และ PS โดยตั้งใจ: โหมดอนุมัติ, model, effort, sessionName, กฎโฟลเดอร์ (ps1 ตรวจซ้ำก่อนเริ่มบอต)
 3. **ความไม่สอดคล้องที่เจอ** (B5)
    - ps1 ไม่สน `SETTINGS_PORT`
    - `channelPlugin` ไม่มีค่า default
@@ -56,11 +58,12 @@
    - type ของ Session ไม่มี `'discord-oauth'`
    - audit log ไม่ตาม `SETTINGS_ROOT`
    - topic ไม่จำกัดความยาว
+4. **ค่าที่ยัง hard-code และยังไม่อยู่ใน schema:** เวลาตรวจ tunnel 20 วินาที + backoff, เวลารอ URL ของ tunnel, อายุ OAuth tx 10 นาที (2 ที่ต้องตรงกัน), cache โปรไฟล์บอต (ตลอดไป)
 
 ## การใช้งาน / UI
 
 1. **แก้หลายการ์ดพร้อมกัน:** กดบันทึกการ์ดหนึ่งแล้วการ์ดอื่นที่ยังไม่บันทึกหาย
-2. **owner 2 คนแก้พร้อมกัน:** ไม่มี ETag → ค่าทับกัน
+2. **owner 2 คนแก้พร้อมกัน:** ฝั่ง server แก้แล้วใน S1 (`PATCH /api/settings` ส่ง `from` ต่อช่อง ชนกัน = 409 พร้อมค่าปัจจุบัน) · หน้าเว็บยังใช้ endpoint เดิมที่ทับกันได้จนถึง S2
 3. **ไม่มีปุ่มสำรอง/นำเข้า config** (ไฟล์ runtime ไม่อยู่ใน git)
 4. **`bot/.claude/settings.json` อยู่ใน git** และมี path ที่ผูกกับเครื่องนี้
    - ควร generate ตอนติดตั้งแทนการ track

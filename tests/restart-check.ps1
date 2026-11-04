@@ -63,4 +63,4 @@ $checks['no new DM to any owner'] = $dmSame
 $checks['notified file untouched'] = (ReadIf "$p\.local\tunnel-notified.json") -eq $before.notified
 $checks['tunnel record untouched'] = (ReadIf "$p\.local\tunnel.json") -eq $before.record
 [pscustomobject]$checks | Format-List
-"cloudflared pid(s): '$(Tunnels)' · remote access: $remoteOn · Funnel: $funnelOn"
+"cloudflared pid(s): '$(Tunnels)' | remote access: $remoteOn | Funnel: $funnelOn"

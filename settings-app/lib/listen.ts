@@ -7,9 +7,9 @@ import { join } from 'node:path'
 import { LOCAL_DIR, SAFE, channelModeOf, readAccess, readConfig, readCache, wantsRequireMention, writeAccess, writeJson } from './store'
 import { discord } from './discord'
 import { adminLog } from './logs'
+import { settings } from './settings/service'
 
 const STATE_FILE = join(LOCAL_DIR, 'listen.json')
-const POLL_MS = 3000
 
 export type ListenWindow = { until: number; by: string }
 let windows: Record<string, ListenWindow> = readCache(STATE_FILE, {})
@@ -161,7 +161,7 @@ export function startListening(): void {
   reconcile()
   const loop = async () => {
     try { await tick() } catch (e) { console.error(`listen: ${(e as Error).message}`) }
-    setTimeout(loop, POLL_MS)
+    setTimeout(loop, settings().listen.pollSeconds * 1000) // read every tick: a change applies at once
   }
   void loop()
 }
