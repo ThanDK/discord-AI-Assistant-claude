@@ -1,17 +1,15 @@
 // ROADMAP 2.3: the director's admin pages. The Claude account answer keeps only its allowlisted
-// fields; the activity page reads each workspace's newest session; the MCP catalog shows server
-// names and transport, never commands, arguments or environment; the worker list is a setting
-// with its own widget and page. Runs on the throwaway data folder of setup.ts (safe mode).
+// fields; the MCP catalog shows server names and transport, never commands, arguments or
+// environment; the worker list is a setting with its own widget and page. Runs on the throwaway
+// data folder of setup.ts (safe mode).
 import './setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, seed } from './setup'
 import { WORKSPACES_ROOT, guardPolicyFile } from '../../settings-app/lib/store'
 import { createWorkspace } from '../../settings-app/lib/workspaces'
-import { projectDirOf } from '../../settings-app/lib/transcripts'
 import { accountFrom } from '../../settings-app/lib/account'
-import { directorActivity } from '../../settings-app/lib/activity'
 import { mcpCatalog } from '../../settings-app/lib/mcp'
 import { applyChanges, schemaInfo } from '../../settings-app/lib/settings/service'
 import { defaults } from '../../settings-app/lib/settings/leaves'
@@ -50,33 +48,6 @@ describe('Claude account (read-only, ADR-003 #5)', () => {
   test('a value that is not one short word is dropped, not shown', () => {
     const a = accountFrom({ installed: true, readable: true, loggedIn: true, authMethod: '<b>claude.ai</b>', subscriptionType: 'max plan', apiProvider: 'x'.repeat(41) })
     expect(a).toMatchObject({ authMethod: '', subscriptionType: '', apiProvider: '', subscription: false })
-  })
-})
-
-describe('Director activity (read-only)', () => {
-  const line = (o: Record<string, unknown>) => JSON.stringify(o)
-  test('each workspace: its newest session, when it last wrote and its context at the last answer', () => {
-    createWorkspace({ id: 'art', label: 'Art room', template: 'blank' })
-    const dir = projectDirOf(join(ROOT, 'bot'))
-    mkdirSync(dir, { recursive: true })
-    const old = join(dir, 'aaaaaaaa-0000-4000-8000-000000000001.jsonl')
-    const recent = join(dir, 'aaaaaaaa-0000-4000-8000-000000000002.jsonl')
-    writeFileSync(old, line({ type: 'assistant', message: { usage: { input_tokens: 1 } } }) + '\n')
-    writeFileSync(recent, [
-      line({ type: 'user', message: { content: SECRET } }),
-      line({ type: 'assistant', cwd: join(ROOT, 'bot'), message: { content: [{ type: 'text', text: SECRET }], usage: { input_tokens: 10, cache_read_input_tokens: 2000, cache_creation_input_tokens: 300, output_tokens: 5 } } }),
-    ].join('\n') + '\n')
-    utimesSync(old, new Date(2026, 0, 1), new Date(2026, 0, 1))
-    const list = directorActivity()
-    expect(list.map(w => w.id).sort()).toEqual(['art', 'coordinator'])
-    const c = list.find(w => w.id === 'coordinator')!
-    expect(c.active).toBe(true)
-    expect(c.session?.id).toBe('aaaaaaaa-0000-4000-8000-000000000002')
-    expect(c.session?.contextTokens).toBe(2310)
-    expect(typeof c.session?.lastWrite).toBe('number')
-    expect(list.find(w => w.id === 'art')).toMatchObject({ active: false, session: null })
-    // Counts only: no message text reaches the page.
-    expect(JSON.stringify(list)).not.toContain(SECRET)
   })
 })
 
@@ -142,6 +113,6 @@ describe('Workers (setting director.workers, ADR-003 §7)', () => {
     expect(out).toContain('data-record-prop="github"')
     expect(pageOfGroup('workers')).toBe('workers')
     expect(pageOfGroup('director')).toBe('director')
-    for (const id of ['activity', 'director', 'workers', 'mcp', 'account']) expect(NAV.some((n: any) => n.id === id)).toBe(true)
+    for (const id of ['director', 'workers', 'mcp', 'account']) expect(NAV.some((n: any) => n.id === id)).toBe(true)
   })
 })

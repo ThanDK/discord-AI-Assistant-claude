@@ -107,7 +107,7 @@ describe('every setting in the schema renders', () => {
   })
   test('the address of a page that is gone opens the overview', () => {
     const at = (hash: string) => { (globalThis as any).location = { hash }; return route() }
-    expect(at('#/system')).toBe('overview')
+    for (const gone of ['#/system', '#/activity']) expect(at(gone)).toBe('overview')
     expect(at('#/bot')).toBe('bot')
     delete (globalThis as any).location
   })

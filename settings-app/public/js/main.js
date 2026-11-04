@@ -20,13 +20,12 @@ import * as access from './pages/access.js'
 import * as logs from './pages/logs.js'
 import * as workspaces from './pages/workspaces.js'
 import * as usage from './pages/usage.js'
-import * as activity from './pages/activity.js'
 import * as director from './pages/director.js'
 import * as workers from './pages/workers.js'
 import * as mcp from './pages/mcp.js'
 import * as account from './pages/account.js'
 
-const PAGES = { overview, bot, workspaces, usage, people, channels, permissions, access, logs, activity, director, workers, mcp, account }
+const PAGES = { overview, bot, workspaces, usage, people, channels, permissions, access, logs, director, workers, mcp, account }
 
 function renderShell() {
   const S = app.S

@@ -18,9 +18,8 @@ export const NAV = [
   { id: 'permissions', label: 'สิทธิ์', icon: 'shield' },
   { id: 'access', label: 'การเข้าถึง', icon: 'globe' },
   { id: 'logs', label: 'บันทึก', icon: 'list' },
-  // ROADMAP 2.3: the director's admin pages, one entry each, under a heading (`section`).
-  { id: 'activity', label: 'กิจกรรม director', icon: 'monitor', section: 'Director' },
-  { id: 'director', label: 'ตั้งค่า director', icon: 'message' },
+  // The director's pages, one entry each, under a heading (`section`).
+  { id: 'director', label: 'ตั้งค่า director', icon: 'message', section: 'Director' },
   { id: 'workers', label: 'Workers', icon: 'device' },
   { id: 'mcp', label: 'คลัง MCP', icon: 'external' },
   { id: 'account', label: 'บัญชี Claude', icon: 'key' },
