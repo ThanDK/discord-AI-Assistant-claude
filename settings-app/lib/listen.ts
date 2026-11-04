@@ -8,6 +8,7 @@ import { LOCAL_DIR, SAFE, channelModeOf, readAccess, readConfig, readCache, want
 import { discord } from './discord'
 import { adminLog } from './logs'
 import { settings } from './settings/service'
+import { devlog } from './devlog'
 
 const STATE_FILE = join(LOCAL_DIR, 'listen.json')
 
@@ -37,17 +38,19 @@ export function startWindow(channelId: string, minutes: number, by: string): num
   windows[channelId] = { until, by }
   save()
   setRequireMention(channelId, false)
+  devlog.info('listen.window', { actor: by, result: 'open', channel: channelId, minutes })
   return until
 }
 
 // Ends a window and puts the channel back to what its mode says. access.json goes first: if
 // that write fails the window is still recorded, so the next tick retries instead of leaving
 // the channel listening to everything with nothing left to end it.
-export function endWindow(channelId: string): boolean {
+export function endWindow(channelId: string, reason = 'ended'): boolean {
   const had = !!windows[channelId]
   setRequireMention(channelId, wantsRequireMention(channelId, false))
   delete windows[channelId]
   save()
+  if (had) devlog.info('listen.window', { result: 'close', channel: channelId, reason })
   return had
 }
 
@@ -57,6 +60,7 @@ export function endWindow(channelId: string): boolean {
 export function suspendWindows(): number {
   const ids = Object.keys(windows)
   for (const id of ids) setRequireMention(id, wantsRequireMention(id, false))
+  if (ids.length) devlog.info('listen.window', { result: 'suspend', channels: ids })
   return ids.length
 }
 
@@ -126,7 +130,7 @@ async function pollChannel(channelId: string): Promise<void> {
       // A failed confirmation must not stop the loop: a /quiet later in this batch still counts.
       await postToChannel(channelId, `👂 บอตจะฟังทุกข้อความในห้องนี้ ${minutes} นาที ถึง ${clock(until)}${capped}\nไม่ต้อง @mention ระหว่างนี้ · พิมพ์ /quiet เพื่อหยุดก่อนเวลา`, m.id).catch(() => {})
     } else {
-      const had = endWindow(channelId)
+      const had = endWindow(channelId, 'quiet command')
       if (had) adminLog(m.author.id, 'หยุดโหมดฟัง (คำสั่งใน Discord)', channelId)
       await postToChannel(channelId, had ? '🔇 หยุดฟังแล้ว กลับไปโหมดต้องเรียกบอตก่อน' : 'ตอนนี้บอตไม่ได้อยู่ในโหมดฟังทุกข้อความ', m.id).catch(() => {})
     }
@@ -138,7 +142,7 @@ async function tick(): Promise<void> {
   const now = Date.now()
   for (const [id, w] of Object.entries(windows)) {
     if (w.until > now) continue
-    endWindow(id)
+    endWindow(id, 'expired')
     adminLog('system', 'หมดเวลาโหมดฟัง', id)
     await postToChannel(id, '⏱️ หมดเวลาฟังทุกข้อความ กลับไปโหมดต้องเรียกบอตก่อน').catch(() => {})
   }

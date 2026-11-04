@@ -60,6 +60,12 @@ if ($funnelOn) {
 Start-Sleep -Seconds 5  # give a (wrong) DM time to land before looking
 $dmSame = $true; foreach ($o in $owners) { if ((LastDm $o) -ne $dmBefore[$o]) { $dmSame = $false } }
 $checks['no new DM to any owner'] = $dmSame
+# The app's own log (ROADMAP 1.1): the running app wrote its start, and its stdout/stderr are captured.
+$listener = @(Get-NetTCPConnection -LocalPort 7878 -State Listen -ErrorAction SilentlyContinue | ForEach-Object OwningProcess)[0]
+$today = Join-Path $p ('logs\app-' + [DateTime]::UtcNow.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) + '.jsonl')
+$started = if (Test-Path $today) { @([IO.File]::ReadAllLines($today) | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} } | Where-Object { $_.event -eq 'app.start' }) | Select-Object -Last 1 } else { $null }
+$checks['devlog: app.start of the running app'] = $null -ne $started -and [int]$started.pid -eq [int]$listener
+$checks['devlog: stdout/stderr captured to logs\'] = (Test-Path "$p\logs\app-stdout.log") -and (Test-Path "$p\logs\app-stderr.log")
 $checks['notified file untouched'] = (ReadIf "$p\.local\tunnel-notified.json") -eq $before.notified
 $checks['tunnel record untouched'] = (ReadIf "$p\.local\tunnel.json") -eq $before.record
 [pscustomobject]$checks | Format-List

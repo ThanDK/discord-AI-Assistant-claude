@@ -8,6 +8,7 @@ import { ACCESS_FILE, CONFIG_FILE, HttpError, assertConfigWritable, readJson, wr
 import { GROUPS, LOCKED, Root, type Settings } from './schema'
 import { LEAF, LEAVES, defaults, deleteAt, getAt, leafFor, setAt, skeleton, type Leaf } from './leaves'
 import { SCHEMA_VERSION, maxRisk, type OptionMeta, type Restart, type Store } from './meta'
+import { devlog } from '../devlog'
 
 z.config(z.locales.th())
 
@@ -180,6 +181,7 @@ export type ApplyOptions = {
   // Why this change would cut off the connection the request came through (server.ts knows the
   // door); such a change needs confirmation whatever its risk.
   cutoff?: (a: Applied) => string | null
+  actor?: string // who saves, for the devlog line (default: system)
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -196,14 +198,18 @@ export function applyChanges(changes: Change[], opts: ApplyOptions): Applied[] {
     if (seen.has(c.path)) throw new HttpError(400, `${leaf.meta.title}: อยู่ในคำขอเดียวกันสองครั้ง`)
     seen.add(c.path)
   }
+  const t0 = performance.now()
   for (let attempt = 1; ; attempt++) {
     const { stores, next, applied } = prepare(changes, seen, opts)
     if (!applied.length) return []
     // Re-read just before writing: when the plugin changed a file meanwhile, prepare again from
     // what is on disk now, so its edit is kept and every check runs on the document written.
     if (attempt < 3 && !same(readStores(), stores)) continue
-    for (const s of new Set(applied.map(a => a.leaf.meta.store))) writeJson(FILES[s], next[s])
+    const written = [...new Set(applied.map(a => a.leaf.meta.store))]
+    for (const s of written) writeJson(FILES[s], next[s])
     cache = null
+    // Which settings, never their values (the admin log keeps from → to for the owner).
+    devlog.info('settings.write', { actor: opts.actor ?? 'system', ms: Math.round(performance.now() - t0), result: 'ok', paths: applied.map(a => a.path), stores: written, attempt })
     return applied
   }
 }

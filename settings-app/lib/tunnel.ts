@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOCAL_DIR, SAFE, readCache, remoteEmails, writeJson } from './store'
 import { runScript } from './script'
+import { devlog } from './devlog'
 
 const STATE_FILE = join(LOCAL_DIR, 'tunnel.json')
 const NOTIFIED_FILE = join(LOCAL_DIR, 'tunnel-notified.json')
@@ -30,6 +31,17 @@ let timer: ReturnType<typeof setInterval> | null = null
 let checks = 0
 // Resolves to whether the owners were told (DM sent, or URL notices switched off on purpose).
 let onUrl: (url: string) => Promise<boolean> = async () => true
+
+// Every change of status (or of the public address) is in the devlog; the address itself is
+// not written, only that it changed.
+function setState(next: TunnelState): void {
+  if (next.status !== state.status || next.url !== state.url || next.error !== state.error) {
+    const fields = { result: next.status, from: state.status, urlChanged: !!next.url && next.url !== state.url, ...(next.error ? { error: next.error } : {}) }
+    if (next.status === 'error') devlog.warn('tunnel.state', fields)
+    else devlog.info('tunnel.state', fields)
+  }
+  state = next
+}
 
 export function findCloudflared(): string | null {
   const candidates = [Bun.which('cloudflared'), 'C:/Program Files (x86)/cloudflared/cloudflared.exe', 'C:/Program Files/cloudflared/cloudflared.exe']
@@ -77,8 +89,8 @@ async function ours(): Promise<boolean | null> {
 
 async function adopt(url: string): Promise<void> {
   // Turned off while this tunnel was starting: don't open it after all.
-  if (!wanted) { if (!SAFE) await runScript('tunnel-stop').catch(() => {}); state = { status: 'off', url: null, error: null, since: null }; return }
-  state = { status: 'on', url, error: null, since: state.url === url && state.since ? state.since : Date.now() }
+  if (!wanted) { if (!SAFE) await runScript('tunnel-stop').catch(() => {}); setState({ status: 'off', url: null, error: null, since: null }); return }
+  setState({ status: 'on', url, error: null, since: state.url === url && state.since ? state.since : Date.now() })
   if (readCache<{ url?: string }>(NOTIFIED_FILE, {}).url === url) return
   // Recorded only once owners were actually told, so a failed or rate-limited DM is retried
   // on the next restart instead of leaving them without the new address.
@@ -87,15 +99,15 @@ async function adopt(url: string): Promise<void> {
 
 async function startNew(): Promise<void> {
   if (!wanted) return
-  if (SAFE) { state = { status: 'error', url: null, error: 'โหมดทดสอบ: ไม่เปิด tunnel', since: null }; return }
-  if (!findCloudflared()) { state = { status: 'error', url: null, error: 'ยังไม่ได้ติดตั้ง cloudflared (winget install Cloudflare.cloudflared)', since: null }; return }
-  state = { status: 'starting', url: null, error: null, since: Date.now() }
+  if (SAFE) { setState({ status: 'error', url: null, error: 'โหมดทดสอบ: ไม่เปิด tunnel', since: null }); return }
+  if (!findCloudflared()) { setState({ status: 'error', url: null, error: 'ยังไม่ได้ติดตั้ง cloudflared (winget install Cloudflare.cloudflared)', since: null }); return }
+  setState({ status: 'starting', url: null, error: null, since: Date.now() })
   await runScript('tunnel-start', false) // stops any tunnel of ours first
   const url = await waitForUrl(45_000)
   if (url) { failures = 0; await adopt(url); return }
   failures++
   nextTryAt = Date.now() + BACKOFF_MS[Math.min(failures, BACKOFF_MS.length - 1)]
-  state = { status: 'error', url: null, error: `cloudflared ไม่ได้ที่อยู่ภายใน 45 วินาที จะลองใหม่เองใน ${Math.round((nextTryAt - Date.now()) / 60_000)} นาที`, since: null }
+  setState({ status: 'error', url: null, error: `cloudflared ไม่ได้ที่อยู่ภายใน 45 วินาที จะลองใหม่เองใน ${Math.round((nextTryAt - Date.now()) / 60_000)} นาที`, since: null })
 }
 
 // Cheap end-to-end check: the public URL reaches this app. PowerShell only when it doesn't.
@@ -123,7 +135,7 @@ async function check(): Promise<void> {
     if (Date.now() < nextTryAt) return
     await startNew()
   } catch (e) {
-    state = { status: 'error', url: null, error: (e as Error).message, since: null }
+    setState({ status: 'error', url: null, error: (e as Error).message, since: null })
   } finally {
     busy = false
   }
@@ -140,7 +152,7 @@ export async function disableTunnel(): Promise<void> {
   wanted = false
   if (timer) { clearInterval(timer); timer = null }
   // Stop accepting the public host first, even if stopping cloudflared fails below.
-  state = { status: 'off', url: null, error: null, since: null }
+  setState({ status: 'off', url: null, error: null, since: null })
   if (!SAFE) await runScript('tunnel-stop')
 }
 

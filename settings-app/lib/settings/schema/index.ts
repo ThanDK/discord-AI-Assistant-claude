@@ -24,6 +24,7 @@ export const GROUPS = [
   { id: 'remote', title: 'เข้าถึงจากทุกที่', description: 'ทางเข้าแอปจากอินเทอร์เน็ต' },
   { id: 'security', title: 'ความปลอดภัย', description: 'อายุการ login และ rate limit (ปรับได้แค่ให้เข้มขึ้น)' },
   { id: 'system', title: 'ระบบ', description: 'เวลารอและการจำค่าของแอป' },
+  { id: 'devlog', title: 'บันทึกของแอป (devlog)', description: 'log ของแอปตั้งค่าเอง ใช้หาสาเหตุเมื่อแอปดับหรือทำงานผิด · ดูได้ที่หน้า บันทึก → devlog ของแอป' },
   { id: 'workspace', title: 'Workspace', description: 'โฟลเดอร์ที่ session หลักของบอตทำงาน' },
 ] as const
 

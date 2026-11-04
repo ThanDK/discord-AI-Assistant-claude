@@ -57,6 +57,11 @@
    - type ของ Session ไม่มี `'discord-oauth'`
    - audit log ไม่ตาม `SETTINGS_ROOT`
    - topic ไม่จำกัดความยาว
+5. **devlog (ROADMAP 1.1 ส่วน log ทำแล้ว) ที่ยังขาด:**
+   - **ยังไม่มี supervisor:** แอปที่ล้ม (uncaught exception / unhandled rejection = exit 1 แบบเดิมของ Bun 1.4.4) ยังดับจนกว่าจะมีคนเปิดใหม่ ตอนนี้แค่มีร่องรอยใน `logs/app-<วัน>.jsonl` + `logs/app-stderr.1.log` · ส่วนที่เหลือของ 1.1 = supervisor + release copy
+   - `logs/app-stdout.log` / `app-stderr.log` ไม่มีเพดานขนาดระหว่างแอปรัน (หมุนเป็น `.1` `.2` ตอนเริ่มเท่านั้น) · เก็บเฉพาะเมื่อเริ่มผ่าน `discord-bot.ps1` (staging ใช้ redirect ของตัวเอง)
+   - การกันความลับ = ออกแบบให้ event มีแต่ field ที่เลือกเอง + `redact()` (ชื่อ field, รูปแบบ token, พารามิเตอร์ URL, string ทึบยาว ≥ 20 ที่มีตัวเลข หรือ ≥ 32) · ความลับรูปแบบอื่นที่สั้นกว่าและอยู่ใน field ชื่อธรรมดาจะไม่ถูกจับ (เช่น ข้อความ error ของไลบรารีที่ยกค่าลับมา) · เทสต์ครอบคลุมทุกความลับที่แอปนี้มีจริง
+   - `settings-stop` ยังฆ่าทุกโปรเซสของแอปรวม staging (R-19) แต่ตอนนี้เขียน `app.killed` (pid + ผู้เรียก) ลง devlog ของ production
 4. **ค่าที่ยัง hard-code และยังไม่อยู่ใน schema:** เวลาตรวจ tunnel 20 วินาที + backoff, เวลารอ URL ของ tunnel, อายุ OAuth tx 10 นาที (2 ที่ต้องตรงกัน), cache โปรไฟล์บอต (ตลอดไป)
 
 ## การใช้งาน / UI

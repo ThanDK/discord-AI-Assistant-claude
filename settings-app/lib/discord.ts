@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { ENV_FILE, HttpError, SAFE, readConfig } from './store'
 import { settings } from './settings/service'
+import { devlog, restPath } from './devlog'
 
 const API = 'https://discord.com/api/v10'
 
@@ -21,11 +22,25 @@ export async function discord(path: string, init: RequestInit = {}, retry = true
   if (SAFE && (init.method ?? 'GET') !== 'GET') throw new HttpError(409, 'โหมดทดสอบ: ไม่ส่งอะไรเข้า Discord')
   const token = botToken()
   if (!token) throw new HttpError(409, 'ยังไม่ได้ตั้ง Bot Token (ดับเบิลคลิก setup-token.cmd)')
-  const r = await fetch(API + path, {
-    ...init,
-    signal: AbortSignal.timeout(settings().system.discordTimeoutSec * 1000),
-    headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'DiscordBot (claude-code-settings, 2.0)' },
-  })
+  // devlog: method, path pattern (no ids, no query), status and time; never headers or bodies.
+  const method = init.method ?? 'GET'
+  const t0 = performance.now()
+  const ms = () => Math.round(performance.now() - t0)
+  let r: Response
+  try {
+    r = await fetch(API + path, {
+      ...init,
+      signal: AbortSignal.timeout(settings().system.discordTimeoutSec * 1000),
+      headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'DiscordBot (claude-code-settings, 2.0)' },
+    })
+  } catch (e) {
+    devlog.warn('discord.rest', { ms: ms(), result: 'network error', method, path: restPath(path), error: (e as Error).message })
+    throw e
+  }
+  // 404 is an answer (an unknown user or channel), not a fault; 401/403/429/5xx are always written.
+  const fields = { ms: ms(), result: r.status, method, path: restPath(path) }
+  if (r.ok || r.status === 404) devlog.debug('discord.rest', fields)
+  else devlog.warn('discord.rest', { ...fields, ...(r.status === 429 ? { retry } : {}) })
   if (r.status === 429 && retry) {
     const body: any = await r.json().catch(() => ({}))
     await Bun.sleep(Math.min(5000, Math.ceil((body.retry_after ?? 1) * 1000)))

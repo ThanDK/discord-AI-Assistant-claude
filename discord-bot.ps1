@@ -62,6 +62,12 @@ $SettingsPort   = $(if ($Config.settingsPort) { [int]$Config.settingsPort } else
 $StartupShortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'Discord Coordinator.lnk'
 $TunnelStateFile = Join-Path $Root '.local\tunnel.json'
 $TunnelLog       = Join-Path $Root '.local\tunnel.log'
+# The settings app's own stdout/stderr (ROADMAP 1.1): what Bun prints when the app crashes, or when
+# it fails before its log (logs\app-<day>.jsonl) is open, is kept. Rotated at each start:
+# .1 = the run before (the app reads its tail back at start), .2 = the one before that.
+$LogDir          = Join-Path $Root 'logs'
+$AppOut          = Join-Path $LogDir 'app-stdout.log'
+$AppErr          = Join-Path $LogDir 'app-stderr.log'
 # View Channels | Send Messages | Send Messages in Threads | Read Message History | Attach Files | Add Reactions
 $Permissions = 274878008384
 # Application flags: GATEWAY_MESSAGE_CONTENT (1<<18) or GATEWAY_MESSAGE_CONTENT_LIMITED (1<<19)
@@ -122,7 +128,21 @@ function Invoke-Clean([string]$Exe, [string]$Arguments) {
 # That PowerShell also adds two variables of its own (PSExecutionPolicyPreference from
 # -ExecutionPolicy, PSModulePath), removed right before Start-Process: only then, because the
 # cmdlets before it (ConvertFrom-Json, Remove-Item) are found through PSModulePath (audit OPS-1).
-function Start-Clean([string]$Exe, [string[]]$ArgumentList, [string]$Dir, [string]$WindowStyle = 'Normal') {
+# With $StdOut/$StdErr (both), the program's output is appended to those files: cmd.exe /d (no
+# AutoRun) opens them and starts the program. Not Start-Process -RedirectStandard*: that creates
+# the program with handle inheritance, so it would hold this function's own output pipe and the
+# ReadToEnd below would wait for as long as the program runs (seen 2026-11-04: the deploy hung).
+# Started this way (ShellExecute) nothing of ours is inherited. cmd.exe adds PROMPT to what the
+# program gets; env-check probes both ways. Returns the PID of the program, or of that cmd.exe.
+function Start-Clean([string]$Exe, [string[]]$ArgumentList, [string]$Dir, [string]$WindowStyle = 'Normal', [string]$StdOut = '', [string]$StdErr = '') {
+  if ($StdOut) {
+    # cmd expands %VAR% even inside quotes, and a quote would end the path early.
+    foreach ($s in @($Exe, $StdOut, $StdErr) + @($ArgumentList)) { if ("$s".Contains('%')) { throw "Start-Clean: % in '$s'" } }
+    foreach ($s in @($Exe, $StdOut, $StdErr)) { if ("$s".Contains('"')) { throw "Start-Clean: quote in '$s'" } }
+    $line = '"' + $Exe + '" ' + (@($ArgumentList) -join ' ') + ' 1>>"' + $StdOut + '" 2>>"' + $StdErr + '"'
+    $Exe = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
+    $ArgumentList = @('/d', '/s', '/c', ('"' + $line + '"'))
+  }
   $ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
   $inner = '$ProgressPreference = ''SilentlyContinue''; $s = $env:CLEAN_LAUNCH | ConvertFrom-Json; Remove-Item Env:CLEAN_LAUNCH; ' +
     '$a = @{ FilePath = $s.exe; WorkingDirectory = $s.dir; WindowStyle = $s.style; PassThru = $true }; ' +
@@ -146,24 +166,32 @@ function Start-Clean([string]$Exe, [string[]]$ArgumentList, [string]$Dir, [strin
 # checked against the allowlist: exit 1 when any name outside child-env.json's windows + tools and
 # the fixed names Get-CleanEnv sets appears (PROMPT: cmd.exe, the probe, adds it itself), or when
 # one of those fixed names is missing (then the probe read nothing and proved nothing).
-function Test-CleanEnv {
+# Probed both ways Start-Clean launches: plain (the bot's window) and with stdout/stderr going to
+# files (the settings app, ROADMAP 1.1).
+function Get-ProbeNames([switch]$Redirect) {
   $tmp = [IO.Path]::GetTempFileName()
   try {
     $cmd = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
-    $null = Start-Clean $cmd @('/d', '/c', "set > `"$tmp`"") ([IO.Path]::GetTempPath()) 'Hidden'
-    for ($i = 0; $i -lt 50 -and (Get-Item $tmp).Length -eq 0; $i++) { Start-Sleep -Milliseconds 100 }
+    # Redirected: `set` prints to the stdout file, exactly the way the app's output is kept.
+    if ($Redirect) { $file = "$tmp.out"; $null = Start-Clean $cmd @('/d', '/c', 'set') ([IO.Path]::GetTempPath()) 'Hidden' $file "$tmp.err" }
+    else { $file = $tmp; $null = Start-Clean $cmd @('/d', '/c', "set > `"$tmp`"") ([IO.Path]::GetTempPath()) 'Hidden' }
+    for ($i = 0; $i -lt 50 -and (-not (Test-Path $file) -or (Get-Item $file).Length -eq 0); $i++) { Start-Sleep -Milliseconds 100 }
     Start-Sleep -Milliseconds 200
-    $names = @(Get-Content $tmp | ForEach-Object { ($_ -split '=', 2)[0] } | Where-Object { $_ })
-  } finally { Remove-Item $tmp -ErrorAction SilentlyContinue }
+    @(Get-Content $file | ForEach-Object { ($_ -split '=', 2)[0] } | Where-Object { $_ })
+  } finally { Remove-Item $tmp, "$tmp.out", "$tmp.err" -ErrorAction SilentlyContinue }
+}
+function Test-CleanEnv {
+  $names = @(Get-ProbeNames)
+  $redirected = @(Get-ProbeNames -Redirect)
   $spec = [IO.File]::ReadAllText((Join-Path $Root 'settings-app\lib\child-env.json')) | ConvertFrom-Json
   $fixed = @('Path', 'CLAUDE_CODE_USE_POWERSHELL_TOOL', 'NoDefaultCurrentDirectoryInExePath')
   $allowed = @($spec.windows) + @($spec.tools) + $fixed + @('PROMPT')
   # Case-sensitive: the child gets each name exactly as the allowlist spells it (Git Bash needs Path).
-  $unexpected = @($names | Where-Object { $allowed -cnotcontains $_ })
-  $missing = @($fixed | Where-Object { $names -cnotcontains $_ })
+  $unexpected = @(@($names) + @($redirected) | Where-Object { $allowed -cnotcontains $_ } | Select-Object -Unique)
+  $missing = @($fixed | Where-Object { ($names -cnotcontains $_) -or ($redirected -cnotcontains $_) })
   $claude = Get-Command claude -ErrorAction SilentlyContinue
   $auth = $(if ($claude) { (Invoke-Clean $claude.Source 'auth status') | ConvertFrom-Json } else { $null })
-  ConvertTo-Json -Compress -InputObject @{ names = $names; unexpected = $unexpected; missing = $missing; claudeLoggedIn = [bool]$auth.loggedIn; authMethod = "$($auth.authMethod)" }
+  ConvertTo-Json -Compress -InputObject @{ names = $names; redirectedNames = $redirected.Count; unexpected = $unexpected; missing = $missing; claudeLoggedIn = [bool]$auth.loggedIn; authMethod = "$($auth.authMethod)" }
   if ($unexpected.Count -or $missing.Count) { exit 1 }
 }
 
@@ -484,14 +512,52 @@ function Start-SettingsApp {
   }
   # Full path in the command line keeps it distinguishable from the plugin's own `bun server.ts`.
   # Clean environment: the app passes it on to this script, and so to the bot (audit R-2).
-  $null = Start-Clean $bun @('"' + $SettingsServer + '"') (Split-Path $SettingsServer) 'Hidden'
+  # Its stdout/stderr go to logs\ (ROADMAP 1.1), so a crash or a failed start leaves a trace.
+  $out = Step-AppConsoleLogs
+  $null = Start-Clean $bun @('"' + $SettingsServer + '"') (Split-Path $SettingsServer) 'Hidden' $out[0] $out[1]
   # Up to 30 s: right after Windows sign-in (cold disk, antivirus scanning bun) 5 s was not enough
   # and the hidden autostart gave up before starting the bot.
   for ($i = 0; $i -lt 120; $i++) {
     Start-Sleep -Milliseconds 250
     if (Test-SettingsApp) { return }
   }
-  throw "Settings app did not come up on port $SettingsPort"
+  $tail = if (Test-Path $out[1]) { (Get-Content $out[1] -Tail 15 -Encoding UTF8) -join "`n" } else { '' }
+  throw "Settings app did not come up on port $SettingsPort. Last lines of $($out[1]):`n$tail"
+}
+
+# Moves the last run's non-empty stdout/stderr to .1 (and .1 to .2) and returns the two files the
+# new run writes. A file still held open (a stray app process) is left alone and the new run gets
+# its own pair, named by time.
+function Step-AppConsoleLogs {
+  if (-not (Test-Path $LogDir)) { New-Item -ItemType Directory -Force $LogDir | Out-Null }
+  try {
+    foreach ($f in @($AppOut, $AppErr)) {
+      if (-not (Test-Path $f) -or (Get-Item $f).Length -eq 0) { continue }
+      $one = $f -replace '\.log$', '.1.log'
+      $two = $f -replace '\.log$', '.2.log'
+      if (Test-Path $two) { [IO.File]::Delete($two) }
+      if (Test-Path $one) { [IO.File]::Move($one, $two) }
+      [IO.File]::Move($f, $one)
+    }
+    return @($AppOut, $AppErr)
+  } catch {
+    $stamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture)
+    return @(($AppOut -replace '\.log$', ".$stamp.log"), ($AppErr -replace '\.log$', ".$stamp.log"))
+  }
+}
+
+# One line in the app's own log (same format as settings-app/lib/devlog.ts) for what only this
+# script sees, e.g. settings-stop killing app processes. ASCII fields only; never fails the caller.
+function Write-AppLogLine([string]$Level, [string]$Event, [hashtable]$Fields) {
+  try {
+    if (-not (Test-Path $LogDir)) { return }
+    $now = [DateTime]::UtcNow
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $o = [ordered]@{ time = $now.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', $inv); level = $Level; event = $Event }
+    foreach ($k in $Fields.Keys) { $o[$k] = $Fields[$k] }
+    $file = Join-Path $LogDir ('app-' + $now.ToString('yyyy-MM-dd', $inv) + '.jsonl')
+    [IO.File]::AppendAllText($file, (ConvertTo-Json -Compress -Depth 4 -InputObject $o) + "`n", (New-Object Text.UTF8Encoding($false)))
+  } catch {}
 }
 
 function Open-SettingsApp {
@@ -512,7 +578,16 @@ function Stop-SettingsApp {
     } catch { Write-Host 'The settings app did not answer the shutdown request; stopping it anyway.' -ForegroundColor Yellow }
   }
   $procs = @(Get-CimInstance Win32_Process -Filter "Name='bun.exe'" | Where-Object { $_.CommandLine -like '*settings-app*server.ts*' })
-  foreach ($p in $procs) { $null = & taskkill.exe /PID $p.ProcessId /T /F }
+  $killed = @()
+  # No 2> on taskkill: under 'Stop', PS 5.1 turns a redirected stderr line into a thrown error.
+  foreach ($p in $procs) { $null = & taskkill.exe /PID $p.ProcessId /T /F; if ($LASTEXITCODE -eq 0) { $killed += [int]$p.ProcessId } }
+  # Killed outright = no stop line of their own: say who did it. This kills every app process,
+  # a staging copy too (R-19), which is how an outage can come from another session's command.
+  if ($killed.Count) {
+    $me = Get-CimInstance Win32_Process -Filter "ProcessId=$PID" -ErrorAction SilentlyContinue
+    $parent = if ($me) { Get-CimInstance Win32_Process -Filter "ProcessId=$($me.ParentProcessId)" -ErrorAction SilentlyContinue } else { $null }
+    Write-AppLogLine 'warn' 'app.killed' @{ source = 'discord-bot.ps1 settings-stop'; pids = $killed; caller = "$($parent.Name) (pid $($me.ParentProcessId))" }
+  }
   Write-Host "Stopped settings app ($($procs.Count) process)."
 }
 

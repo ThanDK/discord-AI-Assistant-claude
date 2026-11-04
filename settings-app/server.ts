@@ -15,7 +15,7 @@ import {
   SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner,
   CHANNEL_MODES, applyTriggers, channelModeOf, triggerPatterns,
   migrateChannelModes, readCache, syncHooks, wantsRequireMention, writeJson, remoteEmails,
-  workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, PLANNED_COMMANDS,
+  workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, PLANNED_COMMANDS, CODE_ROOT,
 } from './lib/store'
 import { runMigrations } from './lib/settings/migrations'
 import { cutoffText } from './lib/settings/cutoff'
@@ -29,7 +29,30 @@ import { runScript } from './lib/script'
 import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
 import { adminLog, pruneAuditPerSettings, readAdminLog, readAuditLog } from './lib/logs'
 import { noticeText, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
-import { mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { routePath } from 'hono/route'
+import {
+  LEVELS, captureConsole, configureDevlog, debugOn, decideDebug, devlog, devlogStats, installProcessHooks,
+  openWindow, previousRun, pruneDevlogPerSettings, readDevlog, setStopReason, type DebugWindow,
+} from './lib/devlog'
+
+// The app's own log before anything else (lib/devlog.ts, ROADMAP 1.1): a crash anywhere below,
+// even in the migrations, is written down, and so is how the previous run ended.
+installProcessHooks()
+const previous = previousRun()
+captureConsole()
+function gitCommit(): string | null {
+  try {
+    const head = readFileSync(join(CODE_ROOT, '.git', 'HEAD'), 'utf8').trim()
+    if (!head.startsWith('ref: ')) return head.slice(0, 7)
+    const ref = head.slice(5)
+    try { return readFileSync(join(CODE_ROOT, '.git', ref), 'utf8').trim().slice(0, 7) } catch {}
+    const packed = readFileSync(join(CODE_ROOT, '.git', 'packed-refs'), 'utf8').split('\n').find(l => l.endsWith(` ${ref}`))
+    return packed ? packed.slice(0, 7) : null
+  } catch { return null }
+}
+devlog.info('app.start', { pid: process.pid, commit: gitCommit(), bun: Bun.version, safe: SAFE, previous: previous.last })
+if (previous.last === 'no-stop-event' || previous.last === 'killed' || previous.stderr) devlog.warn('app.previous-run', { ...previous })
 
 // Sessions, the local key and the logs (which quote Discord messages) are owner-only.
 restrictDirToOwner(LOCAL_DIR)
@@ -123,6 +146,12 @@ const baseUrl = (ctx?: Ctx) => (ctx?.local ? LOCAL_ORIGIN : publicOrigin() ?? LO
 const actorOf = (ctx: Ctx) => ctx.session!.userId
 // Which way in this request used, for the page's cut-off wording (audit D-12).
 const doorOf = (ctx: Ctx) => (ctx.local ? 'local' : ctx.viaPublic ? 'funnel' : 'cloudflare')
+// devlog for every login outcome (always written): info when it worked, warn otherwise.
+function authEvent(ctx: Ctx, event: string, how: string, result: string, extra: Record<string, unknown> = {}): void {
+  const fields = { actor: ctx.session?.userId, door: doorOf(ctx), result, how, ip: ctx.ip, ...extra }
+  if (result === 'ok') devlog.info(event, fields)
+  else devlog.warn(event, fields)
+}
 // Per-IP and per-owner limits (security.rateLimits; tighten-only). Login windows are 10 minutes.
 const limits = () => settings().security.rateLimits
 const TEN_MIN = 600_000
@@ -194,8 +223,55 @@ let botBusy = false
 // Audit log retention (logs.auditRetentionDays): at start, once a day, and when it changes.
 // Skipped (with a warning) when the stored value is invalid or the read degraded (SETTINGS-5).
 function pruneAudit(): void {
-  const { removed } = pruneAuditPerSettings(readSettings())
+  const t0 = performance.now()
+  const { removed, skipped } = pruneAuditPerSettings(readSettings())
   if (removed.length) adminLog('system', 'ลบ audit log ที่เก่ากว่าอายุเก็บ', removed.join(', '))
+  devlog[removed.length || skipped ? 'info' : 'debug']('audit.prune', { ms: Math.round(performance.now() - t0), result: skipped ? 'skipped' : 'ok', removed: removed.length, ...(skipped ? { skipped } : {}) })
+}
+
+// ---------- the app's own log (lib/devlog.ts, ROADMAP 1.1) ----------
+
+// Retention (logs.devlogRetentionDays) the same way as the audit log's: never on a repaired value.
+function pruneDevlog(): void {
+  const { removed, skipped } = pruneDevlogPerSettings(readSettings())
+  if (removed.length || skipped) devlog.info('devlog.prune', { result: skipped ? 'skipped' : 'ok', removed: removed.length, ...(skipped ? { skipped } : {}) })
+}
+
+// Debug mode = logs.debug on AND a window opened by turning it on (kept in .local/devlog.json, so
+// a restart does not lengthen it). When the window ends, or the setting is on with no window (the
+// file was edited by hand), the app turns the setting back off itself. Checked every 30 s; the
+// logger also stops writing debug lines the moment the window ends, timer or not.
+const DEBUG_FILE = join(LOCAL_DIR, 'devlog.json')
+let offFailed = false // the setting could not be written back off: say so once, not every 30 s
+function syncDebug(why: 'start' | 'change' | 'tick', actor = 'system'): void {
+  const s = settings().logs
+  if (why === 'change') offFailed = false
+  configureDevlog({ maxBytes: s.devlogMaxMb * 1024 * 1024, retentionDays: s.devlogRetentionDays })
+  let win = readCache<DebugWindow | null>(DEBUG_FILE, null)
+  const now = Date.now()
+  if (why === 'change' && s.debug && !(win && decideDebug(true, win, now).on)) {
+    win = openWindow(s.debugHours, now)
+    writeJson(DEBUG_FILE, win)
+    devlog.info('devlog.debug', { actor, result: 'on', until: new Date(win.until).toISOString(), hours: s.debugHours })
+  }
+  if (why === 'change' && !s.debug && win) {
+    writeJson(DEBUG_FILE, null)
+    devlog.info('devlog.debug', { actor, result: 'off', reason: 'owner' })
+  }
+  const d = decideDebug(s.debug, win, now)
+  configureDevlog({ debugUntil: d.until })
+  if (!d.turnOff || offFailed) return
+  writeJson(DEBUG_FILE, null)
+  const reason = win ? 'expired' : 'no window (set outside the page)'
+  devlog.info('devlog.debug', { actor: 'system', result: 'off', reason })
+  try {
+    applyChanges([{ path: 'logs.debug', to: false }], { checkFrom: false, gate: false, local: true, actor: 'system' })
+    adminLog('system', 'ปิดโหมด debug ของแอปเอง', reason === 'expired' ? 'ครบเวลาที่ตั้งไว้' : 'เปิดโดยไม่ผ่านหน้าเว็บ')
+  } catch (e) {
+    // Debug is already off in memory; only the file still says on (e.g. an invalid value elsewhere in "logs").
+    offFailed = true
+    devlog.warn('devlog.debug', { result: 'setting not written', error: (e as Error).message })
+  }
 }
 
 // What a saved setting set in motion, so the page says what really happens (audit R-45, D-9):
@@ -204,12 +280,14 @@ type Effects = { tunnel: 'starting' | 'stopped' | 'rotating' | null; willNotify:
 const willNotifyUrl = () => !SAFE && settings().notify.url
 
 // What a saved setting sets in motion; the service itself only validates and writes files.
-async function afterChange(applied: Applied[]): Promise<Effects> {
+async function afterChange(applied: Applied[], actor = 'system'): Promise<Effects> {
   const changed = (path: string) => applied.some(a => a.path === path || a.path.startsWith(path + '.'))
   const fx: Effects = { tunnel: null, willNotify: false }
   if (restartsOf(applied).includes('bot')) markRestartNeeded()
   if (changed('triggers')) applyTriggers()
   if (changed('logs.auditRetentionDays')) pruneAudit()
+  if (['logs.debug', 'logs.debugHours', 'logs.devlogMaxMb', 'logs.devlogRetentionDays'].some(changed)) syncDebug('change', actor)
+  if (changed('logs.devlogRetentionDays')) pruneDevlog()
   if (changed('remote.enabled')) {
     if (settings().remote.enabled) { enableTunnel(onTunnelUrl); fx.tunnel = 'starting'; fx.willNotify = willNotifyUrl() }
     else { await disableTunnel(); fx.tunnel = 'stopped' }
@@ -230,8 +308,8 @@ const confirmOf = (body: any): string[] => (Array.isArray(body?.confirm) ? body.
 // R-12, R-48): high-risk values and changes that cut off the caller answer 428 until the request
 // lists their paths in `confirm`. Only `from` is not checked (these bodies never carried it).
 async function saveLegacy(ctx: Ctx, changes: Change[], confirm: string[]): Promise<{ applied: Applied[]; effects: Effects }> {
-  const applied = applyChanges(changes, { checkFrom: false, gate: true, local: ctx.local, confirm, cutoff: cutoffOf(ctx) })
-  return { applied, effects: await afterChange(applied) }
+  const applied = applyChanges(changes, { checkFrom: false, gate: true, local: ctx.local, confirm, cutoff: cutoffOf(ctx), actor: ctx.session?.userId })
+  return { applied, effects: await afterChange(applied, ctx.session?.userId) }
 }
 
 // ---------- validation helpers ----------
@@ -416,7 +494,7 @@ function deleteUser(id: string): string[] {
 
 // A channel that is switched off loses its mode and any running listen window.
 function forgetChannel(id: string): void {
-  if (listenWindows()[id]) endWindow(id)
+  if (listenWindows()[id]) endWindow(id, 'channel removed')
   const cfg = readConfig()
   if (cfg.channelModes[id]) { delete cfg.channelModes[id]; writeConfig(cfg) }
 }
@@ -568,6 +646,27 @@ async function handleInternal(ctx: Ctx, body: any): Promise<Response> {
 type Env = { Bindings: { viaPublic: boolean }; Variables: { ctx: Ctx; body: any } }
 const app = new Hono<Env>()
 
+// devlog: every request (but /health, which the scripts poll), first in the chain so a 421 or a
+// 413 is seen too. The route pattern only, never the raw URL (a query can hold a one-time token or
+// an OAuth code) and never a header or body. debug in general; 5xx always, as error.
+app.use('*', async (c, next) => {
+  const t0 = performance.now()
+  await next()
+  if (c.req.path === '/health') return
+  const ctx = c.get('ctx') as Ctx | undefined
+  const status = c.res.status
+  let route = routePath(c, -1)
+  const fields: Record<string, unknown> = {
+    actor: ctx?.session?.userId, door: ctx ? doorOf(ctx) : c.env.viaPublic ? 'funnel' : 'local port',
+    ms: Math.round(performance.now() - t0), result: status, method: c.req.method,
+  }
+  if (status === 404 && route.endsWith('*')) { route = '(no route)'; fields.path = c.req.path.slice(0, 120) }
+  fields.route = route
+  if (ctx && !ctx.local) fields.ip = ctx.ip
+  if (status >= 500) devlog.error('http.request', fields)
+  else devlog.debug('http.request', fields)
+})
+
 app.use('*', secureHeaders({
   contentSecurityPolicy: {
     defaultSrc: ["'self'"], imgSrc: ["'self'", 'https://cdn.discordapp.com', 'data:'], styleSrc: ["'self'", "'unsafe-inline'"],
@@ -609,14 +708,16 @@ app.get('/auth/methods', c => json({ discord: oauthReady() && !!oauthRedirectBas
 app.get('/auth/discord/start', async c => {
   const ctx = c.var.ctx
   const base = oauthRedirectBase(ctx)
-  if (!auth.allow(`oauth-ip:${ctx.ip}`, limits().oauthPerIp, TEN_MIN)) return redirectTo('/?login=slow')
-  if (!base) return redirectTo('/?login=failed')
+  if (!auth.allow(`oauth-ip:${ctx.ip}`, limits().oauthPerIp, TEN_MIN)) { authEvent(ctx, 'auth.login', 'oauth start', 'rate-limited'); return redirectTo('/?login=slow') }
+  if (!base) { authEvent(ctx, 'auth.login', 'oauth start', 'no redirect for this address'); return redirectTo('/?login=failed') }
   // The tx cookie must be set on the same host Discord sends the browser back to.
   if (ctx.local && ctx.req.headers.get('host') !== `localhost:${PORT}`) return redirectTo(`http://localhost:${PORT}/auth/discord/start`)
   try {
     const { txId, url: to } = await startLogin(base + CALLBACK_PATH)
+    devlog.debug('auth.login', { door: doorOf(ctx), result: 'sent to Discord', how: 'oauth start' })
     return redirectTo(to, { 'Set-Cookie': `${TX_COOKIE}=${txId}; Path=/auth/discord; HttpOnly; SameSite=Lax; Max-Age=600${base.startsWith('https:') ? '; Secure' : ''}` })
   } catch (e) {
+    authEvent(ctx, 'auth.login', 'oauth start', 'error', { error: (e as Error).message })
     console.error(`oauth start: ${(e as Error).message}`)
     return redirectTo('/?login=failed')
   }
@@ -626,21 +727,24 @@ app.get('/auth/discord/callback', async c => {
   const ctx = c.var.ctx
   const base = oauthRedirectBase(ctx)
   const clearTx = `${TX_COOKIE}=; Path=/auth/discord; HttpOnly; SameSite=Lax; Max-Age=0`
-  if (!auth.allow(`oauth-ip:${ctx.ip}`, limits().oauthPerIp, TEN_MIN)) return redirectTo('/?login=slow', { 'Set-Cookie': clearTx })
-  if (!base) return redirectTo('/?login=failed', { 'Set-Cookie': clearTx })
+  if (!auth.allow(`oauth-ip:${ctx.ip}`, limits().oauthPerIp, TEN_MIN)) { authEvent(ctx, 'auth.login', 'oauth', 'rate-limited'); return redirectTo('/?login=slow', { 'Set-Cookie': clearTx }) }
+  if (!base) { authEvent(ctx, 'auth.login', 'oauth', 'no redirect for this address'); return redirectTo('/?login=failed', { 'Set-Cookie': clearTx }) }
   let userId: string
   try {
     userId = await finishLogin(auth.readCookie(ctx.req.headers.get('cookie'), TX_COOKIE), ctx.url)
   } catch (e) {
+    authEvent(ctx, 'auth.login', 'oauth', 'failed', { error: (e as Error).message })
     console.error(`oauth callback: ${(e as Error).message}`)
     return redirectTo('/?login=failed', { 'Set-Cookie': clearTx })
   }
   if (!readConfig().owners.includes(userId)) {
     adminLog(userId, 'เข้าสู่ระบบด้วย Discord ไม่สำเร็จ (ไม่ใช่ owner)', `IP ${ctx.ip}`)
+    authEvent(ctx, 'auth.login', 'oauth', 'not an owner', { actor: userId })
     return redirectTo('/?login=denied', { 'Set-Cookie': clearTx })
   }
   const token = auth.createSession(userId, 'discord-oauth', ctx.ip, ctx.req.headers.get('user-agent') ?? '')
   adminLog(userId, 'เข้าสู่ระบบ', `Discord OAuth · ${ctx.local ? 'บนคอมนี้' : 'ผ่านอินเทอร์เน็ต'} · IP ${ctx.ip}`)
+  authEvent(ctx, 'auth.login', 'oauth', 'ok', { actor: userId })
   const headers = new Headers({ Location: '/' })
   headers.append('Set-Cookie', auth.sessionCookie(token, base.startsWith('https:')))
   headers.append('Set-Cookie', clearTx)
@@ -650,8 +754,8 @@ app.get('/auth/discord/callback', async c => {
 // Every POST under /auth/ (known or not): our CSRF check, then the Funnel door's limits.
 app.post('/auth/*', async (c, next) => {
   const ctx = c.var.ctx
-  if (!mutationAllowed(ctx)) return json({ error: 'คำขอไม่ถูกต้อง' }, 403)
-  if (ctx.viaPublic && c.req.path !== '/auth/logout') return json({ error: 'ทางเข้านี้ใช้ได้เฉพาะ "เข้าสู่ระบบด้วย Discord"' }, 403)
+  if (!mutationAllowed(ctx)) { authEvent(ctx, 'auth.refused', c.req.path, 'csrf check failed'); return json({ error: 'คำขอไม่ถูกต้อง' }, 403) }
+  if (ctx.viaPublic && c.req.path !== '/auth/logout') { authEvent(ctx, 'auth.refused', c.req.path, 'not on the Funnel door'); return json({ error: 'ทางเข้านี้ใช้ได้เฉพาะ "เข้าสู่ระบบด้วย Discord"' }, 403) }
   c.set('body', await jsonBody(c.req.raw))
   await next()
 })
@@ -660,33 +764,38 @@ app.post('/auth/*', async (c, next) => {
 // scanners and chat previews (which fetch but never click) can't spend the one-time token.
 app.post('/auth/link', c => {
   const ctx = c.var.ctx
-  if (!auth.allow(`link-ip:${ctx.ip}`, limits().linkPerIp, TEN_MIN)) return json({ error: 'ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่' }, 429)
-  if (/bot|crawler|spider|preview|facebookexternalhit|embedly|slack|whatsapp|telegram/i.test(ctx.req.headers.get('user-agent') ?? '')) return json({ error: 'forbidden' }, 403)
+  if (!auth.allow(`link-ip:${ctx.ip}`, limits().linkPerIp, TEN_MIN)) { authEvent(ctx, 'auth.login', 'dm link', 'rate-limited'); return json({ error: 'ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่' }, 429) }
+  if (/bot|crawler|spider|preview|facebookexternalhit|embedly|slack|whatsapp|telegram/i.test(ctx.req.headers.get('user-agent') ?? '')) { authEvent(ctx, 'auth.login', 'dm link', 'link scanner refused'); return json({ error: 'forbidden' }, 403) }
   const userId = auth.consumeLink(String(c.var.body.t ?? ''))
-  if (!userId || !readConfig().owners.includes(userId)) return json({ error: 'ลิงก์หมดอายุหรือถูกใช้ไปแล้ว', expired: true }, 410)
+  if (!userId || !readConfig().owners.includes(userId)) { authEvent(ctx, 'auth.login', 'dm link', 'expired or used'); return json({ error: 'ลิงก์หมดอายุหรือถูกใช้ไปแล้ว', expired: true }, 410) }
   const token = auth.createSession(userId, 'discord-dm', ctx.ip, ctx.req.headers.get('user-agent') ?? '')
   adminLog(userId, 'เข้าสู่ระบบ', `${ctx.local ? 'บนคอมนี้' : 'ผ่านอินเทอร์เน็ต'} · IP ${ctx.ip}`)
+  authEvent(ctx, 'auth.login', 'dm link', 'ok', { actor: userId })
   return json({ ok: true }, 200, { 'Set-Cookie': auth.sessionCookie(token, ctx.secure) })
 })
 
 app.post('/auth/key', c => {
   const ctx = c.var.ctx
-  if (!ctx.local) return json({ error: 'key ใช้ได้เฉพาะบนคอมที่รันบอต' }, 403)
-  if (!auth.allow(`key-ip:${ctx.ip}`, limits().keyPerIp, TEN_MIN)) return json({ error: 'ลองหลายครั้งเกินไป' }, 429)
-  if (!auth.checkKey(c.var.body.key)) return json({ error: 'key ไม่ถูกต้อง เปิดใหม่ด้วย settings.cmd' }, 401)
+  if (!ctx.local) { authEvent(ctx, 'auth.login', 'key', 'not on this PC'); return json({ error: 'key ใช้ได้เฉพาะบนคอมที่รันบอต' }, 403) }
+  if (!auth.allow(`key-ip:${ctx.ip}`, limits().keyPerIp, TEN_MIN)) { authEvent(ctx, 'auth.login', 'key', 'rate-limited'); return json({ error: 'ลองหลายครั้งเกินไป' }, 429) }
+  if (!auth.checkKey(c.var.body.key)) { authEvent(ctx, 'auth.login', 'key', 'wrong key'); return json({ error: 'key ไม่ถูกต้อง เปิดใหม่ด้วย settings.cmd' }, 401) }
   const token = auth.createSession(auth.LOCAL_USER, 'local', ctx.ip, ctx.req.headers.get('user-agent') ?? '')
+  authEvent(ctx, 'auth.login', 'key', 'ok', { actor: auth.LOCAL_USER })
   return json({ ok: true }, 200, { 'Set-Cookie': auth.sessionCookie(token, false) })
 })
 
 app.post('/auth/dm', async c => {
   const ctx = c.var.ctx
-  if (!auth.allow(`dm-ip:${ctx.ip}`, limits().dmPerIp, TEN_MIN)) return json({ error: 'ขอลิงก์บ่อยเกินไป ลองใหม่อีก 10 นาที' }, 429)
+  if (!auth.allow(`dm-ip:${ctx.ip}`, limits().dmPerIp, TEN_MIN)) { authEvent(ctx, 'auth.dm-request', 'dm', 'rate-limited'); return json({ error: 'ขอลิงก์บ่อยเกินไป ลองใหม่อีก 10 นาที' }, 429) }
   const who = String(c.var.body.who ?? '').trim().replace(/^@/, '').toLowerCase()
   if (!who) return json({ error: 'กรอกชื่อผู้ใช้ Discord หรือ User ID' }, 400)
   const owners = readConfig().owners
   const infos = await usersInfo(owners)
   const match = owners.find(id => id === who || infos[id]?.username.toLowerCase() === who || infos[id]?.name.toLowerCase() === who)
-  if (match && auth.allow(`dm-user:${match}`, limits().dmPerOwner, TEN_MIN)) {
+  // The devlog keeps what the page hides on purpose (whether the name was an owner's); never the link.
+  const sending = !!match && auth.allow(`dm-user:${match}`, limits().dmPerOwner, TEN_MIN)
+  authEvent(ctx, 'auth.dm-request', 'dm', sending ? 'ok' : match ? 'owner rate-limited' : 'no owner by that name', match ? { target: match } : {})
+  if (match && sending) {
     const link = `${baseUrl(ctx)}/auth/link?t=${auth.mintLink(match)}`
     const from = ctx.local ? 'จากคอมที่รันบอต' : `จาก IP ${ctx.ip}`
     await sendDM(match, `🔐 มีคำขอเข้าสู่ระบบแอปตั้งค่าบอต ${from}\nกดเพื่อเข้าสู่ระบบ (ใช้ได้ครั้งเดียว ภายใน ${auth.linkMinutes()} นาที): <${link}>\nถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร ลิงก์จะหมดอายุเอง`)
@@ -699,6 +808,7 @@ app.post('/auth/dm', async c => {
 app.post('/auth/logout', c => {
   const ctx = c.var.ctx
   auth.endSession(ctx.token)
+  devlog.info('auth.logout', { actor: ctx.session?.userId, door: doorOf(ctx), result: ctx.session ? 'ok' : 'no session' })
   return json({ ok: true }, 200, { 'Set-Cookie': auth.clearCookie(ctx.secure) })
 })
 
@@ -708,8 +818,10 @@ app.post('/internal/notify', async c => handleInternal(c.var.ctx, await jsonBody
 // go back to "mention first" while nothing is running to end them (audit R-5).
 app.post('/internal/shutdown', c => {
   const ctx = c.var.ctx
-  if (!ctx.local || !auth.checkKey(ctx.req.headers.get('x-settings-key'))) return json({ error: 'forbidden' }, 403)
+  if (!ctx.local || !auth.checkKey(ctx.req.headers.get('x-settings-key'))) { authEvent(ctx, 'auth.refused', '/internal/shutdown', 'forbidden'); return json({ error: 'forbidden' }, 403) }
   const suspended = suspendWindows()
+  setStopReason('shutdown request (discord-bot.ps1 settings-stop)')
+  devlog.info('app.stopping', { result: 'shutdown request', suspendedWindows: suspended })
   setTimeout(() => process.exit(0), 200)
   return json({ ok: true, suspended })
 })
@@ -721,7 +833,7 @@ app.use('/api/*', async (c, next) => {
   const ctx = c.var.ctx
   if (!ctx.session) return json({ error: 'กรุณาเข้าสู่ระบบ' }, 401)
   const method = c.req.method
-  if (method !== 'GET' && !mutationAllowed(ctx)) return json({ error: 'คำขอไม่ถูกต้อง' }, 403)
+  if (method !== 'GET' && !mutationAllowed(ctx)) { authEvent(ctx, 'auth.refused', c.req.path, 'csrf check failed'); return json({ error: 'คำขอไม่ถูกต้อง' }, 403) }
   c.set('body', method === 'GET' || method === 'DELETE' ? {} : await jsonBody(c.req.raw))
   await next()
 })
@@ -759,6 +871,15 @@ api('GET', 'logs', async ({ ctx }) => {
   }
   return json(readAuditLog(limit, q.get('tool') ?? undefined))
 })
+// The devlog tab: newest lines first, filtered by minimum level and text, plus the debug window
+// and how full today's file is. Lines are already redacted when written.
+api('GET', 'devlog', ({ ctx }) => {
+  const q = ctx.url.searchParams
+  const level = LEVELS.find(l => l === q.get('level')) ?? 'debug'
+  const rows = readDevlog({ limit: Math.min(1000, Math.max(1, Number(q.get('limit')) || 200)), level, q: (q.get('q') ?? '').slice(0, 100) })
+  const s = settings().logs
+  return json({ debug: { on: debugOn(), until: devlogStats().debugUntil || null, hours: s.debugHours, setting: s.debug }, file: devlogStats(), rows })
+})
 
 // ---- settings through the schema (lib/settings, ADR-002) ----
 api('GET', 'schema', () => {
@@ -779,8 +900,8 @@ api('PATCH', 'settings', async ({ ctx, body, log }) => {
     return { path: (c as any).path, from: (c as any).from, to: (c as any).to }
   })
   const confirm = Array.isArray(body.confirm) ? body.confirm.filter((p: unknown) => typeof p === 'string') : []
-  const applied = applyChanges(changes, { checkFrom: true, gate: true, local: ctx.local, confirm, cutoff: cutoffOf(ctx) })
-  const effects = await afterChange(applied)
+  const applied = applyChanges(changes, { checkFrom: true, gate: true, local: ctx.local, confirm, cutoff: cutoffOf(ctx), actor: ctx.session?.userId })
+  const effects = await afterChange(applied, ctx.session?.userId)
   for (const a of applied) log('แก้ตั้งค่า', `${a.path}: ${JSON.stringify(a.from)} → ${JSON.stringify(a.to)}`)
   return json({ ok: true, applied: applied.map(({ path, from, to }) => ({ path, from, to })), restart: restartsOf(applied), effects, ...readSettings() })
 })
@@ -843,7 +964,7 @@ api('POST', 'channels/:id/active', async ({ id, body, actor, log }) => {
   return json({ ok: true, until, posted })
 })
 api('DELETE', 'channels/:id/active', async ({ id, log }) => {
-  if (!endWindow(snowflake(id, 'Channel ID'))) throw new HttpError(404, 'ห้องนี้ไม่ได้อยู่ในโหมดฟัง')
+  if (!endWindow(snowflake(id, 'Channel ID'), 'owner')) throw new HttpError(404, 'ห้องนี้ไม่ได้อยู่ในโหมดฟัง')
   log('หยุดโหมดฟัง (จากแอป)', id)
   const posted = await postToChannel(id, '🔇 owner หยุดโหมดฟังแล้ว กลับไปโหมดต้องเรียกบอตก่อน').then(() => !SAFE, () => false)
   return json({ ok: true, posted })
@@ -916,6 +1037,7 @@ api('PUT', 'funnel', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.ena
   // tailscale must really be in the state asked for: "ok" on a no-op would leave the owner wrong
   // about what the internet can reach.
   if (st.public !== enabled || (enabled && !st.ours)) {
+    devlog.warn('funnel.state', { actor: ctx.session?.userId, door: doorOf(ctx), result: 'not as asked', asked: enabled ? 'on' : 'off', public: st.public, ours: st.ours })
     throw new HttpError(502, `Funnel ไม่ได้${enabled ? 'เปิด' : 'ปิด'}ตามที่สั่ง (public=${st.public}, proxy=${st.proxy ?? '-'})`, { funnel: st })
   }
   if (enabled && st.url && st.url !== oauthBase()) {
@@ -928,6 +1050,7 @@ api('PUT', 'funnel', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.ena
     await saveLegacy(ctx, [{ path: 'remote.oauthBaseUrl', to: st.url }], ['remote.oauthBaseUrl'])
   }
   log(enabled ? 'เปิด Tailscale Funnel' : 'ปิด Tailscale Funnel', st.url ?? '')
+  devlog.info('funnel.state', { actor: ctx.session?.userId, door: doorOf(ctx), result: enabled ? 'on' : 'off' })
   return json({ ok: true, funnel: st, baseUrl: oauthBase() })
 })
 api('PUT', 'remote-emails', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.emails);
@@ -1007,8 +1130,12 @@ const server = Bun.serve({ ...SERVE_OPTIONS, port: PORT, fetch: (req: Request) =
 
 if (readConfig().remoteAccess) enableTunnel(onTunnelUrl)
 startListening()
+syncDebug('start')
 pruneAudit()
-setInterval(pruneAudit, 24 * 3600_000)
+pruneDevlog()
+setInterval(() => { pruneAudit(); pruneDevlog() }, 24 * 3600_000)
+setInterval(() => syncDebug('tick'), 30_000)
 mkdirSync(LOCAL_DIR, { recursive: true })
 writeFileSync(join(LOCAL_DIR, 'settings.pid'), String(process.pid))
+devlog.info('app.ready', { pid: process.pid, port: server.port, publicPort: PUBLIC_PORT, ...(publicError ? { result: 'public listener failed', error: publicError } : { result: 'ok' }), debug: debugOn() })
 console.log(`settings app on http://127.0.0.1:${server.port}`)

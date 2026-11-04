@@ -2,7 +2,7 @@
 // the action registries the pages fill in. The shell (main.js) sets the render function.
 import { api } from './api.js'
 
-export const app = { S: null, ME: null, logsTab: 'audit', logFilter: '' }
+export const app = { S: null, ME: null, logsTab: 'audit', logFilter: '', devlogLevel: 'info', devlogFilter: '' }
 
 // data-action="name" (click / Enter) and data-change="name" (change / input) handlers.
 export const ACTIONS = {}

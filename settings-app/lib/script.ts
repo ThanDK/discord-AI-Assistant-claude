@@ -2,6 +2,7 @@
 import { HttpError, SAFE, SCRIPT } from './store'
 import { settings } from './settings/service'
 import CHILD_ENV from './child-env.json'
+import { devlog } from './devlog'
 
 const SAFE_COMMANDS = new Set(['state', 'tunnel-status', 'funnel-status'])
 
@@ -19,7 +20,28 @@ export function childEnv(src: Record<string, string | undefined> = process.env):
   return out
 }
 
+// Every run in the devlog: debug when it worked, warn when it failed or timed out (always written).
+// Only the command, exit code and time: the script's output may hold anything.
 export async function runScript(command: string, capture = true): Promise<string> {
+  const t0 = performance.now()
+  const info = { exit: null as number | null }
+  const done = (result: string, exit: number | null, error?: string) => {
+    const fields = { ms: Math.round(performance.now() - t0), result, command, exit, ...(error ? { error } : {}) }
+    if (result === 'ok') devlog.debug('script.run', fields)
+    else devlog.warn('script.run', fields)
+  }
+  try {
+    const out = await run(command, capture, info)
+    done('ok', 0)
+    return out
+  } catch (e) {
+    const status = (e as HttpError).status
+    done(status === 504 ? 'timeout' : status === 409 ? 'refused (safe mode)' : 'failed', info.exit, (e as Error).message.slice(0, 300))
+    throw e
+  }
+}
+
+async function run(command: string, capture: boolean, info: { exit: number | null }): Promise<string> {
   if (SAFE && !SAFE_COMMANDS.has(command)) throw new HttpError(409, `โหมดทดสอบ: ไม่รันคำสั่ง ${command}`)
   const proc = Bun.spawn(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, command], {
     stdin: 'ignore',
@@ -34,6 +56,7 @@ export async function runScript(command: string, capture = true): Promise<string
   let timedOut = false
   const timer = setTimeout(() => { timedOut = true; proc.kill() }, settings().system.scriptTimeoutSec * 1000)
   try { await proc.exited } finally { clearTimeout(timer) }
+  info.exit = proc.exitCode
   if (timedOut) throw new HttpError(504, `${command} ใช้เวลานานเกินไป`)
   if (!capture) {
     if (proc.exitCode !== 0) throw new HttpError(500, `คำสั่ง ${command} ไม่สำเร็จ (code ${proc.exitCode}) · ดูสาเหตุด้วย status-bot.cmd หรือ start-bot.cmd บนคอม`)

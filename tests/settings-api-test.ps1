@@ -78,6 +78,30 @@ Check 'patch: no app header (CSRF) refused (403)' ((Send PATCH '/api/settings' @
 $logs = (Send GET '/api/logs?kind=admin&limit=10').Json
 Check 'each saved setting is in the admin log' (@($logs | Where-Object { $_.detail -like 'bot.model:*' -or $_.detail -like 'listen.pollSeconds:*' }).Count -ge 2) "$(@($logs).Count) rows"
 
+# ---- devlog (ROADMAP 1.1): debug mode is a schema setting, confirmed, closing by itself ----
+$r = Patch @{ path = 'logs.debug'; from = $false; to = $true }
+Check 'devlog: turning debug on asks for confirmation (428)' ($r.Status -eq 428 -and $r.Json.confirm[0].path -eq 'logs.debug') $r.Status
+$r = Patch @{ path = 'logs.debug'; from = $false; to = $true } @('logs.debug')
+$d = (Send GET '/api/devlog?level=debug&limit=50').Json
+$untilMs = if ($d.debug.until) { [int64]$d.debug.until } else { 0 }
+$hoursLeft = ($untilMs - [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) / 3600000
+Check 'devlog: confirmed on this PC, debug is on with an end time' ($r.Status -eq 200 -and $d.debug.on -eq $true -and $hoursLeft -gt 0 -and $hoursLeft -le $d.debug.hours) "$($r.Status) on=$($d.debug.on) left=$([math]::Round($hoursLeft, 2))h"
+[void](Send GET '/api/settings'); [void](Send GET '/api/devlog?level=debug&limit=5')
+$rows = @((Send GET '/api/devlog?level=debug&q=http.request&limit=20').Json.rows)
+Check 'devlog: requests are logged with route pattern, door, actor and time' ($rows.Count -ge 1 -and $rows[0].route -like '/api/*' -and $rows[0].door -eq 'local' -and $rows[0].actor -eq 'local' -and $null -ne $rows[0].ms) "$($rows.Count) rows, $($rows[0].route)"
+$w = @((Send GET '/api/devlog?q=settings.write&limit=5').Json.rows)
+Check 'devlog: the settings write names the key, not its value' ($w.Count -ge 1 -and @($w[0].paths) -contains 'logs.debug' -and -not ($w[0] | ConvertTo-Json -Compress).Contains('true,')) "$(@($w[0].paths) -join ',')"
+$logText = (Get-ChildItem "$root\logs" -Filter 'app-*.jsonl' | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
+$sid = ($script:cookie -split '=', 2)[1]
+Check 'devlog: no session id, settings key or cookie in the file' ($logText.Length -gt 0 -and -not $logText.Contains($sid) -and -not $logText.Contains($key) -and -not $logText.Contains('sid=')) "$($logText.Length) chars"
+$r = Patch @{ path = 'logs.debug'; from = $true; to = $false }
+$d = (Send GET '/api/devlog?limit=1').Json
+Check 'devlog: turning it off needs no confirmation' ($r.Status -eq 200 -and $d.debug.on -eq $false) "$($r.Status) on=$($d.debug.on)"
+$r = Patch @{ path = 'logs.devlogRetentionDays'; from = 14; to = 7 }
+Check 'devlog: a shorter retention asks for confirmation (428)' ($r.Status -eq 428) $r.Status
+$r = Patch @{ path = 'logs.debug'; from = $false; to = $null }
+Check 'devlog: debug key removed again' ($r.Status -eq 200 -and $null -eq (Config).logs.debug) $r.Status
+
 # ---- put everything back ----
 # Confirmed too: the real model may itself be one that needs confirmation (opus).
 $r = Patch @(@{ path = 'listen.pollSeconds'; from = 10; to = $null }, @{ path = 'bot.model'; from = 'fable'; to = $prod.model }) @('bot.model')

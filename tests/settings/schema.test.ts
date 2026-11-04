@@ -77,7 +77,9 @@ test('defaults are exactly the values the app used before settings existed', () 
       rateLimits: { oauthPerIp: 20, linkPerIp: 30, keyPerIp: 20, dmPerIp: 5, dmPerOwner: 3, notifyPerHour: 6, notifyUrlPerHour: 6 },
     },
     system: { settingsPort: 7878, statusCacheSec: 8, scriptTimeoutSec: 60, discordTimeoutSec: 15, userCacheMin: 10, channelCacheSec: 60 },
-    logs: { auditRetentionDays: 90 }, // the one new default: ADR-002 owner decision 3 (2026-11-04)
+    // New defaults: ADR-002 owner decision 3 (2026-11-04), and the devlog (ROADMAP 1.1): debug
+    // off, closing by itself after 4 hours, kept 14 days, at most 20 MB a day.
+    logs: { auditRetentionDays: 90, debug: false, debugHours: 4, devlogRetentionDays: 14, devlogMaxMb: 20 },
     workspace: { profiles: {}, active: 'coordinator' },
   })
 })
