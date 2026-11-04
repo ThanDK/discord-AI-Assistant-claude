@@ -129,7 +129,8 @@ const MEMORY_GIT = new Set(['add', 'commit', 'push'])
 // token can, `gh issue transfer` moves an Issue out of the repository.
 const GH_READ = new Set(['pr list', 'pr view', 'pr diff', 'issue list', 'issue view', 'repo view'])
 const GH_MEMORY = new Set(['issue list', 'issue view', 'issue create', 'issue comment', 'issue edit', 'issue close', 'issue reopen'])
-const SECRET_TEXT = /auth\/link\?t=|\b[0-9a-f]{48}\b|[MNO][A-Za-z0-9_-]{23,28}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}|DISCORD_BOT_TOKEN/i
+// GitHub tokens too (github_pat_ fine-grained, gh?_ classic): the bot holds the memory token.
+const SECRET_TEXT = /auth\/link\?t=|\b[0-9a-f]{48}\b|[MNO][A-Za-z0-9_-]{23,28}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}|DISCORD_BOT_TOKEN|github_pat_[A-Za-z0-9_]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}/i
 // Tools that touch nothing on this PC beyond what the plugin and Claude Code already confine.
 // The rest of Claude Code's own bookkeeping: loading deferred tool schemas, the task list, and
 // reading or stopping a background command the guard has already allowed. Not listed, so refused:
@@ -438,7 +439,16 @@ function checkGit(args: string[], inMemory: boolean): void {
   if (MEMORY_GIT.has(sub)) {
     if (!inMemory) block(`git ${sub} only runs in the memory repository's clone (repos/memory, set up in the settings app)`)
     if (sub === 'push' && args.length > 1) block('git push takes nothing: it pushes the current branch to the memory repository')
-    if (sub === 'commit' && !args.slice(1).some(a => /^(-m|--message)/.test(a))) block('git commit needs -m <one word>')
+    if (sub === 'commit') {
+      // Exactly -m <one word>: a word after it is a pathspec, which commits the current content
+      // of any tracked file, outside notes/ (2.2 security verifier, second pass).
+      const rest = args.slice(1)
+      const only = 'git commit takes only -m <one word>: it commits what git add staged under notes/'
+      if (!rest.length || !rest[0].startsWith('-')) block(only)
+      const [name, value] = gitOption(sub, GIT_OPTIONS.commit, rest[0])
+      const message = value ?? rest[1]
+      if ((name !== '-m' && name !== '--message') || rest.length !== (value === undefined ? 2 : 1) || !message || message.startsWith('-')) block(only)
+    }
     if (sub === 'add') for (const a of args.slice(1)) if (a !== '--' && !a.startsWith('notes/')) block(`git add only takes files under notes/: ${a}`)
   }
   const opts = GIT_OPTIONS[sub]

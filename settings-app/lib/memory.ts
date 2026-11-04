@@ -5,7 +5,7 @@
 // file is unchanged (hooks/guard.ts). In safe mode owner/name is a bare repository in the data
 // folder (<ROOT>/test-remotes), never GitHub.
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { HttpError, LOCAL_DIR, ROOT, SAFE, memoryRecordFile, readJson, workspaceHomePath, workspaceProfiles, writeGuardPolicy, writeJson } from './store'
 import { settings } from './settings/service'
@@ -106,6 +106,12 @@ export async function setupMemory(): Promise<MemoryStatus> {
     await git('config', ['config', '--local', '--replace-all', 'credential.helper', ''], dir)
     await git('config', ['config', '--local', '--add', 'credential.helper', CREDENTIAL_HELPER], dir)
     for (const [k, v] of NO_LFS) await git('config', ['config', '--local', k, v], dir)
+    // No git hook runs in the clone: hooks an earlier git-lfs left in .git/hooks would still call
+    // the URL a bot-written .lfsconfig names and edit .git/config (2.2 security verifier, second
+    // pass). The folder is empty and inside .git, where the guard lets the bot write nothing.
+    const noHooks = join(dir, '.git', 'no-hooks')
+    mkdirSync(noHooks, { recursive: true })
+    await git('config', ['config', '--local', 'core.hooksPath', noHooks.replace(/\\/g, '/')], dir)
     await git('config', ['config', '--local', 'user.name', IDENTITY.name], dir)
     await git('config', ['config', '--local', 'user.email', IDENTITY.email], dir)
     const rec: MemoryRecord = { v: 1, repo, remote, config: sha256(join(dir, '.git', 'config')), at: Date.now() }

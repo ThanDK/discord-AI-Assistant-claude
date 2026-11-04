@@ -88,6 +88,20 @@ describe('memory clone', () => {
     expect(memoryStatus().ready).toBe(true)
   })
 
+  test('no git hook runs in the clone, not even one left in .git/hooks', async () => {
+    bareRepo('ThanDK/memory')
+    await setupMemory()
+    const dir = memoryDir(HOME())
+    const marker = join(TMP, 'hook-ran')
+    writeFileSync(join(dir, '.git', 'hooks', 'pre-commit'), `#!/bin/sh\necho ran > "${marker.replace(/\\/g, '/')}"\n`)
+    expect(git(['config', '--local', 'core.hooksPath'], dir).trim()).toBe(join(dir, '.git', 'no-hooks').replace(/\\/g, '/'))
+    mkdirSync(join(dir, 'notes'), { recursive: true })
+    writeFileSync(join(dir, 'notes', 'a.md'), 'a\n')
+    git(['add', 'notes/a.md'], dir)
+    git(['commit', '-q', '-m', 'a'], dir)
+    expect(existsSync(marker)).toBe(false)
+  })
+
   test('set up again: the same clone, the same config, still ready', async () => {
     bareRepo('ThanDK/memory')
     await setupMemory()

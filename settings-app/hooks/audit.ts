@@ -4,7 +4,8 @@ import { appendFileSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const LOG_DIR = join(resolve(import.meta.dir, '..', '..'), 'logs')
-const TOKEN_LIKE = /[MNO][A-Za-z\d_-]{23,28}\.[\w-]{6,7}\.[\w-]{27,}/g
+// Discord bot tokens and GitHub tokens (the bot holds the memory repository's token, ROADMAP 2.2).
+const TOKEN_LIKE = /[MNO][A-Za-z\d_-]{23,28}\.[\w-]{6,7}\.[\w-]{27,}|github_pat_\w{20,}|\bgh[pousr]_[A-Za-z\d]{30,}/g
 
 try {
   const input = JSON.parse(await Bun.stdin.text())
