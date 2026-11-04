@@ -1,6 +1,8 @@
 // Settings app for the Discord coordinator bot.
 //   On this PC:  http://127.0.0.1:<port>, signed in with the key in .local/settings.key (settings.cmd).
-//   Anywhere:    a Cloudflare quick tunnel; owners sign in with a one-time link sent to their Discord DM.
+//   Anywhere:    Tailscale Funnel (https://<pc>.<tailnet>.ts.net -> the public listener), Login with
+//                Discord only; or, if turned on, a Cloudflare quick tunnel where owners can also ask
+//                for a one-time link in their Discord DM.
 import { join } from 'node:path'
 import { Hono } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
@@ -23,6 +25,7 @@ import { disableTunnel, enableTunnel, publicHost, publicOrigin, rotateTunnel, tu
 import { runScript } from './lib/script'
 import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
 import { adminLog, readAdminLog, readAuditLog } from './lib/logs'
+import { noticeText, type Door, type NoticeKind } from './lib/notices'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 // Sessions, the local key and the logs (which quote Discord messages) are owner-only.
@@ -118,25 +121,27 @@ const TEN_MIN = 600_000
 
 // ---------- owner notifications by DM ----------
 
-type NotifyKind = 'online' | 'offline' | 'paired' | 'url'
-async function notifyOwners(kind: NotifyKind, only?: string): Promise<number> {
+// Where an owner can open the app from outside, for a notice: the Funnel address only while
+// tailscale really serves it for this app, otherwise the Cloudflare tunnel, otherwise none.
+async function publicDoor(): Promise<Door> {
+  const base = oauthBase()
+  if (base && oauthReady()) {
+    const st = await runScript('funnel-status').then(JSON.parse).catch(() => null)
+    if (st?.public && st.ours && st.url === base) return { url: `${base}/`, via: 'funnel' }
+  }
+  const tunnel = publicOrigin()
+  return tunnel ? { url: `${tunnel}/`, via: 'cloudflare' } : null
+}
+
+// `door` is passed for 'url' (the new tunnel address); the others look it up.
+async function notifyOwners(kind: NoticeKind, only?: string, door?: Door): Promise<number> {
   const cfg = readConfig()
   if (kind !== 'paired' && cfg.notify[kind] === false) return 0
-  // A bot stuck in a restart loop must not DM owners a fresh login link on every start.
+  // A bot stuck in a restart loop must not DM owners on every start.
   if ((kind === 'online' || kind === 'offline') && !only && !auth.allow(`notify-${kind}`, limits().notifyPerHour, 3600_000)) return 0
-  const base = publicOrigin() ?? LOCAL_ORIGIN
-  const where = publicOrigin() ? 'ใช้ได้ทุกที่' : 'ตอนนี้เปิดได้เฉพาะบนคอมที่รันบอต'
-  const mins = auth.linkMinutes()
+  const text = noticeText(kind, cfg, kind === 'offline' ? null : door !== undefined ? door : await publicDoor())
   let sent = 0
   for (const id of only ? [only] : cfg.owners) {
-    // <...> also stops Discord from previewing the URL (see sendDM).
-    const link = kind === 'offline' ? '' : `<${base}/auth/link?t=${auth.mintLink(id)}>`
-    const text = {
-      online: `🟢 บอตออนไลน์แล้ว · ${cfg.model} · effort ${cfg.effort} · โหมด ${cfg.permissionMode}\n⚙️ เข้าแอปตั้งค่า (${where}): ${link}\nลิงก์ใช้ได้ครั้งเดียว ภายใน ${mins} นาที`,
-      offline: '🔴 บอตออฟไลน์แล้ว',
-      paired: `👑 คุณเป็น owner ของบอตนี้แล้ว\n⚙️ เข้าแอปตั้งค่า (${where}): ${link}`,
-      url: `🌐 แอปตั้งค่ามีที่อยู่ใหม่: <${base}/>\n🔐 เข้าสู่ระบบ: ${link}\nลิงก์ใช้ได้ครั้งเดียว ภายใน ${mins} นาที (ที่อยู่เดิมใช้ไม่ได้แล้ว)`,
-    }[kind]
     try { await sendDM(id, text); sent++ } catch (e) { console.error(`notify ${kind} -> ${id}: ${(e as Error).message}`) }
   }
   return sent
@@ -147,7 +152,7 @@ async function onTunnelUrl(url: string): Promise<boolean> {
   console.log(`public url ${url}`)
   if (readConfig().notify.url === false) return true
   if (!auth.allow('notify-url', limits().notifyUrlPerHour, 3600_000)) return false
-  return (await notifyOwners('url')) > 0
+  return (await notifyOwners('url', undefined, { url: `${url}/`, via: 'cloudflare' })) > 0
 }
 
 // ---------- bot process control (delegates to discord-bot.ps1 through lib/script) ----------
@@ -479,6 +484,20 @@ async function serveStatic(name: string): Promise<Response> {
   return new Response(Bun.file(join(PUBLIC_DIR, name)), { headers: { 'Content-Type': TYPES[ext] } })
 }
 
+// No body at all (the page's action buttons send none) is {}. A body that is there but is not a
+// JSON object, e.g. bad JSON or an upload cut off on a phone, is refused before any handler runs:
+// handlers read a missing field as "back to the default", so {} would reset settings.
+async function jsonBody(req: Request): Promise<Record<string, any>> {
+  if (!req.body) return {}
+  let text: string
+  try { text = await req.text() } catch { throw new HttpError(400, 'อ่านคำขอไม่ครบ ลองใหม่อีกครั้ง') }
+  if (!text.trim()) return {}
+  let v: unknown
+  try { v = JSON.parse(text) } catch { throw new HttpError(400, 'คำขอไม่ใช่ JSON ที่ถูกต้อง') }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new HttpError(400, 'คำขอต้องเป็น JSON object')
+  return v as Record<string, any>
+}
+
 async function handleInternal(ctx: Ctx, body: any): Promise<Response> {
   // Called by hooks/notify.ts on this PC only.
   if (!ctx.local || !auth.checkKey(ctx.req.headers.get('x-settings-key'))) return json({ error: 'forbidden' }, 403)
@@ -576,7 +595,7 @@ app.post('/auth/*', async (c, next) => {
   const ctx = c.var.ctx
   if (!mutationAllowed(ctx)) return json({ error: 'คำขอไม่ถูกต้อง' }, 403)
   if (ctx.viaPublic && c.req.path !== '/auth/logout') return json({ error: 'ทางเข้านี้ใช้ได้เฉพาะ "เข้าสู่ระบบด้วย Discord"' }, 403)
-  c.set('body', await c.req.json().catch(() => ({})))
+  c.set('body', await jsonBody(c.req.raw))
   await next()
 })
 
@@ -626,7 +645,7 @@ app.post('/auth/logout', c => {
   return json({ ok: true }, 200, { 'Set-Cookie': auth.clearCookie(ctx.secure) })
 })
 
-app.post('/internal/notify', async c => handleInternal(c.var.ctx, await c.req.json().catch(() => ({}))))
+app.post('/internal/notify', async c => handleInternal(c.var.ctx, await jsonBody(c.req.raw)))
 
 // ---- /api: owners only ----
 
@@ -636,7 +655,7 @@ app.use('/api/*', async (c, next) => {
   if (!ctx.session) return json({ error: 'กรุณาเข้าสู่ระบบ' }, 401)
   const method = c.req.method
   if (method !== 'GET' && !mutationAllowed(ctx)) return json({ error: 'คำขอไม่ถูกต้อง' }, 403)
-  c.set('body', method === 'GET' || method === 'DELETE' ? {} : await c.req.json().catch(() => ({})))
+  c.set('body', method === 'GET' || method === 'DELETE' ? {} : await jsonBody(c.req.raw))
   await next()
 })
 
@@ -792,7 +811,12 @@ api('PUT', 'oauth', async ({ ctx, body, log }) => {
   log('ตั้งที่อยู่สำหรับ Login with Discord', v || 'ลบ')
   return json({ ok: true, baseUrl: oauthBase() })
 })
-api('GET', 'funnel', async () => json(JSON.parse(await runScript('funnel-status'))))
+// Output that isn't JSON (a tailscale error, a PowerShell warning) is shown, not turned into a bare 500.
+async function funnelStatus(): Promise<any> {
+  const out = await runScript('funnel-status')
+  try { return JSON.parse(out) } catch { throw new HttpError(502, `อ่านสถานะ Funnel ไม่ได้: ${out.trim().slice(0, 200)}`) }
+}
+api('GET', 'funnel', async () => json(await funnelStatus()))
 api('PUT', 'funnel', async ({ ctx, body, log }) => {
   // Tailscale Funnel = the stable https://<pc>.<tailnet>.ts.net door to the public listener.
   // Only opened once Login with Discord works, because that door offers nothing else.
@@ -800,8 +824,20 @@ api('PUT', 'funnel', async ({ ctx, body, log }) => {
   if (enabled && !oauthReady()) throw new HttpError(400, 'ตั้ง Client Secret ก่อน (ดับเบิลคลิก setup-discord-login.cmd บนคอม)')
   if (!enabled && ctx.viaPublic && body.confirmCutoff !== true) return json({ error: 'คุณกำลังเข้าผ่าน Funnel อยู่ ปิดแล้วหน้านี้จะหลุดทันที', needsConfirm: true }, 409)
   await runScript(enabled ? 'funnel-start' : 'funnel-stop')
-  const st = JSON.parse(await runScript('funnel-status'))
-  if (enabled && st.url && !oauthBase()) await saveLegacy(ctx, [{ path: 'remote.oauthBaseUrl', to: st.url }])
+  const st = await funnelStatus()
+  // tailscale must really be in the state asked for: "ok" on a no-op would leave the owner wrong
+  // about what the internet can reach.
+  if (st.public !== enabled || (enabled && !st.ours)) {
+    throw new HttpError(502, `Funnel ไม่ได้${enabled ? 'เปิด' : 'ปิด'}ตามที่สั่ง (public=${st.public}, proxy=${st.proxy ?? '-'})`, { funnel: st })
+  }
+  if (enabled && st.url && st.url !== oauthBase()) {
+    // A renamed machine or tailnet: the public listener answers only the saved address, and
+    // Discord redirects only to the registered one, so the owner confirms and re-registers.
+    if (oauthBase() && body.confirmCutoff !== true) {
+      return json({ error: `ชื่อเครื่องใน Tailscale เปลี่ยนเป็น ${st.url} (เดิม ${oauthBase()}) · ยืนยันเพื่อใช้ที่อยู่ใหม่ แล้วเพิ่ม ${st.url}${CALLBACK_PATH} เป็น Redirect ใน Discord Developer Portal`, needsConfirm: true, funnel: st }, 409)
+    }
+    await saveLegacy(ctx, [{ path: 'remote.oauthBaseUrl', to: st.url }])
+  }
   log(enabled ? 'เปิด Tailscale Funnel' : 'ปิด Tailscale Funnel', st.url ?? '')
   return json({ ok: true, funnel: st, baseUrl: oauthBase() })
 })

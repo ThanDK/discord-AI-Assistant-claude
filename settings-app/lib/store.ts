@@ -7,6 +7,7 @@ import { LEAVES, defaults } from './settings/leaves'
 import { SCHEMA_VERSION } from './settings/meta'
 import { Listen } from './settings/schema'
 import { EMAIL_RE } from './settings/schema/remote'
+import { badPattern } from './settings/schema/triggers'
 export { EMAIL_RE }
 
 // SETTINGS_ROOT points a test instance at a copy of the data; code and the helper script always
@@ -244,8 +245,12 @@ export const SLASH_PATTERN = '^\\s*/\\S'
 export const BANG_PATTERN = '^\\s*!\\S'
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+// Values hand-written into bot.config.json skip the save-time checks, so the same rules are
+// applied here: a refused pattern is left out of the plugin's list (fail closed).
 export function triggerPatterns(t: Triggers): string[] {
-  return [...(t.slash ? [SLASH_PATTERN] : []), ...(t.bang ? [BANG_PATTERN] : []), ...t.keywords.map(escapeRe), ...t.custom]
+  const keywords = t.keywords.map(k => String(k).trim()).filter(k => k.length >= 2)
+  const custom = t.custom.filter(p => typeof p === 'string' && !badPattern(p))
+  return [...(t.slash ? [SLASH_PATTERN] : []), ...(t.bang ? [BANG_PATTERN] : []), ...keywords.map(escapeRe), ...custom]
 }
 
 export function applyTriggers(): void {
@@ -266,22 +271,28 @@ export function channelModeOf(id: string): ChannelMode {
 export const wantsRequireMention = (id: string, listening: boolean) => !(channelModeOf(id).mode === 'listen' || listening)
 
 // The mode a group without one gets, read from access.json while no listen window can be running:
-// requireMention false outside a window means the channel was set to hear everything.
-export function inferChannelModes(groups: Access['groups'], modes: Record<string, ChannelMode>, listening: Record<string, unknown>, base: ChannelMode): Record<string, ChannelMode> {
+// requireMention false outside a window means the channel was set to hear everything. With the
+// windows unknown (`listening` null) that false may be a window, so the cost-safe 'mention' wins.
+export function inferChannelModes(groups: Access['groups'], modes: Record<string, ChannelMode>, listening: Record<string, unknown> | null, base: ChannelMode): Record<string, ChannelMode> {
   const added: Record<string, ChannelMode> = {}
   for (const [id, g] of Object.entries(groups)) {
     if (Object.hasOwn(modes, id)) continue
-    added[id] = { ...base, mode: g.requireMention === false && !listening[id] ? 'listen' : 'mention' }
+    added[id] = { ...base, mode: g.requireMention === false && listening && !listening[id] ? 'listen' : 'mention' }
   }
   return added
+}
+
+// .local/listen.json is rebuildable: a damaged one (power cut, hand edit) must not stop the app
+// from starting. null = could not be read.
+export function savedListenWindows(): Record<string, unknown> | null {
+  try { return readJson<Record<string, unknown>>(join(LOCAL_DIR, 'listen.json'), {}) } catch { return null }
 }
 
 // Groups enabled through the plugin's own /discord:access (after the v4 migration did the same
 // for older groups) get an explicit mode at every start.
 export function migrateChannelModes(): void {
   const cfg = readConfig()
-  const windows = readJson<Record<string, unknown>>(join(LOCAL_DIR, 'listen.json'), {})
-  const added = inferChannelModes(readAccess().groups, cfg.channelModes, windows, modeDefaults())
+  const added = inferChannelModes(readAccess().groups, cfg.channelModes, savedListenWindows(), modeDefaults())
   if (!Object.keys(added).length) return
   Object.assign(cfg.channelModes, added)
   writeConfig(cfg)

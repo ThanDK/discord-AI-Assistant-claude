@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ACCESS_FILE, BANG_PATTERN, CONFIG_DEFAULTS, CONFIG_FILE, LOCAL_DIR, SLASH_PATTERN, SNOWFLAKE,
-  inferChannelModes, modeDefaults, readJson, rolesFile, writeJson, type ChannelMode,
+  inferChannelModes, modeDefaults, readJson, rolesFile, savedListenWindows, writeJson, type ChannelMode,
 } from '../store'
 import { SCHEMA_VERSION } from './meta'
 import { defaults } from './leaves'
@@ -14,7 +14,7 @@ import { WORKSPACE_ID } from './schema/workspace'
 export type MigrationCtx = {
   roles: Record<string, { role?: string }> // bot/roles.json users
   access: { mentionPatterns?: string[]; groups?: Record<string, { requireMention?: boolean; allowFrom?: string[] }> }
-  listening: Record<string, unknown> // .local/listen.json: channels inside a listen window
+  listening: Record<string, unknown> | null // .local/listen.json: channels inside a listen window (null = unreadable)
   modeBase: ChannelMode
 }
 type Raw = Record<string, any>
@@ -93,10 +93,12 @@ export function migrate(raw: Raw, ctx: MigrationCtx): MigrationResult {
 export function runMigrations(): { from: number; steps: number[]; newer: boolean; backup: string | null } {
   const existed = existsSync(CONFIG_FILE)
   const raw = readJson<Raw>(CONFIG_FILE, {})
+  // Up to date: the other files are only needed by the steps, so they are not even read.
+  if (inferVersion(raw) === SCHEMA_VERSION) return { from: SCHEMA_VERSION, steps: [], newer: false, backup: null }
   const ctx: MigrationCtx = {
     roles: readJson<any>(rolesFile(), {}).users ?? {},
     access: readJson<any>(ACCESS_FILE, {}),
-    listening: readJson<Record<string, unknown>>(join(LOCAL_DIR, 'listen.json'), {}),
+    listening: savedListenWindows(),
     modeBase: modeDefaults(),
   }
   const r = migrate(raw, ctx)

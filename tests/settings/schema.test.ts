@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { GROUPS, LOCKED, Root } from '../../settings-app/lib/settings/schema'
 import { LEAVES, defaults } from '../../settings-app/lib/settings/leaves'
 import { RESTARTS, RISKS, SCOPES, STORES } from '../../settings-app/lib/settings/meta'
-import { CONFIG_DEFAULTS } from '../../settings-app/lib/store'
+import { CONFIG_DEFAULTS, triggerPatterns } from '../../settings-app/lib/store'
 import { schemaInfo } from '../../settings-app/lib/settings/service'
 
 const THAI = /[฀-๿]/
@@ -112,6 +112,12 @@ test('value rules carried over from the old endpoints', () => {
   expect(t.custom.safeParse(['(a+)+$']).success).toBe(false) // nested quantifier
   expect(t.custom.safeParse(['[']).success).toBe(false) // not a regex
   expect(t.custom.safeParse(['^deploy\\b']).success).toBe(true)
+  // Audit E-2 (match almost everything) and E-3 (catastrophic backtracking): all accepted by the
+  // old sample-sentence check, all refused by the subset.
+  for (const bad of ['..', '.{2}', '\\S\\S', '[^]{2}', '[\\s\\S]{2}', '[ก-๙]', '\\w', '((a+))+$', '((a)+)+$', '(a|aa)+$', '(a|a)*b', 'a*a*a*a*a*a*b', 'ab', 'abc|x', '^$', '(?:(?:abc))', '^\\s*hey', '(?:deploy)?'])
+    expect(t.custom.safeParse([bad]).success).toBe(false)
+  for (const good of ['^deploy\\b', '\\bstatus\\b', '^(?:deploy|ship)\\b', 'colou?r please', 'สรุปงาน', '^\\s?hey\\s?bot', 'v1\\.2\\.3'])
+    expect(t.custom.safeParse([good]).success).toBe(true)
   expect(t.keywords.safeParse(['x']).success).toBe(false) // too short
   expect(t.keywords.safeParse(Array.from({ length: 11 }, (_, i) => `kw${i}`)).success).toBe(false)
   const r = Root.shape.remote.shape
@@ -123,6 +129,11 @@ test('value rules carried over from the old endpoints', () => {
   expect(r.oauthBaseUrl.safeParse('https://a-b.trycloudflare.com').success).toBe(false)
   expect(Root.shape.bot.shape.sessionName.safeParse('a b').success).toBe(false)
   expect(Root.shape.delivery.shape.textChunkLimit.safeParse(199).success).toBe(false)
+})
+
+test('hand-written config values that break the rules never reach the plugin', () => {
+  const p = triggerPatterns({ slash: true, bang: false, keywords: ['Claude', 'x', ' '], custom: ['..', '^deploy\\b', '((a+))+$'] })
+  expect(p).toEqual(['^\\s*/\\S', 'Claude', '^deploy\\b'])
 })
 
 test('error messages are Thai (service.ts sets the locale when it loads)', () => {

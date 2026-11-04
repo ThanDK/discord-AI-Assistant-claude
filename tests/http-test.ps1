@@ -52,6 +52,14 @@ foreach ($case in @(
 }
 $r = Send GET '/health' $null @{ Host = 'evil.example' } -url 'http://127.0.0.1:7980'
 Check 'headers: public listener 421' ($r.Status -eq 421 -and (Secured $r)) $r.Status
+# GHSA-h7mg-cq63-vhpq (fixed in Hono 4.13.16): an encoded newline in the path made the router skip
+# every '*' middleware, so the Host allowlist and the security headers did not run.
+foreach ($p in '/api/state%0A', '/api%0A/state', '/health%0A') {
+  $r = Send GET $p
+  Check "wildcard middleware runs for $p" ($r.Status -in 401, 404 -and (Secured $r)) $r.Status
+  $r = Send GET $p $null @{ Host = 'evil.example:7979' }
+  Check "Host allowlist runs for $p" ($r.Status -eq 421) $r.Status
+}
 $r = Send GET '/api/nope'
 Check 'api 404 is JSON with error' ($r.Status -eq 404 -and $r.Type -like 'application/json*' -and ($r.Text | ConvertFrom-Json).error -eq 'not found') "$($r.Status) $($r.Type)"
 $r = Send GET '/nope'
@@ -91,6 +99,26 @@ Start-Sleep -Milliseconds 300
 $errNew = @(Get-Content "$tests\staging.err" -ErrorAction SilentlyContinue | Select-Object -Skip $errBefore)
 Check 'refused bodies are not logged as internal errors' ($errNew.Count -eq 0) "$($errNew.Count) new stderr line(s)"
 Check 'session survived the refused logouts' ((Send GET '/api/me').Status -eq 200) '-'
+
+# ---- a broken body is refused before any handler (audit A-2): {} would reset settings ----
+function SendRaw($method, $path, [string]$raw) {
+  $m = New-Object System.Net.Http.HttpRequestMessage((New-Object System.Net.Http.HttpMethod $method), "$base$path")
+  [void]$m.Headers.TryAddWithoutValidation('x-requested-with', 'settings-app'); [void]$m.Headers.TryAddWithoutValidation('Origin', $base)
+  if ($script:cookie) { [void]$m.Headers.TryAddWithoutValidation('Cookie', $script:cookie) }
+  if ($null -ne $raw) { $m.Content = New-Object System.Net.Http.StringContent($raw, [Text.Encoding]::UTF8, 'application/json') }
+  [int]$c.SendAsync($m).GetAwaiter().GetResult().StatusCode
+}
+$botSettings = "$root\bot\.claude\settings.json"
+$settingsBefore = [IO.File]::ReadAllText($botSettings)
+$configBefore = [IO.File]::ReadAllText("$root\bot.config.json")
+Check 'bad JSON to PUT /api/hooks refused (400)' ((SendRaw PUT '/api/hooks' '{') -eq 400) '-'
+Check 'bad JSON to PUT /api/permissions refused (400)' ((SendRaw PUT '/api/permissions' '{"presets":') -eq 400) '-'
+Check 'a JSON array is not a body (400)' ((SendRaw PUT '/api/delivery' '[1]') -eq 400) '-'
+Check 'bad JSON to PUT /api/oauth refused (400)' ((SendRaw PUT '/api/oauth' 'nope') -eq 400) '-'
+Check 'bad JSON to an /auth POST refused (400)' ((SendRaw POST '/auth/logout' '{') -eq 400) '-'
+Check 'bot settings untouched by those' ([IO.File]::ReadAllText($botSettings) -eq $settingsBefore) '-'
+Check 'config untouched by those' ([IO.File]::ReadAllText("$root\bot.config.json") -eq $configBefore) '-'
+Check 'no body at all is still fine (action buttons send none)' ((SendRaw POST '/api/bot/start' $null) -eq 409) 'safe mode refusal, not 400'
 
 # ---- prototype keys from the URL never reach the access lists ----
 $accessBefore = [IO.File]::ReadAllText("$state\access.json")

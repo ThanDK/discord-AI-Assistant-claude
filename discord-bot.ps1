@@ -505,6 +505,11 @@ function Get-FunnelInfo {
   $hostPort = "$($dns):443"
   $web = $(if ($cfg.Web) { $cfg.Web.$hostPort } else { $null })
   $proxy = $(if ($web -and $web.Handlers) { $web.Handlers.'/'.Proxy } else { $null })
+  # What the tailnet policy grants this machine. Without these, `tailscale funnel` prints a
+  # consent link and waits, and the app's script call runs into its timeout.
+  $caps = @($st.Self.CapMap.PSObject.Properties.Name)
+  $portsCap = $caps | Where-Object { $_ -like 'https://tailscale.com/cap/funnel-ports?ports=*' } | Select-Object -First 1
+  $ports = $(if ($portsCap) { @(($portsCap -split '=', 2)[1] -split ',') } else { @() })
   [pscustomobject]@{
     installed = $true
     exe       = $ts
@@ -515,6 +520,10 @@ function Get-FunnelInfo {
     proxy     = $proxy
     ours      = ($proxy -eq $FunnelTarget)
     public    = [bool]($cfg.AllowFunnel -and $cfg.AllowFunnel.$hostPort)
+    capFunnel = $caps -contains 'funnel'
+    capHttps  = $caps -contains 'https'
+    port443   = $ports -contains '443'
+    cert      = @($st.CertDomains) -contains $dns
   }
 }
 
@@ -522,6 +531,8 @@ function Start-Funnel {
   $f = Get-FunnelInfo
   if (-not $f.installed) { throw 'Tailscale is not installed (winget install Tailscale.Tailscale)' }
   if ($f.backend -ne 'Running') { throw "Tailscale is not connected (state: $($f.backend)). Sign in from the Tailscale tray icon." }
+  if (-not $f.capHttps -or -not $f.cert) { throw "HTTPS certificates are off for this tailnet. Admin console: DNS > HTTPS Certificates > Enable." }
+  if (-not $f.capFunnel -or -not $f.port443) { throw "Funnel is not allowed for this machine on port 443. Admin console: Access controls > nodeAttrs: {target: [autogroup:member], attr: [funnel]}." }
   if ($f.proxy -and -not $f.ours) { throw "Port 443 on $($f.dnsName) already serves $($f.proxy); not replacing it." }
   & $f.exe funnel --bg --yes --https=443 $FunnelTarget | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "tailscale funnel failed (code $LASTEXITCODE). Is Funnel enabled for this machine in the admin console?" }
@@ -529,7 +540,9 @@ function Start-Funnel {
 
 function Stop-Funnel {
   $f = Get-FunnelInfo
-  if (-not $f.installed -or -not $f.ours) { return }
+  if (-not $f.installed -or -not $f.proxy) { return }
+  # Saying "off" while 443 still serves something else would leave the owner believing it closed.
+  if (-not $f.ours) { throw "Port 443 on $($f.dnsName) serves $($f.proxy), not this app ($FunnelTarget); left as it is. Turn it off with: tailscale funnel --https=443 off" }
   & $f.exe funnel --https=443 off | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "tailscale funnel off failed (code $LASTEXITCODE)" }
 }

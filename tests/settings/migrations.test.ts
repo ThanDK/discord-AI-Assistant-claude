@@ -3,7 +3,7 @@
 // and the runner backs the original up first.
 import { CONFIG, LOCAL, seed } from './setup'
 import { expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { inferVersion, migrate, runMigrations, type MigrationCtx } from '../../settings-app/lib/settings/migrations'
 import { SCHEMA_VERSION } from '../../settings-app/lib/settings/meta'
@@ -52,6 +52,15 @@ test('v3: channel modes come from requireMention, but not while a listen window 
   expect(r.raw.channelModes[CH1].mode).toBe('listen')
   expect(r.raw.channelModes[CH2].mode).toBe('mention') // false only because of the window
   expect(r.raw.channelModes[CH1].activeDefault).toBe(15)
+})
+
+test('v3 with listen.json unreadable: never infer "listen" (cost-safe), and the app still starts', () => {
+  const r = migrate({ owners: [A], triggers: {} }, ctx({ access: { groups: { [CH1]: { requireMention: false } } }, listening: null }))
+  expect(r.raw.channelModes[CH1].mode).toBe('mention')
+  seed({ config: { owners: [A], triggers: {} }, access: { groups: { [CH1]: { requireMention: false, allowFrom: [A] } } }, listen: undefined })
+  writeFileSync(join(LOCAL, 'listen.json'), 'garbage after a power cut')
+  expect(() => runMigrations()).not.toThrow()
+  expect(JSON.parse(readFileSync(CONFIG, 'utf8')).channelModes[CH1].mode).toBe('mention')
 })
 
 test('v4 (today): only the workspace record is added; top-level keys stay for discord-bot.ps1', () => {

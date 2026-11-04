@@ -4,17 +4,73 @@
 import { z } from 'zod'
 import { m } from '../meta'
 
-// Thai and English small talk: a pattern that matches all of these wakes the bot on ordinary chat.
-const CHATTER = ['a', 'ก', 'ok', 'สวัสดีครับ วันนี้เป็นไงบ้าง', 'hello how are you']
+// Custom triggers are a small subset of regex that is safe by construction (audit E-2, E-3; a
+// check against sample sentences was bypassed by `..` and by one more group level):
+//   literal text (letters, digits, Thai, spaces, \-escaped punctuation), the anchors ^ $ \b,
+//   \s, `?` after a single character or \s, and `|` between alternatives, also inside one
+//   level of (?:...).
+// Without other quantifiers, classes or nesting a pattern can't backtrack for long (the plugin
+// runs it on every message with no timeout), and requiring 3 fixed non-space characters in
+// every alternative keeps it from matching ordinary chat.
+const META = new Set([...'.*+{}[]()|^$?\\'])
+const MIN_LITERALS = 3
 
-// Why a custom pattern is refused, or null. The plugin has no timeout on these, so a pattern that
-// can backtrack forever hangs its message loop, and one that matches everything burns quota.
+// The fewest fixed characters any match must contain, or why the pattern is outside the subset.
+function minLiterals(p: string): number | string {
+  let i = 0
+  const alt = (inGroup: boolean): number | string => {
+    let best = Infinity
+    for (;;) {
+      let count = 0
+      while (i < p.length && p[i] !== '|' && p[i] !== ')') {
+        const c = p[i]
+        let lit = 0
+        if (c === '^' || c === '$') i++
+        else if (c === '(') {
+          if (inGroup) return 'ใช้กลุ่มซ้อนกันไม่ได้'
+          if (p.slice(i, i + 3) !== '(?:') return 'ใช้ได้เฉพาะกลุ่มแบบ (?:...)'
+          i += 3
+          const inner = alt(true)
+          if (typeof inner === 'string') return inner
+          if (p[i] !== ')') return 'วงเล็บไม่ครบ'
+          i++
+          if (p[i] === '?' || p[i] === '*' || p[i] === '+' || p[i] === '{') return 'ใส่ตัวคูณหลังกลุ่มไม่ได้'
+          count += inner
+          continue
+        } else if (c === '\\') {
+          const n = p[i + 1]
+          if (n === undefined) return 'มี \\ เกินมาท้ายสุด'
+          if (n === 'b') { i += 2; continue }
+          if (n === 's') { i += 2; if (p[i] === '?') i++; continue }
+          if (/[A-Za-z0-9]/.test(n)) return `ใช้ \\${n} ไม่ได้ (ใช้ได้แค่ \\b และ \\s)`
+          lit = 1
+          i += 2
+        } else if (META.has(c)) {
+          return `ใช้ ${c} ไม่ได้ในตำแหน่งนี้ (ห้าม . * + {} [] และตัวคูณอื่น)`
+        } else {
+          lit = /\s/.test(c) ? 0 : 1
+          i++
+        }
+        if (p[i] === '?') { lit = 0; i++ }
+        if (p[i] === '*' || p[i] === '+' || p[i] === '{') return `ใช้ ${p[i]} ไม่ได้ (ใช้ได้แค่ ? หลังตัวอักษรเดียว)`
+        count += lit
+      }
+      best = Math.min(best, count)
+      if (p[i] !== '|') return best
+      i++
+    }
+  }
+  const n = alt(false)
+  if (typeof n === 'string') return n
+  return i < p.length ? 'วงเล็บปิดเกินมา' : n
+}
+
+// Why a custom pattern is refused, or null.
 export function badPattern(p: string): string | null {
-  let re: RegExp
-  try { re = new RegExp(p, 'i') } catch { return `regex ไม่ถูกต้อง: ${p}` }
-  if (re.test('') || CHATTER.every(s => re.test(s))) return `regex นี้ตรงกับข้อความทั่วไปแทบทุกข้อความ บอตจะตื่นตลอดและกินโควตา: ${p}`
-  // Nested quantifiers like (a+)+ can hang the plugin's message loop on a crafted message.
-  if (/\([^)]*[+*][^)]*\)[+*{]/.test(p)) return `regex นี้มี quantifier ซ้อนกัน (เสี่ยงค้าง): ${p}`
+  try { new RegExp(p, 'i') } catch { return `regex ไม่ถูกต้อง: ${p}` }
+  const n = minLiterals(p)
+  if (typeof n === 'string') return `${n}: ${p}`
+  if (n < MIN_LITERALS) return `ทุกทางเลือกต้องมีตัวอักษรตายตัวอย่างน้อย ${MIN_LITERALS} ตัว ไม่อย่างนั้นบอตจะตื่นกับข้อความทั่วไปและกินโควตา: ${p}`
   return null
 }
 
