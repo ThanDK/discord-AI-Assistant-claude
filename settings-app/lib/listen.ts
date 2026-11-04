@@ -51,6 +51,15 @@ export function endWindow(channelId: string): boolean {
   return had
 }
 
+// Before the app stops (POST /internal/shutdown from discord-bot.ps1 settings-stop): an open
+// window with no app left to close it would keep the channel hearing every message (audit R-5).
+// The windows stay saved, so the next start re-opens those not yet over (reconcile below).
+export function suspendWindows(): number {
+  const ids = Object.keys(windows)
+  for (const id of ids) setRequireMention(id, wantsRequireMention(id, false))
+  return ids.length
+}
+
 // The app is the only writer of requireMention; anything else that changed it (the plugin's
 // own /discord:access, a stale write) is put back to what mode + window say.
 function reconcile(): void {

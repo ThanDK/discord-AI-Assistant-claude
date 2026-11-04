@@ -120,6 +120,34 @@ Check 'bot settings untouched by those' ([IO.File]::ReadAllText($botSettings) -e
 Check 'config untouched by those' ([IO.File]::ReadAllText("$root\bot.config.json") -eq $configBefore) '-'
 Check 'no body at all is still fine (action buttons send none)' ((SendRaw POST '/api/bot/start' $null) -eq 409) 'safe mode refusal, not 400'
 
+# ---- a body without the fields its card always sends is refused, not read as defaults (R-11) ----
+$oauthBefore = (Get-Content "$root\bot.config.json" -Raw | ConvertFrom-Json).oauthBaseUrl
+foreach ($p in '/api/oauth', '/api/funnel', '/api/remote', '/api/hooks', '/api/permissions', '/api/delivery', '/api/triggers', '/api/remote-emails', '/api/autostart') {
+  Check "{} to PUT $p refused (400)" ((SendRaw PUT $p '{}') -eq 400) '-'
+}
+Check 'oauthBaseUrl kept after PUT /api/oauth {}' ((Get-Content "$root\bot.config.json" -Raw | ConvertFrom-Json).oauthBaseUrl -eq $oauthBefore) "$oauthBefore"
+Check 'bot settings untouched by the {} bodies' ([IO.File]::ReadAllText($botSettings) -eq $settingsBefore) '-'
+
+# ---- a new user or an approved pairing is no approver unless asked (R-4) ----
+$ghost = '100000000000000011'
+$r = Send PUT "/api/users/$ghost" @{ role = 'dev'; commands = $null; topics = @() }
+$allow = @(([IO.File]::ReadAllText("$state\access.json") | ConvertFrom-Json).allowFrom)
+Check 'user saved without dm is not on the DM allowlist' ($r.Status -eq 200 -and $allow -notcontains $ghost) "$($r.Status)"
+[void](Send DELETE "/api/users/$ghost")
+$pairer = '100000000000000012'
+$acc = [IO.File]::ReadAllText("$state\access.json") | ConvertFrom-Json
+$now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+$acc.pending | Add-Member -NotePropertyName 'a1b2c3' -NotePropertyValue ([pscustomobject]@{ senderId = $pairer; chatId = '200000000000000099'; createdAt = $now; expiresAt = $now + 600000 }) -Force
+[IO.File]::WriteAllText("$state\access.json", ($acc | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false))
+$row = @(((Send GET '/api/state').Text | ConvertFrom-Json).pending) | Where-Object { $_.code -eq 'a1b2c3' }
+Check 'pending row carries a confirmation naming the person' ($row.confirm.text -like "*$pairer*" -and $null -ne $row.confirm.danger) "danger=$($row.confirm.danger)"
+$r = Send POST '/api/pairing/a1b2c3/approve' @{ role = 'viewer' }
+$j = $r.Text | ConvertFrom-Json
+Check 'approve returns the role and says the person is an approver' ($r.Status -eq 200 -and $j.role -eq 'viewer' -and $j.approver -eq $true) "$($r.Status) role=$($j.role)"
+Check 'approve with an unknown role refused' ((Send POST '/api/pairing/zz9999/approve' @{ role = 'owner' }).Status -eq 400) '-'
+[void](Send DELETE "/api/users/$pairer")
+Remove-Item "$state\approved\$pairer" -ErrorAction SilentlyContinue
+
 # ---- prototype keys from the URL never reach the access lists ----
 $accessBefore = [IO.File]::ReadAllText("$state\access.json")
 foreach ($code in '__proto__', 'constructor', 'toString') {

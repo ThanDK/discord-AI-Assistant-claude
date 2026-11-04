@@ -24,7 +24,7 @@
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'settings', 'settings-start', 'settings-stop', 'oauth-setup', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status')]
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'settings', 'settings-start', 'settings-stop', 'oauth-setup', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check')]
   [string]$Command = 'status'
 )
 
@@ -64,6 +64,85 @@ $MessageContentFlags = 262144 -bor 524288
 function Update-SessionPath {
   # winget adds claude/bun to PATH, but already-running shells keep the old value.
   $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+}
+
+# ---------- a clean environment for the processes this script starts (audit R-2) ----------
+# The bot, the settings app and the CLI checks get only the variables named in
+# settings-app/lib/child-env.json (shared with lib/script.ts), never this shell's own. A caller
+# such as a Claude Code session carries CLAUDECODE, CLAUDE_CODE_SIMPLE (no plugins, so no Discord
+# channel), ANTHROPIC_BASE_URL or an API key, which would change how the bot runs or who pays.
+# Nothing here assigns $env:, because `& .\discord-bot.ps1` runs inside the caller's own session.
+function Get-CleanEnv {
+  $spec = [IO.File]::ReadAllText((Join-Path $Root 'settings-app\lib\child-env.json')) | ConvertFrom-Json
+  $vars = @{}
+  foreach ($name in @($spec.windows) + @($spec.tools)) {
+    $v = [Environment]::GetEnvironmentVariable($name)
+    if ($null -ne $v) { $vars[$name] = $v }
+  }
+  $vars['Path'] = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+  # One shell for the bot: Git Bash. The PowerShell tool would be a second command language for
+  # the guard hook to model (it evaluates "(expr)" arguments, for one).
+  $vars['CLAUDE_CODE_USE_POWERSHELL_TOOL'] = '0'
+  # Programs found by name never come from the current folder.
+  $vars['NoDefaultCurrentDirectoryInExePath'] = '1'
+  $vars
+}
+
+function New-CleanStartInfo([string]$Exe, [string]$Arguments, [string]$Dir) {
+  $psi = New-Object System.Diagnostics.ProcessStartInfo $Exe, $Arguments
+  $psi.UseShellExecute = $false
+  if ($Dir) { $psi.WorkingDirectory = $Dir }
+  # .Environment (not .EnvironmentVariables) keeps the names' case, which Git Bash relies on for Path.
+  $psi.Environment.Clear()
+  $vars = Get-CleanEnv
+  foreach ($k in $vars.Keys) { $psi.Environment[$k] = $vars[$k] }
+  $psi
+}
+
+# Runs a console program with the clean environment and returns its standard output.
+function Invoke-Clean([string]$Exe, [string]$Arguments) {
+  $psi = New-CleanStartInfo $Exe $Arguments $null
+  $psi.RedirectStandardOutput = $true
+  $psi.CreateNoWindow = $true
+  $p = [Diagnostics.Process]::Start($psi)
+  $out = $p.StandardOutput.ReadToEnd()
+  $p.WaitForExit()
+  $out
+}
+
+# Starts a program in its own window (or hidden) with the clean environment and returns its PID.
+# Start-Process can't take an environment in PowerShell 5.1, so a short-lived PowerShell that
+# already has the clean one runs Start-Process; the launch spec it reads is removed first.
+function Start-Clean([string]$Exe, [string[]]$ArgumentList, [string]$Dir, [string]$WindowStyle = 'Normal') {
+  $ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+  $inner = '$s = $env:CLEAN_LAUNCH | ConvertFrom-Json; Remove-Item Env:CLEAN_LAUNCH; ' +
+    '$a = @{ FilePath = $s.exe; WorkingDirectory = $s.dir; WindowStyle = $s.style; PassThru = $true }; ' +
+    'if (@($s.args).Count) { $a.ArgumentList = [string[]]@($s.args) }; (Start-Process @a).Id'
+  $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($inner))
+  $psi = New-CleanStartInfo $ps "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc" $Dir
+  $psi.Environment['CLEAN_LAUNCH'] = ConvertTo-Json -Compress -InputObject @{ exe = $Exe; args = @($ArgumentList); dir = $Dir; style = $WindowStyle }
+  $psi.RedirectStandardOutput = $true
+  $psi.CreateNoWindow = $true
+  $p = [Diagnostics.Process]::Start($psi)
+  $out = $p.StandardOutput.ReadToEnd()
+  $p.WaitForExit()
+  if ($p.ExitCode -ne 0) { throw "Could not start $Exe (exit code $($p.ExitCode))." }
+  [int](@($out.Trim() -split "`r?`n")[-1])
+}
+
+# Which variable names a process started by this script receives (names only, never values).
+function Test-CleanEnv {
+  $tmp = [IO.Path]::GetTempFileName()
+  try {
+    $cmd = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
+    $null = Start-Clean $cmd @('/d', '/c', "set > `"$tmp`"") ([IO.Path]::GetTempPath()) 'Hidden'
+    for ($i = 0; $i -lt 50 -and (Get-Item $tmp).Length -eq 0; $i++) { Start-Sleep -Milliseconds 100 }
+    Start-Sleep -Milliseconds 200
+    $names = @(Get-Content $tmp | ForEach-Object { ($_ -split '=', 2)[0] } | Where-Object { $_ })
+  } finally { Remove-Item $tmp -ErrorAction SilentlyContinue }
+  $claude = Get-Command claude -ErrorAction SilentlyContinue
+  $auth = $(if ($claude) { (Invoke-Clean $claude.Source 'auth status') | ConvertFrom-Json } else { $null })
+  ConvertTo-Json -Compress -InputObject @{ names = $names; claudeLoggedIn = [bool]$auth.loggedIn; authMethod = "$($auth.authMethod)" }
 }
 
 function Get-Token {
@@ -244,7 +323,12 @@ function Start-BotLocked([switch]$Foreground) {
   $claude = (Get-Command claude -ErrorAction Stop).Source
   $null = Get-Command bun -ErrorAction Stop # the plugin's MCP server runs on Bun
 
-  $auth = (& $claude auth status) -join "`n" | ConvertFrom-Json
+  # Checked with the same clean environment the bot gets, so the answer is the bot's.
+  $auth = (Invoke-Clean $claude 'auth status') | ConvertFrom-Json
+  if ($auth.loggedIn -and "$($auth.authMethod)" -cne 'claude.ai') {
+    # Free must stay free: an API key or another provider bills per token (audit R-2).
+    throw "Claude Code is signed in with '$($auth.authMethod)', not a claude.ai subscription. The bot only runs on the subscription."
+  }
   if (-not $auth.loggedIn) {
     # The settings app runs this hidden, where an interactive login would hang.
     if ($env:DISCORD_BOT_NONINTERACTIVE) { throw 'Claude Code CLI is not logged in. Run start-bot.cmd once to log in.' }
@@ -270,18 +354,16 @@ function Start-BotLocked([switch]$Foreground) {
   if ($Config.model) { $botArgs += '--model', $Config.model }
   if ($Config.effort) { $botArgs += '--effort', $Config.effort }
   if ($Config.sessionName) { $botArgs += '-n', $Config.sessionName }
-  # One shell for the bot: Git Bash. The PowerShell tool would be a second command language for
-  # the guard hook to model (it evaluates "(expr)" arguments, for one).
-  $env:CLAUDE_CODE_USE_POWERSHELL_TOOL = '0'
+  # The values in $botArgs were checked against fixed lists above, so none holds a space or quote.
   if ($Foreground) {
     # Run inside the current console (e.g. the Claude app's Terminal panel) instead of a new window.
-    Push-Location $BotDir
-    try { & $claude @botArgs } finally { Pop-Location }
+    $p = [Diagnostics.Process]::Start((New-CleanStartInfo $claude ($botArgs -join ' ') $BotDir))
+    $p.WaitForExit()
     return
   }
-  $p = Start-Process -FilePath $claude -ArgumentList $botArgs -WorkingDirectory $BotDir -PassThru
-  Set-Content -Path $PidFile -Value $p.Id
-  Write-Host "Bot started in a new window (PID $($p.Id)). Keep that window open; closing it takes the bot offline." -ForegroundColor Green
+  $botPid = Start-Clean $claude $botArgs $BotDir 'Normal'
+  Set-Content -Path $PidFile -Value $botPid
+  Write-Host "Bot started in a new window (PID $botPid). Keep that window open; closing it takes the bot offline." -ForegroundColor Green
 }
 
 function Enter-BotLock([int]$WaitMs) {
@@ -379,7 +461,8 @@ function Start-SettingsApp {
     [IO.File]::WriteAllText($stamp, $lockHash)
   }
   # Full path in the command line keeps it distinguishable from the plugin's own `bun server.ts`.
-  Start-Process -FilePath $bun -ArgumentList ('"' + $SettingsServer + '"') -WorkingDirectory (Split-Path $SettingsServer) -WindowStyle Hidden | Out-Null
+  # Clean environment: the app passes it on to this script, and so to the bot (audit R-2).
+  $null = Start-Clean $bun @('"' + $SettingsServer + '"') (Split-Path $SettingsServer) 'Hidden'
   # Up to 30 s: right after Windows sign-in (cold disk, antivirus scanning bun) 5 s was not enough
   # and the hidden autostart gave up before starting the bot.
   for ($i = 0; $i -lt 120; $i++) {
@@ -397,6 +480,15 @@ function Open-SettingsApp {
 }
 
 function Stop-SettingsApp {
+  # Ask the app to put listen windows back to "mention first" before it goes (audit R-5): killed
+  # outright, a channel inside a window keeps hearing every message until the app is back.
+  if ((Test-SettingsApp) -and (Test-Path $KeyFile)) {
+    try {
+      $key = ([IO.File]::ReadAllText($KeyFile)).Trim()
+      $null = Invoke-WebRequest -Uri "http://127.0.0.1:$SettingsPort/internal/shutdown" -Method Post -Headers @{ 'x-settings-key' = $key } -UseBasicParsing -TimeoutSec 5
+      for ($i = 0; $i -lt 20 -and (Test-SettingsApp); $i++) { Start-Sleep -Milliseconds 250 }
+    } catch { Write-Host 'The settings app did not answer the shutdown request; stopping it anyway.' -ForegroundColor Yellow }
+  }
   $procs = @(Get-CimInstance Win32_Process -Filter "Name='bun.exe'" | Where-Object { $_.CommandLine -like '*settings-app*server.ts*' })
   foreach ($p in $procs) { $null = & taskkill.exe /PID $p.ProcessId /T /F }
   Write-Host "Stopped settings app ($($procs.Count) process)."
@@ -405,7 +497,10 @@ function Stop-SettingsApp {
 function Set-Autostart([bool]$On) {
   if (-not $On) { Remove-Item $StartupShortcut -ErrorAction SilentlyContinue; return }
   $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($StartupShortcut)
-  $lnk.TargetPath = (Get-Command powershell.exe).Source
+  # The system's own PowerShell by full path: a name lookup could pick a powershell.exe planted
+  # in the current folder or earlier on PATH, and this shortcut runs at every sign-in (audit R-21).
+  # SystemDirectory comes from Windows itself (not PATH or env), and $PSHOME would be pwsh 7's folder there.
+  $lnk.TargetPath = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
   $lnk.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`" boot"
   $lnk.WorkingDirectory = $Root
   $lnk.WindowStyle = 7 # minimized
@@ -584,4 +679,5 @@ switch ($Command) {
   'funnel-start'  { Start-Funnel }
   'funnel-stop'   { Stop-Funnel }
   'funnel-status' { Get-FunnelInfo | Select-Object -Property * -ExcludeProperty exe | ConvertTo-Json -Compress } # JSON only (parsed by the settings app)
+  'env-check'     { Test-CleanEnv } # names only: what the bot and the settings app would receive (audit R-2)
 }

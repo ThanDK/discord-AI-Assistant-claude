@@ -5,6 +5,7 @@
 //                for a one-time link in their Discord DM.
 import { join } from 'node:path'
 import { Hono } from 'hono'
+import { z } from 'zod'
 import { secureHeaders } from 'hono/secure-headers'
 import { bodyLimit } from 'hono/body-limit'
 import {
@@ -18,14 +19,14 @@ import {
 } from './lib/store'
 import { runMigrations } from './lib/settings/migrations'
 import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from './lib/settings/service'
-import { clock, endWindow, listenWindows, pollFailures, postToChannel, startListening, startWindow } from './lib/listen'
+import { clock, endWindow, listenWindows, pollFailures, postToChannel, startListening, startWindow, suspendWindows } from './lib/listen'
 import * as auth from './lib/auth'
 import { botUser, guildChannels, sendDM, userInfo, usersInfo } from './lib/discord'
 import { disableTunnel, enableTunnel, publicHost, publicOrigin, rotateTunnel, tunnelState } from './lib/tunnel'
 import { runScript } from './lib/script'
 import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
 import { adminLog, pruneAuditLogs, readAdminLog, readAuditLog } from './lib/logs'
-import { noticeText, type Door, type NoticeKind } from './lib/notices'
+import { noticeText, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 // Sessions, the local key and the logs (which quote Discord messages) are owner-only.
@@ -284,7 +285,7 @@ async function fullState(ctx: Ctx) {
         channels: Object.entries(a.groups).filter(([, g]) => g.allowFrom.includes(id)).map(([cid]) => cid),
       }
     }),
-    pending: pending.map(([code, p]) => ({ code, senderId: p.senderId, name: infos[p.senderId]?.name ?? null, avatar: infos[p.senderId]?.avatar ?? null, ageMin: Math.round((Date.now() - p.createdAt) / 60000) })),
+    pending: pending.map(([code, p]) => ({ code, senderId: p.senderId, name: infos[p.senderId]?.name ?? null, avatar: infos[p.senderId]?.avatar ?? null, ageMin: Math.round((Date.now() - p.createdAt) / 60000), confirm: pairingConfirm({ senderId: p.senderId, name: infos[p.senderId]?.name ?? null, username: infos[p.senderId]?.username ?? null }, cfg.permissionMode) })),
     channels: [
       ...channels.map(c => ({ ...c, missing: false, ...groupRow(c.id) })),
       ...Object.keys(a.groups).filter(id => !known.has(id)).map(id => ({ id, name: id, category: '', type: 0, missing: true, ...groupRow(id) })),
@@ -340,7 +341,7 @@ function saveUser(id: string, body: any): void {
 
   const a = readAccess()
   // Owners always stay on the DM allowlist: permission prompts are relayed only there.
-  const dm = role === 'owner' ? true : body.dm !== false
+  const dm = role === 'owner' ? true : body.dm === true // explicit only: the DM allowlist also gets the Allow buttons (audit R-4)
   if (dm && !a.allowFrom.includes(id)) a.allowFrom.push(id)
   if (!dm) a.allowFrom = a.allowFrom.filter(x => x !== id)
   writeAccess(a)
@@ -390,7 +391,7 @@ function forgetChannel(id: string): void {
 
 // Mirrors the plugin's /discord:access pair: allowlist the sender, drop the code, and leave
 // approved/<senderId> (contents = DM channel) so the channel server sends "you're in".
-function approvePairing(code: string): { senderId: string; owner: boolean } {
+function approvePairing(code: string, role: 'viewer' | 'dev'): { senderId: string; owner: boolean; role: string } {
   const a = readAccess()
   // Own keys only: "__proto__" or "constructor" from the URL would otherwise read the prototype
   // and push `undefined` into the DM allowlist.
@@ -405,9 +406,9 @@ function approvePairing(code: string): { senderId: string; owner: boolean } {
   const owner = cfg.owners.length === 0
   if (owner) { cfg.owners.push(p.senderId); writeConfig(cfg) }
   const r = readRoles()
-  if (!r.users[p.senderId]) { r.users[p.senderId] = { role: owner ? 'owner' : 'dev', commands: null, topics: [] }; writeRoles(r) }
+  if (!r.users[p.senderId]) { r.users[p.senderId] = { role: owner ? 'owner' : role, commands: null, topics: [] }; writeRoles(r) }
   syncOwners()
-  return { senderId: p.senderId, owner }
+  return { senderId: p.senderId, owner, role: owner ? 'owner' : r.users[p.senderId].role }
 }
 
 function denyPairing(code: string): void {
@@ -449,6 +450,23 @@ function deleteChannel(id: string): void {
   const a = readAccess()
   delete a.groups[id]
   writeAccess(a)
+}
+
+// The old card routes read a missing field as "back to the default" (e.g. {} to /api/funnel would
+// turn Funnel off), so each route names the fields its card always sends, and a body without them
+// is refused (audit R-11). The values themselves are checked by the schema or the route.
+const ROUTE_FIELDS = {
+  triggers: { slash: z.boolean(), bang: z.boolean(), keywords: z.array(z.unknown()), custom: z.array(z.unknown()) },
+  delivery: { ackReaction: z.string(), textChunkLimit: z.union([z.number(), z.string()]), replyToMode: z.string(), chunkMode: z.string() },
+  permissions: { presets: z.record(z.string(), z.unknown()), custom: z.object({ allow: z.array(z.unknown()), ask: z.array(z.unknown()), deny: z.array(z.unknown()) }) },
+  hooks: Object.fromEntries(Object.keys(HOOKS).filter(k => k !== 'guard').map(k => [k, z.boolean()])),
+  oauth: { baseUrl: z.string() },
+  enabled: { enabled: z.boolean() },
+  emails: { emails: z.array(z.unknown()) },
+} satisfies Record<string, z.ZodRawShape>
+function need(body: unknown, fields: z.ZodRawShape): void {
+  const r = z.looseObject(fields).safeParse(body)
+  if (!r.success) throw new HttpError(400, `คำขอไม่ครบหรือผิดชนิด: ${[...new Set(r.error.issues.map(i => i.path.join('.')))].join(', ')}`)
 }
 
 // The old cards send whole lists: they are cleaned as the page always cleaned them, and the
@@ -654,6 +672,16 @@ app.post('/auth/logout', c => {
 
 app.post('/internal/notify', async c => handleInternal(c.var.ctx, await jsonBody(c.req.raw)))
 
+// Called by discord-bot.ps1 settings-stop on this PC before it ends the process: listen windows
+// go back to "mention first" while nothing is running to end them (audit R-5).
+app.post('/internal/shutdown', c => {
+  const ctx = c.var.ctx
+  if (!ctx.local || !auth.checkKey(ctx.req.headers.get('x-settings-key'))) return json({ error: 'forbidden' }, 403)
+  const suspended = suspendWindows()
+  setTimeout(() => process.exit(0), 200)
+  return json({ ok: true, suspended })
+})
+
 // ---- /api: owners only ----
 
 // Every /api path (known or not): signed in first, then our CSRF check on anything but GET.
@@ -757,11 +785,11 @@ api('DELETE', 'users/:id', ({ id, actor, log }) => {
   log('ลบผู้ใช้', id + (closed.length ? ` · ปิดห้องที่ไม่เหลือใคร: ${closed.join(', ')}` : ''))
   return json({ ok: true, closedChannels: closed, signedOut: id === actor })
 })
-api('POST', 'pairing/:id/approve', ({ id, log }) => {
-  const r = approvePairing(id)
-  log('อนุมัติการจับคู่', r.senderId)
-  if (r.owner) void notifyOwners('paired', r.senderId)
-  return json({ ok: true, ...r })
+api('POST', 'pairing/:id/approve', ({ id, body, log }) => {
+  const r = approvePairing(id, oneOf(body.role ?? 'viewer', ['viewer', 'dev'] as const, 'บทบาท'))
+  log('อนุมัติการจับคู่', `${r.senderId} → ${r.role} (ได้ปุ่มอนุมัติเครื่องมือ)`)
+  if (r.owner) void notifyOwners('paired', r.senderId).catch(e => console.error(`notify paired: ${(e as Error).message}`))
+  return json({ ok: true, ...r, approver: true })
 })
 api('POST', 'pairing/:id/deny', ({ id, log }) => { denyPairing(id); log('ปฏิเสธการจับคู่', id); return json({ ok: true }) })
 
@@ -788,18 +816,18 @@ api('DELETE', 'channels/:id/active', async ({ id, log }) => {
   await postToChannel(id, '🔇 owner หยุดโหมดฟังแล้ว กลับไปโหมดต้องเรียกบอตก่อน').catch(() => {})
   return json({ ok: true })
 })
-api('PUT', 'triggers', async ({ ctx, body, log }) => {
+api('PUT', 'triggers', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.triggers);
   // Re-applied even when nothing changed, as before: saving again repairs mentionPatterns.
   if (!(await saveLegacy(ctx, triggerChanges(body))).length) applyTriggers()
   log('แก้วิธีเรียกบอต', JSON.stringify(readConfig().triggers))
   return json({ ok: true })
 })
-api('PUT', 'delivery', async ({ ctx, body, log }) => { await saveLegacy(ctx, deliveryChanges(body)); log('แก้การส่งข้อความ'); return json({ ok: true }) })
+api('PUT', 'delivery', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.delivery); await saveLegacy(ctx, deliveryChanges(body)); log('แก้การส่งข้อความ'); return json({ ok: true }) })
 
-api('PUT', 'permissions', ({ body, log }) => { savePermissionsBody(body); markRestartNeeded(); log('แก้สิทธิ์เครื่องมือ'); return json({ ok: true, restart: true }) })
-api('PUT', 'hooks', ({ body, log }) => { saveHooks(body ?? {}); markRestartNeeded(); log('แก้ hooks', JSON.stringify(body)); return json({ ok: true, restart: true }) })
+api('PUT', 'permissions', ({ body, log }) => { need(body, ROUTE_FIELDS.permissions); savePermissionsBody(body); markRestartNeeded(); log('แก้สิทธิ์เครื่องมือ'); return json({ ok: true, restart: true }) })
+api('PUT', 'hooks', ({ body, log }) => { need(body, ROUTE_FIELDS.hooks); saveHooks(body ?? {}); markRestartNeeded(); log('แก้ hooks', JSON.stringify(body)); return json({ ok: true, restart: true }) })
 
-api('PUT', 'remote', async ({ ctx, body, log }) => {
+api('PUT', 'remote', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.enabled);
   const enabled = body.enabled === true
   if (!enabled && !ctx.local && body.confirmCutoff !== true) {
     return json({ error: 'คุณกำลังใช้งานผ่านอินเทอร์เน็ต ถ้าปิดจะหลุดทันที', needsConfirm: true }, 409)
@@ -812,7 +840,7 @@ api('PUT', 'remote', async ({ ctx, body, log }) => {
   log(enabled ? 'เปิดการเข้าถึงจากทุกที่' : 'ปิดการเข้าถึงจากทุกที่')
   return json({ ok: true, remote: tunnelState() })
 })
-api('PUT', 'oauth', async ({ ctx, body, log }) => {
+api('PUT', 'oauth', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.oauth);
   const v = String(body.baseUrl ?? '').trim().replace(/\/+$/, '')
   await saveLegacy(ctx, [{ path: 'remote.oauthBaseUrl', to: v }])
   log('ตั้งที่อยู่สำหรับ Login with Discord', v || 'ลบ')
@@ -824,7 +852,7 @@ async function funnelStatus(): Promise<any> {
   try { return JSON.parse(out) } catch { throw new HttpError(502, `อ่านสถานะ Funnel ไม่ได้: ${out.trim().slice(0, 200)}`) }
 }
 api('GET', 'funnel', async () => json(await funnelStatus()))
-api('PUT', 'funnel', async ({ ctx, body, log }) => {
+api('PUT', 'funnel', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.enabled);
   // Tailscale Funnel = the stable https://<pc>.<tailnet>.ts.net door to the public listener.
   // Only opened once Login with Discord works, because that door offers nothing else.
   const enabled = body.enabled === true
@@ -848,7 +876,7 @@ api('PUT', 'funnel', async ({ ctx, body, log }) => {
   log(enabled ? 'เปิด Tailscale Funnel' : 'ปิด Tailscale Funnel', st.url ?? '')
   return json({ ok: true, funnel: st, baseUrl: oauthBase() })
 })
-api('PUT', 'remote-emails', async ({ ctx, body, log }) => {
+api('PUT', 'remote-emails', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.emails);
   const list = cleanList((Array.isArray(body.emails) ? body.emails : []).map((e: unknown) => String(e).toLowerCase()))
   const cfg = readConfig()
   if (list.join(',') === remoteEmails(cfg).join(',')) return json({ ok: true, emails: list }) // unchanged: keep the tunnel
@@ -874,7 +902,7 @@ api('POST', 'remote/rotate', ({ ctx, body, log }) => {
   log('เปลี่ยนที่อยู่สาธารณะใหม่')
   return json({ ok: true })
 })
-api('PUT', 'autostart', async ({ body, log }) => {
+api('PUT', 'autostart', async ({ body, log }) => { need(body, ROUTE_FIELDS.enabled);
   await runScript(body.enabled === true ? 'autostart-on' : 'autostart-off')
   log(body.enabled === true ? 'เปิดการเริ่มอัตโนมัติ' : 'ปิดการเริ่มอัตโนมัติ')
   return json({ ok: true, autostart: body.enabled === true })

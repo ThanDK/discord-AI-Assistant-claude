@@ -12,6 +12,22 @@ const HOW = {
   cloudflare: 'แล้วเปิด "หรือขอลิงก์เข้าสู่ระบบทาง DM" และใส่ชื่อ Discord ของคุณ',
 }
 
+// The confirmation before approving a pairing (audit R-4). Everyone on the DM allowlist receives
+// the plugin's Allow/Deny buttons for tool use, so approving a pairing also makes that person an
+// approver whenever the approval mode asks; the owner must see that, with who it really is.
+export function pairingConfirm(p: { senderId: string; name: string | null; username: string | null }, permissionMode: string): { title: string; text: string; danger: boolean } {
+  const who = `${p.name ?? 'ไม่ทราบชื่อ'}${p.username ? ` (@${p.username})` : ''} · ID ${p.senderId}`
+  const asks = permissionMode !== 'dontAsk'
+  return {
+    title: 'อนุมัติการจับคู่?',
+    text: `${who} จะคุยกับบอตทาง DM ได้ (บทบาท viewer) · ` +
+      (asks ? `โหมดอนุมัติตอนนี้คือ ${permissionMode}: คนนี้จะได้ปุ่มอนุญาต/ปฏิเสธการใช้เครื่องมือของบอตเหมือน owner · `
+        : 'โหมดอนุมัติตอนนี้คือ dontAsk จึงไม่มีปุ่มอนุมัติส่งไป แต่ถ้าเปลี่ยนโหมดภายหลัง คนนี้จะได้ปุ่มเหมือน owner · ') +
+      'อนุมัติเฉพาะเมื่อเจ้าตัวแจ้งรหัสนี้กับคุณผ่านช่องทางอื่น ไม่ใช่จากข้อความในห้อง',
+    danger: asks,
+  }
+}
+
 export function noticeText(kind: NoticeKind, bot: { model: string; effort: string; permissionMode: string }, door: Door): string {
   // <...> also stops Discord from previewing the URL (lib/discord.ts sendDM).
   const app = door ? `⚙️ เข้าแอปตั้งค่าจากที่ไหนก็ได้: <${door.url}> ${HOW[door.via]}` : '⚙️ เข้าแอปตั้งค่าได้บนคอมที่รันบอต (ดับเบิลคลิก settings.cmd)'

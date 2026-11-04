@@ -1,0 +1,13 @@
+{
+  "about": "The only environment variables passed to the processes the app and discord-bot.ps1 start (audit R-2): lib/script.ts -> discord-bot.ps1 gets windows + tools + app, discord-bot.ps1 -> the bot, the settings app and CLI checks get windows + tools, plus Path rebuilt from the registry, CLAUDE_CODE_USE_POWERSHELL_TOOL=0 and NoDefaultCurrentDirectoryInExePath=1. Anything else in the caller (CLAUDECODE, CLAUDE_CODE_SIMPLE, ANTHROPIC_BASE_URL, an API key, GUARD_NO_LOG) never reaches the bot. Add a name only after checking what it does.",
+  "windows": [
+    "SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "OS",
+    "TEMP", "TMP", "USERPROFILE", "USERNAME", "USERDOMAIN", "USERDNSDOMAIN", "HOMEDRIVE", "HOMEPATH",
+    "APPDATA", "LOCALAPPDATA", "ProgramData", "ALLUSERSPROFILE", "PUBLIC",
+    "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432",
+    "COMPUTERNAME", "LOGONSERVER", "SESSIONNAME",
+    "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "PROCESSOR_LEVEL", "PROCESSOR_REVISION"
+  ],
+  "tools": ["CLAUDE_CODE_GIT_BASH_PATH"],
+  "app": ["SETTINGS_ROOT", "SETTINGS_SAFE", "SETTINGS_PUBLIC_PORT", "DISCORD_STATE_DIR"]
+}

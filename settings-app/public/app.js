@@ -694,7 +694,8 @@ const MOUNTS = {
 
 function userModal(u) {
   const isNew = !u
-  u = u || { id: '', role: 'dev', dm: true, commands: null, topics: [], name: '' }
+  // DM off for someone new: the DM allowlist also gets the Allow buttons (audit R-4).
+  u = u || { id: '', role: 'dev', dm: false, commands: null, topics: [], name: '' }
   const custom = u.role !== 'owner' && u.commands !== null
   const defaults = S.roleDefaults[u.role] ?? []
   const picked = custom ? u.commands : defaults
@@ -880,8 +881,12 @@ const ACTIONS = {
   },
 
   async approve(el) {
-    if (!(await confirmDialog({ title: 'อนุมัติการจับคู่?', text: `ให้ ${el.dataset.name} (รหัส ${el.dataset.code}) คุยกับบอตทาง DM ได้ ตรวจแล้วว่าตรงกับรหัสที่บอตส่งให้คนนั้น`, okLabel: 'อนุมัติ' }))) return
-    const r = await api('POST', `/api/pairing/${el.dataset.code}/approve`, {})
+    // The server writes this text from the real state: who it is, and that the DM allowlist gets
+    // the Allow/Deny buttons for the bot's tools when the approval mode asks (audit R-4).
+    const c = S.pending.find(p => p.code === el.dataset.code)?.confirm
+      ?? { title: 'อนุมัติการจับคู่?', text: `รหัส ${el.dataset.code}: คนนี้จะได้ปุ่มอนุมัติเครื่องมือเหมือน owner`, danger: true }
+    if (!(await confirmDialog({ title: c.title, text: `${c.text} · รหัส ${el.dataset.code}`, okLabel: 'อนุมัติ', danger: c.danger }))) return
+    const r = await api('POST', `/api/pairing/${el.dataset.code}/approve`, { role: 'viewer' })
     toast(r.owner ? 'อนุมัติแล้ว และตั้งเป็น owner คนแรก' : (S.status?.running ? 'อนุมัติแล้ว บอตจะส่งข้อความยืนยันให้คนนั้นภายในไม่กี่วินาที' : 'อนุมัติแล้ว บอตจะส่งข้อความยืนยันเมื่อบอตออนไลน์'), 'ok')
     await reload()
   },
