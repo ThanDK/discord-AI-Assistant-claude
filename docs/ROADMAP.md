@@ -31,15 +31,73 @@ The owner's `/code-review ultra` stays at 1.7 (v0.5 close), after 0.4 has pushed
 
 | # | Work | Notes |
 |---|---|---|
-| 2.1 | ADR-003 | Covers: the `memory` repo, the director ↔ worker channel (GitHub Issues / Discord channel per worker / tailnet), Claude account profiles, the MCP catalog |
-| 2.2 | `memory` repo | **Owner:** create a private repo + a fine-grained token for that repo only, entered through a local script. Guard allows `git push` only there; gitleaks in that repo |
-| 2.3 | Admin pages | Claude account, Director settings (new schema groups), MCP catalog, Workers |
-| 2.4 | Cost controls | C2/C3: caps, budgets, idle reset, after about a week of C1 data |
-| 2.5 | Adopt OpenClaw's ideas inside our stack ([research/openclaw.md](research/openclaw.md), owner: "หลักของเราคล้าย openclaw") | More chat apps through official channel plugins; scheduled jobs/reports; long-term memory in the `memory` repo; multi-agent routing (one session per worker); skills we write ourselves, never a marketplace. Not OpenClaw itself (subscription terms, skills supply chain) |
+| 2.1 | ADR-003 | **Key choices decided** ([ADR-003](ADR-003-director-workers-and-memory.md), owner 2026-11-04): tasks are GitHub Issues in `ThanDK/memory`; the dev picks a task up with a command in their own Claude Code (no auto-polling); results are committed to `memory` under `reports/<task>/`. Left to design here: Issue format and labels, the worker kit (`/director-inbox`), token scopes, guard rules |
+| 2.2 | `memory` repo | `ThanDK/memory` (private). **Owner (creator):** create the repo + a fine-grained token for that repo only, entered through a local script on the production PC. Build and test against a local bare repo; the repo name is a setting. Guard allows `git push` / `gh issue` only there; gitleaks in that repo |
+| 2.3 | Admin pages | Director activity (read-only), Claude account (**read-only first**: switching waits for official-docs verification and a real bot restart), Director settings (new schema groups), MCP catalog, Workers |
+| 2.4 | Cost controls | C2/C3: caps, budgets, idle reset. Build now with `budgets.enabled = false` (ADR-002 #2); the numbers are tuned after about a week of C1 data |
+| 2.5 | Adopt OpenClaw's ideas inside our stack ([research/openclaw.md](research/openclaw.md), owner: "หลักของเราคล้าย openclaw") | **v0.6 scope (owner 2026-11-04):** scheduled reports (built off; when on, they post to one owner-chosen channel, never DMs) and long-term memory in `ThanDK/memory`. Not in v0.6: other chat apps, multi-agent routing. Never OpenClaw itself or a skills marketplace |
 
 ## Stage 3: director commands (v0.7)
 
 `/progress-record`, `/progress-next`, `/conflicts`. Handoff and reports. Dispatch a dev's request to the right worker (Blender or code), get the results and images back to Discord and `memory`. The "Director activity" page.
+
+## Autonomous run (owner ANKIDUN, 2026-11-04)
+
+The owner lets the work run unattended on the dev PC, coordinated by one Claude session, aiming at Stage 2. Every session in this run follows these rules.
+
+**Order:** 1.1 → 1.2 → 1.3 → 1.4 → 1.5 → 2.1 → 2.2 → 2.3 → 2.5 → 2.4 → 1.6. Stage 3 is not part of this run.
+- One ROADMAP item per fresh session (token budget).
+- Sessions run one at a time, all on branch `claude/ankidun-v0.5`.
+
+**Each item:**
+1. Read HANDOFF, this file and the ADRs it touches.
+2. Write the feature's own tests.
+3. Run `scripts\ci\checks.ps1` and the staging suites once (HANDOFF §7).
+4. Commit on the branch.
+5. Update HANDOFF, PROGRESS and FEATURES.
+6. Report what was done and what was not verified.
+
+**What the dev PC can and cannot check:**
+- It has no production data and no bot token, so it never starts the bot.
+- A step that needs a real bot restart (the S3 hook change in 1.2, a real switch in 1.4, enabling C2 caps) is built and tested on staging only.
+- Such a step is added to the **production check list** below, for the creator to run once after merging.
+
+**Defaults the coordinator chose (reversible; the owner may change them):**
+
+| Item | Default |
+|---|---|
+| 1.1 | Release copies in `%USERPROFILE%\DiscordBotReleases\<commit>`, keeping the last 3. They are private by default, like `workspacesRoot` (audit C-1) |
+| 2.4 | Built with budgets off |
+| 1.6 | Runs once, last, over everything on the branch, because the single PR is the release step. LOW/INFO items and the artifact stay at that step |
+
+**Never during the run:**
+- push or open the PR
+- start or restart the bot, or send any DM or post
+- turn on anything that costs money
+- run `/code-review ultra`
+- use multi-agent reviews outside 1.6
+- add a dependency that does not fully pass HANDOFF rule 7. A dependency that passes is recorded in `docs/VERSIONS.md`.
+
+**Quota:**
+- The production bot shares this Max quota.
+- The coordinator checks usage before starting each item.
+- If the 5-hour window is above 80%, it waits for the reset.
+- At 60% of the weekly limit, it starts no new item.
+
+**A question only an owner can answer:**
+1. Take the safest reversible option.
+2. Record it under "Decisions to review" below.
+3. Go on to the next part. Do not stop the run.
+
+### Decisions to review (filled during the run)
+
+| When | Item | Question | What was chosen and why |
+|---|---|---|---|
+
+### Production check list (for the creator, after merging the PR)
+
+| Item | Check on the production PC |
+|---|---|
 
 ## Owner checklist (any time, the sooner the better)
 

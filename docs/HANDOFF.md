@@ -16,7 +16,7 @@
 | 7 | [review/v0.5-audit/REPORT.md](review/v0.5-audit/REPORT.md) | full audit 69 ข้อ แผนแก้ 4 กลุ่ม (กลุ่ม 1 เสร็จ ยกเว้น guard attack อิสระ) |
 | 8 | [DEVOPS.md](DEVOPS.md) | CI, scan, toolchain, Dependabot, pre-push hook, สิ่งที่ owner ตั้งบน GitHub |
 | 9 | [GAPS.md](GAPS.md) | สิ่งที่ยังขาด เรียงตามความสำคัญ |
-| 10 | [ADR-001](ADR-001-login-and-rework.md), [ADR-002](ADR-002-settings-schema-and-workspaces.md) | login + rework (อนุมัติ A) · schema + projector + botctl + workspace (อนุมัติทั้ง 6 ข้อ) |
+| 10 | [ADR-001](ADR-001-login-and-rework.md), [ADR-002](ADR-002-settings-schema-and-workspaces.md), [ADR-003](ADR-003-director-workers-and-memory.md) | login + rework (อนุมัติ A) · schema + projector + botctl + workspace (อนุมัติทั้ง 6 ข้อ) · director ↔ worker ผ่าน GitHub Issues ใน `ThanDK/memory` (ตัดสินหลักแล้ว 7 ข้อ) |
 | 11 | `docs/research/*.md` | ผลวิจัย setting เชิงลึก (§6 "ข้อเท็จจริงที่ยังใช้") |
 | 12 | [VERSIONS.md](VERSIONS.md) | ประวัติเวอร์ชัน (อ่านเฉพาะเมื่อต้องการ) |
 
@@ -258,6 +258,8 @@
 11. อนุมัติการรีสตาร์ตบอตเมื่อถึงขั้นที่ต้องใช้ (ROADMAP 1.2, 1.4) และ trust โฟลเดอร์ workspace ใหม่ (1.4)
 
 ## 6. งานค้างของ Claude: **ทำตาม [ROADMAP.md](ROADMAP.md)**
+
+> **รันอัตโนมัติบนเครื่อง dev (owner ANKIDUN, 2026-11-04):** ทำตามหัวข้อ "Autonomous run" ใน [ROADMAP.md](ROADMAP.md) ซึ่งกำหนดลำดับ 1.1 → 2.4 แล้ว 1.6, กฎที่ห้ามทำ, เพดานโควตา, วิธีจัดการคำถามที่ owner ต้องตอบ (เลือกทางที่ปลอดภัยและย้อนได้ แล้วจดไว้ แล้วทำต่อ) และ production check list · การตัดสินใจหลักของ Stage 2 อยู่ใน [ADR-003](ADR-003-director-workers-and-memory.md) แล้ว ไม่ต้องถามซ้ำ
 
 **ตำแหน่งตอนนี้:** Stage 0 · 0.1 เสร็จ (`331e9ef`) · **0.2 เสร็จ (`3f7ea79`, deploy แล้ว)** · 0.3 รอ owner ดู UI · 0.4 push แล้ว (GitHub มีถึง `5408433`, `e608f44` + `d47949d` push วันนี้) · **1.1 ส่วน log เสร็จ (devlog, deploy แล้ว)** ส่วนที่เหลือเรียงใหม่ (owner 2026-11-04): (1) production รันจาก release copy และ deploy ที่ copy ใหม่ไม่ขึ้นต้อง rollback กลับ copy เดิม (2) แก้ R-19 ให้ `settings-stop` หยุดเฉพาะ instance ที่ระบุ (pid file หรือ port ไม่ใช่ pattern ของ command line) (3) supervisor รีสตาร์ตเมื่อ crash (สำคัญน้อยสุด ยังไม่มีหลักฐาน crash) · เมื่อแอปดับครั้งหน้า ดูแท็บ devlog ระดับ warn ขึ้นไป: `app.previous-run` บอกว่าจบแบบไหน (`no-stop-event` = ถูกฆ่า/ไฟดับ, `killed` = settings-stop พร้อมผู้เรียก, `stopped` + เหตุผล) และ stderr ท้ายสุด · เดิม: Stage 1 เริ่มที่ **1.1** (แอปตัวจริงดับเอง 2 ครั้งวันนี้: 13:24 และอีกครั้งก่อน deploy `3f7ea79` ไม่มี log ให้หาสาเหตุ) · แต่ละ stage เริ่มใน session ใหม่ · **ผลตรวจการดับ (2026-11-04):** ไม่มีหลักฐาน crash น่าจะถูกหยุด (owner กดทดสอบเอง, deploy, R-19) พิสูจน์ย้อนหลังไม่ได้ · ตอนนี้ทุกการหยุดลง devlog (§10 ข้อ 2)
 
