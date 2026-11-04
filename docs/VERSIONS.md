@@ -9,7 +9,7 @@
 | v0.2.0 | 2026-11-03 | เข้าถึงจากทุกที่ (Cloudflare Quick Tunnel), login ด้วยลิงก์ใช้ครั้งเดียวทาง DM, บทบาท owner/dev/viewer, โหมดห้อง + /active, ล็อกความปลอดภัยของบอต | public 21/22, local 52/52 |
 | v0.3.0 | 2026-11-03 | HSTS, หมดอายุเมื่อไม่ใช้ 3 วัน, สวิตช์แจ้งเตือน DM, โหมดทดสอบ (staging), tunnel อยู่รอดเมื่อรีสตาร์ตแอป | staging 22/22, public 22/22, local 52/52 |
 | v0.4.0 | 2026-11-04 | ตรวจทั้งระบบ 2 รอบ (12 มุมมอง, ~130 ข้อ) แก้ guard, server, สคริปต์, UI และเพิ่มด่าน OTP อีเมลของ Cloudflare | guard 50/50, staging 22/22 + 45/51 (6 ข้อต้องใช้ token จริง), public 22/22, production API 52/52, deploy ไม่มี DM |
-| v0.5.0 (กำลังทำ) | 2026-11-04 | P1 Login with Discord (OAuth2 + PKCE) · P3 Tailscale Funnel บน listener แยก (เข้าได้เฉพาะ Discord) · เอกสารส่งต่อ + skill `project-handoff` · งานวิจัย setting 3 ชุด (`docs/research/`) · pre-code workspace (กฎโฟลเดอร์ใน app/guard/ps1, การ์ดอ่านอย่างเดียว) · ps1 ตรวจ permissionMode/model/effort ก่อนเริ่มบอต (ปิดช่อง bypass ที่พิมพ์มือ) · [ADR-002](ADR-002-settings-schema-and-workspaces.md) · **P2** route ทั้งหมดย้ายไป Hono 4.13.13 (zod 4.6.7 ติดตั้งพร้อมกัน) · **S1** schema เดียวของทุก setting (zod + meta), migration v1-v5, `GET /api/schema`, `GET/PATCH /api/settings`, endpoint เดิมสร้างบน service | guard 50/50, staging 22/22, oauth 11/11, funnel 17/17, API staging 50/51 (เดิม 45/51; ดู P2), http 35/35, settings-api 24/24, bun test 81/81, deploy ไม่มี DM (3 ครั้ง) |
+| v0.5.0 (กำลังทำ) | 2026-11-04 | P1 Login with Discord (OAuth2 + PKCE) · P3 Tailscale Funnel บน listener แยก (เข้าได้เฉพาะ Discord) · เอกสารส่งต่อ + skill `project-handoff` · งานวิจัย setting 3 ชุด (`docs/research/`) · pre-code workspace (กฎโฟลเดอร์ใน app/guard/ps1, การ์ดอ่านอย่างเดียว) · ps1 ตรวจ permissionMode/model/effort ก่อนเริ่มบอต (ปิดช่อง bypass ที่พิมพ์มือ) · [ADR-002](ADR-002-settings-schema-and-workspaces.md) · **P2** route ทั้งหมดย้ายไป Hono 4.13.13 (zod 4.6.7 ติดตั้งพร้อมกัน) · **S1** schema เดียวของทุก setting (zod + meta), migration v1-v5, `GET /api/schema`, `GET/PATCH /api/settings`, endpoint เดิมสร้างบน service | guard 50/50, staging 22/22, oauth 11/11, funnel 17/17, API staging 50/51 (เดิม 45/51; ดู P2), http 49/49, settings-api 24/24, bun test 85/85, deploy ไม่มี DM (4 ครั้ง) |
 
 ## Dependency ที่ตรวจแล้ว (settings-app)
 
@@ -18,7 +18,7 @@
 | package | เวอร์ชัน | ออกเมื่อ (อายุตอนติดตั้ง) | ต้นทาง / ผู้ดูแล | OSV (2026-11-04) | dependency | integrity ใน bun.lock = registry | เหตุผลที่เลือกเวอร์ชันนี้ |
 |---|---|---|---|---|---|---|---|
 | `oauth4webapi` | 3.8.8 | ตรวจตอน P1 (`39a371a`) | github.com/panva/oauth4webapi | สะอาด (ตอน P1) | ไม่มี | ใช่ | Arctic เลิกพัฒนา |
-| `hono` | **4.13.13** | 2026-10-04 (31 วัน) | github.com/honojs/hono · npm `yusukebe` · MIT | ไม่มีช่องโหว่ที่กระทบ (advisory ล่าสุด GHSA-5r4p-p66f-jhc7 serveStatic decode ซ้ำ แก้ใน 4.13.11) | ไม่มี | ใช่ (`sha512-CQ46U0Zk…`) · มี npm provenance | 4.13.14-4.13.16 ออก 2026-10-25 ถึง 11-01 (ไม่ถึง 14 วัน) และไม่มี advisory ที่ต้องรีบตาม |
+| `hono` | ~~4.13.13~~ → **4.13.16** (`d00946a`) | 2026-11-01 (3 วัน) **ข้อยกเว้น security fix** | github.com/honojs/hono · เผยแพร่โดย GitHub Actions · MIT | OSV ว่างทั้งสองเวอร์ชัน **แต่ OSV ตามไม่ทัน**: ต้นทางประกาศ 5 advisory วันที่ 2026-11-01 ที่ 4.13.13 โดน (audit F-2) ตัวที่กระทบแอปนี้ GHSA-h7mg-cq63-vhpq: path ที่มี `%0A` ทำให้ middleware `*` ไม่ทำงาน **ทดลองซ้ำบน staging ก่อนอัปเกรดแล้วเป็นจริง** (Host allowlist + header หาย) และหลังอัปเกรดปิดแล้วทั้ง staging และ production | ไม่มี | ใช่ (`sha512-AOLOEhvr…`) · มี attestation | 4.13.13 เดิมเลือกตามกฎ 14 วัน + OSV เท่านั้น จึงพลาด → กฎตรวจ dependency เพิ่มขั้น "อ่าน Security advisories ของ repo ต้นทาง + release notes ตั้งแต่เวอร์ชันที่ pin" |
 | `zod` | **4.6.7** | 2026-10-12 (23 วัน) | github.com/colinhacks/zod · npm `colinhacks` · MIT | สะอาด | ไม่มี | ใช่ (`sha512-g8W2D2kU…`) · มี npm provenance | ล่าสุดที่อายุถึง 14 วัน |
 
 **ส่วนของ Hono ที่ใช้และไม่ใช้ (ตรวจจากซอร์สที่ติดตั้งแล้ว ไม่ใช่จากความจำ)**
@@ -62,6 +62,22 @@
   - `bun test ./tests/settings/` **81/81**: schema-lint (ชื่อ/คำอธิบายไทย, กลุ่ม, risk, restart, store, ป้ายของทุก enum, ข้อความยืนยันของค่าเสี่ยง, default parse ผ่าน, `x-*` รอด `toJSONSchema`), default = ค่าเดิมทุกตัว, migration fixture v1-v5 (idempotent, ใหม่กว่าไม่แตะ, key ที่ไม่รู้จักอยู่ครบ, backup), service (เขียนเฉพาะ key ที่เปลี่ยน, ชนกัน 409, 428/ยืนยัน, critical เฉพาะคอมนี้, ค่าล็อก 403, `__proto__`, ไฟล์ใหม่กว่า, ลำดับ key)
   - `tests/settings-api-test.ps1` **24/24** บน staging: สำเนา config จริง migrate เป็น v5 + backup ตรงไฟล์เดิม + key เดิมครบ 16 ตัว, schema/settings/PATCH ผ่าน HTTP รวม 409/428/400/403/CSRF/401 และคืนค่าทุกอย่าง
 - **ยังไม่ได้ทำใน S1 (ดู HANDOFF §6)**: หน้าเว็บยังใช้การ์ดเดิม (S2), เวลาตรวจ tunnel/backoff, port (ล็อกจนถึง S3), อายุเก็บ log (รอ owner ตัดสินใจ ADR-002 ข้อ 3)
+
+### แก้ตาม audit v0.5 ในโค้ดที่ P2/S1 แตะ (`d00946a`)
+
+ที่มา: `docs/review/v0.5-audit/` (session อื่น, snapshot `fba9d88`) · ตรวจซ้ำกับโค้ดปัจจุบันก่อนแก้ทุกข้อ
+
+| ข้อ | แก้อย่างไร | ทดสอบ |
+|---|---|---|
+| F-2 Hono ต่ำกว่า security release | 4.13.16 (ข้อยกเว้น security fix) | http-test: `%0A` 3 path ยังมี header + Host check (ก่อนอัปเกรดตก) |
+| A-2 JSON เสีย → `{}` → ค่ากลับเป็น default | body ที่มีแต่ไม่ใช่ JSON object = 400 ก่อนถึง handler · ไม่มี body = `{}` เหมือนเดิม | http-test 8 ข้อ: hooks/permissions/delivery/oauth/auth ได้ 400 และไฟล์ไม่เปลี่ยน |
+| E-4 `listen.json` เสีย → แอปเริ่มไม่ได้ | อ่านแบบไม่ล้ม + ไม่รู้ว่ามี window = ใช้ `mention` · runner ไม่อ่านไฟล์อื่นถ้าเป็น v5 แล้ว | bun: ไฟล์ขยะ → runner ไม่ throw, โหมด `mention` |
+| E-5 DM แจ้งเตือนมี token + ลิงก์ localhost | ไม่มี token ในการแจ้งเตือนเลย ชี้ Funnel (ถ้า tailscale เปิดให้แอปนี้จริง) / Cloudflare / "บนคอมนี้" (`lib/notices.ts`) | bun: ทุกชนิด × ทุกทางเข้า ไม่มี `/auth/link`, `t=`, localhost |
+| E-8 Funnel ไม่ตรวจผลจริง / เครื่องเปลี่ยนชื่อ | ตรวจสถานะหลังสั่ง (502 ถ้าไม่ตรง), ชื่อเปลี่ยน = ถามยืนยันก่อนเปลี่ยน `oauthBaseUrl`, status ไม่ใช่ JSON = 502 อ่านได้ · `Stop-Funnel` แจ้งเมื่อ 443 เป็นของคนอื่น | **ยังไม่ได้ทดสอบอัตโนมัติ** (ต้องเปลี่ยนสถานะ tailnet) |
+| ตรวจสิทธิ์ก่อน `Start-Funnel` (HANDOFF §6A) | `funnel-status` มี `capFunnel/capHttps/port443/cert` · ขาดอะไร throw พร้อมบอกว่าต้องเปิดตรงไหน | อ่านค่าจริงแล้ว = true ทั้งหมด · ทางที่ throw **ยังไม่ได้ทดสอบ** |
+| E-2/E-3 ตรวจ regex ข้ามได้ | regex ชุดย่อยที่ปลอดภัยโดยโครงสร้าง (ตัวอักษรตายตัว, `^ $ \b \s`, `?` หลังตัวเดียว, `|`, `(?:)` ชั้นเดียว, ทุกทางเลือก ≥3 ตัว) · ค่าที่พิมพ์มือในไฟล์ที่ผิดกฎไม่ถูกส่งเข้า plugin | bun: ทุกแถวในตาราง audit ถูกปฏิเสธ, รูปแบบปกติผ่าน |
+
+ผลรวม: bun 85/85, http 49/49, staging 22/22, oauth 11/11, funnel 17/17, settings-api 24/24, API 50/51, guard 50/50, restart-check True ทุกบรรทัด
 
 ## v0.4.0 — ตรวจทั้งระบบและอุดช่องโหว่
 

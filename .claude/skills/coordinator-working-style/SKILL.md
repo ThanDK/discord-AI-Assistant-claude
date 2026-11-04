@@ -36,6 +36,7 @@ description: How to work on the Discord coordinator bot project (C:\Discord Proj
 - **Dependencies are a supply chain, so check them.**
   - Confirm the official repo and package name. Look-alikes exist: the real package is `graphifyy`, not `graphify`.
   - Check advisories on OSV (`api.osv.dev`). Prefer a release at least 14 days old unless a security fix needs a newer one.
+  - **Also read the upstream repo's Security advisories page and the release notes since the pinned version.** OSV can lag by days: Hono 4.13.13 was "OSV clean" while the repo had already published fixes in 4.13.16 (2026-11-04).
   - Pin the exact version and keep a lockfile. Install isolated (venv, project `package.json`).
   - Audit after installing (`pip-audit`, OSV), then record what was chosen and why.
 - **Secrets never pass through the conversation.**

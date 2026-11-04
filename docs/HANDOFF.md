@@ -1,4 +1,4 @@
-# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-04, หลัง ADR-002 `fba9d88` + P2 `1403354` + S1 `05207ac` + body limit `dc0ea82` — ดู `git log -6`)
+# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-04, หลัง ADR-002 `fba9d88` + P2 `1403354` + S1 `05207ac` + body limit `dc0ea82` + แก้ตาม audit `d00946a` — ดู `git log -8`)
 
 > **ถ้าคุณคือ Claude ที่เพิ่งเริ่ม session ใหม่ในโปรเจกต์นี้ ให้อ่านไฟล์นี้ก่อน** แล้วทำตาม skill `project-handoff` (โหลดเองอัตโนมัติ)
 > ไฟล์นี้คือ "สมองที่ส่งต่อ" ของโปรเจกต์ ทุก session ต้องอัปเดตก่อนจบงานหรือก่อน context เต็ม
@@ -26,10 +26,10 @@
 - **บอต Discord ชื่อ ClaudeAI** = Claude Code session ที่รันผ่าน plugin ทางการ `discord@claude-plugins-official` v0.0.4
   - client `1567009135143420087`
   - เซิร์ฟเวอร์ IT LEARNING `1269292306285203537`
-- **owner** = ผู้ใช้คนนี้ (Thanadon, Discord `667670291333382145` "Muedutun") และ `300861432600330240`
+- **owner** = `300861432600330240` (ณ 2026-11-04) · `667670291333382145` "Muedutun" เป็นบัญชีทดสอบ owner ลบเองแล้ว (03:18Z ตั้งใจ)
 - **ANKIDUN** `421631328803356672`
-  - เป็น viewer ที่ยังเปิด DM ไว้
-  - **owner ตัดสินใจแล้วว่าคงไว้** ("เป็นเพื่อนไว้ใจกัน ปลอดภัย") อย่าถามซ้ำ
+  - เดิมเป็น viewer ที่เปิด DM ไว้ (**owner ตัดสินใจแล้วว่าคงไว้** "เป็นเพื่อนไว้ใจกัน ปลอดภัย" อย่าถามเรื่อง DM ซ้ำ)
+  - **ณ 2026-11-04 อยู่ใน `owners` ของ `bot.config.json`** ซึ่งขัดกับข้อมูลว่าเหลือ owner คนเดียว → รอ owner ยืนยัน (§5)
 - **แอปตั้งค่า** (`settings-app/`)
   - Bun + SPA ภาษาไทย สำหรับ owner เท่านั้น
   - คุมบอต สิทธิ์ ห้อง ผู้ใช้ tunnel และ login
@@ -172,12 +172,13 @@
 | บอต | **ปิดอยู่** (owner เปิดเองจากแอปหรือ `start-bot.cmd`; การเปิดจะส่ง DM "ออนไลน์") |
 | แอปตั้งค่า | รันอยู่ที่ 7878 + 7879 (deploy `dc0ea82` = P2 Hono + S1 schema แล้ว, `restart-check` True ทุกบรรทัด ไม่มี DM) |
 | `bot.config.json` | **layout v5** (`$schemaVersion: 5`, `workspaces.coordinator` home `bot`, `activeWorkspace`) migrate ตอน deploy S1 · ไฟล์เดิมสำรองที่ `.local/backups/bot.config.2026-11-04T04-12-20-197Z.v4.json` · key เดิมครบทุกตัว |
-| owners (ตาม config ณ 2026-11-04) | `300861432600330240` และ `421631328803356672` (ANKIDUN) · **`667670291333382145` (Muedutun) ไม่อยู่ในรายชื่อ owner** ต่างจากที่บันทึกไว้ก่อนหน้า ไม่ได้แตะ (ข้อมูลของ owner) แจ้ง owner แล้ว |
-| model / effort (config) | **opus** / medium (owner ตั้งเอง) |
-| Cloudflare tunnel | **ปิดอยู่** (`remoteAccess: false`, ไม่มี cloudflared) |
+| owners (ตาม config ณ 2026-11-04) | `bot.config.json` มี `300861432600330240` และ `421631328803356672` (ANKIDUN) · owner ลบ `667670291333382145` เอง 03:18Z (บัญชีทดสอบ ตั้งใจ) · coordinator session บอกว่า "owner เหลือคนเดียวคือ `300861432600330240`" **ซึ่งไม่ตรงกับไฟล์** (ANKIDUN อยู่ใน `owners`) ไม่ได้แตะ ให้ owner ยืนยัน |
+| model / effort (config) | **opus** / medium (owner ตั้งเอง 03:38Z) |
+| Cloudflare tunnel | **ปิดอยู่** (owner ปิด 03:27Z, `remoteAccess: false`, ไม่มี cloudflared) |
+| Funnel จากข้างนอก | login ผ่าน Funnel ได้จริงแล้ว 03:29Z (IPv6) และ 03:38Z (มือถือ IPv4) admin log บันทึก IP จริงของ client (ตอบคำถาม §10.2 แล้ว: Tailscale ใส่ `X-Forwarded-For`) |
 | Tailscale | 1.104.5 ชื่อเครื่อง `sonyae.tail90a0b5.ts.net` (100.66.142.88) · **Funnel เปิดแล้ว** (2026-11-04 03:23Z, 443 → 127.0.0.1:7879, `oauthBaseUrl` ตั้งให้อัตโนมัติ) · ยังไม่มี login ผ่าน Funnel ใน admin log ณ ตอนบันทึก |
 | Login with Discord | **ใช้ได้จริงแล้ว** ทั้งการแลก code กับ Discord จริงบน localhost (admin log 03:11Z, 03:18Z) และ secret ที่ตั้งแล้ว |
-| DM แจ้งเตือน "ออนไลน์" | ยังส่งลิงก์ใช้ครั้งเดียวผ่าน `publicOrigin()` (Cloudflare) ถ้าปิด Cloudflare จะกลายเป็น localhost · **ต้องเปลี่ยนให้ชี้ไปที่ Funnel URL โดยไม่มี token** ก่อนปิด Cloudflare (ลิงก์ DM ใช้บน Funnel ไม่ได้อยู่แล้ว) |
+| DM แจ้งเตือน "ออนไลน์"/"owner ใหม่" | **ไม่มี token แล้ว** (`d00946a`): ชี้ `https://sonyae.tail90a0b5.ts.net/` + "เข้าสู่ระบบด้วย Discord" เมื่อ tailscale เปิด Funnel ให้แอปนี้จริง, ไม่อย่างนั้นชี้ Cloudflare หรือบอกให้เปิดบนคอม (`lib/notices.ts`) |
 | คำเรียกบอต | Claude, Sensei, นาย (owner ขอคง "นาย" ไว้) |
 | DM policy | pairing (owner `300861432600330240` ตั้ง) |
 | Graphify | 0.9.93 ใน `%USERPROFILE%\.venvs\graphify` (pip 26.2, pip-audit ผ่าน) ผลอยู่ใน `graphify-out/` (ignore) |
@@ -187,6 +188,7 @@
 
 | commit | งาน |
 |---|---|
+| `d00946a` | แก้ตาม audit ในโค้ดที่ P2/S1 แตะ: Hono 4.13.16 (security), body เสีย = 400, `listen.json` เสียไม่ล้ม, แจ้งเตือนไม่มี token, Funnel ตรวจผล/ชื่อเครื่อง/สิทธิ์, regex ชุดย่อยที่ปลอดภัย |
 | `dc0ea82` | body limit: Hono ตอบ 413 JSON ที่ 64 KiB, Bun เป็นเพดาน 128 KiB (ไม่มี error 500 ใน log อีก) |
 | `05207ac` | **S1** schema เดียว + migration v1-v5 + `GET /api/schema`, `GET/PATCH /api/settings` + endpoint เดิมบน service + bun test 81 ข้อ |
 | `1403354` | **P2** route ทั้งหมดไป Hono 4.13.13 (zod 4.6.7 pin) + `tests/http-test.ps1` + ps1 ติดตั้งตาม lockfile |
@@ -204,14 +206,14 @@
 
 1. **ตัดสินใจ 6 ข้อใน [ADR-002](ADR-002-settings-schema-and-workspaces.md#สิ่งที่-owner-ต้องตัดสินใจ)** (ไม่บล็อก S2; ต้องตอบก่อนเฟสที่ระบุในตาราง)
    - `workspacesRoot` (ก่อน W1) · ค่า budget (ก่อน C3) · อายุเก็บ audit log (แนะนำ 90 วัน) · ย้าย coordinator ออกจาก repo (ก่อน W2) · Blender MCP (W2) · idle-reset (C3)
-2. **ตรวจรายชื่อ owner** ในหน้า ผู้ใช้: ตอนนี้เป็น `300861432600330240` + `421631328803356672` (ANKIDUN) และ `667670291333382145` ไม่ได้เป็น owner · ถ้าตั้งใจไว้แล้วไม่ต้องทำอะไร
+2. **ยืนยันว่า ANKIDUN (`421631328803356672`) ควรเป็น owner** — ไฟล์ config มีชื่ออยู่ใน `owners` แต่ข้อมูลจาก coordinator session บอกว่าเหลือ owner คนเดียว · owner ได้ DM แจ้งเตือนและกดอนุมัติเครื่องมือได้ · การลบ `667670291333382145` เป็นความตั้งใจแล้ว (บัญชีทดสอบ)
 3. (ค้างจาก GAPS) ตั้งเพดาน extra usage = 0 ที่ claude.ai → Settings → Usage
 
 ## 6. งานค้างของ Claude (เรียงตามลำดับที่ควรทำ)
 
 ### 0. ถัดไปทันที (หลัง S1, 2026-11-04)
 
-**เสร็จแล้วในรอบนี้:** ADR-002 · P2 (Hono) · S1 (schema + migration + API) · deploy 3 ครั้งไม่มี DM · รายละเอียด: [VERSIONS.md](VERSIONS.md) หัวข้อ P2/S1
+**เสร็จแล้วในรอบนี้:** ADR-002 · P2 (Hono, ตอนนี้ 4.13.16) · S1 (schema + migration + API) · แก้ตาม audit ในโค้ดที่แตะ (`d00946a`) · deploy 4 ครั้งไม่มี DM · รายละเอียด: [VERSIONS.md](VERSIONS.md) หัวข้อ P2/S1/"แก้ตาม audit v0.5"
 
 1. **S2 หน้าเว็บจาก schema** (ไม่ต้องรีสตาร์ตบอต)
    - แยก `public/app.js` เป็น ES modules (`public/js/core/{html,api,store}.js`, `public/js/forms/{render,widgets/*}.js`, `public/js/pages/*.js`) ไม่ต้อง build (CSP `script-src 'self'` ใช้ได้)
@@ -223,9 +225,16 @@
    - endpoint เดิมเลิกใช้ได้เมื่อหน้าเว็บย้ายครบ (ลบใน S3 หรือหลังจากนั้น พร้อมแก้ `local-api-test.ps1`)
    - ทดสอบ: API + ตรวจด้วยมือบน staging (บันทึกว่าไม่ได้ทำอัตโนมัติ)
 2. **ตรวจ `onFailure: "block"`** (ข้อ B.1 ด้านล่าง) ยังไม่ได้ทำ
-3. **ประสานกับ audit v0.5:** มี session อื่นเขียน `docs/review/v0.5-audit/{A..F}-*.md` (ยังไม่ commit, ไม่ใช่ของ session นี้) อ้าง snapshot `fba9d88` = **ก่อน P2** เลขบรรทัดใน `server.ts` จึงเลื่อนแล้ว
-   - P2 ปิดบางส่วนไปแล้ว: A-7 (COOP/CORP มาจาก `secureHeaders`), C-10 (เฉพาะ `bun install` ใน `Start-SettingsApp`)
-   - A-2 (JSON เสีย → `{}` → ค่ากลับเป็น default): endpoint เดิมยังเป็นแบบนั้นโดยตั้งใจ (P2 = 1:1) แต่ `PATCH /api/settings` ไม่โดน (body เสีย = 400)
+3. **audit v0.5** (`docs/review/v0.5-audit/`, session อื่น, snapshot `fba9d88` = ก่อน P2 เลขบรรทัดใน `server.ts` เลื่อนแล้ว; `REPORT.md` ยังไม่มี ณ ตอนบันทึก)
+   - **แก้แล้วใน `d00946a`** (ตาราง: VERSIONS.md "แก้ตาม audit v0.5"): F-2, A-2 (ส่วน JSON เสีย), E-4, E-5, E-8, pre-check สิทธิ์ของ `Start-Funnel`, E-2/E-3 · ก่อนหน้า: A-7 บางส่วน (COOP/CORP), C-10 (เฉพาะ `bun install`), D-20 (`__proto__`)
+   - **ยกไปทำต่อ (อยู่ในหรือติดกับโค้ดที่ P2/S1 แตะ เรียงตามความสำคัญ)**
+     1. **A-1 (medium):** map `pending` ของ OAuth ใน `oauth.ts` ร่วมกันทุก client (เต็มที่ 200) → คนนอก ~10 IP ล็อกการ login ผ่าน Funnel ได้ ซึ่งตอนนี้เป็นทางเข้าเดียวจากข้างนอก · ทางแก้ที่ audit เสนอ: transaction แบบ stateless ใน cookie `oauth_tx` (seal ด้วย AES-GCM)
+     2. **A-2 ส่วนที่สอง:** PUT ของการ์ดเดิมยังตีความ "ไม่มีช่อง" = "กลับค่าเริ่มต้น" (เช่น `PUT /api/permissions {}`) → หายไปเองเมื่อ S2 ย้ายหน้าเว็บไป `PATCH /api/settings`
+     3. **E-15:** endpoint เดิมข้าม risk gate (`gate: false`) ค่าแพงจึงยืนยันแค่ในหน้าเว็บ → หายเมื่อ S2 ใช้ `PATCH`
+     4. **E-5 ข้อ 5 (PLAUSIBLE):** ตอนบอตเริ่มพร้อมแอป แจ้งเตือนอาจออกก่อน tunnel ถูก adopt (Cloudflare ปิดอยู่ จึงยังไม่กระทบ)
+     5. **D-12/D-13 (UI):** หัว dialog ของ `PUT /api/funnel` ที่ตอบ 409 เป็น "ปิด Tailscale Funnel?" เสมอ แม้เป็นกรณีชื่อเครื่องเปลี่ยน → S2
+     6. A-4 (rate limit ต่อ IPv6 /128, map ไม่จำกัด), A-6, A-8, A-9, A-12, E-16, C-7 (timeout ของ `runScript` ฆ่าแค่ powershell), C-8, F-3 (เทสต์ OAuth ผ่านแม้ตัดการตรวจ state/iss ออก), F-8 (เทสต์ไม่คืน exit code) — อ่านรายละเอียดในไฟล์ของแต่ละมุม
+   - ข้ออื่น (guard B-*, ps1 C-* ส่วนใหญ่, frontend D-*, F-1/F-4/F-5/F-6) เป็นของ coordinator/audit ตัดสินใจ
 
 **วิธีเพิ่ม setting ใหม่ (S1 ขึ้นไป):** เพิ่ม 1 entry ใน `lib/settings/schema/<กลุ่ม>.ts` = zod type + `.default()` + `.meta(m({...}))` **เป็นตัวสุดท้ายเสมอ** (ไม่อย่างนั้น `leaves.ts` throw ตอนโหลด) → `bun test ./tests/settings/` (schema-lint บังคับชื่อไทย, risk, restart, store, ป้ายของทุก enum, ข้อความยืนยันของค่า high) → ถ้าเป็นค่าใหม่ในไฟล์ ไม่ต้องเขียน migration (ค่าที่ไม่อยู่ในไฟล์ = default) · ถ้าเปลี่ยนโครงสร้างไฟล์ เพิ่มขั้นใน `migrations.ts` + เพิ่ม `SCHEMA_VERSION` + fixture
 - `legacy: true` = ps1 อ่าน key นี้ ห้ามลบออกจากไฟล์ · `emptyUnset` = `''` แปลว่าลบ key · `tightenOnly` = max คือค่าเดิม · `locked` = แสดงอย่างเดียว
@@ -237,7 +246,7 @@
   - IP ที่บันทึกต้องเป็น IP จริงของมือถือ ไม่ใช่ `funnel`
   - ถ้าได้ `funnel` แปลว่า Tailscale ไม่ใส่ `X-Forwarded-For` ต้องหาต้นเหตุก่อนแก้
 - `tests\public-test.ps1 -Base https://sonyae.tail90a0b5.ts.net` อาจต้องปรับ เพราะ Funnel ไม่มี DM-link
-- **ปรับปุ่ม "เปิด Funnel" ให้ตรวจสิทธิ์ก่อนสั่ง** (ยังไม่ได้ทำ)
+- **ปรับปุ่ม "เปิด Funnel" ให้ตรวจสิทธิ์ก่อนสั่ง** — **ทำแล้ว** (`d00946a`: `funnel-status` มี `capFunnel/capHttps/port443/cert`, `Start-Funnel` throw พร้อมบอกว่าต้องเปิดอะไร; ทางที่ throw ยังไม่ได้ทดสอบกับ tailnet ที่ขาดสิทธิ์จริง)
   - ถ้าไม่ตรวจ `tailscale funnel` อาจพิมพ์ลิงก์ขอสิทธิ์แล้วรอจน script timeout 60 วินาที
   - **ชื่อสิทธิ์จริงที่ยืนยันแล้ว (2026-11-04):** ตรวจจาก `tailscale status --json`
     - `Self.CapMap` ต้องมี `funnel` และ `https`
@@ -400,7 +409,7 @@ owner อยากสลับ session หลักของบอตระห�
 
 ```powershell
 bun tests/guard-test.ts                 # 50/50
-bun test ./tests/settings/              # 81/81 (schema-lint, defaults, migration, service) บนโฟลเดอร์ชั่วคราว ไม่แตะไฟล์จริง
+bun test ./tests/settings/              # 85/85 (schema-lint, defaults, migration, service, notices) บนโฟลเดอร์ชั่วคราว ไม่แตะไฟล์จริง
 tests\staging.ps1 setup                 # คัดลอกข้อมูลไป tests/staging (ไม่มี token/key/sessions)
 tests\staging.ps1 start                 # staging บน 7979 (+ public 7980), SETTINGS_SAFE=1
 tests\settings-api-test.ps1             # 24/24 (รันก่อนชุดอื่น: ตรวจ migration ของสำเนาจริง)
@@ -408,7 +417,7 @@ tests\staging-test.ps1                  # 22/22
 tests\oauth-test.ps1                    # 11/11
 tests\funnel-test.ps1                   # 17/17
 tests\local-api-test.ps1                # 50/51 บน staging (ข้อ lookup owner ต้องใช้ token บอตจริง = ปกติ)
-tests\http-test.ps1                     # 35/35 (header, ลำดับ 401/403/404, body limit, prototype key)
+tests\http-test.ps1                     # 49/49 (header, %0A, ลำดับ 401/403/404, body limit, body เสีย, prototype key)
 tests\staging.ps1 stop                  # ต้องหยุดก่อน deploy: staging ใช้ path server.ts เดียวกับของจริง
 tests\restart-check.ps1                 # deploy: รีสตาร์ตแอปจริง, ต้องได้ True ทุกบรรทัด, ไม่มี DM (ตรวจ Cloudflare/Funnel ตามที่เปิดอยู่)
 ```
@@ -459,6 +468,8 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 | `bun test` หา `zod` ไม่เจอ | `tests/` ไม่มี `node_modules` (dependency อยู่ใน `settings-app/`) | ไฟล์เทสต์ห้าม import package เอง import ผ่านโมดูลของแอป · บรรทัดแรกต้องเป็น `import './setup'` เพื่อชี้ path ไปโฟลเดอร์ชั่วคราวก่อนโหลด `store.ts` |
 | นับ owner ผิด (บอกว่ามี 1 คน ที่จริง 2) | PS 5.1: `$arr \| ConvertTo-Json` ส่งทีละตัวใน pipeline แล้ว `-f` ใช้ตัวแรก | นับด้วย `@($x).Count` และแสดงด้วย `@($x) -join ', '` |
 | ข้อความ `·` ใน .ps1 กลายเป็น `ﾂｷ` | PS 5.1 อ่าน .ps1 เป็น ANSI | ใช้ ASCII ใน .ps1 เท่านั้น (ไทยสร้างจาก char code) |
+| dependency "OSV สะอาด" แต่มีช่องโหว่ (Hono 4.13.13, 2026-11-04) | OSV ตาม advisory ของ repo ต้นทางไม่ทันหลายวัน | อ่าน Security advisories ของ repo + release notes ตั้งแต่เวอร์ชันที่ pin ทุกครั้ง (เพิ่มในกฎของ skill working-style แล้ว) · GitHub API แบบไม่ login โดน rate limit ง่าย และเครื่องนี้ไม่มี `gh` → ยืนยันด้วยการทดลองซ้ำบน staging ได้ |
+| `api.github.com` ตอบ 403 rate limit | session อื่นใช้โควตา 60 ครั้ง/ชม. ของ IP เดียวกันไปแล้ว | อย่าวนยิงซ้ำ ใช้หน้าเว็บ (browser/web-fetch) หรือหลักฐานจากการทดลอง |
 
 ## 10. คำถามที่ยังไม่ได้ตรวจ (อย่าเดา ตรวจจากเอกสารทางการ)
 
