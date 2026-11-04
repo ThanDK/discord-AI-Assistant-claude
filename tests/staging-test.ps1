@@ -26,6 +26,9 @@ $prodTunnelBefore = @(Get-CimInstance Win32_Process -Filter "Name='cloudflared.e
 
 Check 'login to staging' ((Login) -eq 200) 'key from staging copy'
 $st = (Req GET '/api/state').Json
+# The copy mirrors production, where remote access may be off; the tunnel checks below need it
+# on. In safe mode that only edits the copy and never starts cloudflared.
+if (-not $st.config.remoteAccess) { [void](Req PUT '/api/remote' @{ enabled = $true }); $st = (Req GET '/api/state').Json }
 Check 'state says safe mode' ($st.safe -eq $true) "safe=$($st.safe)"
 Check 'notify defaults all on' ($st.notify.online -and $st.notify.offline -and $st.notify.url) ($st.notify | ConvertTo-Json -Compress)
 Check 'safe mode never opens a tunnel' ($st.remote.status -eq 'error' -and $st.remote.error -match '^\S') "status=$($st.remote.status)"

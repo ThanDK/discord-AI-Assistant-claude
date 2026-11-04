@@ -1,13 +1,21 @@
-# Restart the production settings app once and prove the tunnel (and its URL) survived without a DM.
+# Restart the production settings app once and prove nothing reached Discord and every public door
+# that was open survived: the Cloudflare tunnel (same process, same URL) when remote access is on,
+# and the Tailscale Funnel door (https://<pc>.<tailnet>.ts.net -> public listener) when it is on.
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 $s = Split-Path $PSCommandPath
 $p = 'C:\Discord Project'
 function Tunnels { @(Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" | ForEach-Object ProcessId) -join ',' }
 function LastDm($id) { (& bun "$s\dm-peek.ts" $id 1 | Select-Object -Last 1) }
-$owners = @((Get-Content "$p\bot.config.json" -Raw -Encoding UTF8 | ConvertFrom-Json).owners)
-$before = @{ tunnels = Tunnels; notified = Get-Content "$p\.local\tunnel-notified.json" -Raw; record = Get-Content "$p\.local\tunnel.json" -Raw }
+function ReadIf($f) { if (Test-Path $f) { [IO.File]::ReadAllText($f) } else { $null } }
+function FunnelStatus { (& "$p\discord-bot.ps1" funnel-status | Out-String) | ConvertFrom-Json }
+$cfg = Get-Content "$p\bot.config.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+$owners = @($cfg.owners)
+$remoteOn = $cfg.remoteAccess -eq $true
+$funnel = FunnelStatus
+$funnelOn = $funnel.public -eq $true -and $funnel.ours -eq $true
+$before = @{ tunnels = Tunnels; notified = ReadIf "$p\.local\tunnel-notified.json"; record = ReadIf "$p\.local\tunnel.json"; funnel = $funnel | ConvertTo-Json -Compress }
 $dmBefore = @{}; foreach ($o in $owners) { $dmBefore[$o] = LastDm $o }
-$url = ($before.notified | ConvertFrom-Json).url
+$url = if ($before.notified) { ($before.notified | ConvertFrom-Json).url } else { $null }
 
 & "$p\discord-bot.ps1" settings-stop
 # settings-start, not boot: boot would also start the bot when autoStartBot is on (and DM owners).
@@ -22,27 +30,37 @@ function Send($method, $uri, $body, $cookie) {
   if ($body) { $m.Content = New-Object System.Net.Http.StringContent($body, [Text.Encoding]::UTF8, 'application/json') }
   $client.SendAsync($m).GetAwaiter().GetResult()
 }
+$health = Send GET 'http://127.0.0.1:7878/health' $null $null
 $key = (Get-Content "$p\.local\settings.key" -Raw).Trim()
 $login = Send POST 'http://127.0.0.1:7878/auth/key' (@{ key = $key } | ConvertTo-Json -Compress) $null
 $cookie = (($login.Headers.GetValues('Set-Cookie') | Select-Object -First 1) -split ';')[0]
 $remote = $null
 for ($i = 0; $i -lt 20; $i++) {
   $remote = ((Send GET 'http://127.0.0.1:7878/api/state' $null $cookie).Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json).remote
-  if ($remote.status -eq 'on') { break }
+  if (-not $remoteOn -or $remote.status -eq 'on') { break }
   Start-Sleep -Seconds 2
 }
 [void](Send POST 'http://127.0.0.1:7878/auth/logout' '{}' $cookie)
-$public = Send GET "$url/health" $null $null
+$checks = [ordered]@{ 'app answers on this PC' = [int]$health.StatusCode -eq 200 -and $health.Headers.Contains('Content-Security-Policy') }
+if ($remoteOn) {
+  $public = Send GET "$url/health" $null $null
+  $checks['same cloudflared process'] = (Tunnels) -eq $before.tunnels
+  $checks['app adopted it (status on)'] = $remote.status -eq 'on'
+  $checks['same URL'] = $remote.url -eq $url
+  $checks['public URL answers'] = ([int]$public.StatusCode -eq 200) -and ($public.Headers.Contains('Strict-Transport-Security'))
+} else {
+  $checks['remote access off: no cloudflared started'] = (Tunnels) -eq $before.tunnels
+  $checks['remote access off: status off'] = $remote.status -eq 'off'
+}
+if ($funnelOn) {
+  $door = Send GET "https://$($funnel.dnsName)/health" $null $null
+  $checks['Funnel door answers (https -> public listener)'] = ([int]$door.StatusCode -eq 200) -and ($door.Headers.Contains('Strict-Transport-Security'))
+  $checks['Funnel config untouched'] = ((FunnelStatus) | ConvertTo-Json -Compress) -eq $before.funnel
+}
 Start-Sleep -Seconds 5  # give a (wrong) DM time to land before looking
 $dmSame = $true; foreach ($o in $owners) { if ((LastDm $o) -ne $dmBefore[$o]) { $dmSame = $false } }
-
-[pscustomobject]@{
-  'same cloudflared process'   = (Tunnels) -eq $before.tunnels
-  'app adopted it (status on)' = $remote.status -eq 'on'
-  'same URL'                   = $remote.url -eq $url
-  'public URL answers'         = ([int]$public.StatusCode -eq 200) -and ($public.Headers.Contains('Strict-Transport-Security'))
-  'no new DM to either owner'  = $dmSame
-  'notified file untouched'    = (Get-Content "$p\.local\tunnel-notified.json" -Raw) -eq $before.notified
-  'tunnel record untouched'    = (Get-Content "$p\.local\tunnel.json" -Raw) -eq $before.record
-  'cloudflared pid(s)'         = Tunnels
-} | Format-List
+$checks['no new DM to any owner'] = $dmSame
+$checks['notified file untouched'] = (ReadIf "$p\.local\tunnel-notified.json") -eq $before.notified
+$checks['tunnel record untouched'] = (ReadIf "$p\.local\tunnel.json") -eq $before.record
+[pscustomobject]$checks | Format-List
+"cloudflared pid(s): '$(Tunnels)' · remote access: $remoteOn · Funnel: $funnelOn"

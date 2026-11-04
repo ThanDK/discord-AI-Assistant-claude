@@ -362,12 +362,17 @@ function Start-SettingsApp {
   if (Test-SettingsApp) { return }
   Update-SessionPath
   $bun = (Get-Command bun -ErrorAction Stop).Source
-  # The app depends on pinned packages (package.json + bun.lock); a fresh clone installs exactly
-  # the locked versions, never newer ones.
+  # The app depends on pinned packages (package.json + bun.lock). Install exactly the locked
+  # versions, never newer ones, whenever bun.lock differs from the one last installed: a fresh
+  # clone, and also a pull that added a package to an existing node_modules (the app would not start).
   $appDir = Split-Path $SettingsServer
-  if (-not (Test-Path (Join-Path $appDir 'node_modules'))) {
+  $lockHash = (Get-FileHash (Join-Path $appDir 'bun.lock') -Algorithm SHA256).Hash
+  $stamp = Join-Path $appDir 'node_modules\.installed-lock.sha256'
+  $installed = if (Test-Path $stamp) { ([IO.File]::ReadAllText($stamp)).Trim() } else { '' }
+  if ($installed -ne $lockHash) {
     Push-Location $appDir
     try { & $bun install --frozen-lockfile | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'bun install --frozen-lockfile failed' } } finally { Pop-Location }
+    [IO.File]::WriteAllText($stamp, $lockHash)
   }
   # Full path in the command line keeps it distinguishable from the plugin's own `bun server.ts`.
   Start-Process -FilePath $bun -ArgumentList ('"' + $SettingsServer + '"') -WorkingDirectory (Split-Path $SettingsServer) -WindowStyle Hidden | Out-Null

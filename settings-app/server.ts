@@ -2,6 +2,9 @@
 //   On this PC:  http://127.0.0.1:<port>, signed in with the key in .local/settings.key (settings.cmd).
 //   Anywhere:    a Cloudflare quick tunnel; owners sign in with a one-time link sent to their Discord DM.
 import { join } from 'node:path'
+import { Hono } from 'hono'
+import { secureHeaders } from 'hono/secure-headers'
+import { bodyLimit } from 'hono/body-limit'
 import {
   APP_DIR, COMMANDS, HOOKS, HttpError, PRESETS, ROLE_DEFAULTS, autostartEnabled, customRules, ensureLockdown,
   hookState, lockdownState, migrateConfig, presetState, readAccess, readBotSettings, readConfig, readRoles,
@@ -44,20 +47,14 @@ const STATIC: Record<string, string> = {
 }
 const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml' }
 
-const SECURITY_HEADERS: Record<string, string> = {
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' https://cdn.discordapp.com data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-  'X-Frame-Options': 'DENY',
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
-  'Cache-Control': 'no-store',
-  // Browsers only honor this over HTTPS (the tunnel); on http://127.0.0.1 it is ignored.
-  'Strict-Transport-Security': 'max-age=31536000',
-}
+const MAX_BODY = 64 * 1024 // every request body here is a small JSON object
 
+// Security headers (CSP, HSTS, frame, sniffing) are added to every response by the Hono
+// middleware at the bottom of this file.
 const redirectTo = (location: string, extra: Record<string, string> = {}) =>
-  new Response(null, { status: 302, headers: { ...SECURITY_HEADERS, Location: location, ...extra } })
+  new Response(null, { status: 302, headers: { Location: location, ...extra } })
 const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
-  new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', ...extra } })
+  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...extra } })
 
 // ---------- request context ----------
 
@@ -370,7 +367,9 @@ function forgetChannel(id: string): void {
 // approved/<senderId> (contents = DM channel) so the channel server sends "you're in".
 function approvePairing(code: string): { senderId: string; owner: boolean } {
   const a = readAccess()
-  const p = a.pending[code]
+  // Own keys only: "__proto__" or "constructor" from the URL would otherwise read the prototype
+  // and push `undefined` into the DM allowlist.
+  const p = Object.hasOwn(a.pending, code) ? a.pending[code] : undefined
   if (!p || p.expiresAt < Date.now()) throw new HttpError(404, 'ไม่พบรหัสนี้ หรือรหัสหมดอายุแล้ว')
   if (!a.allowFrom.includes(p.senderId)) a.allowFrom.push(p.senderId)
   delete a.pending[code]
@@ -388,7 +387,7 @@ function approvePairing(code: string): { senderId: string; owner: boolean } {
 
 function denyPairing(code: string): void {
   const a = readAccess()
-  if (!a.pending[code]) throw new HttpError(404, 'ไม่พบรหัสนี้')
+  if (!Object.hasOwn(a.pending, code)) throw new HttpError(404, 'ไม่พบรหัสนี้')
   delete a.pending[code]
   writeAccess(a)
 }
@@ -484,342 +483,387 @@ function savePermissionsBody(body: any): void {
   savePermissions(body.presets ?? {}, custom)
 }
 
-// ---------- HTTP ----------
+// ---------- HTTP (Hono) ----------
 
-async function serveStatic(path: string): Promise<Response> {
-  const name = STATIC[path]
+async function serveStatic(name: string): Promise<Response> {
   const ext = name.split('.').pop()!
-  return new Response(Bun.file(join(PUBLIC_DIR, name)), { headers: { ...SECURITY_HEADERS, 'Content-Type': TYPES[ext] } })
+  return new Response(Bun.file(join(PUBLIC_DIR, name)), { headers: { 'Content-Type': TYPES[ext] } })
 }
 
-async function handleAuth(ctx: Ctx): Promise<Response | null> {
-  const { req, url } = ctx
-  const route = `${req.method} ${url.pathname}`
-
-  // ---- Login with Discord (OAuth2 + PKCE, lib/oauth.ts) ----
-  // Only where the redirect is registered: this PC as http://localhost:<port>, or the stable
-  // public address. GETs by design (browser redirects); CSRF is covered by state + the tx cookie.
-  const base = ctx.local ? `http://localhost:${PORT}` : oauthBase() && url.origin === oauthBase() ? oauthBase()! : null
-  // The Funnel door is Discord-only: no DM links there, so the internet can't make the bot DM owners.
-  if (route === 'GET /auth/methods') return json({ discord: oauthReady() && !!base, dm: !ctx.viaPublic })
-  if (route === 'GET /auth/discord/start') {
-    if (!auth.allow(`oauth-ip:${ctx.ip}`, 20, 600_000)) return redirectTo('/?login=slow')
-    if (!base) return redirectTo('/?login=failed')
-    // The tx cookie must be set on the same host Discord sends the browser back to.
-    if (ctx.local && req.headers.get('host') !== `localhost:${PORT}`) return redirectTo(`http://localhost:${PORT}/auth/discord/start`)
-    try {
-      const { txId, url: to } = await startLogin(base + CALLBACK_PATH)
-      return redirectTo(to, { 'Set-Cookie': `${TX_COOKIE}=${txId}; Path=/auth/discord; HttpOnly; SameSite=Lax; Max-Age=600${base.startsWith('https:') ? '; Secure' : ''}` })
-    } catch (e) {
-      console.error(`oauth start: ${(e as Error).message}`)
-      return redirectTo('/?login=failed')
-    }
-  }
-  if (route === 'GET /auth/discord/callback') {
-    const clearTx = `${TX_COOKIE}=; Path=/auth/discord; HttpOnly; SameSite=Lax; Max-Age=0`
-    if (!auth.allow(`oauth-ip:${ctx.ip}`, 20, 600_000)) return redirectTo('/?login=slow', { 'Set-Cookie': clearTx })
-    if (!base) return redirectTo('/?login=failed', { 'Set-Cookie': clearTx })
-    let userId: string
-    try {
-      userId = await finishLogin(auth.readCookie(req.headers.get('cookie'), TX_COOKIE), url)
-    } catch (e) {
-      console.error(`oauth callback: ${(e as Error).message}`)
-      return redirectTo('/?login=failed', { 'Set-Cookie': clearTx })
-    }
-    if (!readConfig().owners.includes(userId)) {
-      adminLog(userId, 'เข้าสู่ระบบด้วย Discord ไม่สำเร็จ (ไม่ใช่ owner)', `IP ${ctx.ip}`)
-      return redirectTo('/?login=denied', { 'Set-Cookie': clearTx })
-    }
-    const token = auth.createSession(userId, 'discord-oauth', ctx.ip, req.headers.get('user-agent') ?? '')
-    adminLog(userId, 'เข้าสู่ระบบ', `Discord OAuth · ${ctx.local ? 'บนคอมนี้' : 'ผ่านอินเทอร์เน็ต'} · IP ${ctx.ip}`)
-    const headers = new Headers({ ...SECURITY_HEADERS, Location: '/' })
-    headers.append('Set-Cookie', auth.sessionCookie(token, base.startsWith('https:')))
-    headers.append('Set-Cookie', clearTx)
-    return new Response(null, { status: 302, headers })
-  }
-
-  if (!route.startsWith('POST /auth/')) return null
-  if (!mutationAllowed(ctx)) return json({ error: 'คำขอไม่ถูกต้อง' }, 403)
-  if (ctx.viaPublic && route !== 'POST /auth/logout') return json({ error: 'ทางเข้านี้ใช้ได้เฉพาะ "เข้าสู่ระบบด้วย Discord"' }, 403)
-  const body: any = await req.json().catch(() => ({}))
-
-  // GET /auth/link only serves the page; signing in takes this POST from its button, so link
-  // scanners and chat previews (which fetch but never click) can't spend the one-time token.
-  if (route === 'POST /auth/link') {
-    if (!auth.allow(`link-ip:${ctx.ip}`, 30, 600_000)) return json({ error: 'ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่' }, 429)
-    if (/bot|crawler|spider|preview|facebookexternalhit|embedly|slack|whatsapp|telegram/i.test(req.headers.get('user-agent') ?? '')) return json({ error: 'forbidden' }, 403)
-    const userId = auth.consumeLink(String(body.t ?? ''))
-    if (!userId || !readConfig().owners.includes(userId)) return json({ error: 'ลิงก์หมดอายุหรือถูกใช้ไปแล้ว', expired: true }, 410)
-    const token = auth.createSession(userId, 'discord-dm', ctx.ip, req.headers.get('user-agent') ?? '')
-    adminLog(userId, 'เข้าสู่ระบบ', `${ctx.local ? 'บนคอมนี้' : 'ผ่านอินเทอร์เน็ต'} · IP ${ctx.ip}`)
-    return json({ ok: true }, 200, { 'Set-Cookie': auth.sessionCookie(token, ctx.secure) })
-  }
-
-  if (route === 'POST /auth/key') {
-    if (!ctx.local) return json({ error: 'key ใช้ได้เฉพาะบนคอมที่รันบอต' }, 403)
-    if (!auth.allow(`key-ip:${ctx.ip}`, 20, 600_000)) return json({ error: 'ลองหลายครั้งเกินไป' }, 429)
-    if (!auth.checkKey(body.key)) return json({ error: 'key ไม่ถูกต้อง เปิดใหม่ด้วย settings.cmd' }, 401)
-    const token = auth.createSession(auth.LOCAL_USER, 'local', ctx.ip, req.headers.get('user-agent') ?? '')
-    return json({ ok: true }, 200, { 'Set-Cookie': auth.sessionCookie(token, false) })
-  }
-
-  if (route === 'POST /auth/dm') {
-    if (!auth.allow(`dm-ip:${ctx.ip}`, 5, 600_000)) return json({ error: 'ขอลิงก์บ่อยเกินไป ลองใหม่อีก 10 นาที' }, 429)
-    const who = String(body.who ?? '').trim().replace(/^@/, '').toLowerCase()
-    if (!who) return json({ error: 'กรอกชื่อผู้ใช้ Discord หรือ User ID' }, 400)
-    const owners = readConfig().owners
-    const infos = await usersInfo(owners)
-    const match = owners.find(id => id === who || infos[id]?.username.toLowerCase() === who || infos[id]?.name.toLowerCase() === who)
-    if (match && auth.allow(`dm-user:${match}`, 3, 600_000)) {
-      const link = `${baseUrl(ctx)}/auth/link?t=${auth.mintLink(match)}`
-      const from = ctx.local ? 'จากคอมที่รันบอต' : `จาก IP ${ctx.ip}`
-      await sendDM(match, `🔐 มีคำขอเข้าสู่ระบบแอปตั้งค่าบอต ${from}\nกดเพื่อเข้าสู่ระบบ (ใช้ได้ครั้งเดียว ภายใน 15 นาที): <${link}>\nถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร ลิงก์จะหมดอายุเอง`)
-        .catch(e => console.error(`login dm -> ${match}: ${(e as Error).message}`))
-    }
-    // Same answer either way, so the page can't be used to find out who the owners are.
-    return json({ ok: true })
-  }
-
-  if (route === 'POST /auth/logout') {
-    auth.endSession(ctx.token)
-    return json({ ok: true }, 200, { 'Set-Cookie': auth.clearCookie(ctx.secure) })
-  }
-  return json({ error: 'not found' }, 404)
-}
-
-async function handleInternal(ctx: Ctx): Promise<Response> {
+async function handleInternal(ctx: Ctx, body: any): Promise<Response> {
   // Called by hooks/notify.ts on this PC only.
   if (!ctx.local || !auth.checkKey(ctx.req.headers.get('x-settings-key'))) return json({ error: 'forbidden' }, 403)
-  const body: any = await ctx.req.json().catch(() => ({}))
   // 'paired' is sent only to the newly paired person from the approve route, never from here.
   const kind = oneOf(body.mode, ['online', 'offline'] as const, 'mode')
   return json({ ok: true, sent: await notifyOwners(kind) })
 }
 
-async function handleApi(ctx: Ctx): Promise<Response> {
-  const { req, url } = ctx
-  if (!ctx.session) return json({ error: 'กรุณาเข้าสู่ระบบ' }, 401)
-  if (req.method !== 'GET' && !mutationAllowed(ctx)) return json({ error: 'คำขอไม่ถูกต้อง' }, 403)
-  const body: any = req.method === 'GET' || req.method === 'DELETE' ? {} : await req.json().catch(() => ({}))
-  const parts = url.pathname.split('/').filter(Boolean) // ['api', ...]
-  const [, section, id, sub] = parts
-  const actor = actorOf(ctx)
-  const log = (action: string, detail?: string) => adminLog(actor, action, detail)
+// Each listener passes its own `viaPublic` into app.fetch: trust comes from the socket a request
+// arrived on, never from anything inside the request.
+type Env = { Bindings: { viaPublic: boolean }; Variables: { ctx: Ctx; body: any } }
+const app = new Hono<Env>()
 
-  switch (`${req.method} ${section}${id ? '/:id' : ''}${sub ? `/${sub}` : ''}`) {
-    case 'GET me': {
-      const me = ctx.session.userId
-      if (me === auth.LOCAL_USER) return json({ id: me, name: 'เจ้าของเครื่อง (บนคอมนี้)', avatar: null, local: true })
-      const info = await userInfo(me)
-      return json({ id: me, name: info?.name ?? me, avatar: info?.avatar ?? null, local: ctx.local })
-    }
-    case 'GET state': return json(await fullState(ctx))
-    case 'GET lookup/:id': {
-      const info = await userInfo(snowflake(id, 'User ID'))
-      return info ? json(info) : json({ error: 'ไม่พบผู้ใช้ Discord ที่มี ID นี้' }, 404)
-    }
-    case 'GET status': return json({ bot: await botState(), remote: { enabled: readConfig().remoteAccess, emails: remoteEmails(), ...tunnelState() } })
-    case 'GET logs': {
-      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100))
-      if (url.searchParams.get('kind') === 'admin') {
-        const rows = readAdminLog(limit)
-        const infos = await usersInfo(rows.map(r => r.actor).filter(a => /^\d{17,20}$/.test(a)))
-        const nameOf = (a: string) => a === auth.LOCAL_USER ? 'บนคอมนี้' : a === 'system' ? 'ระบบ' : infos[a]?.name ?? a
-        return json(rows.map(r => ({ ...r, actorName: nameOf(r.actor) })))
-      }
-      return json(readAuditLog(limit, url.searchParams.get('tool') ?? undefined))
-    }
+app.use('*', secureHeaders({
+  contentSecurityPolicy: {
+    defaultSrc: ["'self'"], imgSrc: ["'self'", 'https://cdn.discordapp.com', 'data:'], styleSrc: ["'self'", "'unsafe-inline'"],
+    scriptSrc: ["'self'"], connectSrc: ["'self'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'self'"],
+  },
+  xFrameOptions: 'DENY',
+  // Browsers only honor this over HTTPS (tunnel, Funnel); on http://127.0.0.1 it is ignored.
+  strictTransportSecurity: 'max-age=31536000',
+}))
+app.use('*', async (c, next) => { await next(); c.res.headers.set('Cache-Control', 'no-store') })
 
-    case 'PUT config': {
-      const before = readConfig()
-      saveConfig(body)
-      const after = readConfig()
-      if ((['model', 'effort', 'permissionMode', 'sessionName'] as const).some(k => before[k] !== after[k])) markRestartNeeded()
-      log('แก้ตั้งค่าบอต', JSON.stringify(body))
-      return json({ ok: true, restart: true })
-    }
-    case 'POST bot/:id': {
-      const action = oneOf(id, ['start', 'stop', 'restart'] as const, 'คำสั่ง')
-      if (botBusy) throw new HttpError(409, 'กำลังสั่งบอตอยู่ รอให้เสร็จก่อน')
-      botBusy = true
-      try { await runScript(action, false) } finally { botBusy = false }
-      log({ start: 'เปิดบอต', stop: 'ปิดบอต', restart: 'รีสตาร์ตบอต' }[action])
-      return json({ ok: true, bot: await botState(true) })
-    }
-
-    case 'PUT dm-policy': {
-      const a = readAccess()
-      a.dmPolicy = oneOf(body.dmPolicy, ['pairing', 'allowlist', 'disabled'] as const, 'นโยบาย DM')
-      writeAccess(a)
-      log('เปลี่ยนนโยบาย DM', a.dmPolicy)
-      return json({ ok: true })
-    }
-    case 'PUT users/:id': saveUser(id, body); log('บันทึกผู้ใช้', `${id} → ${body.role}${body.dm === false ? ' (ไม่ให้ DM)' : ''}`); return json({ ok: true })
-    case 'DELETE users/:id': {
-      const closed = deleteUser(id)
-      log('ลบผู้ใช้', id + (closed.length ? ` · ปิดห้องที่ไม่เหลือใคร: ${closed.join(', ')}` : ''))
-      return json({ ok: true, closedChannels: closed, signedOut: id === actor })
-    }
-    case 'POST pairing/:id/approve': {
-      const r = approvePairing(id)
-      log('อนุมัติการจับคู่', r.senderId)
-      if (r.owner) void notifyOwners('paired', r.senderId)
-      return json({ ok: true, ...r })
-    }
-    case 'POST pairing/:id/deny': denyPairing(id); log('ปฏิเสธการจับคู่', id); return json({ ok: true })
-
-    case 'PUT channels/:id': saveChannel(id, body); log('บันทึกห้อง', `${id} · ${body.everyone ? 'ทุกคน' : `${(body.allowFrom ?? []).length} คน`} · โหมด ${body.mode}`); return json({ ok: true })
-    case 'DELETE channels/:id': deleteChannel(id); log('ปิดห้อง', id); return json({ ok: true })
-    case 'POST channels/:id/active': {
-      snowflake(id, 'Channel ID')
-      if (!readAccess().groups[id]) throw new HttpError(400, 'ต้องเปิดใช้ห้องนี้ก่อน')
-      const m = channelModeOf(id)
-      if (m.mode === 'listen') throw new HttpError(400, 'ห้องนี้ฟังทุกข้อความอยู่แล้ว')
-      const mins = Math.min(m.activeMax, minutes(body.minutes, m.activeDefault, 'เวลาฟัง'))
-      const until = startWindow(id, mins, actor)
-      log('เปิดโหมดฟังทุกข้อความ (จากแอป)', `${id} · ${mins} นาที`)
-      await postToChannel(id, `👂 owner เปิดให้บอตฟังทุกข้อความในห้องนี้ ${mins} นาที ถึง ${clock(until)}\nไม่ต้อง @mention ระหว่างนี้`).catch(() => {})
-      return json({ ok: true, until })
-    }
-    case 'DELETE channels/:id/active': {
-      if (!endWindow(snowflake(id, 'Channel ID'))) throw new HttpError(404, 'ห้องนี้ไม่ได้อยู่ในโหมดฟัง')
-      log('หยุดโหมดฟัง (จากแอป)', id)
-      await postToChannel(id, '🔇 owner หยุดโหมดฟังแล้ว กลับไปโหมดต้องเรียกบอตก่อน').catch(() => {})
-      return json({ ok: true })
-    }
-    case 'PUT triggers': saveTriggers(body); log('แก้วิธีเรียกบอต', JSON.stringify(readConfig().triggers)); return json({ ok: true })
-    case 'PUT delivery': saveDelivery(body); log('แก้การส่งข้อความ'); return json({ ok: true })
-
-    case 'PUT permissions': savePermissionsBody(body); markRestartNeeded(); log('แก้สิทธิ์เครื่องมือ'); return json({ ok: true, restart: true })
-    case 'PUT hooks': saveHooks(body ?? {}); markRestartNeeded(); log('แก้ hooks', JSON.stringify(body)); return json({ ok: true, restart: true })
-
-    case 'PUT remote': {
-      const enabled = body.enabled === true
-      if (!enabled && !ctx.local && body.confirmCutoff !== true) {
-        return json({ error: 'คุณกำลังใช้งานผ่านอินเทอร์เน็ต ถ้าปิดจะหลุดทันที', needsConfirm: true }, 409)
-      }
-      const cfg = readConfig()
-      cfg.remoteAccess = enabled
-      writeConfig(cfg)
-      if (enabled) enableTunnel(onTunnelUrl)
-      else await disableTunnel()
-      log(enabled ? 'เปิดการเข้าถึงจากทุกที่' : 'ปิดการเข้าถึงจากทุกที่')
-      return json({ ok: true, remote: tunnelState() })
-    }
-    case 'PUT oauth': {
-      const v = String(body.baseUrl ?? '').trim().replace(/\/+$/, '')
-      if (v) {
-        let u: URL
-        try { u = new URL(v) } catch { throw new HttpError(400, 'ที่อยู่ไม่ถูกต้อง') }
-        if (u.protocol !== 'https:' || u.origin !== v) throw new HttpError(400, 'ต้องเป็น https://ชื่อโฮสต์ อย่างเดียว (ไม่มี path) เช่น https://my-pc.tail1234.ts.net')
-        if (/\.trycloudflare\.com$/i.test(u.hostname)) throw new HttpError(400, 'ที่อยู่ Quick Tunnel เปลี่ยนทุกครั้ง ใช้เป็น redirect ของ Discord ไม่ได้')
-      }
-      const cfg = readConfig()
-      cfg.oauthBaseUrl = v || undefined
-      writeConfig(cfg)
-      log('ตั้งที่อยู่สำหรับ Login with Discord', v || 'ลบ')
-      return json({ ok: true, baseUrl: oauthBase() })
-    }
-    case 'GET funnel':
-      return json(JSON.parse(await runScript('funnel-status')))
-    case 'PUT funnel': {
-      // Tailscale Funnel = the stable https://<pc>.<tailnet>.ts.net door to the public listener.
-      // Only opened once Login with Discord works, because that door offers nothing else.
-      const enabled = body.enabled === true
-      if (enabled && !oauthReady()) throw new HttpError(400, 'ตั้ง Client Secret ก่อน (ดับเบิลคลิก setup-discord-login.cmd บนคอม)')
-      if (!enabled && ctx.viaPublic && body.confirmCutoff !== true) return json({ error: 'คุณกำลังเข้าผ่าน Funnel อยู่ ปิดแล้วหน้านี้จะหลุดทันที', needsConfirm: true }, 409)
-      await runScript(enabled ? 'funnel-start' : 'funnel-stop')
-      const st = JSON.parse(await runScript('funnel-status'))
-      if (enabled && st.url && !oauthBase()) { const cfg = readConfig(); cfg.oauthBaseUrl = st.url; writeConfig(cfg) }
-      log(enabled ? 'เปิด Tailscale Funnel' : 'ปิด Tailscale Funnel', st.url ?? '')
-      return json({ ok: true, funnel: st, baseUrl: oauthBase() })
-    }
-    case 'PUT remote-emails': {
-      const list = [...new Set((Array.isArray(body.emails) ? body.emails : []).map((e: unknown) => String(e).trim().toLowerCase()).filter(Boolean))] as string[]
-      if (list.length > 10) throw new HttpError(400, 'ใส่อีเมลได้ไม่เกิน 10 รายการ')
-      for (const e of list) if (!EMAIL_RE.test(e)) throw new HttpError(400, `อีเมลไม่ถูกต้อง: ${e}`)
-      const cfg = readConfig()
-      if (list.join(',') === remoteEmails(cfg).join(',')) return json({ ok: true, emails: list }) // unchanged: keep the tunnel
-      if (cfg.remoteAccess && !ctx.local && body.confirmCutoff !== true) {
-        return json({ error: 'ที่อยู่สาธารณะจะเปลี่ยน (ลิงก์ใหม่ส่งทาง DM) และต้องยืนยันรหัสจากอีเมลก่อนเข้าแอป ถ้าพิมพ์อีเมลผิดจะเข้าจากข้างนอกไม่ได้จนกว่าจะแก้บนคอม', needsConfirm: true }, 409)
-      }
-      cfg.remoteEmails = list
-      writeConfig(cfg)
-      // The gate is set when cloudflared starts: the running tunnel is replaced with one that has it.
-      if (cfg.remoteAccess && !SAFE) void rotateTunnel().catch(e => console.error(`email gate: ${(e as Error).message}`))
-      log('ตั้งด่านอีเมลของ Cloudflare', list.join(', ') || 'ปิด')
-      return json({ ok: true, emails: list })
-    }
-    case 'PUT notify': {
-      const cfg = readConfig()
-      for (const k of ['online', 'offline', 'url'] as const) if (typeof body[k] === 'boolean') cfg.notify[k] = body[k]
-      writeConfig(cfg)
-      log('แก้การแจ้งเตือนทาง DM', JSON.stringify(cfg.notify))
-      return json({ ok: true, notify: cfg.notify })
-    }
-    case 'POST remote/:id': {
-      if (id !== 'rotate') break
-      if (!readConfig().remoteAccess) throw new HttpError(400, 'ยังไม่ได้เปิดการเข้าถึงจากทุกที่')
-      if (!ctx.local && body.confirmCutoff !== true) return json({ error: 'ที่อยู่ปัจจุบันจะใช้ไม่ได้ทันที ลิงก์ใหม่จะส่งไปทาง DM', needsConfirm: true }, 409)
-      if (SAFE) throw new HttpError(409, 'โหมดทดสอบ: ไม่เปลี่ยน tunnel')
-      // Fire and forget: when this request came through the tunnel, its connection ends with it.
-      void rotateTunnel().catch(e => console.error(`rotate: ${(e as Error).message}`))
-      log('เปลี่ยนที่อยู่สาธารณะใหม่')
-      return json({ ok: true })
-    }
-    case 'PUT autostart': {
-      await runScript(body.enabled === true ? 'autostart-on' : 'autostart-off')
-      log(body.enabled === true ? 'เปิดการเริ่มอัตโนมัติ' : 'ปิดการเริ่มอัตโนมัติ')
-      return json({ ok: true, autostart: body.enabled === true })
-    }
-
-    case 'DELETE sessions/:id': {
-      if (!auth.revokeById(id)) throw new HttpError(404, 'ไม่พบ session นี้')
-      log('ออกจากระบบอุปกรณ์อื่น', id)
-      return json({ ok: true, signedOut: id === ctx.session.id })
-    }
-    case 'DELETE sessions': {
-      const n = auth.revokeAllExcept(ctx.session.id)
-      log('ออกจากระบบทุกอุปกรณ์อื่น', `${n} session`)
-      return json({ ok: true, revoked: n })
-    }
-    case 'POST key/:id': {
-      if (id !== 'rotate') break
-      auth.rotateKey()
-      log('เปลี่ยน key ของเครื่อง')
-      return json({ ok: true, signedOut: ctx.session.userId === auth.LOCAL_USER })
-    }
-  }
-  return json({ error: 'not found' }, 404)
-}
-
-async function handle(req: Request, viaPublic: boolean): Promise<Response> {
-  // The public listener answers only for the registered public host (e.g. <pc>.<tailnet>.ts.net).
+// Host allowlist before anything else (DNS rebinding). The public listener answers only for the
+// registered public host (e.g. <pc>.<tailnet>.ts.net).
+app.use('*', async (c, next) => {
+  const req = c.req.raw
+  const viaPublic = c.env.viaPublic
   const ok = viaPublic ? !!oauthBase() && req.headers.get('host') === new URL(oauthBase()!).host : hostAllowed(req)
-  if (!ok) return new Response('bad host', { status: 421, headers: SECURITY_HEADERS })
+  if (!ok) return c.text('bad host', 421)
+  c.set('ctx', makeCtx(req, viaPublic))
+  await next()
+})
+// Bun.serve refuses larger bodies already; this also covers chunked bodies without a length.
+app.use('*', bodyLimit({ maxSize: MAX_BODY, onError: () => json({ error: 'คำขอใหญ่เกินไป' }, 413) }))
+
+app.all('/health', c => c.text('ok'))
+for (const [path, name] of Object.entries(STATIC)) app.get(path, () => serveStatic(name))
+
+// ---- Login with Discord (OAuth2 + PKCE, lib/oauth.ts) ----
+// Only where the redirect is registered: this PC as http://localhost:<port>, or the stable
+// public address. GETs by design (browser redirects); CSRF is covered by state + the tx cookie.
+const oauthRedirectBase = (ctx: Ctx) =>
+  ctx.local ? `http://localhost:${PORT}` : oauthBase() && ctx.url.origin === oauthBase() ? oauthBase()! : null
+
+// The Funnel door is Discord-only: no DM links there, so the internet can't make the bot DM owners.
+app.get('/auth/methods', c => json({ discord: oauthReady() && !!oauthRedirectBase(c.var.ctx), dm: !c.var.ctx.viaPublic }))
+
+app.get('/auth/discord/start', async c => {
+  const ctx = c.var.ctx
+  const base = oauthRedirectBase(ctx)
+  if (!auth.allow(`oauth-ip:${ctx.ip}`, 20, 600_000)) return redirectTo('/?login=slow')
+  if (!base) return redirectTo('/?login=failed')
+  // The tx cookie must be set on the same host Discord sends the browser back to.
+  if (ctx.local && ctx.req.headers.get('host') !== `localhost:${PORT}`) return redirectTo(`http://localhost:${PORT}/auth/discord/start`)
   try {
-    const ctx = makeCtx(req, viaPublic)
-    const path = ctx.url.pathname
-    if (path === '/health') return new Response('ok', { headers: SECURITY_HEADERS })
-    if (req.method === 'GET' && path in STATIC) return serveStatic(path)
-    if (path.startsWith('/auth/')) return (await handleAuth(ctx)) ?? json({ error: 'not found' }, 404)
-    if (path === '/internal/notify' && req.method === 'POST') return await handleInternal(ctx)
-    if (path.startsWith('/api/')) return await handleApi(ctx)
-    return new Response('not found', { status: 404, headers: SECURITY_HEADERS })
+    const { txId, url: to } = await startLogin(base + CALLBACK_PATH)
+    return redirectTo(to, { 'Set-Cookie': `${TX_COOKIE}=${txId}; Path=/auth/discord; HttpOnly; SameSite=Lax; Max-Age=600${base.startsWith('https:') ? '; Secure' : ''}` })
   } catch (e) {
-    const status = e instanceof HttpError ? e.status : 500
-    if (status === 500) console.error(e)
-    return json({ error: e instanceof HttpError ? e.message : 'เกิดข้อผิดพลาดภายใน' }, status)
+    console.error(`oauth start: ${(e as Error).message}`)
+    return redirectTo('/?login=failed')
   }
+})
+
+app.get('/auth/discord/callback', async c => {
+  const ctx = c.var.ctx
+  const base = oauthRedirectBase(ctx)
+  const clearTx = `${TX_COOKIE}=; Path=/auth/discord; HttpOnly; SameSite=Lax; Max-Age=0`
+  if (!auth.allow(`oauth-ip:${ctx.ip}`, 20, 600_000)) return redirectTo('/?login=slow', { 'Set-Cookie': clearTx })
+  if (!base) return redirectTo('/?login=failed', { 'Set-Cookie': clearTx })
+  let userId: string
+  try {
+    userId = await finishLogin(auth.readCookie(ctx.req.headers.get('cookie'), TX_COOKIE), ctx.url)
+  } catch (e) {
+    console.error(`oauth callback: ${(e as Error).message}`)
+    return redirectTo('/?login=failed', { 'Set-Cookie': clearTx })
+  }
+  if (!readConfig().owners.includes(userId)) {
+    adminLog(userId, 'เข้าสู่ระบบด้วย Discord ไม่สำเร็จ (ไม่ใช่ owner)', `IP ${ctx.ip}`)
+    return redirectTo('/?login=denied', { 'Set-Cookie': clearTx })
+  }
+  const token = auth.createSession(userId, 'discord-oauth', ctx.ip, ctx.req.headers.get('user-agent') ?? '')
+  adminLog(userId, 'เข้าสู่ระบบ', `Discord OAuth · ${ctx.local ? 'บนคอมนี้' : 'ผ่านอินเทอร์เน็ต'} · IP ${ctx.ip}`)
+  const headers = new Headers({ Location: '/' })
+  headers.append('Set-Cookie', auth.sessionCookie(token, base.startsWith('https:')))
+  headers.append('Set-Cookie', clearTx)
+  return new Response(null, { status: 302, headers })
+})
+
+// Every POST under /auth/ (known or not): our CSRF check, then the Funnel door's limits.
+app.post('/auth/*', async (c, next) => {
+  const ctx = c.var.ctx
+  if (!mutationAllowed(ctx)) return json({ error: 'คำขอไม่ถูกต้อง' }, 403)
+  if (ctx.viaPublic && c.req.path !== '/auth/logout') return json({ error: 'ทางเข้านี้ใช้ได้เฉพาะ "เข้าสู่ระบบด้วย Discord"' }, 403)
+  c.set('body', await c.req.json().catch(() => ({})))
+  await next()
+})
+
+// GET /auth/link only serves the page; signing in takes this POST from its button, so link
+// scanners and chat previews (which fetch but never click) can't spend the one-time token.
+app.post('/auth/link', c => {
+  const ctx = c.var.ctx
+  if (!auth.allow(`link-ip:${ctx.ip}`, 30, 600_000)) return json({ error: 'ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่' }, 429)
+  if (/bot|crawler|spider|preview|facebookexternalhit|embedly|slack|whatsapp|telegram/i.test(ctx.req.headers.get('user-agent') ?? '')) return json({ error: 'forbidden' }, 403)
+  const userId = auth.consumeLink(String(c.var.body.t ?? ''))
+  if (!userId || !readConfig().owners.includes(userId)) return json({ error: 'ลิงก์หมดอายุหรือถูกใช้ไปแล้ว', expired: true }, 410)
+  const token = auth.createSession(userId, 'discord-dm', ctx.ip, ctx.req.headers.get('user-agent') ?? '')
+  adminLog(userId, 'เข้าสู่ระบบ', `${ctx.local ? 'บนคอมนี้' : 'ผ่านอินเทอร์เน็ต'} · IP ${ctx.ip}`)
+  return json({ ok: true }, 200, { 'Set-Cookie': auth.sessionCookie(token, ctx.secure) })
+})
+
+app.post('/auth/key', c => {
+  const ctx = c.var.ctx
+  if (!ctx.local) return json({ error: 'key ใช้ได้เฉพาะบนคอมที่รันบอต' }, 403)
+  if (!auth.allow(`key-ip:${ctx.ip}`, 20, 600_000)) return json({ error: 'ลองหลายครั้งเกินไป' }, 429)
+  if (!auth.checkKey(c.var.body.key)) return json({ error: 'key ไม่ถูกต้อง เปิดใหม่ด้วย settings.cmd' }, 401)
+  const token = auth.createSession(auth.LOCAL_USER, 'local', ctx.ip, ctx.req.headers.get('user-agent') ?? '')
+  return json({ ok: true }, 200, { 'Set-Cookie': auth.sessionCookie(token, false) })
+})
+
+app.post('/auth/dm', async c => {
+  const ctx = c.var.ctx
+  if (!auth.allow(`dm-ip:${ctx.ip}`, 5, 600_000)) return json({ error: 'ขอลิงก์บ่อยเกินไป ลองใหม่อีก 10 นาที' }, 429)
+  const who = String(c.var.body.who ?? '').trim().replace(/^@/, '').toLowerCase()
+  if (!who) return json({ error: 'กรอกชื่อผู้ใช้ Discord หรือ User ID' }, 400)
+  const owners = readConfig().owners
+  const infos = await usersInfo(owners)
+  const match = owners.find(id => id === who || infos[id]?.username.toLowerCase() === who || infos[id]?.name.toLowerCase() === who)
+  if (match && auth.allow(`dm-user:${match}`, 3, 600_000)) {
+    const link = `${baseUrl(ctx)}/auth/link?t=${auth.mintLink(match)}`
+    const from = ctx.local ? 'จากคอมที่รันบอต' : `จาก IP ${ctx.ip}`
+    await sendDM(match, `🔐 มีคำขอเข้าสู่ระบบแอปตั้งค่าบอต ${from}\nกดเพื่อเข้าสู่ระบบ (ใช้ได้ครั้งเดียว ภายใน 15 นาที): <${link}>\nถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร ลิงก์จะหมดอายุเอง`)
+      .catch(e => console.error(`login dm -> ${match}: ${(e as Error).message}`))
+  }
+  // Same answer either way, so the page can't be used to find out who the owners are.
+  return json({ ok: true })
+})
+
+app.post('/auth/logout', c => {
+  const ctx = c.var.ctx
+  auth.endSession(ctx.token)
+  return json({ ok: true }, 200, { 'Set-Cookie': auth.clearCookie(ctx.secure) })
+})
+
+app.post('/internal/notify', async c => handleInternal(c.var.ctx, await c.req.json().catch(() => ({}))))
+
+// ---- /api: owners only ----
+
+// Every /api path (known or not): signed in first, then our CSRF check on anything but GET.
+app.use('/api/*', async (c, next) => {
+  const ctx = c.var.ctx
+  if (!ctx.session) return json({ error: 'กรุณาเข้าสู่ระบบ' }, 401)
+  const method = c.req.method
+  if (method !== 'GET' && !mutationAllowed(ctx)) return json({ error: 'คำขอไม่ถูกต้อง' }, 403)
+  c.set('body', method === 'GET' || method === 'DELETE' ? {} : await c.req.json().catch(() => ({})))
+  await next()
+})
+
+type ApiReq = { ctx: Ctx; body: any; id: string; actor: string; log: (action: string, detail?: string) => void }
+function api(method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, fn: (r: ApiReq) => Response | Promise<Response>): void {
+  app.on(method, `/api/${path}`, c => {
+    const ctx = c.var.ctx
+    const actor = actorOf(ctx)
+    const id = (c.req.param() as Record<string, string>).id ?? ''
+    return fn({ ctx, body: c.var.body, id, actor, log: (action, detail) => adminLog(actor, action, detail) })
+  })
 }
+
+api('GET', 'me', async ({ ctx }) => {
+  const me = ctx.session!.userId
+  if (me === auth.LOCAL_USER) return json({ id: me, name: 'เจ้าของเครื่อง (บนคอมนี้)', avatar: null, local: true })
+  const info = await userInfo(me)
+  return json({ id: me, name: info?.name ?? me, avatar: info?.avatar ?? null, local: ctx.local })
+})
+api('GET', 'state', async ({ ctx }) => json(await fullState(ctx)))
+api('GET', 'lookup/:id', async ({ id }) => {
+  const info = await userInfo(snowflake(id, 'User ID'))
+  return info ? json(info) : json({ error: 'ไม่พบผู้ใช้ Discord ที่มี ID นี้' }, 404)
+})
+api('GET', 'status', async () => json({ bot: await botState(), remote: { enabled: readConfig().remoteAccess, emails: remoteEmails(), ...tunnelState() } }))
+api('GET', 'logs', async ({ ctx }) => {
+  const q = ctx.url.searchParams
+  const limit = Math.min(500, Math.max(1, Number(q.get('limit')) || 100))
+  if (q.get('kind') === 'admin') {
+    const rows = readAdminLog(limit)
+    const infos = await usersInfo(rows.map(r => r.actor).filter(a => /^\d{17,20}$/.test(a)))
+    const nameOf = (a: string) => a === auth.LOCAL_USER ? 'บนคอมนี้' : a === 'system' ? 'ระบบ' : infos[a]?.name ?? a
+    return json(rows.map(r => ({ ...r, actorName: nameOf(r.actor) })))
+  }
+  return json(readAuditLog(limit, q.get('tool') ?? undefined))
+})
+
+api('PUT', 'config', ({ body, log }) => {
+  const before = readConfig()
+  saveConfig(body)
+  const after = readConfig()
+  if ((['model', 'effort', 'permissionMode', 'sessionName'] as const).some(k => before[k] !== after[k])) markRestartNeeded()
+  log('แก้ตั้งค่าบอต', JSON.stringify(body))
+  return json({ ok: true, restart: true })
+})
+api('POST', 'bot/:id', async ({ id, log }) => {
+  const action = oneOf(id, ['start', 'stop', 'restart'] as const, 'คำสั่ง')
+  if (botBusy) throw new HttpError(409, 'กำลังสั่งบอตอยู่ รอให้เสร็จก่อน')
+  botBusy = true
+  try { await runScript(action, false) } finally { botBusy = false }
+  log({ start: 'เปิดบอต', stop: 'ปิดบอต', restart: 'รีสตาร์ตบอต' }[action])
+  return json({ ok: true, bot: await botState(true) })
+})
+
+api('PUT', 'dm-policy', ({ body, log }) => {
+  const a = readAccess()
+  a.dmPolicy = oneOf(body.dmPolicy, ['pairing', 'allowlist', 'disabled'] as const, 'นโยบาย DM')
+  writeAccess(a)
+  log('เปลี่ยนนโยบาย DM', a.dmPolicy)
+  return json({ ok: true })
+})
+api('PUT', 'users/:id', ({ id, body, log }) => {
+  saveUser(id, body)
+  log('บันทึกผู้ใช้', `${id} → ${body.role}${body.dm === false ? ' (ไม่ให้ DM)' : ''}`)
+  return json({ ok: true })
+})
+api('DELETE', 'users/:id', ({ id, actor, log }) => {
+  const closed = deleteUser(id)
+  log('ลบผู้ใช้', id + (closed.length ? ` · ปิดห้องที่ไม่เหลือใคร: ${closed.join(', ')}` : ''))
+  return json({ ok: true, closedChannels: closed, signedOut: id === actor })
+})
+api('POST', 'pairing/:id/approve', ({ id, log }) => {
+  const r = approvePairing(id)
+  log('อนุมัติการจับคู่', r.senderId)
+  if (r.owner) void notifyOwners('paired', r.senderId)
+  return json({ ok: true, ...r })
+})
+api('POST', 'pairing/:id/deny', ({ id, log }) => { denyPairing(id); log('ปฏิเสธการจับคู่', id); return json({ ok: true }) })
+
+api('PUT', 'channels/:id', ({ id, body, log }) => {
+  saveChannel(id, body)
+  log('บันทึกห้อง', `${id} · ${body.everyone ? 'ทุกคน' : `${(body.allowFrom ?? []).length} คน`} · โหมด ${body.mode}`)
+  return json({ ok: true })
+})
+api('DELETE', 'channels/:id', ({ id, log }) => { deleteChannel(id); log('ปิดห้อง', id); return json({ ok: true }) })
+api('POST', 'channels/:id/active', async ({ id, body, actor, log }) => {
+  snowflake(id, 'Channel ID')
+  if (!readAccess().groups[id]) throw new HttpError(400, 'ต้องเปิดใช้ห้องนี้ก่อน')
+  const m = channelModeOf(id)
+  if (m.mode === 'listen') throw new HttpError(400, 'ห้องนี้ฟังทุกข้อความอยู่แล้ว')
+  const mins = Math.min(m.activeMax, minutes(body.minutes, m.activeDefault, 'เวลาฟัง'))
+  const until = startWindow(id, mins, actor)
+  log('เปิดโหมดฟังทุกข้อความ (จากแอป)', `${id} · ${mins} นาที`)
+  await postToChannel(id, `👂 owner เปิดให้บอตฟังทุกข้อความในห้องนี้ ${mins} นาที ถึง ${clock(until)}\nไม่ต้อง @mention ระหว่างนี้`).catch(() => {})
+  return json({ ok: true, until })
+})
+api('DELETE', 'channels/:id/active', async ({ id, log }) => {
+  if (!endWindow(snowflake(id, 'Channel ID'))) throw new HttpError(404, 'ห้องนี้ไม่ได้อยู่ในโหมดฟัง')
+  log('หยุดโหมดฟัง (จากแอป)', id)
+  await postToChannel(id, '🔇 owner หยุดโหมดฟังแล้ว กลับไปโหมดต้องเรียกบอตก่อน').catch(() => {})
+  return json({ ok: true })
+})
+api('PUT', 'triggers', ({ body, log }) => { saveTriggers(body); log('แก้วิธีเรียกบอต', JSON.stringify(readConfig().triggers)); return json({ ok: true }) })
+api('PUT', 'delivery', ({ body, log }) => { saveDelivery(body); log('แก้การส่งข้อความ'); return json({ ok: true }) })
+
+api('PUT', 'permissions', ({ body, log }) => { savePermissionsBody(body); markRestartNeeded(); log('แก้สิทธิ์เครื่องมือ'); return json({ ok: true, restart: true }) })
+api('PUT', 'hooks', ({ body, log }) => { saveHooks(body ?? {}); markRestartNeeded(); log('แก้ hooks', JSON.stringify(body)); return json({ ok: true, restart: true }) })
+
+api('PUT', 'remote', async ({ ctx, body, log }) => {
+  const enabled = body.enabled === true
+  if (!enabled && !ctx.local && body.confirmCutoff !== true) {
+    return json({ error: 'คุณกำลังใช้งานผ่านอินเทอร์เน็ต ถ้าปิดจะหลุดทันที', needsConfirm: true }, 409)
+  }
+  const cfg = readConfig()
+  cfg.remoteAccess = enabled
+  writeConfig(cfg)
+  if (enabled) enableTunnel(onTunnelUrl)
+  else await disableTunnel()
+  log(enabled ? 'เปิดการเข้าถึงจากทุกที่' : 'ปิดการเข้าถึงจากทุกที่')
+  return json({ ok: true, remote: tunnelState() })
+})
+api('PUT', 'oauth', ({ body, log }) => {
+  const v = String(body.baseUrl ?? '').trim().replace(/\/+$/, '')
+  if (v) {
+    let u: URL
+    try { u = new URL(v) } catch { throw new HttpError(400, 'ที่อยู่ไม่ถูกต้อง') }
+    if (u.protocol !== 'https:' || u.origin !== v) throw new HttpError(400, 'ต้องเป็น https://ชื่อโฮสต์ อย่างเดียว (ไม่มี path) เช่น https://my-pc.tail1234.ts.net')
+    if (/\.trycloudflare\.com$/i.test(u.hostname)) throw new HttpError(400, 'ที่อยู่ Quick Tunnel เปลี่ยนทุกครั้ง ใช้เป็น redirect ของ Discord ไม่ได้')
+  }
+  const cfg = readConfig()
+  cfg.oauthBaseUrl = v || undefined
+  writeConfig(cfg)
+  log('ตั้งที่อยู่สำหรับ Login with Discord', v || 'ลบ')
+  return json({ ok: true, baseUrl: oauthBase() })
+})
+api('GET', 'funnel', async () => json(JSON.parse(await runScript('funnel-status'))))
+api('PUT', 'funnel', async ({ ctx, body, log }) => {
+  // Tailscale Funnel = the stable https://<pc>.<tailnet>.ts.net door to the public listener.
+  // Only opened once Login with Discord works, because that door offers nothing else.
+  const enabled = body.enabled === true
+  if (enabled && !oauthReady()) throw new HttpError(400, 'ตั้ง Client Secret ก่อน (ดับเบิลคลิก setup-discord-login.cmd บนคอม)')
+  if (!enabled && ctx.viaPublic && body.confirmCutoff !== true) return json({ error: 'คุณกำลังเข้าผ่าน Funnel อยู่ ปิดแล้วหน้านี้จะหลุดทันที', needsConfirm: true }, 409)
+  await runScript(enabled ? 'funnel-start' : 'funnel-stop')
+  const st = JSON.parse(await runScript('funnel-status'))
+  if (enabled && st.url && !oauthBase()) { const cfg = readConfig(); cfg.oauthBaseUrl = st.url; writeConfig(cfg) }
+  log(enabled ? 'เปิด Tailscale Funnel' : 'ปิด Tailscale Funnel', st.url ?? '')
+  return json({ ok: true, funnel: st, baseUrl: oauthBase() })
+})
+api('PUT', 'remote-emails', ({ ctx, body, log }) => {
+  const list = [...new Set((Array.isArray(body.emails) ? body.emails : []).map((e: unknown) => String(e).trim().toLowerCase()).filter(Boolean))] as string[]
+  if (list.length > 10) throw new HttpError(400, 'ใส่อีเมลได้ไม่เกิน 10 รายการ')
+  for (const e of list) if (!EMAIL_RE.test(e)) throw new HttpError(400, `อีเมลไม่ถูกต้อง: ${e}`)
+  const cfg = readConfig()
+  if (list.join(',') === remoteEmails(cfg).join(',')) return json({ ok: true, emails: list }) // unchanged: keep the tunnel
+  if (cfg.remoteAccess && !ctx.local && body.confirmCutoff !== true) {
+    return json({ error: 'ที่อยู่สาธารณะจะเปลี่ยน (ลิงก์ใหม่ส่งทาง DM) และต้องยืนยันรหัสจากอีเมลก่อนเข้าแอป ถ้าพิมพ์อีเมลผิดจะเข้าจากข้างนอกไม่ได้จนกว่าจะแก้บนคอม', needsConfirm: true }, 409)
+  }
+  cfg.remoteEmails = list
+  writeConfig(cfg)
+  // The gate is set when cloudflared starts: the running tunnel is replaced with one that has it.
+  if (cfg.remoteAccess && !SAFE) void rotateTunnel().catch(e => console.error(`email gate: ${(e as Error).message}`))
+  log('ตั้งด่านอีเมลของ Cloudflare', list.join(', ') || 'ปิด')
+  return json({ ok: true, emails: list })
+})
+api('PUT', 'notify', ({ body, log }) => {
+  const cfg = readConfig()
+  for (const k of ['online', 'offline', 'url'] as const) if (typeof body[k] === 'boolean') cfg.notify[k] = body[k]
+  writeConfig(cfg)
+  log('แก้การแจ้งเตือนทาง DM', JSON.stringify(cfg.notify))
+  return json({ ok: true, notify: cfg.notify })
+})
+api('POST', 'remote/rotate', ({ ctx, body, log }) => {
+  if (!readConfig().remoteAccess) throw new HttpError(400, 'ยังไม่ได้เปิดการเข้าถึงจากทุกที่')
+  if (!ctx.local && body.confirmCutoff !== true) return json({ error: 'ที่อยู่ปัจจุบันจะใช้ไม่ได้ทันที ลิงก์ใหม่จะส่งไปทาง DM', needsConfirm: true }, 409)
+  if (SAFE) throw new HttpError(409, 'โหมดทดสอบ: ไม่เปลี่ยน tunnel')
+  // Fire and forget: when this request came through the tunnel, its connection ends with it.
+  void rotateTunnel().catch(e => console.error(`rotate: ${(e as Error).message}`))
+  log('เปลี่ยนที่อยู่สาธารณะใหม่')
+  return json({ ok: true })
+})
+api('PUT', 'autostart', async ({ body, log }) => {
+  await runScript(body.enabled === true ? 'autostart-on' : 'autostart-off')
+  log(body.enabled === true ? 'เปิดการเริ่มอัตโนมัติ' : 'ปิดการเริ่มอัตโนมัติ')
+  return json({ ok: true, autostart: body.enabled === true })
+})
+
+api('DELETE', 'sessions/:id', ({ ctx, id, log }) => {
+  if (!auth.revokeById(id)) throw new HttpError(404, 'ไม่พบ session นี้')
+  log('ออกจากระบบอุปกรณ์อื่น', id)
+  return json({ ok: true, signedOut: id === ctx.session!.id })
+})
+api('DELETE', 'sessions', ({ ctx, log }) => {
+  const n = auth.revokeAllExcept(ctx.session!.id)
+  log('ออกจากระบบทุกอุปกรณ์อื่น', `${n} session`)
+  return json({ ok: true, revoked: n })
+})
+api('POST', 'key/rotate', ({ ctx, log }) => {
+  auth.rotateKey()
+  log('เปลี่ยน key ของเครื่อง')
+  return json({ ok: true, signedOut: ctx.session!.userId === auth.LOCAL_USER })
+})
+
+// /api and /auth answer in JSON (the page reads `error`); anything else is plain text.
+app.notFound(c => (/^\/(api|auth)\//.test(c.req.path) ? json({ error: 'not found' }, 404) : c.text('not found', 404)))
+app.onError(e => {
+  const status = e instanceof HttpError ? e.status : 500
+  if (status === 500) console.error(e)
+  return json({ error: e instanceof HttpError ? e.message : 'เกิดข้อผิดพลาดภายใน' }, status)
+})
 
 const SERVE_OPTIONS = {
   hostname: '127.0.0.1',
   development: false, // never Bun's error page with stack traces and paths
-  maxRequestBodySize: 64 * 1024, // every request body here is a small JSON object
+  maxRequestBodySize: MAX_BODY, // every request body here is a small JSON object
+  // Only reached if Hono itself failed; app.onError answers every route error.
   error(e: Error) {
     console.error(e)
-    return json({ error: 'เกิดข้อผิดพลาดภายใน' }, 500)
+    return new Response(JSON.stringify({ error: 'เกิดข้อผิดพลาดภายใน' }), { status: 500, headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' } })
   },
 }
 // Public listener for Tailscale Funnel; bound to 127.0.0.1 too, so only tailscaled (or this PC,
@@ -828,10 +872,10 @@ const PUBLIC_PORT = Number(process.env.SETTINGS_PUBLIC_PORT ?? readConfig().publ
 // The public listener is optional: if its port is taken, the app still runs on this PC and the
 // Funnel card shows the error instead of the whole app failing to start.
 let publicError: string | null = null
-try { Bun.serve({ ...SERVE_OPTIONS, port: PUBLIC_PORT, fetch: (req: Request) => handle(req, true) }) }
+try { Bun.serve({ ...SERVE_OPTIONS, port: PUBLIC_PORT, fetch: (req: Request) => app.fetch(req, { viaPublic: true }) }) }
 catch (e) { publicError = `พอร์ต ${PUBLIC_PORT}: ${(e as Error).message}`; console.error(`public listener: ${publicError}`) }
 
-const server = Bun.serve({ ...SERVE_OPTIONS, port: PORT, fetch: (req: Request) => handle(req, false) })
+const server = Bun.serve({ ...SERVE_OPTIONS, port: PORT, fetch: (req: Request) => app.fetch(req, { viaPublic: false }) })
 
 if (readConfig().remoteAccess) enableTunnel(onTunnelUrl)
 startListening()

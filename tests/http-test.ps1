@@ -1,0 +1,97 @@
+# The HTTP layer (Hono, P2) on the safe-mode staging copy (tests\staging.ps1 start): security
+# headers on every kind of response, body limits, routing edges and prototype-key lookups.
+# Nothing reaches Discord; access.json is compared before and after.
+$tests = Split-Path $PSCommandPath
+$root = Join-Path $tests 'staging'
+$state = Join-Path $tests 'staging-state'
+$base = 'http://127.0.0.1:7979'
+Add-Type -AssemblyName System.Net.Http
+$h = New-Object System.Net.Http.HttpClientHandler; $h.AllowAutoRedirect = $false; $h.UseCookies = $false
+$c = New-Object System.Net.Http.HttpClient($h)
+$script:cookie = $null
+function Send($method, $path, $body = $null, [hashtable]$extra = @{}, [switch]$NoApp, [string]$url = $base) {
+  $m = New-Object System.Net.Http.HttpRequestMessage((New-Object System.Net.Http.HttpMethod $method), "$url$path")
+  if (-not $NoApp) { [void]$m.Headers.TryAddWithoutValidation('x-requested-with', 'settings-app'); [void]$m.Headers.TryAddWithoutValidation('Origin', $base) }
+  if ($script:cookie) { [void]$m.Headers.TryAddWithoutValidation('Cookie', $script:cookie) }
+  foreach ($e in $extra.GetEnumerator()) { if ($e.Key -eq 'Host') { $m.Headers.Host = $e.Value } else { [void]$m.Headers.TryAddWithoutValidation($e.Key, $e.Value) } }
+  if ($null -ne $body) { $m.Content = New-Object System.Net.Http.StringContent(($body | ConvertTo-Json -Compress), [Text.Encoding]::UTF8, 'application/json') }
+  $r = $c.SendAsync($m).GetAwaiter().GetResult()
+  $hdr = @{}; foreach ($x in $r.Headers) { $hdr[$x.Key] = ($x.Value -join ', ') }
+  $text = $r.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+  [pscustomobject]@{ Status = [int]$r.StatusCode; Headers = $hdr; Type = "$($r.Content.Headers.ContentType)"; Length = $r.Content.Headers.ContentLength; Text = $text }
+}
+$results = New-Object System.Collections.Generic.List[object]
+function Check($name, $ok, $got) { $results.Add([pscustomobject]@{ Result = $(if ($ok) { 'PASS' } else { 'FAIL' }); Test = $name; Got = $got }) }
+
+# The exact policy the app shipped with before Hono; any drift is a behaviour change.
+$csp = "default-src 'self'; img-src 'self' https://cdn.discordapp.com data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+function Secured($r) {
+  $r.Headers['Content-Security-Policy'] -eq $csp -and $r.Headers['X-Frame-Options'] -eq 'DENY' -and $r.Headers['X-Content-Type-Options'] -eq 'nosniff' -and
+    $r.Headers['Referrer-Policy'] -eq 'no-referrer' -and $r.Headers['Cache-Control'] -eq 'no-store' -and $r.Headers['Strict-Transport-Security'] -eq 'max-age=31536000'
+}
+
+$key = [IO.File]::ReadAllText("$root\.local\settings.key").Trim()
+$r = Send POST '/auth/key' @{ key = $key }
+$script:cookie = (($r.Headers['Set-Cookie']) -split ';')[0]
+Check 'login to staging' ($r.Status -eq 200) $r.Status
+
+# ---- security headers on every kind of response ----
+foreach ($case in @(
+    @{ name = 'page'; method = 'GET'; path = '/'; status = 200 },
+    @{ name = 'static js'; method = 'GET'; path = '/app.js'; status = 200 },
+    @{ name = 'health'; method = 'GET'; path = '/health'; status = 200 },
+    @{ name = 'api json'; method = 'GET'; path = '/api/me'; status = 200 },
+    @{ name = 'plain 404'; method = 'GET'; path = '/nope'; status = 404 },
+    @{ name = 'api 404'; method = 'GET'; path = '/api/nope'; status = 404 },
+    @{ name = 'auth 404'; method = 'GET'; path = '/auth/nope'; status = 404 },
+    @{ name = 'HttpError 400'; method = 'GET'; path = '/api/lookup/abc'; status = 400 },
+    @{ name = 'redirect 302'; method = 'GET'; path = '/auth/discord/start'; status = 302 },
+    @{ name = 'bad host 421'; method = 'GET'; path = '/health'; status = 421; extra = @{ Host = 'evil.example:7979' } })) {
+  $r = Send $case.method $case.path $null $(if ($case.extra) { $case.extra } else { @{} })
+  Check "headers: $($case.name)" ($r.Status -eq $case.status -and (Secured $r)) "$($r.Status)"
+}
+$r = Send GET '/health' $null @{ Host = 'evil.example' } -url 'http://127.0.0.1:7980'
+Check 'headers: public listener 421' ($r.Status -eq 421 -and (Secured $r)) $r.Status
+$r = Send GET '/api/nope'
+Check 'api 404 is JSON with error' ($r.Status -eq 404 -and $r.Type -like 'application/json*' -and ($r.Text | ConvertFrom-Json).error -eq 'not found') "$($r.Status) $($r.Type)"
+$r = Send GET '/nope'
+Check 'other 404 is plain text' ($r.Status -eq 404 -and $r.Type -like 'text/plain*' -and $r.Text -eq 'not found') "$($r.Status) $($r.Type)"
+
+# ---- the order of checks on /api and /auth (unknown routes included) ----
+$saved = $script:cookie; $script:cookie = $null
+Check 'api unknown route without session: 401 before 404' ((Send GET '/api/nope').Status -eq 401) '-'
+$script:cookie = $saved
+Check 'api unknown route without app header: 403 before 404' ((Send PUT '/api/nope' @{} -NoApp).Status -eq 403) '-'
+Check 'auth unknown POST without app header: 403' ((Send POST '/auth/nope' @{} -NoApp).Status -eq 403) '-'
+Check 'auth unknown POST with app header: 404' ((Send POST '/auth/nope' @{}).Status -eq 404) '-'
+Check 'internal notify without the key: 403 (no CSRF header needed)' ((Send POST '/internal/notify' @{ mode = 'online' } -NoApp).Status -eq 403) '-'
+Check 'empty path segment is not collapsed' ((Send DELETE '/api/channels//active').Status -eq 404) '-'
+Check 'GET-only route refuses POST' ((Send POST '/api/state' @{}).Status -eq 404) '-'
+$r = Send HEAD '/'
+Check 'HEAD answers like GET without a body' ($r.Status -eq 200 -and -not $r.Length -and (Secured $r)) "$($r.Status) len=$($r.Length)"
+
+# ---- body limit (Bun refuses first; Hono's bodyLimit is the second line) ----
+foreach ($chunked in $false, $true) {
+  $m = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, "$base/auth/logout")
+  [void]$m.Headers.TryAddWithoutValidation('x-requested-with', 'settings-app'); [void]$m.Headers.TryAddWithoutValidation('Origin', $base)
+  $bytes = [Text.Encoding]::UTF8.GetBytes('{"x":"' + ('a' * 70000) + '"}')
+  if ($chunked) { $m.Content = New-Object System.Net.Http.StreamContent((New-Object IO.MemoryStream(, $bytes))); $m.Headers.TransferEncodingChunked = $true }
+  else { $m.Content = New-Object System.Net.Http.ByteArrayContent(, $bytes) }
+  # Bun answers 413 and closes the connection while the client may still be uploading, so the
+  # client sees either the 413 or a reset depending on timing; both mean the body was refused.
+  try { $status = [int]$c.SendAsync($m).GetAwaiter().GetResult().StatusCode } catch { $status = 'reset' }
+  Check "body over 64 KiB refused (chunked=$chunked)" ($status -eq 413 -or $status -eq 'reset') $status
+}
+Check 'session survived the refused logout' ((Send GET '/api/me').Status -eq 200) '-'
+
+# ---- prototype keys from the URL never reach the access lists ----
+$accessBefore = [IO.File]::ReadAllText("$state\access.json")
+foreach ($code in '__proto__', 'constructor', 'toString') {
+  Check "pairing approve '$code' is unknown" ((Send POST "/api/pairing/$code/approve" @{}).Status -eq 404) '-'
+  Check "pairing deny '$code' is unknown" ((Send POST "/api/pairing/$code/deny" @{}).Status -eq 404) '-'
+}
+Check 'access.json untouched by those' ([IO.File]::ReadAllText("$state\access.json") -eq $accessBefore) '-'
+
+[void](Send POST '/auth/logout' @{})
+$results | Format-Table -AutoSize | Out-String -Width 200
+"pass: $(@($results | Where-Object Result -eq 'PASS').Count) / $($results.Count)"

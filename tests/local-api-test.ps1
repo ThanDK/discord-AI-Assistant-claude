@@ -67,7 +67,6 @@ $st = (Req GET '/api/state').Json
 Check 'read' 'state shape' ($st.owners.Count -ge 1 -and $null -ne $st.lockdown -and $null -ne $st.triggers -and $null -ne $st.remote) "owners=$($st.owners.Count) users=$($st.users.Count) channels=$($st.channels.Count)"
 Expect 'read' 'status' (Req GET '/api/status') 200
 $r = Req GET '/api/logs?kind=audit&limit=5'; Check 'read' 'audit log' ($r.Status -eq 200 -and $r.Json.Count -le 5) "$($r.Status) rows=$(@($r.Json).Count)"
-$r = Req GET '/api/logs?kind=admin&limit=5'; Check 'read' 'admin log with names' ($r.Status -eq 200 -and $null -ne $r.Json[0].actorName) "$($r.Status) rows=$(@($r.Json).Count)"
 $r = Req GET '/api/logs?kind=audit&limit=5&tool=reply'; Check 'read' 'audit filter' ($r.Status -eq 200 -and (@($r.Json | Where-Object { $_.tool -notmatch 'reply' }).Count -eq 0)) "$($r.Status) rows=$(@($r.Json).Count)"
 Expect 'read' 'lookup owner' (Req GET "/api/lookup/$($st.owners[0])") 200
 Expect 'read' 'lookup malformed id' (Req GET '/api/lookup/abc') 400
@@ -77,6 +76,8 @@ Expect 'read' 'unknown route' (Req GET '/api/nope') 404
 # ---- no-op writes (same values) ----
 $c = $st.config
 Expect 'write' 'config same values' (Req PUT '/api/config' @{ model = $c.model; effort = $c.effort; permissionMode = $c.permissionMode; sessionName = $c.sessionName }) 200
+# Read after the write above, so a fresh staging copy (empty logs) has at least one entry.
+$r = Req GET '/api/logs?kind=admin&limit=5'; Check 'read' 'admin log with names' ($r.Status -eq 200 -and $null -ne $r.Json[0].actorName) "$($r.Status) rows=$(@($r.Json).Count)"
 Expect 'write' 'config bad model' (Req PUT '/api/config' @{ model = 'gpt-5' }) 400
 Expect 'write' 'config bypassPermissions refused' (Req PUT '/api/config' @{ permissionMode = 'bypassPermissions' }) 400
 Expect 'write' 'config session name with spaces' (Req PUT '/api/config' @{ sessionName = 'a b' }) 400
@@ -95,6 +96,9 @@ Expect 'write' 'hooks same values' (Req PUT '/api/hooks' $hooks) 200
 # ---- create / update / delete with a throwaway user on a closed channel ----
 $fake = '100000000000000007'
 $closed = ($st.channels | Where-Object { -not $_.enabled -and -not $_.missing } | Select-Object -First 1).id
+# Without the bot token (staging) there is no guild channel list. These routes validate the id
+# but never call Discord for a closed channel, so a made-up one exercises them just the same.
+if (-not $closed) { $closed = '100000000000000008' }
 Expect 'crud' 'add viewer without DM' (Req PUT "/api/users/$fake" @{ role = 'viewer'; dm = $false; commands = $null; topics = @('docs') }) 200
 Expect 'crud' 'edit to dev with custom commands' (Req PUT "/api/users/$fake" @{ role = 'dev'; dm = $true; commands = @('chat', '/status'); topics = @() }) 200
 $u = ((Req GET '/api/state').Json.users | Where-Object id -eq $fake)
