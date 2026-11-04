@@ -9,7 +9,6 @@ import { schemaInfo, applyChanges, riskGate, type Applied } from '../../settings
 import { LEAF, LEAVES } from '../../settings-app/lib/settings/leaves'
 import { cutoffText } from '../../settings-app/lib/settings/cutoff'
 import { broadRules, broadWhy } from '../../settings-app/lib/rules'
-import { PLANNED_COMMANDS } from '../../settings-app/lib/store'
 import { defaults } from '../../settings-app/lib/settings/leaves'
 import { frag } from '../../settings-app/public/js/core/html.js'
 import { groupsOf, leavesOf, widgetOf, WIDGETS } from '../../settings-app/public/js/forms/schema.js'
@@ -290,14 +289,39 @@ describe('server rules the page relies on', () => {
   })
 })
 
+describe('dialogs that lost a field keep the values it held', () => {
+  const page = (name: string) => readFileSync(join(import.meta.dir, '../../settings-app/public/js/pages', `${name}.js`), 'utf8')
+
+  test('saving a person sends their commands and topics back unchanged (PUT /api/users replaces both)', async () => {
+    const { userBody } = await import('../../settings-app/public/js/pages/people.js')
+    const prev = { id: '1', role: 'dev', dm: true, commands: ['chat', '/status'], topics: ['docs', 'art'] }
+    expect(userBody(prev, 'dev', true)).toEqual({ role: 'dev', dm: true, commands: ['chat', '/status'], topics: ['docs', 'art'] })
+    expect(userBody(prev, 'viewer', false)).toEqual({ role: 'viewer', dm: false, commands: ['chat', '/status'], topics: ['docs', 'art'] })
+    expect(userBody({ commands: [], topics: [] }, 'dev', false)).toEqual({ role: 'dev', dm: false, commands: [], topics: [] })
+    expect(userBody({ commands: null, topics: ['docs'] }, 'dev', false)).toEqual({ role: 'dev', dm: false, commands: null, topics: ['docs'] })
+    // The server's own rules: an owner has no command list and is always on the DM list.
+    expect(userBody(prev, 'owner', false)).toEqual({ role: 'owner', dm: true, commands: null, topics: ['docs', 'art'] })
+    // Someone new starts with the role's defaults.
+    expect(userBody(undefined, 'dev', false)).toEqual({ role: 'dev', dm: false, commands: null, topics: [] })
+  })
+
+  test('the person dialog reads no field that is gone', () => {
+    for (const gone of ['u-cmds', 'u-cmd-default', 'u-topics', 'u-commands-field', 'roleDefaults', 'commandsPlanned']) expect(page('people')).not.toContain(gone)
+  })
+
+  test('saving a room sends no listen times, so the server keeps the room\'s own', () => {
+    for (const gone of ['c-active-default', 'c-active-max', 'activeDefault, activeMax']) expect(page('channels')).not.toContain(gone)
+    expect(page('channels')).toContain('{ everyone, allowFrom, mode }')
+    expect(page('channels')).toContain('/active')
+  })
+})
+
 describe('texts say what is enforced (R-22, D-4, D-7)', () => {
   test('roles are AI-followed instructions, team commands are marked as not built', async () => {
     const { ROLE_DESC } = await import('../../settings-app/public/js/pages/people.js')
     expect(ROLE_DESC.dev).toContain('คุมด้วย AI')
     expect(ROLE_DESC.dev).toContain('ยังไม่เปิดใช้')
     expect(ROLE_DESC.viewer).toContain('คุมด้วย AI')
-    expect(PLANNED_COMMANDS).toEqual(expect.arrayContaining(['/progress-record', '/progress-next', '/next']))
-    expect(PLANNED_COMMANDS).not.toContain('chat')
     expect(LEAF.get('triggers.slash')!.meta.description).toContain('ยังไม่เปิดใช้')
   })
   test('the simulator says the bot is woken too when /active also matches a trigger', async () => {

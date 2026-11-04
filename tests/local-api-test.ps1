@@ -103,6 +103,9 @@ Expect 'crud' 'edit to dev with custom commands' (Req PUT "/api/users/$fake" @{ 
 $u = ((Req GET '/api/state').Json.users | Where-Object id -eq $fake)
 Check 'crud' 'edit persisted' ($u.role -eq 'dev' -and $u.dm -and ($u.commands -join ',') -eq 'chat,/status') "role=$($u.role) dm=$($u.dm) cmds=$($u.commands -join ',')"
 Expect 'crud' 'open closed channel for fake user only' (Req PUT "/api/channels/$closed" @{ everyone = $false; allowFrom = @($fake); mode = 'activatable'; activeDefault = 10; activeMax = 20 }) 200
+Expect 'crud' 'edit the room the way the page does: no listen times sent' (Req PUT "/api/channels/$closed" @{ everyone = $false; allowFrom = @($fake); mode = 'activatable' }) 200
+$room = ((Req GET '/api/state').Json.channels | Where-Object { $_.id -eq $closed })
+Check 'crud' 'the room keeps its own listen times' ($room.activeDefault -eq 10 -and $room.activeMax -eq 20) "default=$($room.activeDefault) max=$($room.activeMax)"
 Expect 'crud' 'channel needs someone or everyone' (Req PUT "/api/channels/$closed" @{ everyone = $false; allowFrom = @(); mode = 'mention' }) 400
 Expect 'crud' 'stop listen when not listening' (Req DELETE "/api/channels/$closed/active") 404
 $r = Req DELETE "/api/users/$fake"

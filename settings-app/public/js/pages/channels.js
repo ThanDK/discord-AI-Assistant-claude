@@ -139,11 +139,7 @@ function channelModal(c) {
         <div class="choices" role="radiogroup" aria-labelledby="c-mode-label">${CHANNEL_MODES.map(([v, l, d, ic]) => html`<label class="choice"><input type="radio" name="c-mode" value="${v}" data-change="channel-mode"${attr('checked', c.mode === v)}><b>${icon(ic)}${l}</b><span>${d}</span></label>`)}</div>
       </div>
       <div id="c-active-opts"${attr('hidden', c.mode !== 'activatable')}>
-        <div class="grid cols-2 tight">
-          <div class="field"><label for="c-active-default">/active ฟังนานเริ่มต้น (นาที)</label><input type="number" id="c-active-default" min="1" max="480" step="1" value="${c.activeDefault}"></div>
-          <div class="field"><label for="c-active-max">ฟังได้นานสุด (นาที)</label><input type="number" id="c-active-max" min="1" max="480" step="1" value="${c.activeMax}"></div>
-        </div>
-        <p class="hint" style="margin:-6px 0 12px">พิมพ์ <span class="mono">/active</span> หรือ <span class="mono">/active 30</span> ในห้องเพื่อให้บอตฟังทุกข้อความ · <span class="mono">/quiet</span> เพื่อหยุด · ภาษาไทยใช้ <span class="mono">/ฟัง</span> และ <span class="mono">/เงียบ</span> ได้ · ใช้ได้เฉพาะ owner และคนที่ได้รับอนุญาตในห้องนี้ (ห้องที่เปิดให้ทุกคน: เฉพาะคนที่คุย DM กับบอตได้) · ถ้าเปิดคำสั่ง / หรือ ! ไว้ ข้อความนี้ปลุกบอตด้วย 1 ครั้ง</p>
+        <p class="hint" style="margin:0 0 12px">พิมพ์ <span class="mono">/active</span> หรือ <span class="mono">/active 30</span> ในห้องเพื่อให้บอตฟังทุกข้อความ · <span class="mono">/quiet</span> เพื่อหยุด · ภาษาไทยใช้ <span class="mono">/ฟัง</span> และ <span class="mono">/เงียบ</span> ได้ · ใช้ได้เฉพาะ owner และคนที่ได้รับอนุญาตในห้องนี้ (ห้องที่เปิดให้ทุกคน: เฉพาะคนที่คุย DM กับบอตได้) · ถ้าเปิดคำสั่ง / หรือ ! ไว้ ข้อความนี้ปลุกบอตด้วย 1 ครั้ง</p>
       </div>
       ${c.enabled && c.mode !== 'listen' ? html`<div class="notice ${activeNow ? 'ok' : 'info'}" style="margin-bottom:14px">${icon(activeNow ? 'volume' : 'clock')}<div class="grow">${activeNow ? `ตอนนี้บอตฟังทุกข้อความถึง ${clock(c.activeUntil)}` : 'สั่งให้บอตฟังทุกข้อความชั่วคราวจากแอปได้เลย โดยไม่ต้องพิมพ์ใน Discord'}</div>${activeNow
         ? html`<button type="button" class="btn sm" data-action="stop-listen" data-id="${c.id}">หยุดฟัง</button>`
@@ -170,11 +166,6 @@ Object.assign(ACTIONS, {
     const allowFrom = everyone ? [] : $$('#c-users input:checked').map(x => x.value)
     if (!everyone && !allowFrom.length) throw new Error('เลือกอย่างน้อย 1 คน หรือเลือก "ทุกคนในห้อง"')
     const mode = $('input[name="c-mode"]:checked')?.value ?? 'mention'
-    // Empty stays empty: the server answers with its own rule instead of a silent 15/120.
-    const num = sel => { const v = $(sel)?.value; return v === '' || v == null ? undefined : Number(v) }
-    const activeDefault = num('#c-active-default')
-    const activeMax = num('#c-active-max')
-    if (mode === 'activatable' && activeDefault != null && activeMax != null && activeDefault > activeMax) throw new Error('เวลาฟังเริ่มต้นต้องไม่เกินเวลาสูงสุด')
     const c = app.S.channels.find(x => x.id === el.dataset.id)
     if (everyone && !(await confirmDialog({
       title: `เปิด #${c?.name} ให้ทุกคน?`,
@@ -184,7 +175,8 @@ Object.assign(ACTIONS, {
       okLabel: 'เปิดให้ทุกคน',
       danger: true,
     }))) return
-    await api('PUT', `/api/channels/${el.dataset.id}`, { everyone, allowFrom, mode, activeDefault, activeMax })
+    // The room's listen times are not sent: the server keeps what the room has.
+    await api('PUT', `/api/channels/${el.dataset.id}`, { everyone, allowFrom, mode })
     closeModal()
     toast('บันทึกห้องแล้ว มีผลทันที', 'ok')
     await reload()

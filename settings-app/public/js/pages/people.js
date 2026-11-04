@@ -1,4 +1,4 @@
-import { $, $$, attr, frag, html } from '../core/html.js'
+import { $, attr, frag, html } from '../core/html.js'
 import { icon } from '../core/icons.js'
 import { api } from '../core/api.js'
 import { avatar, closeModal, confirmDialog, empty, loading, modal, notice, toast, toggle } from '../core/ui.js'
@@ -35,15 +35,17 @@ export function render() {
   </div></div>`
 }
 
+// PUT /api/users replaces a person's commands and topics. The page no longer edits them (they stay
+// in roles.json, owner ANKIDUN 2026-11-05), so what the person has goes back unchanged; an owner's
+// commands are none, as the server itself says.
+export function userBody(prev, role, dm) {
+  return { role, dm: role === 'owner' ? true : dm, commands: role === 'owner' ? null : prev?.commands ?? null, topics: prev?.topics ?? [] }
+}
+
 function userModal(u) {
-  const S = app.S
   const isNew = !u
   // DM off for someone new: the DM allowlist also gets the Allow buttons (audit R-4).
-  u = u || { id: '', role: 'dev', dm: false, commands: null, topics: [], name: '' }
-  const custom = u.role !== 'owner' && u.commands !== null
-  const defaults = S.roleDefaults[u.role] ?? []
-  const picked = custom ? u.commands : defaults
-  const planned = new Set(S.commandsPlanned ?? [])
+  u = u || { id: '', role: 'dev', dm: false, name: '' }
   modal({
     title: isNew ? 'เพิ่มผู้ใช้' : `แก้ไข ${u.name || u.id}`,
     body: html`
@@ -52,12 +54,7 @@ function userModal(u) {
             <span class="hint">เปิด Developer Mode ใน Discord (User Settings → Advanced) แล้วคลิกขวาที่ชื่อ → Copy User ID</span><div id="u-preview"></div></div>`
         : html`<div class="hero">${avatar(u.avatar, u.name)}<div class="grow"><b>${u.name || 'ไม่พบชื่อ'}</b><div class="mono muted">${u.id}</div></div></div>`}
       <div class="field"><span class="field-label" id="u-role-label">บทบาท</span><div class="choices" role="radiogroup" aria-labelledby="u-role-label">${['owner', 'dev', 'viewer'].map(r => html`<label class="choice"><input type="radio" name="u-role" value="${r}" data-change="user-role"${attr('checked', u.role === r)}><b>${ROLE_LABEL[r]}</b><span>${ROLE_DESC[r]}</span></label>`)}</div></div>
-      <label class="switch-row"><span><b>คุยกับบอตทาง DM ได้</b><span class="hint">ได้ปุ่มอนุมัติคำสั่งของบอตด้วย (กดให้บอตใช้เครื่องมือบนคอมคุณได้) · เปิดให้เฉพาะคนที่ไว้ใจเท่า owner · owner เปิดไว้เสมอ</span></span>${toggle({ id: 'u-dm', on: u.dm || u.role === 'owner', disabled: u.role === 'owner', label: 'คุยกับบอตทาง DM ได้' })}</label>
-      <div id="u-commands-field"${attr('hidden', u.role === 'owner')}>
-        <label class="switch-row"><span><b>ใช้คำสั่งตามค่าเริ่มต้นของบทบาท</b><span class="hint">ปิดเพื่อเลือกคำสั่งเอง · บอตตรวจตามนี้เอง (คุมด้วย AI ไม่ใช่โค้ด)</span></span>${toggle({ id: 'u-cmd-default', change: 'user-cmd-default', on: !custom, label: 'ใช้คำสั่งตามค่าเริ่มต้นของบทบาท' })}</label>
-        <div class="cmd-grid" id="u-cmds"${attr('hidden', !custom)}>${S.commands.map(cmd => html`<label class="check"><input type="checkbox" value="${cmd}"${attr('checked', picked.includes(cmd) || picked.includes('*'))}><span class="mono">${cmd}</span>${planned.has(cmd) ? html`<span class="badge">ยังไม่เปิดใช้</span>` : ''}</label>`)}</div>
-      </div>
-      <div class="field" style="margin-top:14px"><label for="u-topics">หัวข้อที่คุยได้</label><input type="text" id="u-topics" value="${u.topics.join(', ')}"><span class="hint">คั่นด้วยจุลภาค · เว้นว่าง = ทุกเรื่อง · บอตจำกัดหัวข้อเอง (คุมด้วย AI)</span></div>`,
+      <label class="switch-row"><span><b>คุยกับบอตทาง DM ได้</b><span class="hint">ได้ปุ่มอนุมัติคำสั่งของบอตด้วย (กดให้บอตใช้เครื่องมือบนคอมคุณได้) · เปิดให้เฉพาะคนที่ไว้ใจเท่า owner · owner เปิดไว้เสมอ</span></span>${toggle({ id: 'u-dm', on: u.dm || u.role === 'owner', disabled: u.role === 'owner', label: 'คุยกับบอตทาง DM ได้' })}</label>`,
     foot: html`${isNew ? '' : html`<button type="button" class="btn danger left" data-action="delete-user" data-id="${u.id}">${icon('trash')}ลบผู้ใช้</button>`}
       <button type="button" class="btn" data-action="close-modal">ยกเลิก</button>
       <button type="button" class="btn primary" data-action="save-user" data-id="${u.id}" data-new="${isNew ? '1' : ''}">${icon('check')}บันทึก</button>`,
@@ -70,13 +67,7 @@ function readUserForm(el) {
   if (!/^\d{17,20}$/.test(id)) throw new Error('User ID ต้องเป็นตัวเลข 17-20 หลัก')
   if (isNew && userOf(id)) throw new Error('มีผู้ใช้นี้อยู่แล้ว กดแก้ไขจากรายชื่อแทน')
   const role = $('input[name="u-role"]:checked').value
-  return {
-    id,
-    role,
-    dm: role === 'owner' ? true : $('#u-dm').checked,
-    commands: role === 'owner' || $('#u-cmd-default').checked ? null : $$('#u-cmds input:checked').map(x => x.value),
-    topics: $('#u-topics').value.split(',').map(s => s.trim()).filter(Boolean),
-  }
+  return { id, ...userBody(userOf(id), role, $('#u-dm').checked) }
 }
 
 Object.assign(ACTIONS, {
@@ -147,9 +138,5 @@ Object.assign(CHANGES, {
     if (!owner && dm.disabled) dm.checked = false
     dm.disabled = owner
     if (owner) dm.checked = true
-    $('#u-commands-field').hidden = owner
-    const defaults = app.S.roleDefaults[el.value] ?? []
-    if ($('#u-cmd-default').checked) for (const cb of $$('#u-cmds input')) cb.checked = defaults.includes(cb.value) || defaults.includes('*')
   },
-  'user-cmd-default'(el) { $('#u-cmds').hidden = el.checked },
 })

@@ -1,8 +1,8 @@
 import { $, attr, frag, html } from '../core/html.js'
 import { icon } from '../core/icons.js'
 import { api, withCutoffConfirm } from '../core/api.js'
-import { ago, confirmDialog, device, notice, toast, toggle, avatar } from '../core/ui.js'
-import { ACTIONS, CHANGES, app, reload, userOf } from '../core/state.js'
+import { ago, confirmDialog, device, notice, toast, toggle } from '../core/ui.js'
+import { ACTIONS, CHANGES, app, reload } from '../core/state.js'
 import { settingsStore as store } from '../forms/store.js'
 import { renderGroup } from '../forms/render.js'
 
@@ -35,7 +35,6 @@ function loginCard() {
 
 export function render() {
   const S = app.S
-  const ME = app.ME
   return html`
   ${remoteStatusCard(true)}
   ${renderGroup(store, 'remote')}
@@ -52,10 +51,6 @@ export function render() {
       <div class="main-text"><div class="title">${s.name}${s.current ? html`<span class="badge dev">อุปกรณ์นี้</span>` : ''}</div><div class="sub">${device(s.ua)} · ${s.via === 'local' ? 'บนคอมที่รันบอต' : `IP ${s.ip}`} · ใช้ล่าสุด ${ago(s.lastSeen)}</div></div>
       <button class="btn sm ${s.current ? '' : 'danger'}" data-action="revoke" data-id="${s.id}" data-current="${s.current ? '1' : ''}">${s.current ? 'ออกจากระบบ' : 'ถอนสิทธิ์'}</button>
     </div>`)}
-  </div></div>
-  <div class="card"><div class="card-head"><h2>Owner</h2><span class="badge owner">${S.owners.length}</span></div><div class="card-body">
-    <p class="hint card-lead">owner เข้าแอปจากข้างนอกได้ด้วย "เข้าสู่ระบบด้วย Discord" (Funnel) หรือลิงก์จาก DM (Cloudflare) · ตั้งหรือถอด owner ได้ที่หน้า "ผู้ใช้" · ต้องมีอย่างน้อย 1 คน</p>
-    ${S.owners.map(id => { const u = userOf(id); return html`<div class="row">${avatar(u?.avatar, u?.name)}<div class="main-text"><div class="title">${u?.name || id}${id === ME.id ? html`<span class="badge">คุณ</span>` : ''}</div><div class="sub mono">${id}</div></div><button class="btn sm" data-action="edit-user" data-id="${id}">แก้ไข</button></div>` })}
   </div></div>
   <div class="card"><div class="card-head"><h2>key ของคอมนี้</h2></div><div class="card-body">
     <p class="hint card-lead">ใช้ตอนเปิดแอปด้วย settings.cmd บนคอมที่รันบอตเท่านั้น ใช้ผ่านอินเทอร์เน็ตไม่ได้ ถ้าเปลี่ยน key ต้องเปิดแอปบนคอมใหม่ผ่าน settings.cmd</p>

@@ -22,7 +22,7 @@ export function warnings() {
   if (st.cls === 'mid') w.push(['warn', 'บอตเปิดอยู่แต่ยังไม่เชื่อม Discord ถ้าค้างนานกว่า 1 นาที ให้ดูหน้าต่างบอตบนคอม'])
   const W = S.workspaces
   const wsBad = W && W.profiles[W.active] && !W.profiles[W.active].valid
-  if (wsBad) w.push(['danger', 'โฟลเดอร์ workspace ที่ตั้งไว้ไม่ถูกต้อง: บอตเปิดไม่ได้จนกว่าจะแก้ workspace ใน bot.config.json (ระหว่างนี้แอปแก้ไฟล์ใน bot/)', html`<a class="btn sm" href="#/bot">ดู</a>`])
+  if (wsBad) w.push(['danger', 'โฟลเดอร์ workspace ที่ตั้งไว้ไม่ถูกต้อง: บอตเปิดไม่ได้จนกว่าจะแก้ workspace ใน bot.config.json (ระหว่างนี้แอปแก้ไฟล์ใน bot/)', html`<a class="btn sm" href="#/workspaces">ดู</a>`])
   if (S.pending.length) w.push(['info', `มีคำขอจับคู่รออนุมัติ ${S.pending.length} รายการ`, html`<a class="btn sm" href="#/people">ไปดู</a>`])
   if (S.dmPolicy === 'pairing') w.push(['warn', 'นโยบาย DM ยังเป็น "เปิดรับคำขอจับคู่" ใครในเซิร์ฟเวอร์ก็ขอรหัสได้ ควรเปลี่ยนเป็น "เฉพาะรายชื่อ" เมื่อเพิ่มคนครบ', html`<button class="btn sm" data-action="set-dm-policy" data-policy="allowlist">เปลี่ยนเลย</button>`])
   if (S.dmPolicy === 'disabled') w.push(['danger', 'นโยบาย DM เป็น "ปิดรับข้อความ" บอตไม่รับข้อความใหม่ แต่ปุ่มอนุมัติสิทธิ์ยังใช้ได้ · ถ้าต้องการหยุดจริงให้ปิดบอต', html`<button class="btn sm" data-action="set-dm-policy" data-policy="allowlist">เปิดกลับ</button>`])
