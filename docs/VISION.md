@@ -19,7 +19,7 @@ Every phase and feature should move toward this goal, built on this project's ex
 > "ถูกต้อง … ต้องเข้าถึง mcp และ tools ได้ เอกสาร artifact หรือ ความจำจะ push ลง repo ที่ชื่อ memory … หาก dev ต้องการ สั่งงานผ่าน director จะตรวจสอบและส่งงานต่อ เช่น ทำ blender หรือ code ต่อ และส่งรูปกลับมา … software house with director of ai claude"
 
 The model is **a software house whose director is Claude**:
-- **Director:** the Discord bot on the owner's PC, on the Pro subscription.
+- **Director:** the Discord bot on the owner's PC, on the Claude Max subscription.
 - **Workers:** the Claude Code sessions of dev A and dev B on their own PCs.
 - **Owners:** approve risky actions.
 
@@ -83,9 +83,9 @@ The owner also shared a sketch drafted by another AI (ChatGPT). The owner said n
 
 ## ⚠️ Decision needed before building the backend: API billing
 
-**"Claude API + Agent SDK" is paid per token** (Console API key). It is NOT covered by the Claude Pro subscription. The owner has already said API billing is dangerous ("ถ้าเป็นแบบ api ค่อนข้างอันตรายเสียเงิน").
+**"Claude API + Agent SDK" is paid per token** (Console API key). It is NOT covered by the Claude Claude Max subscription. The owner has already said API billing is dangerous ("ถ้าเป็นแบบ api ค่อนข้างอันตรายเสียเงิน").
 
-**Recommendation:** keep the Director Backend on **Claude Code + the official Discord channel plugin**, running on the Pro subscription. This is how it works today: `claude auth status` shows "Claude Pro account", and no API key is set. Build the Planner, Context Manager, Dispatcher and Conflict Checker inside Claude Code as:
+**Recommendation:** keep the Director Backend on **Claude Code + the official Discord channel plugin**, running on the Claude Max subscription. This is how it works today: `claude auth status` shows "Claude Pro account", and no API key is set. Build the Planner, Context Manager, Dispatcher and Conflict Checker inside Claude Code as:
 - skills and slash commands (`/progress-record`, `/progress-next`, `/conflicts`);
 - MCP tools;
 - hooks.
@@ -104,7 +104,7 @@ Claude Code already provides MCP, the context/session management, and permission
 | Part of the picture | What exists now | Planned | Gap / note |
 |---|---|---|---|
 | **Discord Director Interface** (phone, PC, commands, approval, reports) | Discord bot ClaudeAI; approvals = the plugin's Allow/Deny DM buttons; settings app reachable from the phone through Tailscale Funnel with Login with Discord | Reports and the `/` commands | Approval buttons go to everyone in the DM allowlist (plugin limit #6535); audit D-1 |
-| **Director Backend** | Claude Code session (the bot) on the owner's PC, Pro subscription, guard hook, audit log | Planner = `/progress-next`; Context Manager = session/idle-reset/handoff files (ADR-002 C3); MCP = vetted MCP per workspace (ADR-002 W1/W2); Dispatcher; Conflict Checker = `/conflicts` | None of the commands built yet. The coordinator moves out of the repo after W2 |
+| **Director Backend** | Claude Code session (the bot) on the owner's PC, Claude Max subscription, guard hook, audit log | Planner = `/progress-next`; Context Manager = session/idle-reset/handoff files (ADR-002 C3); MCP = vetted MCP per workspace (ADR-002 W1/W2); Dispatcher; Conflict Checker = `/conflicts` | None of the commands built yet. The coordinator moves out of the repo after W2 |
 | **Secure Worker Communication** | — | Options (ADR needed): (a) GitHub Issues/PRs as the task queue: async, audited, free; (b) Tailscale tailnet: workers join the tailnet, tailnet ACLs allow only director↔worker ports, Tailscale identity instead of passwords; (c) Discord channels per worker | One bot token can't safely run two gateway connections, so workers should not share the Discord bot. Never expose a worker port to the internet (no Funnel on dev machines) |
 | **Machine A / B: Claude Code Session + Local Worker** (MCP, Blender, Roblox, Git) | Outside this repo; same Claude account as the director (shared quota) | A worker package/skill set the director generates (handoff, skills, task state). Workers only accept tasks from the director's identity; risky actions still need the dev's local approval | Dev machines are not under this repo's control; Blender/Roblox MCP must be vetted like any dependency (`execute_blender_code` = arbitrary code → off by default) |
 | **Shared Knowledge & Project Database** (Documents, Skills, Task State, Handoff, Git, Asset Registry) | Pattern proven in this repo: HANDOFF.md + skills + docs/research + Graphify; test game repo NEJGameStudio/prototype-game (not cloned yet) | Docs (Project Bible, GDD, specs) in the game repo; Task State in GitHub Issues/Projects (free); Asset Registry = manifest in the repo (+ Git LFS if needed) | The director clones only into its workspace `repos/`, with a read-only, repo-scoped GitHub token |
