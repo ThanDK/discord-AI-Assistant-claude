@@ -14,6 +14,33 @@
 
 Every phase and feature should move toward this goal, built on this project's existing rules: security, cost and working style ([HANDOFF.md](HANDOFF.md) §2, skill `coordinator-working-style`).
 
+## Confirmed by the owner (2026-11-04)
+
+> "ถูกต้อง … ต้องเข้าถึง mcp และ tools ได้ เอกสาร artifact หรือ ความจำจะ push ลง repo ที่ชื่อ memory … หาก dev ต้องการ สั่งงานผ่าน director จะตรวจสอบและส่งงานต่อ เช่น ทำ blender หรือ code ต่อ และส่งรูปกลับมา … software house with director of ai claude"
+
+The model is **a software house whose director is Claude**:
+- **Director:** the Discord bot on the owner's PC, on the Pro subscription.
+- **Workers:** the Claude Code sessions of dev A and dev B on their own PCs.
+- **Owners:** approve risky actions.
+
+Requirements for the director commands (next stage after v0.5):
+
+1. **Uses MCP servers and tools.**
+   - Each MCP server is vetted like any dependency, then enabled per workspace (ADR-002 W1/W2).
+   - The guard's tool allowlist (audit R-8, S3) must land first, so a new MCP tool is blocked until it is explicitly allowed.
+2. **Pushes documents, artifacts and memory to a separate GitHub repo named `memory`.** It is the studio's long-term knowledge, not this control-panel repo. Constraints:
+   - a fine-grained token scoped to that one repo (contents write), entered by the owner through a local setup script;
+   - the token is never in the bot's environment beyond the git credential path;
+   - the guard allows `git push` only to that repo;
+   - the memory repo gets its own secret scanning (gitleaks), like `scripts/ci/scan.ts`.
+3. **Directs the dev sessions.** It hands off work, asks for and collects reports, and relays requests between devs. Example flow:
+   1. A dev asks the director in Discord to continue a Blender task or code task.
+   2. The director checks it (role, conflicts, current task state) and dispatches it to the right worker.
+   3. The worker does the work.
+   4. The results, including images such as renders or screenshots, come back to Discord and the memory repo.
+   - The plugin limits attachments to 25 MiB and 10 files per reply.
+   - How the director talks to workers securely is open and needs an ADR (GitHub Issues in `memory` as the task queue, a Discord channel per worker, or the tailnet).
+
 ## Reference sketch (not binding)
 
 The owner also shared a sketch drafted by another AI (ChatGPT). The owner said not to hold to it closely ("บอทตัวอื่นทำ อย่ายึดมาก"). Use it for vocabulary and shape only. **Its "Claude API + Agent SDK" backend in particular is not the plan** (see below).
