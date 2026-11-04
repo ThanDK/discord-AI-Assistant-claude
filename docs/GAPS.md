@@ -99,10 +99,14 @@
 5. การบันทึกการ์ดการส่งข้อความด้วยค่าเดิม เขียนค่าที่แอปแสดงแทน key ที่ไม่มี (`replyToMode`, `textChunkLimit`, `chunkMode`) ลง `access.json` จึงไม่ใช่ no-op ในไฟล์ที่ยังไม่มี key เหล่านั้น · ผลเท่ากันถ้าค่าที่แอปแสดงตรงกับ default ของ plugin (ยังไม่ได้ตรวจกับ source ของ plugin)
 6. **CI ไม่สแกนความลับบน branch งาน:** OSV + gitleaks รันเมื่อ push ขึ้น `main`, PR เข้า `main`, กดรันเอง และทุกสัปดาห์เท่านั้น · push ขึ้น `claude/ankidun-v0.5` ไม่ถูกสแกน และ hook `pre-push` ไม่มี gitleaks (audit v0.5.0 cost-truth-5) · **[รอ owner]** เลือกได้: เพิ่ม push ทุก branch ให้ job scan (ใช้นาที Actions เพิ่ม) หรือให้ `pre-push` รัน `bun scripts/ci/scan.ts` (ต้องมี gitleaks บนเครื่อง) · ระหว่างนี้ตรวจรูปแบบ token ใน staged diff ก่อนทุก commit
 
-## Director และ repo memory (ROADMAP 2.1-2.2)
+## Director และ repo memory (ROADMAP 2.1-2.3)
 
 1. **guard ไม่ยอมเครื่องหมายคำพูด:** ข้อความ commit และชื่อ Issue จึงเป็นคำเดียว (ใช้ `-` แทนช่องว่าง) · เนื้อหา Issue ใช้ `--body-file` ได้ · คำสั่งของ director ใน Stage 3 ต้องมีทางที่ดีกว่า (เช่นเครื่องมือเฉพาะที่ guard ตรวจโครงสร้างได้)
 2. **ไฟล์ร่างของ `--body-file` อยู่ที่ root ของ clone** (guard ไม่ยอม argument ที่มี `/` ใน gh) · ไม่ถูก commit เพราะ `git add` รับเฉพาะ `notes/`
+3. **token ของ repo memory อยู่ใน environment ของทุกคำสั่งที่บอตรัน** (verifier ของ 2.2): ทางที่รู้ปิดแล้ว (gh `--jq`/`-q`/`--editor` ถูกปฏิเสธ, reply check และ audit log รู้จักรูปแบบ token ของ GitHub) แต่ถ้ามีทางใหม่ที่พิมพ์ env ได้ token จะออกได้ · ทางที่ลึกกว่า: ให้ gh และ git ได้ token ผ่านทางของตัวเอง แทน environment ของบอต
+4. **หน้า Workers:** แก้ worker ที่มีอยู่ = ลบแล้วเพิ่มใหม่ (widget `records` ยังไม่มีการแก้ในแถว) · แอปยังไม่ใช้รายชื่อนี้สั่งงาน (Stage 3)
+5. **หน้าบัญชี Claude อ่านอย่างเดียว:** การสลับบัญชี (`CLAUDE_CONFIG_DIR` ต่อโปรไฟล์) รอตรวจกับเอกสารทางการและรีสตาร์ตบอตจริง (ADR-003 ข้อ 5)
+6. **หน้ากิจกรรม director:** อ่านจาก session ล่าสุดและ audit log 200 บรรทัดล่าสุด ไม่มีประวัติยาวและยังไม่มีคำสั่งของ director (Stage 3)
 
 ## จาก audit v0.5.0 (ROADMAP 1.6) ที่ยังไม่แก้
 

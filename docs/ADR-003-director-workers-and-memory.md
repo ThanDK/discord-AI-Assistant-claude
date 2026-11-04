@@ -83,6 +83,7 @@
 - policy ของ workspace ได้ช่อง `memory`: โฟลเดอร์ clone (`<home>/repos/memory`), remote ที่ถูกต้อง และ hash ของ `.git/config` ที่แอปเขียน · ไม่มีช่องนี้ = ไม่มีอะไรด้านล่าง
 - **ใน clone ของ `memory` เท่านั้น** (cwd ตรงโฟลเดอร์นั้น, `.git` เป็นโฟลเดอร์จริง, `.git/config` hash ตรง): `git add <path>` (ไม่รวม `.git`, `.github`), `git commit -m <ข้อความ>`, `git push` (ไม่มี argument), `git pull` และคำสั่งอ่านเดิม · `gh issue list|view|create|comment|edit|close|reopen` พร้อมการตรวจ argument เดิม (ห้าม `-R`, `owner/repo`, `--web`)
 - **gh เป็น allowlist ของคำสั่งย่อยทุกที่:** ใน repo โปรเจกต์ (`bot/repos/<project>`) เฉพาะคำสั่งอ่านที่กฎ ask ของ coordinator มีอยู่แล้ว (`gh pr list|view|diff`, `gh issue list|view`, `gh repo view` แบบไม่มีชื่อ repo) · คำสั่งอื่นทั้งหมดถูกปฏิเสธทุกที่ (`gh auth token` จะพิมพ์ token ออกมา, `gh api`/`gh secret`/`gh issue transfer` ไปไกลกว่างาน) · ปิดข้อ security-3 ของ audit v0.5.0 ไปในตัว · เมื่อบอตมี `GH_TOKEN` ของ `memory` แล้ว gh ใน repo โปรเจกต์ที่เป็น private จะอ่านไม่ได้ จนกว่า repo โปรเจกต์มีสิทธิ์อ่านของตัวเอง (GAPS Coordinator 3) · วันนี้ยังไม่มี repo โปรเจกต์ใน `bot/repos/`
+- **ที่สร้างจริง (2.2 และ verifier 2 รอบ):** `git add` เฉพาะ path ใต้ `notes/` · `git commit` รับ `-m <คำเดียว>` เท่านั้น (คำหลังข้อความคือ path) · `git push` ไม่มี argument · gh ห้าม `--jq`/`-q` (jq อ่าน environment ได้ รวม `GH_TOKEN`) และ `--editor` · credential helper ของ clone ตอบเฉพาะ `https://github.com` · ปิด Git LFS และ git hooks ใน clone · reply check และ audit log จับรูปแบบ token ของ GitHub
 - ทำพร้อม hardening ของ audit v0.5.0 security-1/2 สำหรับโฟลเดอร์นี้ (ตรวจ `.git` จริง, hash ของ config, ไม่เดินขึ้นไปหา repo ของแอป)
 
 ### 6. repo `memory` (template สร้างใน 2.2)
@@ -91,7 +92,7 @@
 
 ### 7. setting (กลุ่ม `director`)
 
-`director.memoryRepo` (`owner/name`, ค่าเริ่มต้น `ThanDK/memory`, 2.2) · รายชื่อ worker (id, ชื่อ, บัญชี GitHub) กับหน้า Workers (2.3) · เพดานขนาดรูป 5 MB อยู่ใน CI ของ `memory` และใน worker kit ก่อน · เป็น setting ของแอปเมื่อมีโค้ดที่ใช้ค่านี้ (director ส่งรายงานต่อเข้า Discord: Stage 3)
+`director.memoryRepo` (`owner/name`, ค่าเริ่มต้น `ThanDK/memory`, 2.2) · รายชื่อ worker `director.workers` (id, ชื่อ, บัญชี GitHub; กลุ่ม `workers`) กับหน้า Workers (สร้างแล้วใน 2.3) · เพดานขนาดรูป 5 MB อยู่ใน CI ของ `memory` และใน worker kit ก่อน · เป็น setting ของแอปเมื่อมีโค้ดที่ใช้ค่านี้ (director ส่งรายงานต่อเข้า Discord: Stage 3)
 
 ### ไม่อยู่ใน run นี้
 
