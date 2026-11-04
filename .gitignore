@@ -19,3 +19,6 @@ tests/*.err
 
 node_modules/
 *.log
+
+# Graphify code graph (rebuilt locally, never committed)
+graphify-out/

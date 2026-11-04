@@ -1,0 +1,8 @@
+{
+  "name": "discord-coordinator-settings",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "oauth4webapi": "3.8.8"
+  }
+}
