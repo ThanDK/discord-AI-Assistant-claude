@@ -9,7 +9,7 @@
 ## สถานะ
 
 - **v0.4.0** deploy แล้ว (tag `v0.4.0`) · **กำลังทำ v0.5.0** = ROADMAP Stage 0-1
-- **ตำแหน่งตอนนี้:** 0.2 เสร็จ (`3f7ea79`) · 0.3/0.4 รอ owner · **1.1 ส่วน log เสร็จ** (devlog deploy แล้ว) · ต่อไป 1.1 ส่วนที่เหลือตามลำดับ: (1) ตัวจริงรันจากสำเนา release และ deploy ที่สำเนาใหม่ไม่ขึ้นย้อนกลับไปสำเนาเดิม (2) แก้ R-19 ให้ `settings-stop` หยุดเฉพาะตัวที่ระบุ (pid file หรือ port) (3) supervisor รีสตาร์ตเมื่อ crash (สำคัญน้อยกว่า ยังไม่มีหลักฐานว่า crash)
+- **ตำแหน่งตอนนี้ (autonomous run ของ ANKIDUN บน branch `claude/ankidun-v0.5`):** **1.1 เสร็จ** (`f1c4594`: release copy + rollback, R-19, supervisor · ทดสอบบนเครื่อง dev แล้ว ยังไม่ deploy ที่ production) · **ต่อไป 1.2 (S3)** · ลำดับของ run: 1.1 → 1.6 → 2.1 → 2.2 → 2.3 แล้วหยุด · การตัดสินใจที่รอ owner ดูและขั้นที่ต้องทำบน production อยู่ใน [ROADMAP.md](ROADMAP.md) หัวข้อ "Autonomous run"
 - บอต **เปิดอยู่** (session `discord-coordinator` เริ่ม 2026-11-04 15:15 · ไม่ได้เปิดจากแอป ไม่มีใน admin log รอ owner ยืนยันว่าใครเปิด · การเปิด/รีสตาร์ตส่ง DM ต้องให้ owner อนุมัติก่อน) · แอปตั้งค่าตัวจริงรันตั้งแต่ 15:48 (pid 22572) ไม่มี stop/crash ตั้งแต่เริ่ม devlog · GitHub มีถึง `5408433` · `e608f44` และ `d47949d` push วันนี้ · push ต้องได้ "yes" จาก owner
 
 | งาน | สถานะ |
@@ -23,7 +23,8 @@
 | VISION + ROADMAP | owner ยืนยันแล้ว (`7cec3d4`, `bbb0a69`, `962b200`, `89b8efc`) · ROADMAP 2.5 ไอเดียจาก OpenClaw (`e608f44`; ไม่ใช้ OpenClaw เอง ดู [research/openclaw.md](research/openclaw.md)) · FEATURES.md (`d47949d`) |
 | 0.1 delta audit | เสร็จ (`331e9ef`): 0 high, 6 medium |
 | 0.2 must-fix (SETTINGS-3/4/5, FRONTEND-1, OPS-1, ข้อความที่อ้างเกินจริง) | เสร็จ (`3f7ea79`) deploy แล้ว |
-| 1.1 ส่วน log: devlog + โหมด debug ของ owner + เก็บ stdout/stderr | **เสร็จ deploy แล้ว** (2026-11-04) · เหลือตามลำดับ: release copy + rollback → แก้ R-19 → supervisor |
+| 1.1 ส่วน log: devlog + โหมด debug ของ owner + เก็บ stdout/stderr | **เสร็จ deploy แล้ว** (2026-11-04) |
+| 1.1 ส่วนที่เหลือ: release copy + rollback, R-19, supervisor | **เสร็จ** `f1c4594` (branch `claude/ankidun-v0.5`) · release-test 31/31 · ยังไม่ deploy ที่ production |
 | Stage 1 ส่วนที่เหลือ (S3, W1, W2, C1, release, `/code-review ultra`) | ยังไม่เริ่ม |
 | เครื่อง dev ของ ANKIDUN (clone ใหม่) | **รันชุดเทสต์ได้เท่ากับ production แล้ว** (2026-11-04): สคริปต์ไม่ฝัง path ของเครื่องเดิม, staging เริ่มจาก example + ID ทดสอบ, `check-toolchain` ตรวจว่า `bun` เป็น `bun.exe` · ผลอยู่ใน [HANDOFF.md §7](HANDOFF.md) |
 
@@ -39,13 +40,14 @@
 
 กติกา (owner, 2026-11-04): ระหว่างทำฟีเจอร์ เขียนเทสต์ของฟีเจอร์นั้นแล้วรันชุดอัตโนมัติที่มีอยู่ 1 รอบก่อน commit/deploy ไม่มีรีวิวแบบหลาย agent · full audit ทำครั้งเดียวตอน pre-release (ROADMAP 1.6/1.7) ด้วย skill `pre-release-audit` (subagent พอประมาณ) · `/code-review ultra` owner สั่งเอง
 
-ดู [HANDOFF.md §7](HANDOFF.md) · ผลล่าสุด (2026-11-04, devlog)
+ดู [HANDOFF.md §7](HANDOFF.md) · ผลล่าสุด (2026-11-04, 1.1 `f1c4594` บนเครื่อง dev)
 
 | ชุด | ผล |
 |---|---|
 | `scripts\ci\checks.ps1` | 6/6 |
 | guard | 126 |
-| bun test settings | 312/312 |
+| bun test settings | 326/326 |
+| release (1.1: deploy, rollback, settings-stop, supervisor) | 31/31 |
 | settings-api | 32/32 |
 | staging | 23/23 |
 | oauth | 11/11 |
