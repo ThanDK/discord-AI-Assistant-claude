@@ -1,7 +1,7 @@
 # FEATURES: ทำแล้ว / บางส่วน / ยังขาด (2026-11-04, HEAD `e608f44`)
 
 หน้านี้รวบรวมความสามารถทั้งหมดไว้ที่เดียว เทียบกับเป้าหมายใน [VISION.md](VISION.md) ลำดับงานที่ต้องทำดูได้ที่ [ROADMAP.md](ROADMAP.md) และ artifact สรุปอยู่ที่ https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy
-**รวม: ✅ 22 · 🟡 5 · ❌ 10** (autonomous run บน `claude/ankidun-v0.5`: 1.1-1.5 เสร็จ)
+**รวม: ✅ 22 · 🟡 5 · ❌ 10** (autonomous run บน `claude/ankidun-v0.5`: 1.1-1.6 เสร็จ, 1.6 = audit v0.5.0 ขั้น 0-5)
 
 ## Director (บอต)
 
@@ -23,7 +23,7 @@
 
 | | ความสามารถ | สถานะ / หลักฐาน | ต่อไป |
 |---|---|---|---|
-| ✅ | guard แบบ allowlist ครอบคลุม path, shell, git/gh, WebFetch ไปช่วง private, รูปแบบ `files` และกฎ workspace | 179 เทสต์ (`10b250e`) | — |
+| ✅ | guard แบบ allowlist ครอบคลุม path, shell, git/gh, WebFetch ไปช่วง private (รวมชื่อ LAN เช่น `.lan`, `.home.arpa`), รูปแบบ `files`, กฎ workspace และ subagent (ต้องปิดงานเบื้องหลัง, เฉพาะ agent ในตัว, โมเดลไม่เกินของบอต, ห้าม `effort`/`mode`) | 215 เทสต์ (`10b250e` + audit 1.6 `3f618d8`, `7416866`) | ดูบนบอตจริงว่า subagent รันแบบรอจนจบ (check list 1.6) |
 | 🟡 | ให้คนนอกลองเจาะ guard แบบอิสระ | ยังไม่ได้ทำ เพราะ classifier หยุด agent ที่ใช้โจมตี | owner สั่ง `/code-review ultra` (1.7) |
 | ✅ | allowlist ของเครื่องมือ (R-8), policy ของ guard ต่อ workspace, `disableAllHooks: false` | 1.2 `10b250e` (ตัวตรวจ 1 ตัวบน diff ของ guard: 5 ข้อ แก้ครบ) · R-35 `onFailure` ไม่มีในเอกสารทางการ จึงไม่ได้ใส่ | รีสตาร์ตบอต 1 ครั้งบน production + ตรวจ R-36 (ROADMAP production check list) |
 | ✅ | env ของบอตมาจาก allowlist; `env-check` ตรวจแบบเข้ม | R-2, OPS-1 | — |
@@ -39,10 +39,10 @@
 |---|---|---|---|
 | ✅ | Login with Discord (OAuth2 + PKCE) | P1 · ใช้งานจริงแล้ว | — |
 | ✅ | ที่อยู่ Funnel คงที่ และทางนี้เข้าได้ด้วย Discord เท่านั้น | P3 · ปิด Cloudflare แล้ว | — |
-| ✅ | หน้าตั้งค่าสร้างจาก schema: setting ทั้งหมด 46 ตัว | S1/S2 + devlog | — |
+| ✅ | หน้าตั้งค่าสร้างจาก schema: setting ทั้งหมด 49 ตัว ใน 11 กลุ่ม | S1/S2 + devlog + W2 (resume) | — |
 | ✅ | แถบบันทึก, 409 เมื่อแก้ชนกัน, 428 ยืนยันค่าเสี่ยง, ค่าวิกฤตแก้ได้เฉพาะบนคอมนี้ | FRONTEND-1 แก้แล้ว (`3f7ea79`) | — |
-| 🟡 | การ์ดสิทธิ์และ hooks ยังไม่อยู่ใน store (ค่าที่ยังไม่บันทึกหายได้) | FRONTEND-2 | ไม่ได้ทำใน 1.2 (ดู ROADMAP decisions) · จัดลำดับใน audit 1.6 |
-| 🟡 | อ่านค่าตั้งผ่านทางเดียว | SETTINGS-1 (SETTINGS-2 แก้แล้วใน 1.2) | จัดลำดับใน audit 1.6 |
+| 🟡 | การ์ดสิทธิ์และ hooks ยังไม่อยู่ใน store (ค่าที่ยังไม่บันทึกหายได้) | FRONTEND-2 | ไม่ได้ทำใน 1.2 (ดู ROADMAP decisions) · ไม่อยู่ในรายการของ audit v0.5.0 จึงยังค้าง: ย้ายสิทธิ์และ hooks เข้า schema |
+| 🟡 | อ่านค่าตั้งผ่านทางเดียว | SETTINGS-1 (SETTINGS-2 แก้แล้วใน 1.2) | ไม่อยู่ในรายการของ audit v0.5.0 จึงยังค้าง |
 | ✅ | โปรไฟล์บอตตาม Discord (รีเฟรช 10 นาที, ใช้โปรไฟล์ของเซิร์ฟเวอร์ก่อน) | `8dba90e` | — |
 | ❌ | หน้าสำหรับ Director: activity, บัญชี Claude, ตั้งค่า Director, คลัง MCP, workers | — | Stage 2 |
 | ✅ | dashboard การใช้งาน | 1.5 `059ab9a`: หน้า "การใช้งาน" คำตอบ token และค่าประมาณเทียบราคา API ต่อวัน ต่อ workspace ต่อโมเดล + เครื่องมือที่ใช้ (ไม่ใช่โควตา Max ที่แอปมองไม่เห็น) | ดูกับข้อมูลจริงบน production (check list 1.5) · เพดานและงบ (2.4) อยู่นอก run นี้ |
@@ -55,9 +55,9 @@
 | ✅ | CI (Windows checks + Linux OSV/gitleaks), Dependabot ที่ cooldown 14 วัน | `f92a7bf` · push แล้ว | ดูผล CI ครั้งแรก |
 | ✅ | hook ก่อน push | owner เปิดแล้ว: รัน checks 6/6 ก่อนทุก push (ตรวจ 2026-11-04) | — |
 | 🟡 | ขั้นต่ำของเวอร์ชันเครื่องมือ | git ต่ำกว่าขั้นต่ำ | **owner** รัน `winget upgrade Git.Git` |
-| ✅ | staging + ชุดเทสต์ (unit 326, guard 126, http 64, staging 23, funnel 18, oauth 11, settings-api 32, shutdown 10, launcher 5, release 31) | — | — |
+| ✅ | staging + ชุดเทสต์ (หลัง audit 1.6: unit 392, guard 215, http 64, staging 23, funnel 18, oauth 11, settings-api 32, workspaces 20, switch 47, usage 14, shutdown 10, launcher 5, release 31) | — | — |
 | ✅ | ตัวจริงรันจากสำเนา release (deploy ที่ไม่ขึ้นย้อนกลับเอง), `settings-stop` หยุดเฉพาะตัวที่ระบุ (R-19) และตัวดูแล (supervisor) | `f1c4594` (branch `claude/ankidun-v0.5`) · release-test 31/31 บนเครื่อง dev · ส่วน log `5408433` · autostart ตอน login มีอยู่แล้ว | ยังไม่ deploy ที่ production: ROADMAP "Production check list" (1.1) |
-| ❌ | แผนที่โค้ดแบบคลิกได้ | — | release 1.6 |
+| ❌ | แผนที่โค้ดแบบคลิกได้ | — | ขั้น release กับ owner (ต้องสร้างกราฟ Graphify บนเครื่องคนสร้าง: เครื่อง dev ไม่มี Graphify) |
 | ✅ | ระบบส่งต่องาน: HANDOFF, skill, memory, ROADMAP | `aa77e6c` | — |
 
 ## ผลตรวจ
@@ -67,4 +67,4 @@
 | v0.4.0 (12 มุมมอง) | พบ ~130 ข้อ | แก้แล้ว 31/32 |
 | v0.5 audit ([REPORT](review/v0.5-audit/REPORT.md)) | 69 ข้อ: critical 0 · high 5 · medium 23 | กลุ่ม 1 เสร็จทั้งหมด ยกเว้นการลองเจาะ guard แบบอิสระ |
 | v0.5 delta ([REPORT](review/v0.5-delta/REPORT.md)) | 65 ข้อ: high 0 · medium 6 | medium แก้แล้ว 4 ข้อ (`3f7ea79`) อีก 2 ข้อย้ายไป S3 |
-| pre-release v0.5.0 (ROADMAP 1.6/1.7) | full audit ครั้งเดียวด้วย skill `pre-release-audit` (suites, `/code-review high`, workflow 8 agent) + `/code-review ultra` ที่ owner สั่งเอง | ยังไม่ทำ · ระหว่างทำฟีเจอร์ไม่มีรีวิวแบบหลาย agent |
+| pre-release v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md), ROADMAP 1.6) | 30 ข้อหลังรวมข้อซ้ำ: high 0 · medium 11 · low 19 (`/code-review high` + workflow 8 agent) | ขั้น 0-5 เสร็จ: แก้ 19 ข้อ, gap 11 ข้อ (GAPS) · ขั้น 6-7 (tag, artifact, push) และ `/code-review ultra` (1.7) รอ owner |

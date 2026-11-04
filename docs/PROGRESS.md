@@ -1,4 +1,4 @@
-# งานที่ค้างอยู่ / วิธีทำต่อ (อัปเดต 2026-11-04 หลัง devlog, ROADMAP 2.5 และ FEATURES.md `d47949d`)
+# งานที่ค้างอยู่ / วิธีทำต่อ (อัปเดต 2026-11-04 หลัง audit v0.5.0 = ROADMAP 1.6)
 
 > **เริ่ม session ใหม่:** บอก Claude ว่า "อ่าน docs/HANDOFF.md แล้วทำต่อ"
 > - [HANDOFF.md](HANDOFF.md) คือเอกสารส่งต่อหลัก มีสถานะ งานค้าง กฎ และกับดักครบ
@@ -9,7 +9,7 @@
 ## สถานะ
 
 - **v0.4.0** deploy แล้ว (tag `v0.4.0`) · **กำลังทำ v0.5.0** = ROADMAP Stage 0-1
-- **ตำแหน่งตอนนี้ (autonomous run ของ ANKIDUN บน branch `claude/ankidun-v0.5`):** **1.1 เสร็จ** (`f1c4594`: release copy + rollback, R-19, supervisor) · **1.2 เสร็จ** (`10b250e`: guard allowlist R-8, policy ต่อ workspace, `disableAllHooks:false`, fsync, SETTINGS-2) · ทดสอบบนเครื่อง dev แล้ว ยังไม่ deploy ที่ production · **1.3 เสร็จ** (`d52d4d0`: workspace storage, API, หน้า Workspace) · **1.4 เสร็จ** (`a295400`: สลับ workspace ผ่าน botctl, ย้ายออกจาก repo, resume policy) · **1.5 เสร็จ** (`059ab9a`: หน้าการใช้งาน) · **ต่อไป 1.6 (audit v0.5)** · ลำดับของ run: 1.1 → 1.6 → 2.1 → 2.2 → 2.3 แล้วหยุด · การตัดสินใจที่รอ owner ดูและขั้นที่ต้องทำบน production อยู่ใน [ROADMAP.md](ROADMAP.md) หัวข้อ "Autonomous run"
+- **ตำแหน่งตอนนี้ (autonomous run ของ ANKIDUN บน branch `claude/ankidun-v0.5`):** **1.1 เสร็จ** (`f1c4594`: release copy + rollback, R-19, supervisor) · **1.2 เสร็จ** (`10b250e`: guard allowlist R-8, policy ต่อ workspace, `disableAllHooks:false`, fsync, SETTINGS-2) · ทดสอบบนเครื่อง dev แล้ว ยังไม่ deploy ที่ production · **1.3 เสร็จ** (`d52d4d0`: workspace storage, API, หน้า Workspace) · **1.4 เสร็จ** (`a295400`: สลับ workspace ผ่าน botctl, ย้ายออกจาก repo, resume policy) · **1.5 เสร็จ** (`059ab9a`: หน้าการใช้งาน) · **1.6 เสร็จ** (audit v0.5.0 ขั้น 0-5: [REPORT](review/v0.5.0-audit/REPORT.md) 30 ข้อ high 0, แก้ 19 ข้อ, gap 11 ข้อ) · **ต่อไป 2.1 (ADR-003 ออกแบบ)** · ลำดับของ run: 1.1 → 1.6 → 2.1 → 2.2 → 2.3 แล้วหยุด · การตัดสินใจที่รอ owner ดูและขั้นที่ต้องทำบน production อยู่ใน [ROADMAP.md](ROADMAP.md) หัวข้อ "Autonomous run"
 - บอต **เปิดอยู่** (session `discord-coordinator` เริ่ม 2026-11-04 15:15 · ไม่ได้เปิดจากแอป ไม่มีใน admin log รอ owner ยืนยันว่าใครเปิด · การเปิด/รีสตาร์ตส่ง DM ต้องให้ owner อนุมัติก่อน) · แอปตั้งค่าตัวจริงรันตั้งแต่ 15:48 (pid 22572) ไม่มี stop/crash ตั้งแต่เริ่ม devlog · GitHub มีถึง `5408433` · `e608f44` และ `d47949d` push วันนี้ · push ต้องได้ "yes" จาก owner
 
 | งาน | สถานะ |
@@ -29,7 +29,8 @@
 | 1.3 W1: workspace storage, API, หน้า Workspace | **เสร็จ** `d52d4d0` · workspaces 20/20 |
 | 1.5 C1: หน้าการใช้งาน (คำตอบ, token, ค่าประมาณเทียบ API ต่อวัน) | **เสร็จ** `059ab9a` · usage 14/14 · ดูกับข้อมูลจริงใน production check list |
 | 1.4 W2: สลับ workspace (botctl), ย้ายออกจาก repo, resume policy | **เสร็จ** `a295400` · switch 46/46 · สลับจริง/ย้าย/trust อยู่ใน production check list |
-| Stage 1 ส่วนที่เหลือ (S3, W1, W2, C1, release, `/code-review ultra`) | ยังไม่เริ่ม |
+| 1.6 audit v0.5.0 (skill `pre-release-audit` ขั้น 0-5) | **เสร็จ** · REPORT `93f477f` + แก้ 19 ข้อในรอบเดียว (subagent model/background ใน guard, ชื่อ LAN, deploy rollback, lock ตอน `run`, ตรวจ subscription ซ้ำหลัง login, `/active` เก่าไม่ถูกทำ, quiet grace, usage ไม่บล็อกแอป, ...) · gap 11 ข้อใน GAPS · ขั้น 6-7 (tag, artifact, push) และ `/code-review ultra` (1.7) รอ owner |
+| Stage 1 ส่วนที่เหลือ | 1.6 ขั้น 6-7 และ 1.7 เป็นของ owner |
 | เครื่อง dev ของ ANKIDUN (clone ใหม่) | **รันชุดเทสต์ได้เท่ากับ production แล้ว** (2026-11-04): สคริปต์ไม่ฝัง path ของเครื่องเดิม, staging เริ่มจาก example + ID ทดสอบ, `check-toolchain` ตรวจว่า `bun` เป็น `bun.exe` · ผลอยู่ใน [HANDOFF.md §7](HANDOFF.md) |
 
 ## owner ต้องทำ
@@ -44,15 +45,15 @@
 
 กติกา (owner, 2026-11-04): ระหว่างทำฟีเจอร์ เขียนเทสต์ของฟีเจอร์นั้นแล้วรันชุดอัตโนมัติที่มีอยู่ 1 รอบก่อน commit/deploy ไม่มีรีวิวแบบหลาย agent · full audit ทำครั้งเดียวตอน pre-release (ROADMAP 1.6/1.7) ด้วย skill `pre-release-audit` (subagent พอประมาณ) · `/code-review ultra` owner สั่งเอง
 
-ดู [HANDOFF.md §7](HANDOFF.md) · ผลล่าสุด (2026-11-04, 1.1 `f1c4594` บนเครื่อง dev)
+ดู [HANDOFF.md §7](HANDOFF.md) · ผลล่าสุด (2026-11-04, หลังแก้ตาม audit 1.6 บนเครื่อง dev)
 
 | ชุด | ผล |
 |---|---|
 | `scripts\ci\checks.ps1` | 6/6 |
-| guard | 179 |
-| bun test settings | 384/384 |
+| guard | 215 |
+| bun test settings | 392/392 |
 | workspaces (W1 API บน staging) | 20/20 |
-| switch (W2 บน staging + launch-args) | 46/46 |
+| switch (W2 บน staging + launch-args) | 47/47 |
 | usage (C1 API บน staging) | 14/14 |
 | release (1.1: deploy, rollback, settings-stop, supervisor) | 31/31 |
 | settings-api | 32/32 |

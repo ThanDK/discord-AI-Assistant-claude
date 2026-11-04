@@ -39,7 +39,7 @@
 | cost-truth-7 | low | `docs/FEATURES.md:58` | ตัวเลขเทสต์และจำนวน setting ในเอกสารขัดกันเอง | UNVERIFIED | แก้ตัวเลขตามที่วัดได้ |
 | CR-4 | low | `settings-app/lib/usage.ts:108` | รายการคำตอบต่อไฟล์ไม่ถูกตัด จำได้ทั้งหมดตลอดอายุแอป | ตรวจใน session | แก้ในรอบนี้ |
 | CR-7 | low | `settings-app/lib/usage.ts:106` | perDay กระจาย tools/blocked ซ้ำ | ตรวจใน session | แก้ในรอบนี้ |
-| contracts-6 | low | `settings-app/lib/settings/migrations.ts:24` | กฎ "ไฟล์นี้ layout ไหน" มีสองแบบที่ไม่ตรงกัน | UNVERIFIED | ดูรายละเอียดตอนแก้: ง่ายแก้ ไม่ง่ายเป็น gap |
+| contracts-6 | low | `settings-app/lib/settings/migrations.ts:24` | กฎ "ไฟล์นี้ layout ไหน" มีสองแบบที่ไม่ตรงกัน | UNVERIFIED | แก้ในรอบนี้ |
 | cost-truth-4 | low | `discord-bot.ps1` Start-BotLocked | ตรวจ subscription ในโฟลเดอร์ของผู้เรียก ไม่ใช่โฟลเดอร์ของ workspace | UNVERIFIED | แก้พร้อม ops-1 |
 | security-6 | low | `settings-app/lib/oauth.ts:40` | เพดาน OAuth ค้าง 200 รายการรวม ทำให้คนนอกกันการ login ผ่าน Funnel ได้ชั่วคราว | UNVERIFIED | gap |
 | ops-5 | low | `tests/staging.ps1:17` | Stop-Staging อ้าง pid file ที่ไม่ถูกอัปเดต | UNVERIFIED | gap (เครื่องมือเทสต์) |
@@ -50,8 +50,46 @@
 | cost-truth-3 | low | `settings-app/server.ts:554` | เปลี่ยนห้องจาก activatable เป็น mention แล้วหน้าต่างฟังที่เปิดอยู่ยังค้าง | UNVERIFIED | gap |
 | CR-5 | low | `settings-app/lib/store.ts:270` | botDir() ตรวจทุก workspace ทุกครั้งที่เรียก | ตรวจใน session | gap |
 
-รายละเอียดเต็มของแต่ละข้อ (failure scenario และเหตุผลของตัวตรวจ) อยู่ในผลของ workflow run `wf_1c520c4a-8b6` · สถานะสุดท้ายหลังแก้อยู่ในหัวข้อ "ผลการแก้" ด้านล่าง (เติมหลัง commit)
+รายละเอียดเต็มของแต่ละข้อ (failure scenario และเหตุผลของตัวตรวจ) อยู่ในผลของ workflow run `wf_1c520c4a-8b6` · สถานะสุดท้ายหลังแก้อยู่ในหัวข้อ "ผลการแก้" ด้านล่าง
 
 ## ผลการแก้
 
-(เติมหลังแก้และรันชุดเทสต์ซ้ำ)
+แก้ในรอบเดียวตามขั้น 5: **แก้ 19 แถว · gap 11 แถว** (บันทึกใน `docs/GAPS.md` หัวข้อ "จาก audit v0.5.0") · commit โค้ด: ดู `git log` หลัง `93f477f` (ข้อความ "1.6: audit fixes")
+
+| id | สิ่งที่เปลี่ยน | เทสต์ |
+|---|---|---|
+| security-4 / cost-truth-2 | guard: Task/Agent ปฏิเสธ `run_in_background` (ยกเว้น false) และ `model` ที่ policy ไม่ได้ระบุ · policy ของ guard มี `models` = โมเดลของบอตและรุ่นที่ถูกกว่า (`lib/project.ts subagentModels`) แอปเขียนใหม่ทุกครั้งที่เปลี่ยน `bot.model` · ไม่มี policy = ระบุ model ไม่ได้เลย · **ยังไม่พอ:** ตัวตรวจพบว่ารันเบื้องหลังเป็นค่าเริ่มต้น และ `effort`/agent definition ยังเปิด จึงแก้ต่อ (H1, M1, L1 ด้านล่าง) | guard-test +13 (+16 จากตัวตรวจ), s3.test.ts |
+| security-5 | WebFetch: `.lan` `.home.arpa` `.home` `.localdomain` `.corp` `.intranet` นับเป็นวงใน | guard-test +7 |
+| ops-2 | `Invoke-Deploy`: Start-AppFrom ที่โยน error ไปทางย้อนกลับเหมือนเปิดไม่ขึ้น | parse + release-test (ทาง throw ไม่มีเทสต์ของตัวเอง) |
+| ops-3 | `Start-Bot -Foreground`: รอ claude หลังปล่อย lock เริ่ม/หยุด (รูปแบบสุดท้ายหลัง M2 ของตัวตรวจ: ไม่จับ output) | parse · ต้องดูบนบอตจริง (check list) |
+| ops-1 + cost-truth-4 | `Start-BotLocked`: `claude auth status` รันในโฟลเดอร์ของ workspace ที่จะเปิด และตรวจซ้ำหลัง `auth login` แบบ interactive ก่อนตรวจว่าเป็น subscription · ใช้คำขอ launch หลังผ่านการตรวจ (L3 ของตัวตรวจ) | parse · ตัวตรวจทดสอบตรรกะการตัดสินใจแยก · ต้องดูบนบอตจริง (check list) |
+| ops-4 | แอปสั่ง start (`DISCORD_BOT_NONINTERACTIVE`) แล้วไม่เรียก `Start-SettingsApp` (แอปที่สั่งยังรันอยู่) | parse |
+| CR-2 | `Test-WorkspaceHome` จับ error ของ path ที่ .NET อ่านไม่ได้ (เช่น `C:\a:b`) แล้วตอบ ไม่ผ่าน | switch-test +1 |
+| cost-truth-1 | `listen.ts`: cursor ที่อ่านครั้งสุดท้ายเกิน 2 นาที (ปิดรับข้อความ, ห้องที่ถูกพัก, เครื่องหลับ) เริ่มใหม่จาก "ตอนนี้" คำสั่งที่เข้ามาระหว่างนั้นไม่ถูกทำ · อ่านว่างก็นับว่าตามทัน | listen.test.ts 3 ข้อ (ใหม่) |
+| CR-1 | `botctl.ts`: ช่วงเงียบค้างต่ออีก 60 วินาทีหลังงานจบ (ทั้งสำเร็จและย้อนกลับ) · ปุ่มเปิด/ปิดของ owner ล้างช่วงเงียบทันที | botctl.test.ts, switch-test (ตรวจว่า DM ออนไลน์หลังสลับไม่ถูกส่ง) |
+| CR-3 / contracts-5, CR-4, CR-7 | `usage.ts`: อ่านแบบ async คืน event loop ทุก chunk, สแกนทีละครั้ง (รายงานที่มาพร้อมกันรอกัน), ตัดคำตอบที่เก่ากว่า 90 วันออกจากหน่วยความจำ, perDay ไม่กระจายซ้ำ | usage.test.ts +2 (ข้อ "สองรายงานพร้อมกัน" ตรวจแล้วว่าล้มเมื่อเอา lock ออก) |
+| contracts-3 | `syncDebug`: เขียน `.local/devlog.json` ใน try (ตอนเริ่มแอปและใน timer โยน error = แอปล้ม) | — |
+| contracts-4 | `resumePolicy` = `auto` ต้องยืนยัน (risk high) เปลี่ยนกลับเป็น `fresh` ไม่ต้อง · เพดาน context เป็น risk medium | service.test.ts +1 |
+| contracts-6 | กฎเดียว `newerLayout()` ใน `meta.ts` ใช้ทั้งตัวอ่าน ตัวเขียน และ migration (`"6"` แบบ string ก็นับว่าใหม่กว่า ไม่ถูก migrate) | migrations.test.ts +1 |
+| CR-6 / cost-truth-6 | `toolchain.json` บอกเหตุผลของขั้นต่ำ claude ตามจริง (ไม่มี `onFailure`, guard ที่รันไม่ได้ยังปล่อยผ่าน) · แถว 1.2 ใน ROADMAP บอกว่า R-35 ไม่ได้ใส่ | — |
+| cost-truth-5 | `DEVOPS.md` บอก trigger ของ CI ตามจริง · branch งานไม่ถูกสแกน → GAPS (การทดสอบ 6) **[รอ owner]** | — |
+| cost-truth-7 | ตัวเลขเทสต์และจำนวน setting (49 ตัว 11 กลุ่ม) ใน FEATURES/HANDOFF/PROGRESS ตามที่วัดในรอบนี้ | — |
+
+**ชุดเทสต์หลังแก้ (รันครั้งเดียวทุกชุด):** checks 6/6 (guard **199**, unit **392**), settings-api 32/32, staging 23/23, local-api 50/51 (ข้อ lookup owner ต้องใช้ token จริง เหมือนเดิม), oauth 11/11, funnel 18/18, http 64/64, workspaces 20/20, usage 14/14, launcher 5/5, release 31/31, shutdown 10/10, env-check ไม่มีชื่อนอก allowlist · switch ได้ 44/46 ในรอบนั้น: 2 ข้อที่ล้มคือข้อที่ยังคาดว่าช่วงเงียบหายทันที ซึ่ง CR-1 ตั้งใจเปลี่ยน จึงเขียนข้อนั้นใหม่ (ตรวจว่า quiet ค้างไม่เกิน 60 วินาทีและ DM ออนไลน์หลังสลับไม่ถูกส่ง) + เพิ่มข้อ CR-2 แล้วรันชุดนั้นซ้ำ: **switch 47/47**
+
+**ตัวตรวจ security 1 ตัวบน diff ของ guard และการตรวจ login ใน ps1 (ขั้น 5, 2026-11-05):** พบ 6 ข้อ แก้ครบใน commit "1.6: fixes from the security verifier" (guard **215/215**, env-check สะอาด):
+
+| ข้อ | ระดับ | สิ่งที่พบ | แก้อย่างไร |
+|---|---|---|---|
+| H1 | high | Claude Code รัน subagent เบื้องหลังเป็นค่าเริ่มต้น และใน terminal รันเบื้องหลังเสมอ การกัน `run_in_background` จึงไม่มีผล (ดูจาก type และข้อความใน CLI 2.1.310 ที่ติดตั้งบนเครื่อง ไม่ได้รัน session จริง) | `discord-bot.ps1` เปิดทุกโปรเซสด้วย `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` (เอกสารบอกว่าปิดงานเบื้องหลังทั้งหมดรวม parameter ของ subagent) · env-check ตรวจว่ามี · guard ยอม Task/Agent เฉพาะเมื่อ env ของ hook มีค่านี้ · **ต้องดูบนบอตจริงว่า subagent รันแบบรอจนจบ** (check list) |
+| M1 | medium | `effort` ของ subagent ไม่ถูกตรวจ (`max` ผ่าน) | Task/Agent รับเฉพาะ key `description`, `prompt`, `subagent_type`, `model`, `run_in_background` ตาม AgentInput ของ Claude Code · `effort`, `mode` (รับ `bypassPermissions` ได้), `name`, `team_name`, `isolation` และ key อื่นถูกปฏิเสธ |
+| M2 | medium | การแก้ ops-3 ทำให้ Start-Bot จับ output ของ Start-BotLocked จน `claude auth login` เสีย console (ยังปิดแบบปลอดภัย) | กลับไปไม่จับ output แล้วส่ง process ของ `run` ผ่านตัวแปรของสคริปต์ ยังรอนอก lock |
+| L1 | low | `subagent_type` เลือก definition ของ plugin หรือของผู้ใช้ที่ตั้ง model/effort/background เองได้ | รับเฉพาะ agent ในตัว `general-purpose`, `Explore`, `Plan` · model ต้องตรงกับรายการใน policy ทุกตัวอักษร |
+| L2 | low | `fritz.box`, `*.mshome.net`, `*.test` ยังผ่าน WebFetch | เพิ่มเป็นชื่อในวง (`.box` สาธารณะยังผ่าน) |
+| L3 | low | คำขอ launch ของแอปถูกใช้ไปก่อนตรวจ subscription คำขอ resume จึงหายเมื่อถูกปฏิเสธ | อ่านโฟลเดอร์ก่อนโดยไม่ใช้คำขอ แล้วใช้คำขอหลังผ่านการตรวจ |
+
+**รันทุกชุดอีกครั้งหลังแก้ตามตัวตรวจ (2026-11-05):** checks 6/6 (guard 215/215, unit 397/397 = 392 + เทสต์ worker kit 5 ข้อของ ROADMAP 2.1), settings-api 32/32, staging 23/23, local-api 50/51 (ข้อ lookup owner เหมือนเดิม), oauth 11/11, funnel 18/18, http 64/64, workspaces 20/20, switch 47/47, usage 14/14, launcher 5/5, release 31/31, shutdown 10/10, env-check 36 ชื่อ ไม่มีชื่อนอก allowlist
+
+ข้อที่ตรวจแล้วไม่พบปัญหา: รายการ model ทนทุกรูปแบบค่า, policy ที่เสียปิดทุกอย่าง, ไม่มีทางเปิดบอตโดยไม่ผ่านการตรวจ `claude.ai` ของสถานะล่าสุด (ทั้งคำตอบว่าง ไม่ใช่ JSON exception และทาง login) และการตรวจกับบอตใช้ env และโฟลเดอร์เดียวกัน
+
+**สิ่งที่ยังไม่ได้ยืนยัน:** การแก้ใน `discord-bot.ps1` ที่เกี่ยวกับการเปิดบอตจริง (ops-1, ops-3, ops-4, cost-truth-4) ทดสอบได้แค่ parse และชุด staging เพราะเครื่อง dev เปิดบอตไม่ได้ · ข้อที่ต้องดูบน production อยู่ใน ROADMAP "Production check list" (1.6)
