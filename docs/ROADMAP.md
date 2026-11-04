@@ -45,7 +45,8 @@ The owner's `/code-review ultra` stays at 1.7 (v0.5 close), after 0.4 has pushed
 
 The owner lets the work run unattended on the dev PC, coordinated by one Claude session, aiming at Stage 2. Every session in this run follows these rules.
 
-**Order:** 1.1 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 2.1 → 2.2 → 2.3 → 2.5 → 2.4, then stop. Stage 3 is not part of this run.
+**Order:** 1.1 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 2.1 → 2.2 → 2.3, then stop.
+- 2.4, 2.5 and Stage 3 are not part of this run. The owner narrowed the scope on 2026-11-04: Stage 2 stops at the admin UI (2.3), where ANKIDUN's own web-control features build on it.
 - One ROADMAP item per fresh session (token budget).
 - Sessions run one at a time, all on branch `claude/ankidun-v0.5`.
 - **1.6 is the v0.5 audit.** It uses the creator's `pre-release-audit` skill (owner, 2026-11-04: "use his skills"). It runs steps 0–5 there. Instead of the deploy in step 5, the steps for production go on the check list below. Steps 6 and 7 wait for the owners: `/code-review ultra`, the tag, the artifact and the push.
