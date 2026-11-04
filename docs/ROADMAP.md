@@ -4,12 +4,14 @@ The goal is [VISION.md](VISION.md): a software house whose director is Claude. E
 
 ## Stage 0: finish what is running now
 
-| # | Work | Who | Done when |
-|---|---|---|---|
-| 0.1 | Delta audit of everything changed since fba9d88 (`docs/review/v0.5-delta/`) | coordinator workflow | REPORT.md written |
-| 0.2 | Fix the delta audit's "must fix before the next bot start" items | coordinator | tests green, committed |
-| 0.3 | Owner looks at the new admin UI (S2) and reports problems | **owner** | OK or a list of fixes |
-| 0.4 | Push to GitHub, then check the first CI run | **owner says yes** → coordinator | Actions green |
+| # | Work | Who | Done when | Status (2026-11-04) |
+|---|---|---|---|---|
+| 0.1 | Delta audit of everything changed since fba9d88 (`docs/review/v0.5-delta/`) | coordinator workflow | REPORT.md written | **done** `331e9ef` (0 high, 6 medium) |
+| 0.2 | Fix the delta audit's "must fix before the next bot start" items (REPORT §4: SETTINGS-3/4/5, FRONTEND-1, OPS-1, overstated doc claims) | coordinator | tests green, one deploy, committed | **in progress** (not committed yet) |
+| 0.3 | Owner looks at the new admin UI (S2) and reports problems | **owner** | OK or a list of fixes | waiting (`http://localhost:7878`, Ctrl+F5) |
+| 0.4 | Push to GitHub, then check the first CI run | **owner says yes** → coordinator | Actions green | waiting (GitHub has up to `f92a7bf`) |
+
+The owner's `/code-review ultra` stays at 1.7 (v0.5 close), after 0.4 has pushed the commits it reviews.
 
 ## Stage 1: close v0.5 (safety and the base the director needs)
 
@@ -21,7 +23,7 @@ The goal is [VISION.md](VISION.md): a software house whose director is Claude. E
 | 1.4 | Switch flow (botctl), resume policy, move the coordinator out of the repo | W2 | Bot restart + owner trusts the new folder |
 | 1.5 | Usage dashboard | C1 | Also the data for the "Director activity" page |
 | 1.6 | Release v0.5.0 | — | LOW/INFO items (REPORT group 4), leftover UI texts, toolchain table, tag, artifact, **clickable code map** (Graphify) |
-| 1.7 | Independent review | **owner runs `/code-review ultra`** (billed) | Covers the guard attack pass the classifier stopped |
+| 1.7 | Independent review | **owner runs `/code-review ultra`** (billed) | Covers the guard attack pass the classifier stopped (until then an empty bypass list means "not tested"); needs 0.4 pushed |
 
 ## Stage 2: director foundation (v0.6)
 
@@ -38,7 +40,7 @@ The goal is [VISION.md](VISION.md): a software house whose director is Claude. E
 
 ## Owner checklist (any time, the sooner the better)
 
-1. claude.ai → Settings → Usage: ~~extra usage limit 0~~ ไม่ต้องทำ: บัญชีของ owner (Claude Max) ไม่มีตัวเลือก extra usage เมื่อโควตาหมดจะแค่หยุดรอรอบใหม่ (owner ยืนยัน 2026-11-04)
+1. Confirm the plan is Max: `claude auth status` still prints "Claude Pro account" after the switch; check with `/status` in Claude Code or the claude.ai billing page (nothing to set for extra usage: Max has no such option)
 2. 2FA on the Discord accounts of both owners and on the Tailscale login
 3. `winget upgrade Git.Git`
 4. `git -C "C:\Discord Project" config core.hooksPath .githooks`

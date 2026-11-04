@@ -118,4 +118,4 @@ $env:GRAPHIFY_BACKEND='none'; & "$env:USERPROFILE\.venvs\graphify\Scripts\graphi
 - Batch the work: edit everything, then run all suites once in one command, deploy once (`tests\restart-check.ps1`), commit once. No full test run after every small edit.
 - Read narrowly: Grep plus line ranges, never whole large files. Don't poll other sessions; wait for their notification.
 - Keep replies short. Tables over prose, no repeated recaps.
-- Postpone to the release step: LOW/INFO findings (REPORT group 4), the UI text corrections (fold them into S2), the toolchain table, Graphify lock hashes, the v0.5.0 artifact and the clickable code map.
+- Postpone to the release step: LOW/INFO findings (REPORT group 4), the UI text corrections (fold them into S2), the toolchain table, Graphify lock hashes, the v0.5.0 artifact and the clickable code map.- Workflows: one pipeline per item. A step never waits on unrelated work (2026-11-04: three verifiers sat idle behind a long ops review). Keep each reviewer's scope small, so its context, and the cost of every call, stays small.
