@@ -1,0 +1,79 @@
+# VISION: Discord super director (from the owner, 2026-11-04)
+
+## The goal, in the owner's words
+
+> "ตัวกลาง discord ai agent super director and can do almost anything like order other ai one dev b a to hand off work document find analysis audit etc and more"
+
+**A Discord AI agent that acts as the central super director.** It can do almost anything:
+- order the other AIs (the Claude Code sessions of dev A and dev B);
+- hand off work;
+- write documents;
+- search and analyse;
+- audit;
+- and more.
+
+Every phase and feature should move toward this goal, built on this project's existing rules: security, cost and working style ([HANDOFF.md](HANDOFF.md) §2, skill `coordinator-working-style`).
+
+## Reference sketch (not binding)
+
+The owner also shared a sketch drafted by another AI (ChatGPT). The owner said not to hold to it closely ("บอทตัวอื่นทำ อย่ายึดมาก"). Use it for vocabulary and shape only. **Its "Claude API + Agent SDK" backend in particular is not the plan** (see below).
+
+```
+            ┌──────────── Discord Director Interface ────────────┐
+            │   มือถือ / PC / คำสั่ง / Approval / Reports          │
+            └──────────────────────────┬──────────────────────────┘
+                                       ▼
+            ┌──────────────── Director Backend ──────────────────┐
+            │   (picture: "Claude API + Agent SDK")                │
+            │   Planner · Context Manager · MCP · Dispatcher ·     │
+            │   Conflict Checker                                   │
+            └──────────────────────────┬──────────────────────────┘
+                          Secure Worker Communication
+          ┌───────────────────────────┴───────────────────────────┐
+   Machine A (Online)                                      Machine B (Online)
+   Claude Code Session A                                   Claude Code Session B
+   Local Worker A: MCP · Blender · Roblox · Git            Local Worker B: MCP · Blender · Roblox · Git
+          └───────────────────────────┬───────────────────────────┘
+            ┌──── Shared Knowledge & Project Database ─────────────┐
+            │ Documents · Skills · Task State · Handoff · Git ·     │
+            │ Asset Registry                                        │
+            └──────────────────────────────────────────────────────┘
+   "เพราะ Worker เป็นตัวแทนที่อยู่บนเครื่องของ Developer แต่ละคน"
+```
+
+## ⚠️ Decision needed before building the backend: API billing
+
+**"Claude API + Agent SDK" is paid per token** (Console API key). It is NOT covered by the Claude Pro subscription. The owner has already said API billing is dangerous ("ถ้าเป็นแบบ api ค่อนข้างอันตรายเสียเงิน").
+
+**Recommendation:** keep the Director Backend on **Claude Code + the official Discord channel plugin**, running on the Pro subscription. This is how it works today: `claude auth status` shows "Claude Pro account", and no API key is set. Build the Planner, Context Manager, Dispatcher and Conflict Checker inside Claude Code as:
+- skills and slash commands (`/progress-record`, `/progress-next`, `/conflicts`);
+- MCP tools;
+- hooks.
+
+Claude Code already provides MCP, the context/session management, and permissions, plus the guard we built.
+
+**If the API is ever used** (e.g. a small always-on dispatcher), it needs:
+- a separate API key used only by that component;
+- a hard monthly spend limit in the Console;
+- the cheapest model that works;
+- per-request token caps;
+- an owner decision recorded in an ADR first.
+
+## Mapping to this repo (2026-11-04)
+
+| Part of the picture | What exists now | Planned | Gap / note |
+|---|---|---|---|
+| **Discord Director Interface** (phone, PC, commands, approval, reports) | Discord bot ClaudeAI; approvals = the plugin's Allow/Deny DM buttons; settings app reachable from the phone through Tailscale Funnel with Login with Discord | Reports and the `/` commands | Approval buttons go to everyone in the DM allowlist (plugin limit #6535); audit D-1 |
+| **Director Backend** | Claude Code session (the bot) on the owner's PC, Pro subscription, guard hook, audit log | Planner = `/progress-next`; Context Manager = session/idle-reset/handoff files (ADR-002 C3); MCP = vetted MCP per workspace (ADR-002 W1/W2); Dispatcher; Conflict Checker = `/conflicts` | None of the commands built yet. The coordinator moves out of the repo after W2 |
+| **Secure Worker Communication** | — | Options (ADR needed): (a) GitHub Issues/PRs as the task queue: async, audited, free; (b) Tailscale tailnet: workers join the tailnet, tailnet ACLs allow only director↔worker ports, Tailscale identity instead of passwords; (c) Discord channels per worker | One bot token can't safely run two gateway connections, so workers should not share the Discord bot. Never expose a worker port to the internet (no Funnel on dev machines) |
+| **Machine A / B: Claude Code Session + Local Worker** (MCP, Blender, Roblox, Git) | Outside this repo; same Claude account as the director (shared quota) | A worker package/skill set the director generates (handoff, skills, task state). Workers only accept tasks from the director's identity; risky actions still need the dev's local approval | Dev machines are not under this repo's control; Blender/Roblox MCP must be vetted like any dependency (`execute_blender_code` = arbitrary code → off by default) |
+| **Shared Knowledge & Project Database** (Documents, Skills, Task State, Handoff, Git, Asset Registry) | Pattern proven in this repo: HANDOFF.md + skills + docs/research + Graphify; test game repo NEJGameStudio/prototype-game (not cloned yet) | Docs (Project Bible, GDD, specs) in the game repo; Task State in GitHub Issues/Projects (free); Asset Registry = manifest in the repo (+ Git LFS if needed) | The director clones only into its workspace `repos/`, with a read-only, repo-scoped GitHub token |
+
+## Principles that follow
+
+1. **No surprise bills.** Subscription first. Any API use needs an ADR, a spend limit and caps. Keep extra usage on claude.ai at 0.
+2. **The director coordinates; workers build.** The director stays read-mostly. Changes to the game repo go through PRs, never direct pushes from a Discord-steered session.
+3. **Workers trust only the director.** Communication must be authenticated (Tailscale identity or GitHub), never an open port. Every task and result is logged.
+4. **One source of truth per kind of knowledge:** docs in the repo, tasks in Issues/Projects, assets in the registry. The director writes summaries and handoffs, not private copies that drift.
+5. **Automation is free and safe by default.** CI and scanning on free tiers with spending blocked, no self-hosted runners on production or dev machines, no secrets in repos (see [DEVOPS.md](DEVOPS.md)).
+6. **Shared quota is a shared budget.** Model and effort caps, budgets and idle-reset (ADR-002 C1–C3) protect the devs' own Claude usage from the director.
