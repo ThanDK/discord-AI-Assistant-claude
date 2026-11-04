@@ -1,6 +1,6 @@
 # PRODUCTION-CHECK: สิ่งที่ต้องตรวจบนเครื่อง production
 
-สำหรับผู้สร้างและ AI ของผู้สร้าง เมื่อรับงานจาก branch `claude/ankidun-v0.5` เขียนจาก commit `2f53252` (2026-11-05)
+สำหรับผู้สร้างและ AI ของผู้สร้าง เมื่อรับงานจาก branch `claude/ankidun-v0.5` เขียนจาก commit `2f53252` (2026-11-05) และปรับตามการลดหน้าเว็บของ ANKIDUN (`ce31915` ถึง `81b8631`, [ADR-002](ADR-002-settings-schema-and-workspaces.md) หัวข้อสุดท้าย: เป็นการตัดสินใจของ owner คนที่สอง ไม่ใช่ข้อเสนอของ AI และผู้สร้างยังไม่ได้ตรวจ)
 
 เครื่อง dev ของ ANKIDUN ไม่มี token ของบอต ข้อมูล production, `claude` ใน PATH และ Tailscale จึงไม่เคยเปิดบอตหรือเข้า HTTPS จริง สิ่งที่ผ่านบนเครื่องนั้นพิสูจน์ได้แค่ระดับโค้ดและ staging ขั้นตอนในเอกสารนี้คือส่วนที่เหลือ เรียงตามลำดับที่ควรทำจริง
 
@@ -17,10 +17,13 @@
 | `/active`, `/quiet` | unit test ของ `lib/listen.ts` | การอ่านห้อง Discord จริง | E3 |
 | repo memory | `memory-test` 11/11 กับ bare repo ในเครื่อง | GitHub จริง, token, credential helper, gitleaks ใน repo memory | G1-G4 |
 | worker kit | `worker-kit.test.ts` ตรวจคุณสมบัติของไฟล์ skill | `/director-inbox` บนเครื่องของ dev | G6 |
-| หน้าเว็บ | เปิดครบบน staging ข้อมูลว่าง, ไม่ล้นจอที่ 375px | ตัวเลขและรายการจากข้อมูลจริง | D2, H2 |
+| หน้าเว็บ | เปิดครบ 11 หน้าบน staging ข้อมูลว่าง, ไม่ล้นจอที่ 375px, นับได้ 17 ช่องและ 8 ป้าย | ตัวเลขและรายการจากข้อมูลจริง | D2, H2 |
+| ค่า internal, hook เปิดเสมอ | unit test และการลองจริงบน staging | ค่าจริงของ production และ hook ที่ production เคยปิดไว้ | I1-I2 |
 | `discord-bot.ps1 start`, `memory-token`, `check` | `launch-args` และ `env-check` เท่านั้น | เส้นทางจริงทั้งหมด (ต้องใช้ token) | C3, E1, E5, G1 |
 
-**ผลเทสต์ที่ `2f53252`:** checks 6/6 (guard 273, unit 420) · settings-api 32/32 · staging 23/23 · oauth 11/11 · funnel 18/18 · local-api 50/51 · http 64/64 · workspaces 20/20 · switch 47/47 · usage 14/14 · memory 11/11 · director 13/13 · launcher 5/5 · release 31/31 · shutdown 10/10 · env-check ผ่าน · scan สะอาด
+**ผลเทสต์ที่ `b2d4665`:** checks 6/6 (guard 273, unit 448) · settings-api 32/32 · staging 23/23 · oauth 11/11 · funnel 18/18 · local-api 52/53 · http 63/63 · workspaces 20/20 · switch 47/47 · usage 14/14 · memory 11/11 · director 11/11 · launcher 5/5 · release 31/31 · shutdown 10/10 · env-check ผ่าน · scan สะอาด
+
+ตัวเลขที่ต่างจาก `2f53252` มาจากฟีเจอร์ที่เอาออกหรือเทสต์ที่เพิ่ม: unit 420 → 448 (เอาออก LOCKED 1 ข้อ, หน้ากิจกรรม 1 ข้อ, คลัง MCP 3 ข้อ · เพิ่มรายการ 17 ช่อง, คำเตือนหน้าภาพรวม, hook เปิดเสมอ ฯลฯ) · http 64 → 63 (`PUT /api/hooks` ไม่มีแล้ว จึงเหลือข้อที่ตรวจว่าได้ 404 ข้อเดียว) · local-api 51 → 53 (เพิ่มการแก้ห้องโดยไม่ส่งเวลาฟัง 2 ข้อ) · director 13 → 11 (เอาออกกิจกรรม 2 ข้อ, คลัง MCP 2 ข้อ · เพิ่ม route ที่เอาออกได้ 404 และหน้าที่เอาออกไม่ถูกเสิร์ฟ)
 
 ## 2. ก่อน merge
 
@@ -30,6 +33,7 @@
 | A2 | เอกสาร | อ่าน "Decisions to review" ใน [ROADMAP.md](ROADMAP.md) | ค่าที่ AI เลือกแทน owner ทั้งหมดรับได้ ข้อที่ไม่รับให้แจ้งก่อน merge |
 | A3 | โค้ด | รีวิว `git diff main...claude/ankidun-v0.5` ตามหัวข้อ 3 | ไม่พบปัญหาที่ต้องแก้ก่อน deploy |
 | A4 | โค้ด | owner รัน `/code-review ultra` บน PR (คิดเงิน, ROADMAP 1.7) | ครอบคลุมการโจมตี guard แบบอิสระ ถ้ายังไม่ได้รัน รายการ bypass ที่ว่างแปลว่า "ยังไม่ได้ทดสอบ" |
+| A5 | เอกสาร | ผู้สร้างอ่าน [ADR-002](ADR-002-settings-schema-and-workspaces.md) หัวข้อสุดท้าย: การลดหน้าเว็บเป็นการตัดสินใจของ ANKIDUN ไม่ใช่ข้อเสนอของ AI | ยอมรับ หรือคุยกับ ANKIDUN ก่อน merge · ย้อนกลับได้ทีละส่วนตามตารางในหัวข้อนั้น |
 
 ## 3. จุดที่ควรรีวิวในโค้ด
 
@@ -43,7 +47,8 @@ Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุม�
 | `settings-app/lib/memory.ts` | credential helper และการส่ง token ยังไม่เคยเจอ GitHub จริง |
 | `settings-app/lib/oauth.ts`, `discordClientId()` ใน `lib/store.ts` | application id ย้ายที่เก็บ และเป็นโค้ดของทางเข้าสาธารณะ |
 | `settings-app/lib/listen.ts` | เปลี่ยนการอ่านห้อง: ห้องที่ไม่ได้อ่านเกิน 2 นาทีเริ่มใหม่จากปัจจุบัน |
-| `lib/account.ts`, `lib/activity.ts`, `lib/mcp.ts`, `public/js/pages/*` (ข้อ 2.3) | ยังไม่ผ่าน audit หรือ verifier |
+| `lib/account.ts`, `public/js/pages/*` (ข้อ 2.3 และการลดหน้าเว็บ) | ยังไม่ผ่าน audit หรือ verifier |
+| `syncHooks` ใน `lib/store.ts`, `prepare` ใน `lib/settings/service.ts` | hook เปิดเสมอ · ค่า internal ที่ผิดในไฟล์ไม่กันการบันทึกค่าอื่น (ROADMAP decision 2026-11-05) · ยังไม่ผ่าน audit หรือ verifier |
 
 ## 4. ขั้นตอนบนเครื่อง production
 
@@ -54,7 +59,7 @@ Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุม�
 | B1 | คำสั่ง | จด `git rev-parse HEAD` และสำรอง `bot.config.json`, `bot\roles.json`, `bot\.claude\settings.json`, `bot\.claude\settings.local.json` และ `access.json` ของ plugin ไว้นอก repo | มีไว้ใช้ในหัวข้อ 6 |
 | B2 | คำสั่ง | `git pull` ตอนบอตไม่ได้ทำงานอยู่ | ไม่มี conflict · **hook ของบอตชี้ไฟล์ใน checkout ดังนั้นบอตที่รันอยู่จะใช้ `guard.ts` ใหม่ทันที:** เครื่องมือนอก allowlist ถูกปฏิเสธ และ subagent ใช้ไม่ได้จนกว่าจะรีสตาร์ต (E1) · แอปรุ่นเก่าจะเสิร์ฟไฟล์หน้าเว็บใหม่ จึงควรทำ B3 ถึง C1 ต่อเนื่องกัน |
 | B3 | คำสั่ง | `scripts\ci\checks.ps1`, `bun scripts/ci/scan.ts`, `scripts\check-toolchain.ps1`, `.\discord-bot.ps1 env-check` | checks 6/6, scan สะอาด, env-check exit 0 · check-toolchain ขึ้น FAIL ที่ git จนกว่าจะอัปเดต git |
-| B4 | คำสั่ง | `tests\staging.ps1 setup` แล้ว `start` รันชุดเทสต์ตามลำดับใน [HANDOFF.md](HANDOFF.md) §7 โดยเริ่มที่ `settings-api-test` และจบที่ `shutdown-test` แล้ว `tests\staging.ps1 stop` | ตัวเลขเท่าหัวข้อ 1 (local-api 50/51 เพราะ staging ไม่มี token) · **เป็นครั้งแรกที่ migration และชุดเทสต์เจอสำเนา config จริง** เครื่อง dev ใช้ค่าตัวอย่าง · บางชุด exit 0 เสมอ ให้อ่านบรรทัดผลรวม |
+| B4 | คำสั่ง | `tests\staging.ps1 setup` แล้ว `start` รันชุดเทสต์ตามลำดับใน [HANDOFF.md](HANDOFF.md) §7 โดยเริ่มที่ `settings-api-test` และจบที่ `shutdown-test` แล้ว `tests\staging.ps1 stop` | ตัวเลขเท่าหัวข้อ 1 (local-api 52/53 เพราะ staging ไม่มี token) · **เป็นครั้งแรกที่ migration และชุดเทสต์เจอสำเนา config จริง** เครื่อง dev ใช้ค่าตัวอย่าง · บางชุด exit 0 เสมอ ให้อ่านบรรทัดผลรวม |
 
 ไม่ต้องรัน `adopt-test` ถ้า Cloudflare ปิดอยู่ (ต้องมีไฟล์ tunnel) และไม่ต้องรัน `public-test` กับ Funnel (HANDOFF §6)
 
@@ -75,16 +80,20 @@ Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุม�
 
 | หน้า | สิ่งที่ต้องเห็น |
 |---|---|
-| ภาพรวม, บอต, ผู้ใช้, ห้อง, สิทธิ์, การเข้าถึง, ระบบ, บันทึก | ข้อมูลเดิมครบ ไม่มีค่าหาย · ROADMAP 0.3 (ดู UI ใหม่) ยังรอ owner |
+| เมนู | 11 หน้า ตามตารางนี้ · หน้าระบบ, กิจกรรม director, คลัง MCP และบัญชี Claude เอาออกแล้วโดยการตัดสินใจของ ANKIDUN · hash เก่าอย่าง `#/system` เปิดหน้าภาพรวม |
+| ภาพรวม | ถ้าบัญชี Claude ปกติ ไม่มีคำเตือนเรื่องบัญชี · ถ้าเห็นคำเตือนว่าตรวจไม่ได้หรือแพ็กเกจไม่ใช่ subscription ให้เทียบ HANDOFF §5 ข้อ 3 ก่อนสรุปว่าเป็นบั๊ก · ค่า internal ที่ต่างจากค่าเริ่มต้นตรวจใน I1 |
+| บอต, ผู้ใช้, ห้อง, สิทธิ์, การเข้าถึง, บันทึก | ข้อมูลเดิมครบ ไม่มีค่าหาย · สวิตช์ debug อยู่ที่แท็บ devlog ของหน้าบันทึก · ROADMAP 0.3 (ดู UI ใหม่) ยังรอ owner |
+| การใช้งาน | ตัวเลขวันนี้สอดคล้องกับงานจริง |
 | บอต | setting "ทำต่อจาก session เดิม" เป็น `fresh` |
 | Workspace | coordinator ใช้อยู่ · สร้าง `blank` แล้วมีโฟลเดอร์ `%USERPROFILE%\DiscordBotWorkspaces\blank` พร้อม `CLAUDE.md` และ `.claude\settings.json` · "ตรวจความพร้อม" ทำงาน · เอาออกจากรายการได้ (โฟลเดอร์ยังอยู่ ให้ลบเอง) · ขั้นนี้ไม่แตะบอตที่รันอยู่ |
-| กิจกรรม director | session ล่าสุดของ coordinator และตัวเลขวันนี้ตรงกับหน้าการใช้งาน |
 | ตั้งค่า director | repo เป็น `ThanDK/memory` และเตือนว่ายังไม่มี token |
 | Workers | ว่าง จนถึง G6 |
-| คลัง MCP | รายชื่อ server ตรงกับ `.mcp.json` ไม่แสดงคำสั่งหรือ environment |
-| บัญชี Claude | login แล้ว, วิธี `claude.ai` · ถ้าแพ็กเกจขึ้น `pro` ให้เทียบ HANDOFF §5 ข้อ 3 ก่อนสรุปว่าเป็นบั๊ก |
+
+ทำ I1 ในหัวข้อ 8 ต่อจากตารางนี้
 
 ### E. รีสตาร์ตบอต (ต้องได้ OK จาก owner เพราะส่ง DM ถึงทั้งสองคน)
+
+**ทำ I2 ในหัวข้อ 8 ก่อน E1** เพื่อไม่ให้มี DM ที่ไม่ได้ตั้งใจ
 
 | ข้อ | ตรวจผ่าน | ทำอะไร | ต้องได้ผล |
 |---|---|---|---|
@@ -157,3 +166,8 @@ Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุม�
 
 | ข้อ | ฟีเจอร์ | ตรวจผ่าน | ทำอะไร | ต้องได้ผล |
 |---|---|---|---|---|
+| I1 | ค่า internal (ลดหน้าเว็บ) | หน้าเว็บ, ไฟล์ | หน้าภาพรวมอาจขึ้น "ค่าที่ไม่ได้แสดงบนเว็บ N ค่าถูกตั้งต่างจากค่าเริ่มต้น" ให้เทียบกับ `bot.config.json` และ `access.json` จาก B1 โดยเฉพาะ `triggers.custom` (regex ที่ปลุกบอต) และ `security.*` (อายุ session, rate limit) | ทุกค่าที่ขึ้นเป็นค่าที่ owner ตั้งใจ และยังมีผลเหมือนเดิม · ค่าที่จะเปลี่ยนต้องแก้ในไฟล์ เพราะไม่มีช่องบนเว็บแล้ว · `oauthBaseUrl` จะขึ้นด้วยเมื่อเปิด Funnel (ROADMAP decision 2026-11-05) |
+| I2 | hook เปิดเสมอ | ไฟล์, หน้าเว็บ | **ก่อน E1:** ดู `hooks` ใน `bot\.claude\settings.json` จาก B1 ว่าเดิมมี `notify` และ `audit` หรือไม่ แล้วดูสวิตช์ "แจ้งเมื่อบอตออนไลน์" และ "แจ้งเมื่อบอตออฟไลน์" ที่หน้าการเข้าถึง | แอปรุ่นนี้เปิด hook ครบทั้ง 3 ตัวตั้งแต่ C1 และมีผลเมื่อรีสตาร์ตบอต · ถ้าเดิมปิด `notify` ไว้และไม่ต้องการ DM ให้ปิดสวิตช์ทั้งสองก่อนรีสตาร์ต ไม่อย่างนั้นจะมี DM ที่เดิมไม่เคยส่ง · ถ้าเดิมปิด `audit` ไว้ audit log จะเริ่มบันทึกอีกครั้ง · hook ของเครื่องมืออื่นในไฟล์ต้องอยู่ครบ |
+| I3 | คำเตือนบัญชี Claude | หน้าเว็บ | ดูหน้าภาพรวมบนเครื่องที่มี `claude` และ login แล้ว | ไม่มีคำเตือนเรื่องบัญชี · เครื่อง dev เห็นเฉพาะกรณี "ไม่พบคำสั่ง claude" ส่วนกรณีอื่นตรวจด้วย unit test เท่านั้น |
+| I4 | ผู้ใช้และห้องจริง | หน้าเว็บ, ไฟล์ | เลือกผู้ใช้ที่มี `commands` หรือ `topics` ใน `bot\roles.json` และห้องที่ตั้งเวลาฟังเอง กดแก้แล้วบันทึกโดยไม่เปลี่ยนอะไร แล้วเทียบไฟล์กับ B1 | `commands`, `topics` และเวลาฟังเดิมอยู่ครบ · ชื่อคำสั่งที่ไม่อยู่ใน `COMMANDS` ถูกตัดเหมือนก่อน PR |
+| I5 | Funnel | หน้าเว็บ | ปิดแล้วเปิด Funnel จากหน้าการเข้าถึง โดยเข้าแอปทาง local (ถ้าเข้าทาง Funnel จะหลุดตอนปิด) | ถามยืนยันเหมือนเดิม และ `oauthBaseUrl` ถูกตั้งหรือล้างตามเดิม · Login with Discord ยังใช้ได้หลังเปิด |

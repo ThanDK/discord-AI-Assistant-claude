@@ -1,6 +1,6 @@
 # ADR-003: ช่องทาง director ↔ worker, repo `memory` และหน้า admin ของ director
 
-- สถานะ: **ตัดสินใจหลักแล้ว** (ANKIDUN `421631328803356672` ในฐานะ owner, 2026-11-04) · รายละเอียดการออกแบบเขียนเพิ่มใน ROADMAP 2.1 โดยต้องไม่ขัดกับข้อที่ตัดสินแล้วด้านล่าง
+- สถานะ: **ตัดสินใจหลักแล้ว** (ANKIDUN `421631328803356672` ในฐานะ owner, 2026-11-04) · รายละเอียดการออกแบบเขียนเพิ่มใน ROADMAP 2.1 โดยต้องไม่ขัดกับข้อที่ตัดสินแล้วด้านล่าง · **แก้เพิ่ม 2026-11-05:** หน้า admin ลดลง ดูหัวข้อ "หน้า admin หลังการลดหน้าเว็บ"
 - ต่อจาก [VISION.md](VISION.md) (software house ที่ director คือ Claude) และ [ADR-002](ADR-002-settings-schema-and-workspaces.md)
 - ข้อจำกัดเดิมที่ยังใช้: ทุกอย่างรันบน Claude Max (ไม่มี API key ที่คิดต่อ token) · ห้ามมีพอร์ตของ worker เปิดสู่ internet · บอต token เดียวห้ามเปิด gateway ซ้อน
 
@@ -12,7 +12,7 @@
 | 2 | ที่อยู่ repo `memory` | **`ThanDK/memory`** (private) | คนสร้างสร้าง repo + fine-grained token (contents read/write เฉพาะ repo นี้) แล้วใส่ token ผ่านสคริปต์บนเครื่อง production เอง · ระหว่างพัฒนาใช้ bare repo ทดสอบบนเครื่อง ชื่อ repo เป็น setting ไม่ hard-code |
 | 3 | worker รับงานอย่างไร | **dev สั่งเองด้วยคำสั่งใน Claude Code ของตัวเอง** (ชื่อชั่วคราว `/director-inbox`) แสดงงานที่เปิดอยู่ของ worker นั้น แล้ว dev เลือกว่าจะรันงานไหน | ไม่มีอะไรรันบนเครื่อง dev โดยไม่มีคนเห็น ไม่กินโควตาเบื้องหลัง · ไม่เลือก polling อัตโนมัติ (ทำตามข้อความใน Issue โดยไม่มีคนดู = เสี่ยง prompt injection) |
 | 4 | ผลงานของ worker (ข้อความ + รูป) | **commit ลง `ThanDK/memory` ที่ `reports/<task>/`** แล้วลิงก์ใน Issue · director ส่งต่อเข้า Discord | ถาวร ตรวจย้อนได้ ผ่าน gitleaks · มีเพดานขนาดต่อไฟล์ (ค่าเริ่มต้น 5 MB ต่อรูป, เป็น setting) · plugin Discord ส่งได้ไม่เกิน 25 MiB / 10 ไฟล์ต่อข้อความ |
-| 5 | หน้า "Claude account" | **แสดงอย่างเดียวก่อน** (บัญชีและแพ็กเกจที่บอตใช้) | การสลับบัญชี (`CLAUDE_CONFIG_DIR` ต่อโปรไฟล์) รอจนตรวจกับเอกสารทางการและทดสอบด้วยการรีสตาร์ตบอตจริงบนเครื่อง production |
+| 5 | หน้า "Claude account" | **แสดงอย่างเดียวก่อน** (บัญชีและแพ็กเกจที่บอตใช้) | การสลับบัญชี (`CLAUDE_CONFIG_DIR` ต่อโปรไฟล์) รอจนตรวจกับเอกสารทางการและทดสอบด้วยการรีสตาร์ตบอตจริงบนเครื่อง production · **2026-11-05:** ไม่มีหน้าของตัวเองแล้ว เหลือคำเตือนในหน้าภาพรวมเฉพาะเมื่อมีปัญหาหรือตรวจไม่ได้ |
 | 6 | ไอเดียจาก OpenClaw ที่ทำใน v0.6 (ROADMAP 2.5) | **รายงานตามเวลา** และ **ความจำระยะยาวใน repo `memory`** · ไม่ทำแอปแชตอื่นใน v0.6 | ทั้งสองอย่างใช้ช่องทางที่ตัดสินแล้วในข้อ 1-2 ได้เลย |
 | 7 | รายงานตามเวลาไปที่ไหน | **ห้องเดียวที่ owner เลือกในแอปตั้งค่า** · สร้างแบบ **ปิดเป็นค่าเริ่มต้น** | ไม่ส่ง DM ทุกวัน (owner ขอให้ DM น้อยที่สุด) · การเปิดใช้ = โพสต์ใน Discord จึงต้องเป็นการกดของ owner |
 
@@ -92,11 +92,24 @@
 
 ### 7. setting (กลุ่ม `director`)
 
-`director.memoryRepo` (`owner/name`, ค่าเริ่มต้น `ThanDK/memory`, 2.2) · รายชื่อ worker `director.workers` (id, ชื่อ, บัญชี GitHub; กลุ่ม `workers`) กับหน้า Workers (สร้างแล้วใน 2.3) · เพดานขนาดรูป 5 MB อยู่ใน CI ของ `memory` และใน worker kit ก่อน · เป็น setting ของแอปเมื่อมีโค้ดที่ใช้ค่านี้ (director ส่งรายงานต่อเข้า Discord: Stage 3)
+`director.memoryRepo` (`owner/name`, ค่าเริ่มต้น `ThanDK/memory`, 2.2) · รายชื่อ worker `director.workers` (id, ชื่อ, บัญชี GitHub; กลุ่ม `workers`) กับหน้า Workers (สร้างแล้วใน 2.3) · ทั้งสองค่านี้ยังเป็นช่องบนเว็บ · เพดานขนาดรูป 5 MB อยู่ใน CI ของ `memory` และใน worker kit ก่อน · เป็น setting ของแอปเมื่อมีโค้ดที่ใช้ค่านี้ (director ส่งรายงานต่อเข้า Discord: Stage 3)
 
 ### ไม่อยู่ใน run นี้
 
 สั่งงานจาก Discord (`/progress-*`, dispatch: Stage 3) · รายงานตามเวลาและ `notes/` (2.5) · worker รับงานเอง (ADR ข้อ 3 ไม่เลือก)
+
+## หน้า admin หลังการลดหน้าเว็บ (2026-11-05)
+
+เป็นการตัดสินใจของ ANKIDUN (owner คนที่สอง) ไม่ใช่ข้อเสนอของ AI และผู้สร้างยังไม่ได้ตรวจ เหตุผล เกณฑ์ และวิธีย้อนกลับอยู่ใน [ADR-002](ADR-002-settings-schema-and-workspaces.md) หัวข้อสุดท้าย
+
+| หน้า | ตอนนี้ | กลับมาเมื่อไหร่ |
+|---|---|---|
+| ตั้งค่า director, Workers | ยังอยู่ | — |
+| กิจกรรม director | เอาออก พร้อม `lib/activity.ts` และ `/api/activity` | Stage 3 พร้อมคำสั่งของ director |
+| คลัง MCP | เอาออก พร้อม `lib/mcp.ts` และ `/api/mcp` | เมื่อเพิ่ม MCP server ให้บอตได้จริง |
+| บัญชี Claude | เอาออกจากเมนู · `lib/account.ts`, `/api/claude-account` และ `discord-bot.ps1 auth-status` ยังอยู่เพื่อคำเตือนในหน้าภาพรวม | เมื่อทำการสลับบัญชี (ข้อ 5) |
+
+**ค่า internal แก้ได้ในไฟล์เท่านั้น:** ไม่มีค่าในกลุ่ม `director` หรือ `workers` เป็น internal แต่ค่า internal อื่น เช่น `bot.sessionName` และ `security.*` ไม่มีช่องบนเว็บแล้ว แก้ใน `bot.config.json` บนคอม หรือเรียก `PATCH /api/settings`
 
 ## ข้อที่ยังเป็นของ owner
 

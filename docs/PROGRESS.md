@@ -1,4 +1,4 @@
-# งานที่ค้างอยู่ / วิธีทำต่อ (อัปเดต 2026-11-05 หลังจบ ROADMAP 2.3)
+# งานที่ค้างอยู่ / วิธีทำต่อ (อัปเดต 2026-11-05 หลังจบ ROADMAP 2.3 และการลดหน้าเว็บของ ANKIDUN)
 
 > **เริ่ม session ใหม่:** บอก Claude ว่า "อ่าน docs/HANDOFF.md แล้วทำต่อ"
 > - [HANDOFF.md](HANDOFF.md) คือเอกสารส่งต่อหลัก มีสถานะ งานค้าง กฎ และกับดักครบ
@@ -9,7 +9,7 @@
 ## สถานะ
 
 - **v0.4.0** deploy แล้ว (tag `v0.4.0`) · **กำลังทำ v0.5.0** = ROADMAP Stage 0-1
-- **ตำแหน่งตอนนี้ (autonomous run ของ ANKIDUN บน branch `claude/ankidun-v0.5`):** **1.1 เสร็จ** (`f1c4594`: release copy + rollback, R-19, supervisor) · **1.2 เสร็จ** (`10b250e`: guard allowlist R-8, policy ต่อ workspace, `disableAllHooks:false`, fsync, SETTINGS-2) · ทดสอบบนเครื่อง dev แล้ว ยังไม่ deploy ที่ production · **1.3 เสร็จ** (`d52d4d0`: workspace storage, API, หน้า Workspace) · **1.4 เสร็จ** (`a295400`: สลับ workspace ผ่าน botctl, ย้ายออกจาก repo, resume policy) · **1.5 เสร็จ** (`059ab9a`: หน้าการใช้งาน) · **1.6 เสร็จ** (audit v0.5.0 ขั้น 0-5: [REPORT](review/v0.5.0-audit/REPORT.md) 30 ข้อ high 0, แก้ 19 ข้อ, gap 11 ข้อ) · **2.1 เสร็จ** (`f5780bb`: ออกแบบ ADR-003 + worker kit `/director-inbox`) · **2.2 เสร็จ** (`e98aca2`: repo memory ฝั่ง director + กฎ guard + สคริปต์ token · แก้ตาม verifier `6f4940f`, `bfb89aa`) · **2.3 เสร็จ** (`a3a37bf`: หน้า admin 5 หน้า) · **run จบที่ 2.3 ตามแผน** · ลำดับของ run: 1.1 → 1.6 → 2.1 → 2.2 → 2.3 แล้วหยุด · การตัดสินใจที่รอ owner ดูและขั้นที่ต้องทำบน production อยู่ใน [ROADMAP.md](ROADMAP.md) หัวข้อ "Autonomous run"
+- **ตำแหน่งตอนนี้ (autonomous run ของ ANKIDUN บน branch `claude/ankidun-v0.5`):** **1.1 เสร็จ** (`f1c4594`: release copy + rollback, R-19, supervisor) · **1.2 เสร็จ** (`10b250e`: guard allowlist R-8, policy ต่อ workspace, `disableAllHooks:false`, fsync, SETTINGS-2) · ทดสอบบนเครื่อง dev แล้ว ยังไม่ deploy ที่ production · **1.3 เสร็จ** (`d52d4d0`: workspace storage, API, หน้า Workspace) · **1.4 เสร็จ** (`a295400`: สลับ workspace ผ่าน botctl, ย้ายออกจาก repo, resume policy) · **1.5 เสร็จ** (`059ab9a`: หน้าการใช้งาน) · **1.6 เสร็จ** (audit v0.5.0 ขั้น 0-5: [REPORT](review/v0.5.0-audit/REPORT.md) 30 ข้อ high 0, แก้ 19 ข้อ, gap 11 ข้อ) · **2.1 เสร็จ** (`f5780bb`: ออกแบบ ADR-003 + worker kit `/director-inbox`) · **2.2 เสร็จ** (`e98aca2`: repo memory ฝั่ง director + กฎ guard + สคริปต์ token · แก้ตาม verifier `6f4940f`, `bfb89aa`) · **2.3 เสร็จ** (`a3a37bf`: หน้า admin 5 หน้า) · **run จบที่ 2.3 ตามแผน** · ลำดับของ run: 1.1 → 1.6 → 2.1 → 2.2 → 2.3 แล้วหยุด · **ต่อมา ANKIDUN ตัดสินใจลดหน้าเว็บ** (`ce31915` ถึง `81b8631`: 15 หน้าเหลือ 11, 49 ช่องเหลือ 17, ป้าย 148 เหลือ 8, hook เปิดเสมอ · เป็นการตัดสินใจของ owner คนที่สอง ไม่ใช่ข้อเสนอของ AI และผู้สร้างยังไม่ได้ตรวจ: [ADR-002](ADR-002-settings-schema-and-workspaces.md) หัวข้อสุดท้าย) · การตัดสินใจที่รอ owner ดูอยู่ใน [ROADMAP.md](ROADMAP.md) "Decisions to review" และขั้นบน production อยู่ใน [PRODUCTION-CHECK.md](PRODUCTION-CHECK.md)
 - บอต **เปิดอยู่** (session `discord-coordinator` เริ่ม 2026-11-04 15:15 · ไม่ได้เปิดจากแอป ไม่มีใน admin log รอ owner ยืนยันว่าใครเปิด · การเปิด/รีสตาร์ตส่ง DM ต้องให้ owner อนุมัติก่อน) · แอปตั้งค่าตัวจริงรันตั้งแต่ 15:48 (pid 22572) ไม่มี stop/crash ตั้งแต่เริ่ม devlog · GitHub มีถึง `5408433` · `e608f44` และ `d47949d` push วันนี้ · push ต้องได้ "yes" จาก owner
 
 | งาน | สถานะ |
@@ -31,7 +31,8 @@
 | 1.4 W2: สลับ workspace (botctl), ย้ายออกจาก repo, resume policy | **เสร็จ** `a295400` · switch 46/46 · สลับจริง/ย้าย/trust อยู่ใน production check list |
 | 1.6 audit v0.5.0 (skill `pre-release-audit` ขั้น 0-5) | **เสร็จ** · REPORT `93f477f` + แก้ 19 ข้อในรอบเดียว (subagent model/background ใน guard, ชื่อ LAN, deploy rollback, lock ตอน `run`, ตรวจ subscription ซ้ำหลัง login, `/active` เก่าไม่ถูกทำ, quiet grace, usage ไม่บล็อกแอป, ...) · gap 11 ข้อใน GAPS · ขั้น 6-7 (tag, artifact, push) และ `/code-review ultra` (1.7) รอ owner |
 | Stage 1 ส่วนที่เหลือ | 1.6 ขั้น 6-7 และ 1.7 เป็นของ owner |
-| 2.3 หน้า admin: กิจกรรม director, ตั้งค่า director, Workers, คลัง MCP, บัญชี Claude (อ่านอย่างเดียว) | **เสร็จ** `a3a37bf` · director 13/13 · unit 420 · ตรวจบน staging ด้วย browser |
+| ลดหน้าและค่าบนเว็บ (การตัดสินใจของ ANKIDUN 2026-11-05) | **เสร็จ** `ce31915` ถึง `81b8631` · นับจาก staging จริง: 11 หน้า 17 ช่อง 8 ป้าย · ค่า internal 34 ตัวทำงานเหมือนเดิม · ยังไม่ deploy · ผู้สร้างยังไม่ได้ตรวจ |
+| 2.3 หน้า admin: ตั้งค่า director, Workers (กิจกรรม director, คลัง MCP และบัญชี Claude เอาออกจากเมนูตามแถวบน) | **เสร็จ** `a3a37bf` · director 11/11 · ตรวจบน staging ด้วย browser |
 | 2.2 repo memory: clone, credential helper, กฎ guard, `setup-memory-token.cmd`, template | **เสร็จ** `e98aca2` · memory 11/11 · guard 251 · ใช้จริงหลังขั้นของ owner (check list 2.2) |
 | 2.1 ADR-003: รูปแบบ Issue/label/รายงาน, token, กฎ guard + worker kit | **เสร็จ** `f5780bb` · worker-kit 5/5 · ฝั่ง director สร้างใน 2.2 |
 | เครื่อง dev ของ ANKIDUN (clone ใหม่) | **รันชุดเทสต์ได้เท่ากับ production แล้ว** (2026-11-04): สคริปต์ไม่ฝัง path ของเครื่องเดิม, staging เริ่มจาก example + ID ทดสอบ, `check-toolchain` ตรวจว่า `bun` เป็น `bun.exe` · ผลอยู่ใน [HANDOFF.md §7](HANDOFF.md) |
@@ -48,15 +49,15 @@
 
 กติกา (owner, 2026-11-04): ระหว่างทำฟีเจอร์ เขียนเทสต์ของฟีเจอร์นั้นแล้วรันชุดอัตโนมัติที่มีอยู่ 1 รอบก่อน commit/deploy ไม่มีรีวิวแบบหลาย agent · full audit ทำครั้งเดียวตอน pre-release (ROADMAP 1.6/1.7) ด้วย skill `pre-release-audit` (subagent พอประมาณ) · `/code-review ultra` owner สั่งเอง
 
-ดู [HANDOFF.md §7](HANDOFF.md) · ผลล่าสุด (`2f53252` บนเครื่อง dev, coordinator รันซ้ำทุกชุด 2026-11-05) · ส่วนที่เครื่อง dev ตรวจไม่ได้: [PRODUCTION-CHECK.md](PRODUCTION-CHECK.md)
+ดู [HANDOFF.md §7](HANDOFF.md) · ผลล่าสุด (`b2d4665` บนเครื่อง dev, 2026-11-05 · commit ถัดมาแก้แค่ style, หมายเหตุ และเอกสาร) · ส่วนที่เครื่อง dev ตรวจไม่ได้: [PRODUCTION-CHECK.md](PRODUCTION-CHECK.md)
 
 | ชุด | ผล |
 |---|---|
 | `scripts\ci\checks.ps1` | 6/6 |
 | guard | 273 |
-| bun test settings | 420/420 |
+| bun test settings | 448/448 |
 | memory (2.2 API บน staging) | 11/11 |
-| director (2.3 API บน staging) | 13/13 |
+| director (2.3 API บน staging) | 11/11 |
 | workspaces (W1 API บน staging) | 20/20 |
 | switch (W2 บน staging + launch-args) | 47/47 |
 | usage (C1 API บน staging) | 14/14 |
@@ -65,8 +66,8 @@
 | staging | 23/23 |
 | oauth | 11/11 |
 | funnel | 18/18 |
-| API บน staging | 50/51 (ข้อ lookup owner ต้องใช้ token จริง) |
-| http | 64/64 |
+| API บน staging | 52/53 (ข้อ lookup owner ต้องใช้ token จริง) |
+| http | 63/63 |
 | shutdown | 10/10 |
 | launcher (Start-Clean เก็บ output) | 5/5 |
 | scan (OSV + gitleaks) | สะอาด |
