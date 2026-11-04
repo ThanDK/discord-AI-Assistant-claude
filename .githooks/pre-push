@@ -1,0 +1,7 @@
+#!/bin/sh
+# Runs the same safe suite as CI (scripts/ci/checks.ps1) before anything leaves this PC.
+# Enabled once per clone with: git config core.hooksPath .githooks
+# Full path to Windows PowerShell, never a "powershell" found in the current folder (audit R-21).
+# Skip only knowingly: git push --no-verify
+root="$(git rev-parse --show-toplevel)" || exit 1
+exec "${SYSTEMROOT:-C:/Windows}/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$root/scripts/ci/checks.ps1"

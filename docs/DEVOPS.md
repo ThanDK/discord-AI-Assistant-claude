@@ -1,0 +1,72 @@
+# DevOps: อัตโนมัติ ปลอดภัย ฟรี และไม่ hard-code
+
+เริ่มใช้ 2026-11-04 จากผล audit F-14 (ไม่มี CI), F-12 (ไม่รู้ว่าเครื่องมือตกรุ่น) และ F-13 (lock ของ Graphify)
+
+## ภาพรวม
+
+| ทำอะไร | ไฟล์ | รันที่ไหน / เมื่อไร | ค่าใช้จ่าย |
+|---|---|---|---|
+| เวอร์ชันเครื่องมือทั้งหมด **แหล่งเดียว** | `toolchain.json` | ทุกอย่างด้านล่างอ่านจากไฟล์นี้ | — |
+| ชุดตรวจที่ปลอดภัย: guard test, unit test ของ settings, build ทุก entry point, parse ทุก `.ps1`, parse ทุก `.json` (+ `bun install --frozen-lockfile` ใน CI) | `scripts/ci/checks.ps1` | CI (Windows, PowerShell 5.1) **และ** hook `pre-push` บนคอมนี้ ใช้สคริปต์เดียวกัน | ฟรี |
+| สแกนช่องโหว่ (OSV) ของทุก lockfile + สแกนความลับ (gitleaks) ทั้งประวัติ git | `scripts/ci/scan.ts` | CI (Linux) ทุก push/PR + **ทุกสัปดาห์** (จันทร์ 03:17 UTC), รันมือได้ด้วย `bun scripts/ci/scan.ts` | ฟรี |
+| CI | `.github/workflows/ci.yml` | GitHub Actions หลัง push ขึ้น `main` หรือเปิด PR | ใช้นาทีฟรีของแผน Free (ดูด้านล่าง) |
+| อัปเดต dependency และ action อัตโนมัติ (เป็น PR ให้รีวิว) | `.github/dependabot.yml` | GitHub ทุกสัปดาห์ รอ 14 วันหลังออกรุ่น ส่วน security update ไม่ต้องรอ | ฟรี |
+| ตรวจ push ก่อนออกจากเครื่อง | `.githooks/pre-push` | ทุก `git push` บนคอมนี้ **หลัง owner เปิดเองหนึ่งครั้ง**: `git config core.hooksPath .githooks` (Claude ตั้งให้ไม่ได้ เพราะ auto mode ถือว่าเป็นการติดตั้งสิ่งที่รันอัตโนมัติ) | — |
+| เครื่องมือบนคอมต่ำกว่าขั้นต่ำด้านความปลอดภัยหรือไม่ | `scripts/check-toolchain.ps1` | รันมือ (แนะนำเดือนละครั้งและหลังมี advisory) | — |
+
+## หลักที่ใช้
+
+1. **ไม่ hard-code:** ทุกค่าอยู่ในที่ที่ระบุไว้ แก้ที่เดียวแล้วมีผลทุกที่
+   - เวอร์ชันของ Bun, ตัวสแกน (เวอร์ชัน + URL + SHA-256 ต่อแพลตฟอร์ม), รายชื่อ lockfile และขั้นต่ำของเครื่องมือบนคอม อยู่ใน `toolchain.json`
+   - GitHub Actions เป็นข้อยกเว้นเดียว เพราะ `uses:` ต้องเป็นค่าตายตัวใน YAML จึง pin ด้วย **commit SHA เต็ม** พร้อมคอมเมนต์ tag และให้ Dependabot อัปเดต
+2. **ใช้ของที่ตรวจสอบได้:** ทุกไฟล์ที่ดาวน์โหลดต้องมี SHA-256 ตรงกับที่ pin ไว้ ถ้าไม่ตรงจะลบทิ้งและไม่รันเด็ดขาด เวอร์ชันที่เลือกต้องออกมาแล้ว ≥ 14 วัน ยกเว้น security fix (กฎข้อ 7)
+3. **สิทธิ์น้อยที่สุด:**
+   - workflow ได้ `contents: read` เท่านั้น, `persist-credentials: false`, ไม่มี secret ใดใน repo หรือใน Actions
+   - ใช้ `pull_request` (ไม่ใช้ `pull_request_target`)
+4. **ไม่มีผลข้างเคียง:** CI กับ hook ไม่เปิดแอป ไม่เปิดบอต ไม่ติดต่อ Discord และไม่อ่าน `.local/`, `logs/` หรือ `.env`
+   - **ห้ามเพิ่มเข้า CI:** `restart-check.ps1`, `public-test.ps1`, `adopt-test.ps1`, `dm-peek.ts`, `local-api-test.ps1 -Production`
+   - **ห้ามใช้ self-hosted runner บนคอมนี้หรือเครื่องของ dev:** โค้ดจาก PR จะได้รันบนเครื่องจริง
+5. **ของฟรีต้องฟรีตลอด:** ดูหัวข้อค่าใช้จ่าย
+
+## ค่าใช้จ่าย (GitHub Free, repo private)
+
+- **นาทีฟรีรายเดือน (ตาม audit F-14):** Linux ≈ 2,000 นาที หรือ Windows ≈ 1,200 นาที (Windows กินโควตาเร็วกว่า)
+- **ประมาณการต่อ push:** Windows ~3 นาที + Linux ~1 นาที เดือนละ 60 push ใช้ประมาณ 20% ของโควตาฟรี (ยังไม่ได้วัดจริง)
+- **ถ้าไม่ผูกบัตร:** ใช้ครบโควตาแล้ว Actions **หยุดเอง** ไม่คิดเงิน **ให้คงไว้แบบนี้** หรือตั้ง budget ของ Actions = $0 แบบ stop usage
+- **artifact:** ไม่อัปโหลดเลย จึงไม่กินพื้นที่
+
+## สิ่งที่ owner ต้องตั้งเองบน GitHub (Claude ทำแทนไม่ได้)
+
+1. **Billing:** ตรวจว่าไม่มีบัตรผูกกับบัญชี หรือมี budget ของ Actions = $0 แบบ stop usage
+2. **Repo → Settings → Code security**
+   - เปิด Dependency graph
+   - เปิด Dependabot alerts
+   - เปิด Dependabot security updates
+   - ทั้ง 3 อย่างฟรีสำหรับ private repo
+   - secret scanning/push protection ของ GitHub บน private repo ต้องใช้แผนเสียเงิน จึงใช้ gitleaks แทน
+3. **Repo → Settings → Actions → General**
+   - Actions permissions: เลือก "Allow select actions" แล้วอนุญาตเฉพาะ `actions/checkout@*` และ `oven-sh/setup-bun@*`
+   - Workflow permissions: **Read repository contents**
+4. **push ครั้งแรก** (ต้องให้ owner อนุมัติ) แล้วดูแท็บ Actions ว่าทั้งสอง job เขียว
+
+## วิธีอัปเดตเวอร์ชัน
+
+| อะไร | วิธี |
+|---|---|
+| hono / zod / oauth4webapi, GitHub Actions | Dependabot เปิด PR ให้ → CI ต้องเขียว → owner รีวิวแล้ว merge (ห้าม auto-merge) |
+| ตัวสแกน (osv-scanner, gitleaks) | แก้ `version` และ `sha256` ใน `toolchain.json` โดยเอาค่าจากไฟล์ checksum ของ release นั้น แล้วรัน `bun scripts/ci/scan.ts` |
+| Bun | แก้ `bun` และ `local.bun.min` ใน `toolchain.json` |
+| เครื่องมือบนคอม (git, claude, tailscale, cloudflared) | ถ้ามี advisory ใหม่ ให้ขึ้น `local.<tool>.min` และเขียนเหตุผลใน `why` แล้ว `scripts\check-toolchain.ps1` จะแจ้ง FAIL จนกว่าจะอัปเดต |
+| lock ของ Graphify | สร้างใหม่ใน venv (`pip freeze`), บันทึกแบบ **ไม่มี BOM** (แก้แล้ว 2026-11-04) และต่อไปควรมี `--hash` (audit R-62) |
+
+## ข้อจำกัดที่รู้อยู่
+
+- **ชุดเทสต์ที่ต้องเปิดแอป** (staging/oauth/funnel/http/settings-api) ยังไม่อยู่ใน CI
+  - สคริปต์เหล่านี้จบด้วย exit 0 เสมอ (audit R-58)
+  - `staging.ps1` คัดลอกข้อมูลจริงของเครื่อง
+  - ต้องแก้ให้จบด้วย exit 1 เมื่อมีข้อที่ล้ม และใช้ fixture จาก `*.example.json` ก่อน ค่อยเพิ่มเข้า `checks.ps1`
+- **guard test อ่านกฎสิทธิ์ตัวจริง** (audit R-59) ถ้า owner แก้กฎ ผลเทสต์อาจเปลี่ยนตาม
+- **ไม่มี branch protection:** repo private บนแผน Free ใช้ไม่ได้ hook `pre-push` และการรีวิวของ owner จึงเป็นด่านแทน
+- **ผลตรวจเครื่องมือตอนเริ่มใช้ (2026-11-04):** `scripts\check-toolchain.ps1` ขึ้น FAIL ที่ **git 2.55.0.windows.5** (ขั้นต่ำ 2.56.0.windows.4, audit R-28)
+  - วิธีแก้: owner รัน `winget upgrade Git.Git`
+- **ผลสแกนตอนเริ่มใช้:** ไม่มีช่องโหว่ใน lockfile ทั้ง 2 ไฟล์ (59 package) และไม่มีความลับในประวัติ git

@@ -1,0 +1,44 @@
+{
+  "$comment": "Single source of tool versions. Read by .github/workflows/ci.yml (bun), scripts/ci/scan.ts (scanners) and scripts/check-toolchain.ps1 (local floors). GitHub Actions themselves are pinned by commit SHA in the workflow and kept current by Dependabot. To bump a scanner: take version + sha256 from that release's own checksum file, at least 14 days after release unless it is a security fix (HANDOFF §2 rule 7).",
+  "bun": "1.4.4",
+  "scanners": {
+    "osv-scanner": {
+      "version": "2.7.0",
+      "assets": {
+        "linux-x64": {
+          "url": "https://github.com/google/osv-scanner/releases/download/v{version}/osv-scanner_linux_amd64",
+          "sha256": "160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b"
+        },
+        "win32-x64": {
+          "url": "https://github.com/google/osv-scanner/releases/download/v{version}/osv-scanner_windows_amd64.exe",
+          "sha256": "9964ed64ec9a387391eb4cc006ad5c531154821aef29b793e02c448de4686438"
+        }
+      }
+    },
+    "gitleaks": {
+      "version": "8.30.1",
+      "assets": {
+        "linux-x64": {
+          "url": "https://github.com/gitleaks/gitleaks/releases/download/v{version}/gitleaks_{version}_linux_x64.tar.gz",
+          "sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+        },
+        "win32-x64": {
+          "url": "https://github.com/gitleaks/gitleaks/releases/download/v{version}/gitleaks_{version}_windows_x64.zip",
+          "sha256": "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e"
+        }
+      }
+    }
+  },
+  "lockfiles": [
+    { "path": "settings-app/bun.lock", "type": "bun.lock" },
+    { "path": "docs/graphify-requirements.lock.txt", "type": "requirements.txt" }
+  ],
+  "local": {
+    "$comment": "Security floors for the owner's PC, checked by scripts/check-toolchain.ps1 (no network). Raise a floor when an advisory lands; the reason goes in docs/VERSIONS.md.",
+    "bun": { "min": "1.4.4", "why": "1.4.4 fixes GHSA-663w, GHSA-26q8, GHSA-cf8x" },
+    "claude": { "min": "2.1.295", "why": "hook onFailure: block (guard fail-closed)" },
+    "git": { "min": "2.56.0.4", "why": "Git for Windows 2.56.0(3)/(4) security releases (audit F-6)" },
+    "cloudflared": { "min": "2026.9.3", "why": "--allowed-mail email gate" },
+    "tailscale": { "min": "1.104.4", "why": "TS-2026-010..017 fixed by 1.104.4" }
+  }
+}

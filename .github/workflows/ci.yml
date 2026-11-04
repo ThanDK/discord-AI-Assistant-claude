@@ -1,0 +1,60 @@
+# Safe, free CI (docs/DEVOPS.md). Never touches the owner's PC, the bot, Discord or any secret:
+# no secrets are configured and the token is read-only.
+# Actions are pinned by full commit SHA (the tag is in the comment); Dependabot keeps them current.
+# Tool versions come from toolchain.json, never from this file.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1' # weekly: catch advisories published after the last push
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Build, guard and unit tests (Windows, PowerShell 5.1)
+    if: github.event_name != 'schedule'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read toolchain.json
+        id: tc
+        shell: bash
+        run: echo "bun=$(node -p "require('./toolchain.json').bun")" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.tc.outputs.bun }}
+      - name: Safe checks (same suite as the local pre-push hook)
+        shell: powershell
+        run: ./scripts/ci/checks.ps1 -Install
+
+  scan:
+    name: Vulnerability and secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks scans the whole history
+          persist-credentials: false
+      - name: Read toolchain.json
+        id: tc
+        run: echo "bun=$(node -p "require('./toolchain.json').bun")" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.tc.outputs.bun }}
+      - name: OSV + gitleaks (pinned, hash-checked)
+        run: bun scripts/ci/scan.ts

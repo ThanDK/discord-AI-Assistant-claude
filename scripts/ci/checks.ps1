@@ -1,0 +1,70 @@
+<#
+  The safe check suite, shared by CI (.github/workflows/ci.yml) and the local pre-push hook
+  (.githooks/pre-push), so both always run the same thing.
+
+  It only reads the repo and writes to a temp folder. It never starts the settings app or the bot,
+  never contacts Discord and never reads .local/, logs/ or the plugin's .env (docs/DEVOPS.md).
+  Suites that need a running app (tests\staging*.ps1, oauth/funnel/http/settings-api tests) or
+  production (restart-check, public-test, adopt-test, dm-peek) are deliberately not here.
+
+  Usage: scripts\ci\checks.ps1 [-Install]    (-Install = bun install --frozen-lockfile first, for CI)
+  Exit code 1 when any check fails.
+#>
+param([switch]$Install)
+
+$ErrorActionPreference = 'Continue'
+$Root = Split-Path (Split-Path $PSScriptRoot)
+Set-Location $Root
+$Out = Join-Path ([IO.Path]::GetTempPath()) "ci-checks-$PID"
+$results = New-Object System.Collections.Generic.List[object]
+
+# A step passes when its block throws nothing and the last native command exited 0.
+function Step([string]$Name, [scriptblock]$Body) {
+  Write-Host "`n=== $Name" -ForegroundColor Cyan
+  $global:LASTEXITCODE = 0
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  $ok = $true
+  try { & $Body; if ($LASTEXITCODE -ne 0) { $ok = $false } } catch { Write-Host $_ -ForegroundColor Red; $ok = $false }
+  $results.Add([pscustomobject]@{ Result = $(if ($ok) { 'PASS' } else { 'FAIL' }); Check = $Name; Seconds = [math]::Round($sw.Elapsed.TotalSeconds, 1) })
+}
+
+if ($Install) {
+  Step 'bun install --frozen-lockfile (lockfile hashes)' { Push-Location settings-app; try { bun install --frozen-lockfile } finally { Pop-Location } }
+}
+
+Step 'guard tests' { bun tests/guard-test.ts }
+
+Step 'settings unit tests' { bun test ./tests/settings/ }
+
+# Every entry point the app or the bot runs, so a syntax or import error fails here and not at
+# the next restart. Found by pattern, not listed by hand.
+Step 'build every entry point' {
+  $entries = @('settings-app/server.ts') + @(Get-ChildItem settings-app/hooks/*.ts, settings-app/public/*.js -File | ForEach-Object { $_.FullName })
+  foreach ($e in $entries) {
+    bun build $e --target bun --outdir $Out --entry-naming '[name]-[hash].[ext]' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "build failed: $e" }
+  }
+  Write-Host "built $($entries.Count) entry points"
+}
+
+Step 'PowerShell scripts parse' {
+  $bad = @()
+  foreach ($f in @(git ls-files '*.ps1')) {
+    try { [void][scriptblock]::Create((Get-Content $f -Raw -Encoding UTF8)) } catch { $bad += "$f : $($_.Exception.Message)" }
+  }
+  if ($bad.Count) { throw ($bad -join "`n") }
+}
+
+Step 'tracked JSON files parse' {
+  $bad = @()
+  foreach ($f in @(git ls-files '*.json')) {
+    try { [void](Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { $bad += "$f : $($_.Exception.Message)" }
+  }
+  if ($bad.Count) { throw ($bad -join "`n") }
+}
+
+Remove-Item -Recurse -Force $Out -ErrorAction SilentlyContinue
+$results | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+$failed = @($results | Where-Object Result -eq 'FAIL').Count
+Write-Host "pass: $($results.Count - $failed) / $($results.Count)"
+if ($failed) { exit 1 }
