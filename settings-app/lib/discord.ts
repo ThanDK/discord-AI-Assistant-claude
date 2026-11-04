@@ -1,7 +1,7 @@
 // Discord REST calls with the bot token. REST opens no gateway connection, so it never
 // competes with the running bot for events.
 import { readFileSync } from 'node:fs'
-import { ENV_FILE, HttpError, SAFE } from './store'
+import { ENV_FILE, HttpError, SAFE, readConfig } from './store'
 import { settings } from './settings/service'
 
 const API = 'https://discord.com/api/v10'
@@ -79,14 +79,28 @@ export async function guildChannels(guildId: string): Promise<ChannelInfo[]> {
   return value
 }
 
-let botCache: UserInfo | null = null
+// The bot's own name and picture, refreshed like any other user (system.userCacheMin) instead of
+// once per app start, so a change in the Developer Portal shows up without a restart. A server
+// profile (nickname / server avatar set with "Edit Server Profile") wins over the global one,
+// because that is what people in the server see. A failed refresh keeps the last good value.
+let botCache: { at: number; info: UserInfo } | null = null
 export async function botUser(): Promise<UserInfo | null> {
-  if (botCache) return botCache
+  if (botCache && Date.now() - botCache.at < settings().system.userCacheMin * 60_000) return botCache.info
   try {
     const u = await discord('/users/@me')
-    botCache = { id: u.id, name: u.global_name || u.username, username: u.username, avatar: avatarUrl(u) }
+    let name = u.global_name || u.username
+    let avatar = avatarUrl(u)
+    const guildId = readConfig().guildId
+    if (guildId) {
+      try {
+        const m = await discord(`/guilds/${guildId}/members/${u.id}`)
+        if (m?.nick) name = m.nick
+        if (m?.avatar) avatar = `https://cdn.discordapp.com/guilds/${guildId}/users/${u.id}/avatars/${m.avatar}.png?size=96`
+      } catch {} // not in the server (or no access): the global profile is still right
+    }
+    botCache = { at: Date.now(), info: { id: u.id, name, username: u.username, avatar } }
   } catch {}
-  return botCache
+  return botCache?.info ?? null
 }
 
 // flags 4 = SUPPRESS_EMBEDS. Discord otherwise fetches every URL in a message to build a
