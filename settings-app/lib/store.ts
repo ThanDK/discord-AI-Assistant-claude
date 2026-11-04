@@ -1,5 +1,5 @@
 // Every file the settings app reads or writes, and the rules that keep them consistent.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { spawnSync } from 'node:child_process'
@@ -27,21 +27,44 @@ export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
 
+const pause = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+
+// A missing file means "use the defaults". A file that exists but can't be read (locked by
+// the plugin or antivirus, half-written, hand-edited into invalid JSON) is an error: callers
+// write what they read back, and writing defaults over it would wipe owners and access.
 export function readJson<T>(file: string, fallback: T): T {
-  try {
-    return JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, ''))
-  } catch {
-    return fallback
+  for (let attempt = 0; ; attempt++) {
+    if (!existsSync(file)) return fallback
+    try {
+      return JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, ''))
+    } catch (e) {
+      if (attempt >= 4) throw new HttpError(503, `อ่านไฟล์ ${file} ไม่ได้ (${(e as Error).message}) แก้ไฟล์ให้เป็น JSON ที่ถูกต้องแล้วลองใหม่`)
+      pause(50 * (attempt + 1))
+    }
   }
 }
 
-// Write-then-rename: the channel server re-reads access.json on every message and
-// moves a half-written (unparseable) file aside as corrupt.
+// Write-then-rename: the channel server re-reads access.json on every message and moves a
+// half-written (unparseable) file aside as corrupt. The temp name is unique because the
+// plugin writes its own access.json.tmp, and Windows rename fails briefly while another
+// process has the target open, so it is retried.
 export function writeJson(file: string, data: unknown): void {
   mkdirSync(dirname(file), { recursive: true })
-  const tmp = `${file}.tmp`
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
   writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n')
-  renameSync(tmp, file)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      renameSync(tmp, file)
+      return
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code
+      if (attempt >= 9 || !['EPERM', 'EBUSY', 'EACCES'].includes(code ?? '')) {
+        try { unlinkSync(tmp) } catch {}
+        throw e
+      }
+      pause(30 * (attempt + 1))
+    }
+  }
 }
 
 const ME = () => `${process.env.USERDOMAIN}\\${process.env.USERNAME}`
@@ -105,9 +128,10 @@ export type Config = {
   [k: string]: unknown
 }
 
+// Same as bot.config.example.json: the cheaper everyday model, not the most expensive one.
 const CONFIG_DEFAULTS = {
-  model: 'opus',
-  effort: 'high',
+  model: 'sonnet',
+  effort: 'medium',
   permissionMode: 'manual',
   sessionName: 'discord-coordinator',
   settingsPort: 7878,
@@ -199,10 +223,27 @@ export function migrateTriggers(): void {
   writeJson(CONFIG_FILE, raw)
 }
 
+// The mode lives in config only. requireMention in access.json is derived from it (and from
+// any running listen window) and never read back, or a temporary window would look like
+// "listen" and become permanent.
 export function channelModeOf(id: string): ChannelMode {
-  const saved = readConfig().channelModes[id]
-  if (saved) return { ...MODE_DEFAULTS, ...saved }
-  return { ...MODE_DEFAULTS, mode: readAccess().groups[id]?.requireMention === false ? 'listen' : 'mention' }
+  return { ...MODE_DEFAULTS, ...(readConfig().channelModes[id] ?? {}) }
+}
+
+export const wantsRequireMention = (id: string, listening: boolean) => !(channelModeOf(id).mode === 'listen' || listening)
+
+// Groups enabled before channelModes existed (or through the plugin's own /discord:access)
+// get an explicit mode once, read from access.json while no listen window can be running.
+export function migrateChannelModes(): void {
+  const cfg = readConfig()
+  const windows = readJson<Record<string, unknown>>(join(LOCAL_DIR, 'listen.json'), {})
+  let changed = false
+  for (const [id, g] of Object.entries(readAccess().groups)) {
+    if (cfg.channelModes[id]) continue
+    cfg.channelModes[id] = { ...MODE_DEFAULTS, mode: g.requireMention === false && !windows[id] ? 'listen' : 'mention' }
+    changed = true
+  }
+  if (changed) writeConfig(cfg)
 }
 
 // ---------- roles.json (soft per-user rules the bot itself checks) ----------
@@ -252,7 +293,7 @@ export const ALWAYS_DENY = ['Read(~/.claude/channels/discord/.env)']
 
 export const PRESETS: Record<string, { label: string; rules: string[] }> = {
   git: {
-    label: 'git อ่านอย่างเดียว (pull, fetch, log, diff, status, show, merge-tree)',
+    label: 'git อ่านอย่างเดียว (log, diff, status, show, merge-tree · pull/fetch ได้เฉพาะ repo ใน bot/repos/)',
     rules: ['Bash(git pull:*)', 'Bash(git fetch:*)', 'Bash(git log:*)', 'Bash(git diff:*)', 'Bash(git status:*)', 'Bash(git show:*)', 'Bash(git merge-tree:*)'],
   },
   gh: {
@@ -268,7 +309,8 @@ const hookCommand = (file: string, arg = '') => `bun "${HOOKS_DIR.replace(/\\/g,
 export const OUR_HOOK = '/settings-app/hooks/'
 export const HOOKS: Record<string, { label: string; event: string; matcher: string; command: string }> = {
   notify: { label: 'แจ้ง owner ทาง DM เมื่อบอตออนไลน์/ออฟไลน์ พร้อมลิงก์เข้าแอป', event: 'SessionStart', matcher: 'startup', command: hookCommand('notify.ts', 'online') },
-  guard: { label: 'กันบอตอ่าน Token/key และแก้ไฟล์ตั้งค่าของตัวเอง', event: 'PreToolUse', matcher: 'Read|Grep|Glob|Edit|Write|MultiEdit|NotebookEdit|Bash', command: hookCommand('guard.ts') },
+  // Every tool: a tool the guard doesn't know about (PowerShell, MCP tools) must still pass it.
+  guard: { label: 'กันบอตออกนอกโฟลเดอร์ของตัวเอง อ่านข้อมูลลับ และแก้ไฟล์ตั้งค่าของตัวเอง (ปิดไม่ได้)', event: 'PreToolUse', matcher: '*', command: hookCommand('guard.ts') },
   audit: { label: 'บันทึกทุกเครื่องมือที่บอตใช้ (ดูได้ในหน้าบันทึก)', event: 'PostToolUse', matcher: '*', command: hookCommand('audit.ts') },
 }
 
@@ -313,8 +355,12 @@ export function lockdownState() {
     syncedSkillsBlocked: local.syncClaudeAiSkills === false,
     readsConfined: s.permissions?.blockReadsOutsideWorkingDirectories === true,
     tokenDenied: ALWAYS_DENY.every(r => (s.permissions?.deny ?? []).includes(r)),
+    guardHook: hookState(s).guard && guardMatcherCurrent(s),
   }
 }
+
+const guardMatcherCurrent = (s: any) =>
+  (s.hooks?.PreToolUse ?? []).some((e: any) => e.matcher === HOOKS.guard.matcher && (e.hooks ?? []).some((x: any) => x.command === HOOKS.guard.command))
 
 export function presetState(perms: any): Record<string, string> {
   const out: Record<string, string> = {}
@@ -366,6 +412,8 @@ export function hookState(settings: any): Record<string, boolean> {
 }
 
 export function saveHooks(choice: Record<string, boolean>): void {
+  // The guard is the only limit that holds when the model is fooled or someone clicks Allow.
+  choice = { ...choice, guard: true }
   const s = readBotSettings()
   const hooks: Record<string, any[]> = s.hooks ?? {}
   // Drop only hooks this app owns; anything else (e.g. graphify's) is left alone.
@@ -383,5 +431,9 @@ export function saveHooks(choice: Record<string, boolean>): void {
   else delete s.hooks
   writeBotSettings(s)
 }
+
+// Rewrites our hook entries from the current definitions (keeping which are on), so a matcher
+// changed in a new version reaches settings.json without the owner re-saving hooks.
+export const syncHooks = () => saveHooks(hookState(readBotSettings()))
 
 export const autostartEnabled = () => existsSync(STARTUP_SHORTCUT)
