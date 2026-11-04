@@ -46,7 +46,7 @@ The owner's `/code-review ultra` stays at 1.7 (v0.5 close), after 0.4 has pushed
 1. Confirm the plan is Max: `claude auth status` still prints "Claude Pro account" after the switch; check with `/status` in Claude Code or the claude.ai billing page (nothing to set for extra usage: Max has no such option)
 2. 2FA on the Discord accounts of both owners and on the Tailscale login
 3. `winget upgrade Git.Git`
-4. `git -C "C:\Discord Project" config core.hooksPath .githooks`
+4. ~~`core.hooksPath .githooks`~~ done by the owner (checked 2026-11-04: the hook ran checks 6/6 before pushing `9f45de2`)
 5. GitHub settings from [DEVOPS.md](DEVOPS.md) (no card or $0 Actions budget, Dependabot alerts, allowed actions)
 6. Remove the `aperture` machine from the tailnet if unused
 7. Lock the repo folder permissions (audit R-1, command in `docs/review/v0.5-audit/REPORT.md` group 3)

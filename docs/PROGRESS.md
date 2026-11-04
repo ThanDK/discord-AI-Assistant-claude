@@ -28,7 +28,7 @@
 
 ## owner ต้องทำ
 
-ดู [HANDOFF.md §5](HANDOFF.md) (ดู UI, ยืนยันแพ็กเกจ Max ด้วย `/status`, 2FA ของ Discord ทั้ง 2 owner และ Tailscale, อัปเดต git, `core.hooksPath`, ตั้งค่า GitHub, ล็อกสิทธิ์โฟลเดอร์ R-1, ลบเครื่อง `aperture` ถ้าไม่ใช้, `/code-review ultra` ตอนปิด v0.5)
+ดู [HANDOFF.md §5](HANDOFF.md) (ดู UI, ยืนยันแพ็กเกจ Max ด้วย `/status`, 2FA ของ Discord ทั้ง 2 owner และ Tailscale, อัปเดต git, ตั้งค่า GitHub, ล็อกสิทธิ์โฟลเดอร์ R-1, ลบเครื่อง `aperture` ถ้าไม่ใช้, `/code-review ultra` ตอนปิด v0.5)
 
 ## ถัดไป (Claude)
 

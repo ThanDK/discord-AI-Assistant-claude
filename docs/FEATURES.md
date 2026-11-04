@@ -1,7 +1,7 @@
 # FEATURES: ทำแล้ว / บางส่วน / ยังขาด (2026-11-04, HEAD `e608f44`)
 
 หน้านี้รวบรวมความสามารถทั้งหมดไว้ที่เดียว เทียบกับเป้าหมายใน [VISION.md](VISION.md) ลำดับงานที่ต้องทำดูได้ที่ [ROADMAP.md](ROADMAP.md) และ artifact สรุปอยู่ที่ https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy
-**รวม: ✅ 18 · 🟡 6 · ❌ 13**
+**รวม: ✅ 19 · 🟡 5 · ❌ 13**
 
 ## Director (บอต)
 
@@ -53,7 +53,7 @@
 | | ความสามารถ | สถานะ / หลักฐาน | ต่อไป |
 |---|---|---|---|
 | ✅ | CI (Windows checks + Linux OSV/gitleaks), Dependabot ที่ cooldown 14 วัน | `f92a7bf` · push แล้ว | ดูผล CI ครั้งแรก |
-| 🟡 | hook ก่อน push | ไฟล์พร้อมแล้ว | **owner** รัน `git config core.hooksPath .githooks` |
+| ✅ | hook ก่อน push | owner เปิดแล้ว: รัน checks 6/6 ก่อนทุก push (ตรวจ 2026-11-04) | — |
 | 🟡 | ขั้นต่ำของเวอร์ชันเครื่องมือ | git ต่ำกว่าขั้นต่ำ | **owner** รัน `winget upgrade Git.Git` |
 | ✅ | staging + ชุดเทสต์ (unit 312, guard 126, http 64, staging 23, funnel 18, oauth 11, settings-api 32, shutdown 10, launcher 5) | — | — |
 | ❌ | ตัวจริงรันจากสำเนา release (deploy ที่ไม่ขึ้นย้อนกลับเอง), `settings-stop` หยุดเฉพาะตัวที่ระบุ (R-19) และตัวดูแล (supervisor) | ส่วน log เสร็จแล้วใน `5408433` · autostart ตอน login (shortcut ใน Startup) มีแล้วและเปิดอยู่ | ROADMAP 1.1 ตามลำดับ: release copy → R-19 → supervisor |
