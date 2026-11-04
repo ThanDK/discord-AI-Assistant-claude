@@ -6,7 +6,7 @@
 param([switch]$Production, [int]$Port = 0, [string]$Root = '', [string]$StateDir = '', [switch]$Safe)
 $tests = Split-Path $PSCommandPath
 if ($Production) {
-  if (-not $Port) { $Port = 7878 }; if (-not $Root) { $Root = 'C:\Discord Project' }; if (-not $StateDir) { $StateDir = "$env:USERPROFILE\.claude\channels\discord" }
+  if (-not $Port) { $Port = 7878 }; if (-not $Root) { $Root = Split-Path $tests }; if (-not $StateDir) { $StateDir = "$env:USERPROFILE\.claude\channels\discord" }
 } else {
   if (-not $Port) { $Port = 7979 }; if (-not $Root) { $Root = "$tests\staging" }; if (-not $StateDir) { $StateDir = "$tests\staging-state" }; $Safe = [switch]$true
 }

@@ -14,7 +14,7 @@ export const meta = {
 const base = (args && args.base) || 'v0.4.0'
 const version = (args && args.version) || 'next'
 
-const CONTEXT = `Project: C:\\Discord Project (repo ThanDK/discord-AI-Assistant-claude).
+const CONTEXT = `Project: repo ThanDK/discord-AI-Assistant-claude (the current working directory; production runs from C:\\Discord Project on the creator's PC).
 - A Discord "director" bot: Claude Code plus the official plugin discord@claude-plugins-official, on Windows 11, on the owner's Claude Max subscription (never a per-token API key).
 - An owner-only settings app (Bun + Hono + zod, settings-app/). Port 7878 is this PC. Port 7879 is the public door behind Tailscale Funnel, Discord OAuth2 + PKCE only (oauth4webapi).
 - discord-bot.ps1 starts and stops the bot and the app. The launchers are *.cmd files.

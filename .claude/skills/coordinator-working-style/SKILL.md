@@ -1,6 +1,6 @@
 ---
 name: coordinator-working-style
-description: How to work on the Discord coordinator bot project (C:\Discord Project, repo ThanDK/discord-AI-Assistant-claude) the way its owner requires. Test safely before acting, find the root cause instead of a band-aid, prefer vetted ready-made systems over hand-written code, keep free things free, verify and pin every dependency, never spam Discord, and record every version and gap. Use this skill for ANY work in this project, even a small fix and even when the owner doesn't name it: the settings app, discord-bot.ps1, the guard/hooks, the bot workspace, the tunnel/login, coordinator commands, installs, deploys, reviews and investigations. Also use it whenever the owner says best practice, ultracode, audit, deploy, rework, release, or "ทำต่อ".
+description: How to work on the Discord coordinator bot project (repo ThanDK/discord-AI-Assistant-claude) the way its owner requires. Test safely before acting, find the root cause instead of a band-aid, prefer vetted ready-made systems over hand-written code, keep free things free, verify and pin every dependency, never spam Discord, and record every version and gap. Use this skill for ANY work in this project, even a small fix and even when the owner doesn't name it: the settings app, discord-bot.ps1, the guard/hooks, the bot workspace, the tunnel/login, coordinator commands, installs, deploys, reviews and investigations. Also use it whenever the owner says best practice, ultracode, audit, deploy, rework, release, or "ทำต่อ".
 ---
 
 # Working style for the coordinator bot

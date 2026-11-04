@@ -26,7 +26,8 @@ $results = New-Object System.Collections.Generic.List[object]
 function Check($name, $ok, $got) { $results.Add([pscustomobject]@{ Result = $(if ($ok) { 'PASS' } else { 'FAIL' }); Test = $name; Got = $got }) }
 
 # ---- the staging copy of the real config, migrated at start ----
-$prodText = [IO.File]::ReadAllText('C:\Discord Project\bot.config.json')
+# What staging.ps1 setup copied: production's config, or the example on a fresh clone.
+$prodText = [IO.File]::ReadAllText("$root\bot.config.source.json")
 $prod = $prodText | ConvertFrom-Json
 $cfg = Config
 Check 'migrated to layout v5' ($cfg.'$schemaVersion' -eq 5) "v$($cfg.'$schemaVersion')"
@@ -37,7 +38,7 @@ $backups = @(Get-ChildItem "$root\.local\backups" -Filter 'bot.config.*.json' -E
 if ($null -eq $prod.'$schemaVersion') {
   Check 'backup written before the migration' ($backups.Count -eq 1 -and [IO.File]::ReadAllText($backups[0].FullName) -eq $prodText) "$($backups.Count) file(s) $(if ($backups.Count) { $backups[0].Name })"
 } else {
-  # Production is already on the current layout: a start must not migrate (or back up) again.
+  # The copied config is already on the current layout: a start must not migrate (or back up) again.
   Check 'already v5: no second migration, no backup' ($backups.Count -eq 0 -and [IO.File]::ReadAllText("$root\bot.config.json") -eq $prodText) "$($backups.Count) backup(s)"
 }
 

@@ -3,7 +3,7 @@
 # and the Tailscale Funnel door (https://<pc>.<tailnet>.ts.net -> public listener) when it is on.
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 $s = Split-Path $PSCommandPath
-$p = 'C:\Discord Project'
+$p = Split-Path $s
 function Tunnels { @(Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" | ForEach-Object ProcessId) -join ',' }
 function LastDm($id) { (& bun "$s\dm-peek.ts" $id 1 | Select-Object -Last 1) }
 function ReadIf($f) { if (Test-Path $f) { [IO.File]::ReadAllText($f) } else { $null } }

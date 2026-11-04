@@ -12,7 +12,7 @@
 | CI | `.github/workflows/ci.yml` | GitHub Actions หลัง push ขึ้น `main` หรือเปิด PR | ใช้นาทีฟรีของแผน Free (ดูด้านล่าง) |
 | อัปเดต dependency และ action อัตโนมัติ (เป็น PR ให้รีวิว) | `.github/dependabot.yml` | GitHub ทุกสัปดาห์ รอ 14 วันหลังออกรุ่น ส่วน security update ไม่ต้องรอ | ฟรี |
 | ตรวจ push ก่อนออกจากเครื่อง | `.githooks/pre-push` | ทุก `git push` บนคอมนี้ **หลัง owner เปิดเองหนึ่งครั้ง**: `git config core.hooksPath .githooks` (Claude ตั้งให้ไม่ได้ เพราะ auto mode ถือว่าเป็นการติดตั้งสิ่งที่รันอัตโนมัติ) | — |
-| เครื่องมือบนคอมต่ำกว่าขั้นต่ำด้านความปลอดภัยหรือไม่ | `scripts/check-toolchain.ps1` | รันมือ (แนะนำเดือนละครั้งและหลังมี advisory) | — |
+| เครื่องมือบนคอมต่ำกว่าขั้นต่ำด้านความปลอดภัยหรือไม่ และ `bun` ใน PATH เป็น `bun.exe` จริงหรือไม่ (wrapper ของ npm ทำให้แอปเปิดไม่ขึ้น) | `scripts/check-toolchain.ps1` | รันมือ (แนะนำเดือนละครั้งและหลังมี advisory) | — |
 
 ## หลักที่ใช้
 

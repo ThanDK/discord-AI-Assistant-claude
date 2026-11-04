@@ -1,4 +1,4 @@
-# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-04, commit ล่าสุด = `d47949d` (FEATURES.md + artifact v0.5) · GitHub มีถึง `5408433` (`e608f44`, `d47949d` push วันนี้) · 0.3 รอ owner · ต่อไป 1.1 ส่วนที่เหลือตามลำดับใหม่: release copy + rollback → แก้ R-19 → supervisor — ดู `git log --oneline -25`)
+# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-04, commit ล่าสุด = `d47949d` (FEATURES.md + artifact v0.5) · ต่อมา: เครื่อง dev ใหม่ของ ANKIDUN รันชุดเทสต์ได้เท่ากับ production (§4 แถวเครื่อง dev, §7, §9) · GitHub มีถึง `5408433` (`e608f44`, `d47949d` push วันนี้) · 0.3 รอ owner · ต่อไป 1.1 ส่วนที่เหลือตามลำดับใหม่: release copy + rollback → แก้ R-19 → supervisor — ดู `git log --oneline -25`)
 
 > **ถ้าคุณคือ Claude ที่เพิ่งเริ่ม session ใหม่ในโปรเจกต์นี้ ให้อ่านไฟล์นี้ก่อน** แล้วทำตาม skill `project-handoff` (โหลดเองอัตโนมัติ)
 > ไฟล์นี้คือ "สมองที่ส่งต่อ" ของโปรเจกต์ ทุก session ต้องอัปเดตก่อนจบงานหรือก่อน context เต็ม
@@ -208,6 +208,7 @@
 | session อื่น | "ADR-002 + P2 Hono/zod + S1" (`local_fa150da8…`) idle (เคยชน usage limit) · "S2: schema-driven admin UI" (`local_3e5d4cf2…`) idle รอ owner ตรวจ UI · coordinator session = audit + workflow |
 | คำเรียกบอต / DM policy | Claude, Sensei, นาย (owner ขอคง "นาย") / pairing |
 | Graphify | 0.9.93 ใน `%USERPROFILE%\.venvs\graphify` ผลใน `graphify-out/` (ignore) |
+| เครื่อง dev ของ ANKIDUN (2026-11-04) | clone แยกจาก production (ไม่มี `bot.config.json` จริง, `.local/`, state ของ plugin, claude CLI, Tailscale) · ทดสอบผ่าน staging เท่านั้น ไม่มี HTTPS/Funnel · **ห้ามเปิดบอตด้วย token ของ production** (บอต 2 ตัวบน token เดียว = ตอบซ้ำ) · bun 1.4.4 จาก winget, pre-push hook เปิดแล้ว · git ยังต่ำกว่าขั้นต่ำ (ANKIDUN อัปเดตเอง) · ชุดเทสต์ทั้งหมดได้ผลเท่ากับ production (§7) |
 
 ### commit วันนี้ (ใหม่ → เก่า, ตรวจกับ `git log` แล้ว)
 
@@ -307,6 +308,8 @@
 
 ## 7. ทดสอบและ deploy
 
+**เครื่อง dev (clone ใหม่ ไม่มีข้อมูล production, 2026-11-04):** ได้ตัวเลขเท่ากับ production ทุกชุด: checks 6/6 (guard 126, unit 312), settings-api 32/32, staging 23/23, oauth 11/11, funnel 18/18, local-api 50/51 (ข้อ lookup owner ต้องใช้ token จริง), http 64/64, launcher 5/5, shutdown 10/10, env-check exit 0 · `staging.ps1 setup` เริ่มจาก `*.example.json` + ID ทดสอบ (§9) · สคริปต์ทั้งหมดหา root จากที่อยู่ของตัวเอง จึงรันจากโฟลเดอร์ไหนก็ได้ · ชุดที่ใช้ production (`restart-check`, `public-test`, `adopt-test`, `-Production`) รันบนเครื่องที่มีข้อมูลจริงเท่านั้น
+
 ตัวเลขล่าสุด (devlog, 2026-11-04): settings unit **312/312**, guard 126/126, checks.ps1 6/6, settings-api **32/32**, staging 23/23, oauth 11/11, funnel 18/18, http 64/64, local-api 50/51 (lookup owner ต้องใช้ token จริง), shutdown **10/10**, **launcher 5/5** (ใหม่), env-check exit 0 (probe ทั้ง 2 แบบ 35 ชื่อ ไม่มีชื่อนอก allowlist), deploy ตรวจ 7/7 True ไม่มี DM · **settings-api-test ต้องรันบน staging ที่เพิ่ง setup ใหม่** ถ้ารันต่อจากชุดที่แก้สำเนา staging จะได้ 22/24 (ขึ้นกับลำดับ ไม่ใช่ regression) · ตาม token budget: แก้ให้ครบก่อน แล้วรันทุกชุดครั้งเดียว · ระหว่างทำ feature: เทสต์ของ feature + ชุดที่มีอยู่ครั้งเดียวก่อน commit/deploy ไม่มี multi-agent review (full audit ครั้งเดียวตอน pre-release §2 ข้อ 14)
 
 ```powershell
@@ -395,6 +398,9 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 | `2>$null` กับ native exe ใน ps1 แล้วสคริปต์ throw | `$ErrorActionPreference='Stop'` + PS 5.1 แปลง stderr ที่ redirect เป็น error | อย่า redirect stderr ของ native exe ใน ps1 (ดู `Stop-SettingsApp`) ใช้ `$LASTEXITCODE` |
 | osv-scanner รายงานช่องโหว่ของเวอร์ชันที่ไม่ได้ใช้ (เช่น pip 9.0.3) | scan requirements ที่ freeze แล้วโดยไม่ใส่ `--no-resolve` ทำให้มันเดา transitive version เอง | ใส่ `--no-resolve` กับไฟล์ที่ล็อกแล้ว (ทำใน `scan.ts`) |
 | คำสั่ง `gh` ที่ดูเหมือนปลอดภัยทำอย่างอื่นได้ | `gh` (pflag) อ่าน short flag ที่ติดกันได้ เช่น `-Rowner/repo`, `-cw` | guard บังคับ short flag แยกเดี่ยวแล้ว · ตอนเขียนกฎ/เทสต์ของ guard ให้คิดถึงรูปแบบนี้เสมอ |
+| แอปหรือ staging เปิดไม่ขึ้น: "%1 is not a valid Win32 application" (`staging did not start`, launcher-test เจอ 0 process) บนเครื่อง dev (2026-11-04) | bun ที่ติดตั้งด้วย `npm i -g bun` วาง wrapper (`bun.ps1`, `bun.cmd`) ไว้ใน PATH ก่อน แต่สคริปต์เปิด `(Get-Command bun).Source` ด้วย `Start-Process` ซึ่งต้องเป็น `bun.exe` · เลขเวอร์ชันยังผ่าน จึงดูไม่ออก | ติดตั้งแบบทางการ `winget install Oven-sh.Bun` แล้ว `npm uninstall -g bun` · `scripts\check-toolchain.ps1` แจ้ง FAIL แถว "bun launcher" แล้ว |
+| clone ใหม่: `tests\staging.ps1 setup` พิมพ์ว่าคัดลอกแล้ว แต่ staging ว่างและทุกชุดล้มที่ login (2026-11-04) | สคริปต์เทสต์ฝัง path `C:\Discord Project` และคัดลอกได้แค่ข้อมูล production · `Copy-Item` ที่ล้มไม่หยุดสคริปต์ | ทุกสคริปต์หา root ของ repo จากที่อยู่ของตัวเองแล้ว · setup หยุด (throw) เมื่อคัดลอกไม่ได้ · เครื่องที่ไม่มีข้อมูลจริงเริ่มจาก `*.example.json` + ID ทดสอบ (owner `100000000000000001`, client `100000000000000010`, ห้อง `200000000000000001`) เฉพาะในสำเนา staging |
+| เครื่อง dev มี `bot.config.json` ที่ root ทั้งที่ไม่มีใครสร้าง | `discord-bot.ps1` (บรรทัดต้นไฟล์) คัดลอก example ไปที่ root ทุกครั้งที่รัน รวม `state` ที่ staging เรียกผ่าน `runScript` (ps1 ไม่สน `SETTINGS_ROOT`) | ไฟล์นั้นคือ example ไม่ใช่ข้อมูลจริง · staging จึงเติม ID ทดสอบเมื่อ config **ไม่มี owner** (ไม่ได้ดูว่ามีไฟล์หรือไม่) |
 
 ## 10. คำถามที่ยังไม่ได้ตรวจ (อย่าเดา ตรวจจากเอกสารทางการหรือของจริง)
 

@@ -85,3 +85,8 @@
 
 1. CI มีแล้ว (`f92a7bf`): `scripts\ci\checks.ps1` (guard, unit, build, parse) + OSV/gitleaks · ชุดที่ต้องรันแอปจริง (staging, http, oauth, funnel, settings-api, shutdown, launcher, restart-check) ยังรันมือบนเครื่องนี้
 2. ทดสอบ hook ของบอตกับ bot session จริงไม่ได้โดยไม่รีสตาร์ตบอต ซึ่งส่ง DM ทุกครั้ง
+3. **เครื่อง dev (clone ใหม่) รันชุด staging ได้ครบแล้ว** (2026-11-04) ยกเว้นชุดที่ต้องใช้ production: `restart-check`, `public-test`, `adopt-test`, `dm-peek`, `local-api-test -Production` และข้อ lookup owner (ต้องใช้ token จริง เหมือนบน production)
+4. **[รอ owner] บอตบนเครื่อง dev ยังเปิดไม่ได้อย่างปลอดภัย**
+   - token เดียวกับ production ทำให้บอต 2 ตัวตอบทุกข้อความซ้ำ ต้องมี Discord application + เซิร์ฟเวอร์ทดสอบแยก
+   - บอตรันเป็นผู้ใช้ Windows คนเดียวกับ dev จึงโหลด config ระดับ user ของ dev ด้วย (`~\.claude\CLAUDE.md`, plugin, hook, MCP) · guard บล็อกเครื่องมือที่ไม่รู้จักได้ แต่ CLAUDE.md และ hook ยังเข้าไปใน session · ต้องแยก (ผู้ใช้ Windows แยก หรือ config dir แยก โดยตรวจกับเอกสารทางการก่อน) คู่กับ W2 (ROADMAP 1.4)
+5. การบันทึกการ์ดการส่งข้อความด้วยค่าเดิม เขียนค่าที่แอปแสดงแทน key ที่ไม่มี (`replyToMode`, `textChunkLimit`, `chunkMode`) ลง `access.json` จึงไม่ใช่ no-op ในไฟล์ที่ยังไม่มี key เหล่านั้น · ผลเท่ากันถ้าค่าที่แอปแสดงตรงกับ default ของ plugin (ยังไม่ได้ตรวจกับ source ของ plugin)

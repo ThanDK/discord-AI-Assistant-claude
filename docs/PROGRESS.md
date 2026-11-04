@@ -25,6 +25,7 @@
 | 0.2 must-fix (SETTINGS-3/4/5, FRONTEND-1, OPS-1, ข้อความที่อ้างเกินจริง) | เสร็จ (`3f7ea79`) deploy แล้ว |
 | 1.1 ส่วน log: devlog + โหมด debug ของ owner + เก็บ stdout/stderr | **เสร็จ deploy แล้ว** (2026-11-04) · เหลือตามลำดับ: release copy + rollback → แก้ R-19 → supervisor |
 | Stage 1 ส่วนที่เหลือ (S3, W1, W2, C1, release, `/code-review ultra`) | ยังไม่เริ่ม |
+| เครื่อง dev ของ ANKIDUN (clone ใหม่) | **รันชุดเทสต์ได้เท่ากับ production แล้ว** (2026-11-04): สคริปต์ไม่ฝัง path ของเครื่องเดิม, staging เริ่มจาก example + ID ทดสอบ, `check-toolchain` ตรวจว่า `bun` เป็น `bun.exe` · ผลอยู่ใน [HANDOFF.md §7](HANDOFF.md) |
 
 ## owner ต้องทำ
 
