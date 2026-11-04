@@ -1,0 +1,166 @@
+// Sessions, one-time Discord DM login links, the local key, and rate limits.
+// Only hashes of session tokens are written to disk, so a leaked file can't be replayed.
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { LOCAL_DIR, readJson, restrictToOwner, writeJson } from './store'
+
+const KEY_FILE = join(LOCAL_DIR, 'settings.key')
+const SESSIONS_FILE = join(LOCAL_DIR, 'sessions.json')
+export const SESSION_TTL = 7 * 24 * 3600_000
+// A session nobody has used for this long ends even before SESSION_TTL.
+export const IDLE_TTL = 3 * 24 * 3600_000
+export const LINK_TTL = 15 * 60_000
+export const LOCAL_USER = 'local'
+
+const sha = (s: string) => createHash('sha256').update(s).digest('hex')
+
+// ---------- local key (settings.cmd on this PC only) ----------
+
+let key = loadKey()
+function loadKey(): string {
+  if (existsSync(KEY_FILE)) return readFileSync(KEY_FILE, 'utf8').trim()
+  return writeKey()
+}
+function writeKey(): string {
+  mkdirSync(LOCAL_DIR, { recursive: true })
+  const k = randomBytes(24).toString('hex')
+  writeFileSync(KEY_FILE, k)
+  restrictToOwner(KEY_FILE)
+  return k
+}
+export function checkKey(given: string | null | undefined): boolean {
+  if (!given) return false
+  const a = Buffer.from(given)
+  const b = Buffer.from(key)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+export function rotateKey(): void {
+  key = writeKey()
+  // Sessions opened with the old key go with it.
+  for (const [h, s] of Object.entries(sessions)) if (s.userId === LOCAL_USER) delete sessions[h]
+  persist()
+}
+
+// ---------- sessions ----------
+
+export type Session = {
+  id: string
+  userId: string
+  via: 'local' | 'discord-dm'
+  created: number
+  expires: number
+  lastSeen: number
+  ip: string
+  ua: string
+}
+
+let sessions: Record<string, Session> = readJson(SESSIONS_FILE, {})
+let lastPersist = 0
+function persist(): void {
+  const fresh = !existsSync(SESSIONS_FILE)
+  writeJson(SESSIONS_FILE, sessions)
+  if (fresh) restrictToOwner(SESSIONS_FILE)
+  lastPersist = Date.now()
+}
+const expired = (s: Session, now = Date.now()) => s.expires < now || now - s.lastSeen > IDLE_TTL
+
+function prune(): void {
+  for (const [h, s] of Object.entries(sessions)) if (expired(s)) delete sessions[h]
+}
+
+export function createSession(userId: string, via: Session['via'], ip: string, ua: string): string {
+  prune()
+  const token = randomBytes(32).toString('base64url')
+  const now = Date.now()
+  sessions[sha(token)] = { id: randomBytes(6).toString('hex'), userId, via, created: now, expires: now + SESSION_TTL, lastSeen: now, ip, ua: ua.slice(0, 200) }
+  persist()
+  return token
+}
+
+export function readCookie(header: string | null, name: string): string | null {
+  for (const part of (header ?? '').split(';')) {
+    const [k, ...v] = part.trim().split('=')
+    if (k === name) return decodeURIComponent(v.join('='))
+  }
+  return null
+}
+
+export function lookupSession(token: string | null): Session | null {
+  if (!token) return null
+  const key = sha(token)
+  const s = sessions[key]
+  if (!s) return null
+  if (expired(s)) {
+    delete sessions[key]
+    persist()
+    return null
+  }
+  s.lastSeen = Date.now()
+  if (Date.now() - lastPersist > 5 * 60_000) persist()
+  return s
+}
+
+export function endSession(token: string | null): void {
+  if (!token) return
+  delete sessions[sha(token)]
+  persist()
+}
+
+export const listSessions = () => Object.values(sessions).filter(s => !expired(s))
+
+export function revokeById(id: string): boolean {
+  const entry = Object.entries(sessions).find(([, s]) => s.id === id)
+  if (!entry) return false
+  delete sessions[entry[0]]
+  persist()
+  return true
+}
+
+export function revokeUser(userId: string): void {
+  for (const [h, s] of Object.entries(sessions)) if (s.userId === userId) delete sessions[h]
+  persist()
+}
+
+export function revokeAllExcept(keepId: string): number {
+  let n = 0
+  for (const [h, s] of Object.entries(sessions)) if (s.id !== keepId) { delete sessions[h]; n++ }
+  persist()
+  return n
+}
+
+// ---------- one-time login links (sent only to an owner's Discord DM) ----------
+
+const links = new Map<string, { userId: string; expires: number }>()
+export function mintLink(userId: string): string {
+  for (const [h, l] of links) if (l.expires < Date.now()) links.delete(h)
+  const token = randomBytes(32).toString('base64url')
+  links.set(sha(token), { userId, expires: Date.now() + LINK_TTL })
+  return token
+}
+export function consumeLink(token: string | null): string | null {
+  if (!token) return null
+  const h = sha(token)
+  const l = links.get(h)
+  links.delete(h)
+  return l && l.expires > Date.now() ? l.userId : null
+}
+
+// ---------- rate limiting ----------
+
+const buckets = new Map<string, number[]>()
+export function allow(bucket: string, max: number, windowMs: number): boolean {
+  const now = Date.now()
+  const hits = (buckets.get(bucket) ?? []).filter(t => now - t < windowMs)
+  if (hits.length >= max) { buckets.set(bucket, hits); return false }
+  hits.push(now)
+  buckets.set(bucket, hits)
+  return true
+}
+
+export function sessionCookie(token: string, secure: boolean, maxAgeSec = SESSION_TTL / 1000): string {
+  // Lax, not Strict: the login link is opened from the Discord app (a cross-site
+  // navigation), and Strict would drop the cookie on the first page after it.
+  return `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAgeSec)}${secure ? '; Secure' : ''}`
+}
+export const clearCookie = (secure: boolean) => sessionCookie('', secure, 0)

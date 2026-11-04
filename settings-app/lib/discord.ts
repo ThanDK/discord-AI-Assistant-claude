@@ -1,0 +1,91 @@
+// Discord REST calls with the bot token. REST opens no gateway connection, so it never
+// competes with the running bot for events.
+import { readFileSync } from 'node:fs'
+import { ENV_FILE, HttpError, SAFE } from './store'
+
+const API = 'https://discord.com/api/v10'
+
+export function botToken(): string | null {
+  try {
+    const m = readFileSync(ENV_FILE, 'utf8').match(/^DISCORD_BOT_TOKEN=(.+)$/m)
+    return m ? m[1].trim() : null
+  } catch {
+    return null
+  }
+}
+
+export async function discord(path: string, init: RequestInit = {}, retry = true): Promise<any> {
+  const token = botToken()
+  if (!token) throw new HttpError(409, 'ยังไม่ได้ตั้ง Bot Token (ดับเบิลคลิก setup-token.cmd)')
+  const r = await fetch(API + path, {
+    ...init,
+    headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'DiscordBot (claude-code-settings, 2.0)' },
+  })
+  if (r.status === 429 && retry) {
+    const body: any = await r.json().catch(() => ({}))
+    await Bun.sleep(Math.min(5000, Math.ceil((body.retry_after ?? 1) * 1000)))
+    return discord(path, init, false)
+  }
+  if (r.status === 204) return null
+  const body: any = await r.json().catch(() => null)
+  if (!r.ok) throw new HttpError(502, `Discord ตอบกลับ ${r.status}${body?.message ? `: ${body.message}` : ''}`)
+  return body
+}
+
+export type UserInfo = { id: string; name: string; username: string; avatar: string }
+
+function avatarUrl(u: any): string {
+  if (u.avatar) return `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=96`
+  return `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(u.id) >> 22n) % 6n)}.png`
+}
+
+const userCache = new Map<string, { at: number; info: UserInfo | null }>()
+export async function userInfo(id: string): Promise<UserInfo | null> {
+  const hit = userCache.get(id)
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.info
+  let info: UserInfo | null = null
+  try {
+    const u = await discord(`/users/${id}`)
+    info = { id: u.id, name: u.global_name || u.username, username: u.username, avatar: avatarUrl(u) }
+  } catch {}
+  userCache.set(id, { at: Date.now(), info })
+  return info
+}
+
+export async function usersInfo(ids: string[]): Promise<Record<string, UserInfo | null>> {
+  const out: Record<string, UserInfo | null> = {}
+  await Promise.all([...new Set(ids)].map(async id => { out[id] = await userInfo(id) }))
+  return out
+}
+
+export type ChannelInfo = { id: string; name: string; category: string; type: number }
+let channelCache: { at: number; guild: string; value: ChannelInfo[] } | null = null
+export async function guildChannels(guildId: string): Promise<ChannelInfo[]> {
+  if (channelCache && channelCache.guild === guildId && Date.now() - channelCache.at < 60_000) return channelCache.value
+  const all: any[] = await discord(`/guilds/${guildId}/channels`)
+  const cats = new Map(all.filter(c => c.type === 4).map(c => [c.id, c]))
+  const value = all
+    .filter(c => c.type === 0 || c.type === 5)
+    .sort((a, b) => (cats.get(a.parent_id)?.position ?? -1) - (cats.get(b.parent_id)?.position ?? -1) || a.position - b.position)
+    .map(c => ({ id: c.id, name: c.name, category: cats.get(c.parent_id)?.name ?? '', type: c.type }))
+  channelCache = { at: Date.now(), guild: guildId, value }
+  return value
+}
+
+let botCache: UserInfo | null = null
+export async function botUser(): Promise<UserInfo | null> {
+  if (botCache) return botCache
+  try {
+    const u = await discord('/users/@me')
+    botCache = { id: u.id, name: u.global_name || u.username, username: u.username, avatar: avatarUrl(u) }
+  } catch {}
+  return botCache
+}
+
+// flags 4 = SUPPRESS_EMBEDS. Discord otherwise fetches every URL in a message to build a
+// preview, and that fetch would open one-time login links before the owner does.
+export async function sendDM(userId: string, content: string): Promise<void> {
+  if (SAFE) { console.log(`[safe mode] DM to ${userId} not sent: ${content.split('\n')[0]}`); return }
+  const dm = await discord('/users/@me/channels', { method: 'POST', body: JSON.stringify({ recipient_id: userId }) })
+  await discord(`/channels/${dm.id}/messages`, { method: 'POST', body: JSON.stringify({ content, flags: 4, allowed_mentions: { parse: [] } }) })
+}

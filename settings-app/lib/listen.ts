@@ -1,0 +1,143 @@
+// Timed "listen to everything" windows for channels in 'activatable' mode.
+// The official plugin re-reads access.json on every message, so flipping a channel's
+// requireMention is enough to switch modes. Commands are read over REST (no second gateway
+// connection) and only people already allowed in that channel can use them; the bot itself
+// never gets to change its own access.
+import { join } from 'node:path'
+import { LOCAL_DIR, SAFE, channelModeOf, readAccess, readConfig, readJson, writeAccess, writeJson } from './store'
+import { discord } from './discord'
+import { adminLog } from './logs'
+
+const STATE_FILE = join(LOCAL_DIR, 'listen.json')
+const POLL_MS = 3000
+
+export type ListenWindow = { until: number; by: string }
+let windows: Record<string, ListenWindow> = readJson(STATE_FILE, {})
+const cursors = new Map<string, string>()
+const failures = new Map<string, number>()
+let ticks = 0
+let started = false
+
+const save = () => writeJson(STATE_FILE, windows)
+export const listenWindows = () => ({ ...windows })
+
+export const ACTIVE_CMD = /^\s*[/!](?:active|ฟัง)(?:\s+(\d{1,4}))?\s*$/i
+export const QUIET_CMD = /^\s*[/!](?:quiet|inactive|เงียบ)\s*$/i
+
+function setRequireMention(channelId: string, value: boolean): void {
+  const a = readAccess()
+  const g = a.groups[channelId]
+  if (!g || g.requireMention === value) return
+  g.requireMention = value
+  writeAccess(a)
+}
+
+export function startWindow(channelId: string, minutes: number, by: string): number {
+  const until = Date.now() + minutes * 60_000
+  windows[channelId] = { until, by }
+  save()
+  setRequireMention(channelId, false)
+  return until
+}
+
+// Ends a window and puts the channel back to what its mode says.
+export function endWindow(channelId: string): boolean {
+  const had = !!windows[channelId]
+  delete windows[channelId]
+  save()
+  setRequireMention(channelId, channelModeOf(channelId).mode !== 'listen')
+  return had
+}
+
+export async function postToChannel(channelId: string, content: string, replyTo?: string): Promise<void> {
+  if (SAFE) { console.log(`[safe mode] post to ${channelId} not sent: ${content.split('\n')[0]}`); return }
+  await discord(`/channels/${channelId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({
+      content,
+      allowed_mentions: { parse: [] },
+      ...(replyTo ? { message_reference: { message_id: replyTo, fail_if_not_exists: false } } : {}),
+    }),
+  })
+}
+
+export const clock = (ms: number) => new Date(ms).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
+
+// Owners always; otherwise the channel's own list, or the DM allowlist when the channel is
+// open to everyone (so an open channel can't be flipped to listen-all by anybody).
+function canControl(channelId: string, userId: string): boolean {
+  if (readConfig().owners.includes(userId)) return true
+  const a = readAccess()
+  const g = a.groups[channelId]
+  if (!g) return false
+  return g.allowFrom.length ? g.allowFrom.includes(userId) : a.allowFrom.includes(userId)
+}
+
+async function pollChannel(channelId: string): Promise<void> {
+  const mode = channelModeOf(channelId)
+  const cursor = cursors.get(channelId)
+  const msgs: any[] = await discord(cursor ? `/channels/${channelId}/messages?after=${cursor}&limit=50` : `/channels/${channelId}/messages?limit=1`)
+  msgs.sort((x, y) => (BigInt(x.id) < BigInt(y.id) ? -1 : 1))
+  if (msgs.length) cursors.set(channelId, msgs[msgs.length - 1].id)
+  if (!cursor) return // the first poll only finds where "now" is; history is never acted on
+
+  for (const m of msgs) {
+    if (m.author?.bot) continue
+    const text = String(m.content ?? '')
+    const active = text.match(ACTIVE_CMD)
+    if (!active && !QUIET_CMD.test(text)) continue
+    if (!canControl(channelId, m.author.id)) continue // silently ignored, like the plugin does
+    if (active) {
+      const asked = active[1] ? Number(active[1]) : mode.activeDefault
+      const minutes = Math.max(1, Math.min(mode.activeMax, asked || mode.activeDefault))
+      const until = startWindow(channelId, minutes, m.author.id)
+      adminLog(m.author.id, 'เปิดโหมดฟังทุกข้อความ (คำสั่งใน Discord)', `${channelId} · ${minutes} นาที`)
+      const capped = asked > mode.activeMax ? ` (ตั้งได้สูงสุด ${mode.activeMax} นาที)` : ''
+      await postToChannel(channelId, `👂 บอตจะฟังทุกข้อความในห้องนี้ ${minutes} นาที ถึง ${clock(until)}${capped}\nไม่ต้อง @mention ระหว่างนี้ · พิมพ์ /quiet เพื่อหยุดก่อนเวลา`, m.id)
+    } else {
+      const had = endWindow(channelId)
+      if (had) adminLog(m.author.id, 'หยุดโหมดฟัง (คำสั่งใน Discord)', channelId)
+      await postToChannel(channelId, had ? '🔇 หยุดฟังแล้ว กลับไปโหมดต้องเรียกบอตก่อน' : 'ตอนนี้บอตไม่ได้อยู่ในโหมดฟังทุกข้อความ', m.id)
+    }
+  }
+}
+
+async function tick(): Promise<void> {
+  ticks++
+  const now = Date.now()
+  for (const [id, w] of Object.entries(windows)) {
+    if (w.until > now) continue
+    endWindow(id)
+    adminLog('system', 'หมดเวลาโหมดฟัง', id)
+    await postToChannel(id, '⏱️ หมดเวลาฟังทุกข้อความ กลับไปโหมดต้องเรียกบอตก่อน').catch(() => {})
+  }
+
+  const groups = readAccess().groups
+  const targets = Object.entries(readConfig().channelModes).filter(([id, m]) => m.mode === 'activatable' && groups[id]).map(([id]) => id)
+  for (const id of cursors.keys()) if (!targets.includes(id)) cursors.delete(id)
+  for (const id of targets) {
+    const fails = failures.get(id) ?? 0
+    if (fails >= 3 && ticks % 10 !== 0) continue // back off from a channel that keeps failing
+    try {
+      await pollChannel(id)
+      failures.delete(id)
+    } catch (e) {
+      failures.set(id, fails + 1)
+      if (fails === 2) console.error(`listen: channel ${id}: ${(e as Error).message}`)
+    }
+  }
+}
+
+export function startListening(): void {
+  if (started || SAFE) return
+  started = true
+  // A restart mid-window: keep the channel open until the saved end time.
+  for (const [id, w] of Object.entries(windows)) if (w.until > Date.now()) setRequireMention(id, false)
+  const loop = async () => {
+    try { await tick() } catch (e) { console.error(`listen: ${(e as Error).message}`) }
+    setTimeout(loop, POLL_MS)
+  }
+  void loop()
+}
+
+export const pollFailures = () => Object.fromEntries(failures)

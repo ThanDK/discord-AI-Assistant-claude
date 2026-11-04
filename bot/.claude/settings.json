@@ -1,0 +1,81 @@
+{
+  "enabledPlugins": {
+    "discord@claude-plugins-official": true
+  },
+  "disableClaudeAiConnectors": true,
+  "deniedMcpServers": [
+    {
+      "serverName": "claude-in-chrome"
+    }
+  ],
+  "permissions": {
+    "allow": [
+      "mcp__plugin_discord_discord__reply",
+      "mcp__plugin_discord_discord__react",
+      "mcp__plugin_discord_discord__edit_message",
+      "mcp__plugin_discord_discord__fetch_messages",
+      "mcp__plugin_discord_discord__download_attachment",
+      "Bash(git pull:*)",
+      "Bash(git fetch:*)",
+      "Bash(git log:*)",
+      "Bash(git diff:*)",
+      "Bash(git status:*)",
+      "Bash(git show:*)",
+      "Bash(git merge-tree:*)",
+      "Edit(./progress/**)",
+      "Edit(./data/**)"
+    ],
+    "ask": [
+      "Bash(gh pr list:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr diff:*)",
+      "Bash(gh issue list:*)",
+      "Bash(gh issue view:*)",
+      "Bash(gh repo view:*)",
+      "WebSearch",
+      "WebFetch"
+    ],
+    "deny": [
+      "Read(~/.claude/channels/discord/.env)"
+    ],
+    "blockReadsOutsideWorkingDirectories": true,
+    "additionalDirectories": [
+      "C:/Users/potat/.claude/channels/discord/inbox"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"C:/Discord Project/settings-app/hooks/notify.ts\" online"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Read|Grep|Glob|Edit|Write|MultiEdit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"C:/Discord Project/settings-app/hooks/guard.ts\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"C:/Discord Project/settings-app/hooks/audit.ts\""
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "model": "sonnet",
+  "effort": "medium",
+  "permissionMode": "manual",
+  "sessionName": "discord-coordinator",
+  "settingsPort": 7878,
+  "remoteAccess": false,
+  "autoStartBot": false,
+  "workspace": "bot",
+  "channelPlugin": "plugin:discord@claude-plugins-official",
+  "guildId": "YOUR_DISCORD_SERVER_ID",
+  "clientId": "YOUR_DISCORD_APPLICATION_ID",
+  "owners": [],
+  "triggers": { "slash": false, "bang": false, "keywords": [], "custom": [] },
+  "channelModes": {},
+  "notify": { "online": true, "offline": true, "url": true }
+}

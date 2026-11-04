@@ -1,0 +1,658 @@
+// Settings app for the Discord coordinator bot.
+//   On this PC:  http://127.0.0.1:<port>, signed in with the key in .local/settings.key (settings.cmd).
+//   Anywhere:    a Cloudflare quick tunnel; owners sign in with a one-time link sent to their Discord DM.
+import { join } from 'node:path'
+import {
+  APP_DIR, COMMANDS, HOOKS, HttpError, PRESETS, ROLE_DEFAULTS, autostartEnabled, customRules, ensureLockdown,
+  hookState, lockdownState, migrateConfig, presetState, readAccess, readBotSettings, readConfig, readRoles,
+  saveHooks, savePermissions, snowflake, snowflakes, syncOwners, validateRules, writeAccess, writeConfig, writeRoles,
+  SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner,
+  CHANNEL_MODES, applyTriggers, channelModeOf, migrateTriggers, triggerPatterns,
+} from './lib/store'
+import { clock, endWindow, listenWindows, pollFailures, postToChannel, startListening, startWindow } from './lib/listen'
+import * as auth from './lib/auth'
+import { botUser, guildChannels, sendDM, userInfo, usersInfo } from './lib/discord'
+import { disableTunnel, enableTunnel, publicHost, publicOrigin, rotateTunnel, tunnelState } from './lib/tunnel'
+import { runScript } from './lib/script'
+import { adminLog, readAdminLog, readAuditLog } from './lib/logs'
+import { mkdirSync, writeFileSync } from 'node:fs'
+
+// Sessions, the local key and the logs (which quote Discord messages) are owner-only.
+restrictDirToOwner(LOCAL_DIR)
+restrictDirToOwner(LOG_DIR)
+migrateConfig()
+migrateTriggers()
+ensureLockdown()
+syncOwners()
+applyTriggers()
+
+const PORT = Number(process.env.SETTINGS_PORT ?? readConfig().settingsPort ?? 7878)
+const LOCAL_HOSTS = [`127.0.0.1:${PORT}`, `localhost:${PORT}`]
+const LOCAL_ORIGIN = `http://127.0.0.1:${PORT}`
+const PUBLIC_DIR = join(APP_DIR, 'public')
+const STATIC: Record<string, string> = {
+  '/': 'index.html', '/index.html': 'index.html', '/auth/link': 'index.html',
+  '/app.js': 'app.js', '/app.css': 'app.css', '/favicon.svg': 'favicon.svg',
+}
+const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml' }
+
+const SECURITY_HEADERS: Record<string, string> = {
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' https://cdn.discordapp.com data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Cache-Control': 'no-store',
+  // Browsers only honor this over HTTPS (the tunnel); on http://127.0.0.1 it is ignored.
+  'Strict-Transport-Security': 'max-age=31536000',
+}
+
+const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', ...extra } })
+const redirect = (location: string, extra: Record<string, string> = {}) =>
+  new Response(null, { status: 302, headers: { ...SECURITY_HEADERS, Location: location, ...extra } })
+
+// ---------- request context ----------
+
+type Ctx = { req: Request; url: URL; local: boolean; secure: boolean; ip: string; token: string | null; session: auth.Session | null }
+
+function makeCtx(req: Request): Ctx {
+  const url = new URL(req.url)
+  // Cloudflare stamps every tunneled request; a request without these headers on a local
+  // Host really came from this PC, which is the only place the local key is accepted.
+  const tunneled = req.headers.has('cf-connecting-ip') || req.headers.has('cf-ray')
+  const local = !tunneled && LOCAL_HOSTS.includes(req.headers.get('host') ?? '')
+  const ip = req.headers.get('cf-connecting-ip') ?? (local ? '127.0.0.1' : 'unknown')
+  const token = auth.readCookie(req.headers.get('cookie'), 'sid')
+  let session = auth.lookupSession(token)
+  if (session && !authorized(session, local)) session = null
+  return { req, url, local, secure: tunneled, ip, token, session }
+}
+
+function authorized(s: auth.Session, local: boolean): boolean {
+  if (s.userId === auth.LOCAL_USER) return local
+  return readConfig().owners.includes(s.userId)
+}
+
+function hostAllowed(req: Request): boolean {
+  const host = req.headers.get('host') ?? ''
+  if (LOCAL_HOSTS.includes(host)) return true
+  const ph = publicHost()
+  return !!ph && host === ph
+}
+
+// Mutations need our custom header (cross-site requests can't send it without a CORS
+// preflight we never answer) and an Origin that is this app.
+function mutationAllowed(ctx: Ctx): boolean {
+  if (ctx.req.headers.get('x-requested-with') !== 'settings-app') return false
+  const origin = ctx.req.headers.get('origin')
+  return !!origin && [LOCAL_ORIGIN, `http://localhost:${PORT}`, publicOrigin()].includes(origin)
+}
+
+const baseUrl = (ctx?: Ctx) => (ctx?.local ? LOCAL_ORIGIN : publicOrigin() ?? LOCAL_ORIGIN)
+const actorOf = (ctx: Ctx) => ctx.session!.userId
+
+// ---------- owner notifications by DM ----------
+
+type NotifyKind = 'online' | 'offline' | 'paired' | 'url'
+async function notifyOwners(kind: NotifyKind, only?: string): Promise<number> {
+  const cfg = readConfig()
+  if (kind !== 'paired' && cfg.notify[kind] === false) return 0
+  const base = publicOrigin() ?? LOCAL_ORIGIN
+  const where = publicOrigin() ? 'ใช้ได้ทุกที่' : 'ตอนนี้เปิดได้เฉพาะบนคอมที่รันบอต'
+  let sent = 0
+  for (const id of only ? [only] : cfg.owners) {
+    // <...> also stops Discord from previewing the URL (see sendDM).
+    const link = kind === 'offline' ? '' : `<${base}/auth/link?t=${auth.mintLink(id)}>`
+    const text = {
+      online: `🟢 บอตออนไลน์แล้ว · ${cfg.model} · effort ${cfg.effort} · โหมด ${cfg.permissionMode}\n⚙️ เข้าแอปตั้งค่า (${where}): ${link}\nลิงก์ใช้ได้ครั้งเดียว ภายใน 15 นาที`,
+      offline: '🔴 บอตออฟไลน์แล้ว',
+      paired: `👑 คุณเป็น owner ของบอตนี้แล้ว\n⚙️ เข้าแอปตั้งค่า (${where}): ${link}`,
+      url: `🌐 แอปตั้งค่ามีที่อยู่ใหม่: <${base}/>\n🔐 เข้าสู่ระบบ: ${link}\nลิงก์ใช้ได้ครั้งเดียว ภายใน 15 นาที (ที่อยู่เดิมใช้ไม่ได้แล้ว)`,
+    }[kind]
+    try { await sendDM(id, text); sent++ } catch (e) { console.error(`notify ${kind} -> ${id}: ${(e as Error).message}`) }
+  }
+  return sent
+}
+
+function onTunnelUrl(url: string): void {
+  console.log(`public url ${url}`)
+  if (auth.allow('notify-url', 6, 3600_000)) void notifyOwners('url')
+}
+
+// ---------- bot process control (delegates to discord-bot.ps1 through lib/script) ----------
+
+async function botState(): Promise<any> {
+  try { return JSON.parse(await runScript('state')) } catch (e) { return { running: false, error: (e as Error).message } }
+}
+
+// ---------- validation helpers ----------
+
+const MODELS = ['opus', 'sonnet', 'haiku', 'fable']
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+// bypassPermissions and plan are deliberately not offered for a Discord-facing session.
+const PERMISSION_MODES = ['manual', 'dontAsk', 'auto']
+const ROLES = ['owner', 'dev', 'viewer']
+
+function oneOf<T extends string>(v: unknown, list: readonly T[], what: string): T {
+  if (!list.includes(v as T)) throw new HttpError(400, `${what} ไม่ถูกต้อง`)
+  return v as T
+}
+
+// ---------- state ----------
+
+async function fullState(ctx: Ctx) {
+  const cfg = readConfig()
+  const a = readAccess()
+  const roles = readRoles()
+  const settings = readBotSettings()
+  const pending = Object.entries(a.pending).filter(([, p]) => p.expiresAt > Date.now())
+  const userIds = [...new Set([...a.allowFrom, ...cfg.owners, ...Object.keys(roles.users), ...Object.values(a.groups).flatMap(g => g.allowFrom)])]
+  const sessions = auth.listSessions()
+  const me = ctx.session!.userId
+  const infos = await usersInfo([...userIds, ...pending.map(([, p]) => p.senderId), ...sessions.map(s => s.userId).filter(id => id !== auth.LOCAL_USER), ...(me !== auth.LOCAL_USER ? [me] : [])])
+
+  let channels: Awaited<ReturnType<typeof guildChannels>> = []
+  let channelError: string | null = null
+  try { channels = await guildChannels(cfg.guildId) } catch (e) { channelError = (e as Error).message }
+  const known = new Set(channels.map(c => c.id))
+  const windows = listenWindows()
+  const fails = pollFailures()
+  const groupRow = (id: string) => {
+    const m = channelModeOf(id)
+    return {
+      enabled: !!a.groups[id],
+      requireMention: a.groups[id]?.requireMention ?? true,
+      allowFrom: a.groups[id]?.allowFrom ?? [],
+      mode: m.mode,
+      activeDefault: m.activeDefault,
+      activeMax: m.activeMax,
+      activeUntil: windows[id]?.until ?? null,
+      activeBy: windows[id]?.by ?? null,
+      pollFailing: (fails[id] ?? 0) >= 3,
+    }
+  }
+
+  const [status, bot] = await Promise.all([botState(), botUser()])
+  return {
+    me: me === auth.LOCAL_USER
+      ? { id: me, name: 'เจ้าของเครื่อง (บนคอมนี้)', avatar: null, local: true }
+      : { id: me, name: infos[me]?.name ?? me, avatar: infos[me]?.avatar ?? null, local: ctx.local },
+    bot,
+    status,
+    config: { model: cfg.model, effort: cfg.effort, permissionMode: cfg.permissionMode, sessionName: cfg.sessionName, autoStartBot: cfg.autoStartBot, remoteAccess: cfg.remoteAccess, guildId: cfg.guildId },
+    owners: cfg.owners,
+    dmPolicy: a.dmPolicy,
+    users: userIds.map(id => {
+      const owner = cfg.owners.includes(id)
+      const r = roles.users[id]
+      return {
+        id,
+        name: infos[id]?.name ?? null,
+        username: infos[id]?.username ?? null,
+        avatar: infos[id]?.avatar ?? null,
+        owner,
+        dm: a.allowFrom.includes(id),
+        role: owner ? 'owner' : r?.role ?? 'dev',
+        commands: owner ? null : r?.commands ?? null,
+        topics: r?.topics ?? [],
+        channels: Object.entries(a.groups).filter(([, g]) => g.allowFrom.includes(id)).map(([cid]) => cid),
+      }
+    }),
+    pending: pending.map(([code, p]) => ({ code, senderId: p.senderId, name: infos[p.senderId]?.name ?? null, avatar: infos[p.senderId]?.avatar ?? null, ageMin: Math.round((Date.now() - p.createdAt) / 60000) })),
+    channels: [
+      ...channels.map(c => ({ ...c, missing: false, ...groupRow(c.id) })),
+      ...Object.keys(a.groups).filter(id => !known.has(id)).map(id => ({ id, name: id, category: '', type: 0, missing: true, ...groupRow(id) })),
+    ],
+    channelError,
+    triggers: { ...cfg.triggers, patterns: triggerPatterns(cfg.triggers) },
+    delivery: {
+      ackReaction: a.ackReaction ?? '',
+      replyToMode: a.replyToMode ?? 'first',
+      textChunkLimit: a.textChunkLimit ?? 2000,
+      chunkMode: a.chunkMode ?? 'length',
+    },
+    permissions: {
+      presets: Object.fromEntries(Object.entries(PRESETS).map(([k, p]) => [k, { label: p.label, rules: p.rules, mode: presetState(settings.permissions ?? {})[k] }])),
+      custom: customRules(settings.permissions ?? {}),
+    },
+    hooks: Object.fromEntries(Object.entries(HOOKS).map(([k, h]) => [k, { label: h.label, on: hookState(settings)[k] }])),
+    lockdown: lockdownState(),
+    remote: { enabled: cfg.remoteAccess, ...tunnelState() },
+    notify: cfg.notify,
+    safe: SAFE,
+    autostart: autostartEnabled(),
+    sessions: sessions
+      .sort((x, y) => y.lastSeen - x.lastSeen)
+      .map(s => ({ id: s.id, userId: s.userId, name: s.userId === auth.LOCAL_USER ? 'บนคอมนี้ (key)' : infos[s.userId]?.name ?? s.userId, via: s.via, ip: s.ip, ua: s.ua, created: s.created, lastSeen: s.lastSeen, current: s.id === ctx.session!.id })),
+    roleDefaults: ROLE_DEFAULTS,
+    commands: COMMANDS,
+  }
+}
+
+// ---------- mutations ----------
+
+function saveConfig(body: any): void {
+  const cfg = readConfig()
+  const next = {
+    model: oneOf(body.model ?? cfg.model, MODELS, 'โมเดล'),
+    effort: oneOf(body.effort ?? cfg.effort, EFFORTS, 'ระดับความคิด'),
+    permissionMode: oneOf(body.permissionMode ?? cfg.permissionMode, PERMISSION_MODES, 'โหมดอนุมัติ'),
+    sessionName: String(body.sessionName ?? cfg.sessionName),
+    autoStartBot: typeof body.autoStartBot === 'boolean' ? body.autoStartBot : cfg.autoStartBot,
+  }
+  if (!/^[A-Za-z0-9._-]{1,40}$/.test(next.sessionName)) throw new HttpError(400, 'ชื่อเซสชันใช้ได้เฉพาะ A-Z, 0-9, . _ - (ไม่เกิน 40 ตัว)')
+  writeConfig({ ...cfg, ...next })
+}
+
+function saveUser(id: string, body: any): void {
+  snowflake(id, 'User ID')
+  const role = oneOf(body.role, ROLES, 'บทบาท')
+  const cfg = readConfig()
+  const wasOwner = cfg.owners.includes(id)
+  if (role === 'owner' && !wasOwner) cfg.owners.push(id)
+  if (role !== 'owner' && wasOwner) {
+    if (cfg.owners.length === 1) throw new HttpError(400, 'ต้องมี owner อย่างน้อย 1 คน เพิ่ม owner คนอื่นก่อน')
+    cfg.owners = cfg.owners.filter(o => o !== id)
+  }
+  writeConfig(cfg)
+
+  const a = readAccess()
+  // Owners always stay on the DM allowlist: permission prompts are relayed only there.
+  const dm = role === 'owner' ? true : body.dm !== false
+  if (dm && !a.allowFrom.includes(id)) a.allowFrom.push(id)
+  if (!dm) a.allowFrom = a.allowFrom.filter(x => x !== id)
+  writeAccess(a)
+
+  const r = readRoles()
+  const commands = role === 'owner' || body.commands == null ? null
+    : (Array.isArray(body.commands) ? body.commands : []).filter((c: string) => COMMANDS.includes(c))
+  const topics = (Array.isArray(body.topics) ? body.topics : []).map((t: unknown) => String(t).trim()).filter(Boolean).slice(0, 20)
+  r.users[id] = { role, commands, topics }
+  writeRoles(r)
+  if (wasOwner && role !== 'owner') auth.revokeUser(id)
+}
+
+function deleteUser(id: string): string[] {
+  snowflake(id, 'User ID')
+  const cfg = readConfig()
+  if (cfg.owners.includes(id)) {
+    if (cfg.owners.length === 1) throw new HttpError(400, 'ลบ owner คนสุดท้ายไม่ได้ เพิ่ม owner คนอื่นก่อน')
+    cfg.owners = cfg.owners.filter(o => o !== id)
+    writeConfig(cfg)
+  }
+  const a = readAccess()
+  a.allowFrom = a.allowFrom.filter(x => x !== id)
+  const closed: string[] = []
+  for (const [ch, g] of Object.entries(a.groups)) {
+    if (!g.allowFrom.includes(id)) continue
+    g.allowFrom = g.allowFrom.filter(x => x !== id)
+    // An empty allowFrom means "everyone in the channel": removing a person must never
+    // widen a channel, so a channel left with nobody is switched off instead.
+    if (!g.allowFrom.length) { delete a.groups[ch]; closed.push(ch) }
+  }
+  writeAccess(a)
+  const r = readRoles()
+  delete r.users[id]
+  writeRoles(r)
+  for (const ch of closed) forgetChannel(ch)
+  auth.revokeUser(id)
+  return closed
+}
+
+// A channel that is switched off loses its mode and any running listen window.
+function forgetChannel(id: string): void {
+  if (listenWindows()[id]) endWindow(id)
+  const cfg = readConfig()
+  if (cfg.channelModes[id]) { delete cfg.channelModes[id]; writeConfig(cfg) }
+}
+
+// Mirrors the plugin's /discord:access pair: allowlist the sender, drop the code, and leave
+// approved/<senderId> (contents = DM channel) so the channel server sends "you're in".
+function approvePairing(code: string): { senderId: string; owner: boolean } {
+  const a = readAccess()
+  const p = a.pending[code]
+  if (!p || p.expiresAt < Date.now()) throw new HttpError(404, 'ไม่พบรหัสนี้ หรือรหัสหมดอายุแล้ว')
+  if (!a.allowFrom.includes(p.senderId)) a.allowFrom.push(p.senderId)
+  delete a.pending[code]
+  writeAccess(a)
+  mkdirSync(APPROVED_DIR, { recursive: true })
+  writeFileSync(join(APPROVED_DIR, p.senderId), p.chatId)
+  const cfg = readConfig()
+  const owner = cfg.owners.length === 0
+  if (owner) { cfg.owners.push(p.senderId); writeConfig(cfg) }
+  const r = readRoles()
+  if (!r.users[p.senderId]) { r.users[p.senderId] = { role: owner ? 'owner' : 'dev', commands: null, topics: [] }; writeRoles(r) }
+  syncOwners()
+  return { senderId: p.senderId, owner }
+}
+
+function denyPairing(code: string): void {
+  const a = readAccess()
+  if (!a.pending[code]) throw new HttpError(404, 'ไม่พบรหัสนี้')
+  delete a.pending[code]
+  writeAccess(a)
+}
+
+function minutes(v: unknown, fallback: number, what: string): number {
+  const n = v === undefined ? fallback : Number(v)
+  if (!Number.isInteger(n) || n < 1 || n > 480) throw new HttpError(400, `${what} ต้องเป็น 1-480 นาที`)
+  return n
+}
+
+function saveChannel(id: string, body: any): void {
+  snowflake(id, 'Channel ID')
+  const everyone = body.everyone === true
+  const allowFrom = everyone ? [] : snowflakes(body.allowFrom ?? [])
+  if (!everyone && !allowFrom.length) throw new HttpError(400, 'เลือกคนที่ใช้ห้องนี้ได้อย่างน้อย 1 คน หรือเลือก "ทุกคนในห้อง"')
+  const prev = channelModeOf(id)
+  const mode = oneOf(body.mode ?? prev.mode, CHANNEL_MODES, 'โหมดของห้อง')
+  const activeDefault = minutes(body.activeDefault, prev.activeDefault, 'เวลาฟังเริ่มต้น')
+  const activeMax = minutes(body.activeMax, prev.activeMax, 'เวลาฟังสูงสุด')
+  if (activeDefault > activeMax) throw new HttpError(400, 'เวลาฟังเริ่มต้นต้องไม่เกินเวลาสูงสุด')
+
+  const cfg = readConfig()
+  cfg.channelModes[id] = { mode, activeDefault, activeMax }
+  writeConfig(cfg)
+  const listening = mode === 'listen' || (mode === 'activatable' && !!listenWindows()[id])
+  const a = readAccess()
+  a.groups[id] = { requireMention: !listening, allowFrom }
+  writeAccess(a)
+  if (mode !== 'activatable' && listenWindows()[id]) endWindow(id)
+}
+
+function deleteChannel(id: string): void {
+  snowflake(id, 'Channel ID')
+  forgetChannel(id)
+  const a = readAccess()
+  delete a.groups[id]
+  writeAccess(a)
+}
+
+function saveTriggers(body: any): void {
+  const clean = (v: unknown, max: number, label: string) => {
+    const list = [...new Set((Array.isArray(v) ? v : []).map(x => String(x).trim()).filter(Boolean))]
+    if (list.length > max) throw new HttpError(400, `${label}ได้ไม่เกิน ${max} รายการ`)
+    for (const x of list) if (x.length > 80) throw new HttpError(400, `${label}ยาวเกินไป: ${x}`)
+    return list
+  }
+  const keywords = clean(body.keywords, 10, 'คำเรียก')
+  const custom = clean(body.custom, 10, 'regex ')
+  for (const p of custom) {
+    try { new RegExp(p, 'i') } catch { throw new HttpError(400, `regex ไม่ถูกต้อง: ${p}`) }
+  }
+  for (const k of keywords) if (k.length < 2) throw new HttpError(400, `คำเรียกสั้นเกินไป: ${k} (บอตจะตื่นทุกข้อความที่มีคำนี้)`)
+  const cfg = readConfig()
+  cfg.triggers = { slash: body.slash === true, bang: body.bang === true, keywords, custom }
+  writeConfig(cfg)
+  applyTriggers()
+}
+
+function saveDelivery(body: any): void {
+  const a = readAccess()
+  const ack = String(body.ackReaction ?? '').trim()
+  if (ack.length > 64) throw new HttpError(400, 'อีโมจิยาวเกินไป')
+  if (ack) a.ackReaction = ack
+  else delete a.ackReaction
+  a.replyToMode = oneOf(body.replyToMode ?? 'first', ['off', 'first', 'all'] as const, 'การตอบกลับแบบอ้างอิง')
+  const limit = Number(body.textChunkLimit ?? 2000)
+  if (!Number.isInteger(limit) || limit < 200 || limit > 2000) throw new HttpError(400, 'ความยาวต่อข้อความต้องอยู่ระหว่าง 200-2000')
+  a.textChunkLimit = limit
+  a.chunkMode = oneOf(body.chunkMode ?? 'length', ['length', 'newline'] as const, 'วิธีตัดข้อความ')
+  writeAccess(a)
+}
+
+function savePermissionsBody(body: any): void {
+  const custom = {
+    allow: validateRules(body.custom?.allow ?? [], 'อนุญาต'),
+    ask: validateRules(body.custom?.ask ?? [], 'ถามก่อน'),
+    deny: validateRules(body.custom?.deny ?? [], 'ห้าม'),
+  }
+  const seen = new Map<string, string>()
+  for (const [list, rules] of Object.entries(custom)) {
+    for (const r of rules) {
+      if (seen.has(r)) throw new HttpError(400, `กฎ ${r} อยู่ทั้ง "${seen.get(r)}" และ "${list}"`)
+      seen.set(r, list)
+    }
+  }
+  savePermissions(body.presets ?? {}, custom)
+}
+
+// ---------- HTTP ----------
+
+async function serveStatic(path: string): Promise<Response> {
+  const name = STATIC[path]
+  const ext = name.split('.').pop()!
+  return new Response(Bun.file(join(PUBLIC_DIR, name)), { headers: { ...SECURITY_HEADERS, 'Content-Type': TYPES[ext] } })
+}
+
+async function handleAuth(ctx: Ctx): Promise<Response | null> {
+  const { req, url } = ctx
+  const route = `${req.method} ${url.pathname}`
+
+  if (!route.startsWith('POST /auth/')) return null
+  if (!mutationAllowed(ctx)) return json({ error: 'คำขอไม่ถูกต้อง' }, 403)
+  const body: any = await req.json().catch(() => ({}))
+
+  // GET /auth/link only serves the page; signing in takes this POST from its button, so link
+  // scanners and chat previews (which fetch but never click) can't spend the one-time token.
+  if (route === 'POST /auth/link') {
+    if (!auth.allow(`link-ip:${ctx.ip}`, 30, 600_000)) return json({ error: 'ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่' }, 429)
+    if (/bot|crawler|spider|preview|facebookexternalhit|embedly|slack|whatsapp|telegram/i.test(req.headers.get('user-agent') ?? '')) return json({ error: 'forbidden' }, 403)
+    const userId = auth.consumeLink(String(body.t ?? ''))
+    if (!userId || !readConfig().owners.includes(userId)) return json({ error: 'ลิงก์หมดอายุหรือถูกใช้ไปแล้ว', expired: true }, 410)
+    const token = auth.createSession(userId, 'discord-dm', ctx.ip, req.headers.get('user-agent') ?? '')
+    adminLog(userId, 'เข้าสู่ระบบ', `${ctx.local ? 'บนคอมนี้' : 'ผ่านอินเทอร์เน็ต'} · IP ${ctx.ip}`)
+    return json({ ok: true }, 200, { 'Set-Cookie': auth.sessionCookie(token, ctx.secure) })
+  }
+
+  if (route === 'POST /auth/key') {
+    if (!ctx.local) return json({ error: 'key ใช้ได้เฉพาะบนคอมที่รันบอต' }, 403)
+    if (!auth.allow(`key-ip:${ctx.ip}`, 20, 600_000)) return json({ error: 'ลองหลายครั้งเกินไป' }, 429)
+    if (!auth.checkKey(body.key)) return json({ error: 'key ไม่ถูกต้อง เปิดใหม่ด้วย settings.cmd' }, 401)
+    const token = auth.createSession(auth.LOCAL_USER, 'local', ctx.ip, req.headers.get('user-agent') ?? '')
+    return json({ ok: true }, 200, { 'Set-Cookie': auth.sessionCookie(token, false) })
+  }
+
+  if (route === 'POST /auth/dm') {
+    if (!auth.allow(`dm-ip:${ctx.ip}`, 5, 600_000)) return json({ error: 'ขอลิงก์บ่อยเกินไป ลองใหม่อีก 10 นาที' }, 429)
+    const who = String(body.who ?? '').trim().replace(/^@/, '').toLowerCase()
+    if (!who) return json({ error: 'กรอกชื่อผู้ใช้ Discord หรือ User ID' }, 400)
+    const owners = readConfig().owners
+    const infos = await usersInfo(owners)
+    const match = owners.find(id => id === who || infos[id]?.username.toLowerCase() === who || infos[id]?.name.toLowerCase() === who)
+    if (match && auth.allow(`dm-user:${match}`, 3, 600_000)) {
+      const link = `${baseUrl(ctx)}/auth/link?t=${auth.mintLink(match)}`
+      const from = ctx.local ? 'จากคอมที่รันบอต' : `จาก IP ${ctx.ip}`
+      await sendDM(match, `🔐 มีคำขอเข้าสู่ระบบแอปตั้งค่าบอต ${from}\nกดเพื่อเข้าสู่ระบบ (ใช้ได้ครั้งเดียว ภายใน 15 นาที): <${link}>\nถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร ลิงก์จะหมดอายุเอง`)
+        .catch(e => console.error(`login dm -> ${match}: ${(e as Error).message}`))
+    }
+    // Same answer either way, so the page can't be used to find out who the owners are.
+    return json({ ok: true })
+  }
+
+  if (route === 'POST /auth/logout') {
+    auth.endSession(ctx.token)
+    return json({ ok: true }, 200, { 'Set-Cookie': auth.clearCookie(ctx.secure) })
+  }
+  return json({ error: 'not found' }, 404)
+}
+
+async function handleInternal(ctx: Ctx): Promise<Response> {
+  // Called by hooks/notify.ts on this PC only.
+  if (!ctx.local || !auth.checkKey(ctx.req.headers.get('x-settings-key'))) return json({ error: 'forbidden' }, 403)
+  const body: any = await ctx.req.json().catch(() => ({}))
+  const kind = oneOf(body.mode, ['online', 'offline', 'paired'] as const, 'mode')
+  return json({ ok: true, sent: await notifyOwners(kind) })
+}
+
+async function handleApi(ctx: Ctx): Promise<Response> {
+  const { req, url } = ctx
+  if (!ctx.session) return json({ error: 'กรุณาเข้าสู่ระบบ' }, 401)
+  if (req.method !== 'GET' && !mutationAllowed(ctx)) return json({ error: 'คำขอไม่ถูกต้อง' }, 403)
+  const body: any = req.method === 'GET' || req.method === 'DELETE' ? {} : await req.json().catch(() => ({}))
+  const parts = url.pathname.split('/').filter(Boolean) // ['api', ...]
+  const [, section, id, sub] = parts
+  const actor = actorOf(ctx)
+  const log = (action: string, detail?: string) => adminLog(actor, action, detail)
+
+  switch (`${req.method} ${section}${id ? '/:id' : ''}${sub ? `/${sub}` : ''}`) {
+    case 'GET me': {
+      const me = ctx.session.userId
+      if (me === auth.LOCAL_USER) return json({ id: me, name: 'เจ้าของเครื่อง (บนคอมนี้)', avatar: null, local: true })
+      const info = await userInfo(me)
+      return json({ id: me, name: info?.name ?? me, avatar: info?.avatar ?? null, local: ctx.local })
+    }
+    case 'GET state': return json(await fullState(ctx))
+    case 'GET lookup/:id': {
+      const info = await userInfo(snowflake(id, 'User ID'))
+      return info ? json(info) : json({ error: 'ไม่พบผู้ใช้ Discord ที่มี ID นี้' }, 404)
+    }
+    case 'GET status': return json({ bot: await botState(), remote: { enabled: readConfig().remoteAccess, ...tunnelState() } })
+    case 'GET logs': {
+      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') ?? 100)))
+      if (url.searchParams.get('kind') === 'admin') {
+        const rows = readAdminLog(limit)
+        const infos = await usersInfo(rows.map(r => r.actor).filter(a => /^\d{17,20}$/.test(a)))
+        const nameOf = (a: string) => a === auth.LOCAL_USER ? 'บนคอมนี้' : a === 'system' ? 'ระบบ' : infos[a]?.name ?? a
+        return json(rows.map(r => ({ ...r, actorName: nameOf(r.actor) })))
+      }
+      return json(readAuditLog(limit, url.searchParams.get('tool') ?? undefined))
+    }
+
+    case 'PUT config': saveConfig(body); log('แก้ตั้งค่าบอต', JSON.stringify(body)); return json({ ok: true, restart: true })
+    case 'POST bot/:id': {
+      const action = oneOf(id, ['start', 'stop', 'restart'] as const, 'คำสั่ง')
+      await runScript(action, false)
+      log({ start: 'เปิดบอต', stop: 'ปิดบอต', restart: 'รีสตาร์ตบอต' }[action])
+      return json({ ok: true, bot: await botState() })
+    }
+
+    case 'PUT dm-policy': {
+      const a = readAccess()
+      a.dmPolicy = oneOf(body.dmPolicy, ['pairing', 'allowlist', 'disabled'] as const, 'นโยบาย DM')
+      writeAccess(a)
+      log('เปลี่ยนนโยบาย DM', a.dmPolicy)
+      return json({ ok: true })
+    }
+    case 'PUT users/:id': saveUser(id, body); log('บันทึกผู้ใช้', `${id} → ${body.role}${body.dm === false ? ' (ไม่ให้ DM)' : ''}`); return json({ ok: true })
+    case 'DELETE users/:id': {
+      const closed = deleteUser(id)
+      log('ลบผู้ใช้', id + (closed.length ? ` · ปิดห้องที่ไม่เหลือใคร: ${closed.join(', ')}` : ''))
+      return json({ ok: true, closedChannels: closed, signedOut: id === actor })
+    }
+    case 'POST pairing/:id/approve': {
+      const r = approvePairing(id)
+      log('อนุมัติการจับคู่', r.senderId)
+      if (r.owner) void notifyOwners('paired', r.senderId)
+      return json({ ok: true, ...r })
+    }
+    case 'POST pairing/:id/deny': denyPairing(id); log('ปฏิเสธการจับคู่', id); return json({ ok: true })
+
+    case 'PUT channels/:id': saveChannel(id, body); log('บันทึกห้อง', `${id} · ${body.everyone ? 'ทุกคน' : `${(body.allowFrom ?? []).length} คน`} · โหมด ${body.mode}`); return json({ ok: true })
+    case 'DELETE channels/:id': deleteChannel(id); log('ปิดห้อง', id); return json({ ok: true })
+    case 'POST channels/:id/active': {
+      snowflake(id, 'Channel ID')
+      if (!readAccess().groups[id]) throw new HttpError(400, 'ต้องเปิดใช้ห้องนี้ก่อน')
+      const m = channelModeOf(id)
+      if (m.mode === 'listen') throw new HttpError(400, 'ห้องนี้ฟังทุกข้อความอยู่แล้ว')
+      const mins = Math.min(m.activeMax, minutes(body.minutes, m.activeDefault, 'เวลาฟัง'))
+      const until = startWindow(id, mins, actor)
+      log('เปิดโหมดฟังทุกข้อความ (จากแอป)', `${id} · ${mins} นาที`)
+      await postToChannel(id, `👂 owner เปิดให้บอตฟังทุกข้อความในห้องนี้ ${mins} นาที ถึง ${clock(until)}\nไม่ต้อง @mention ระหว่างนี้`).catch(() => {})
+      return json({ ok: true, until })
+    }
+    case 'DELETE channels/:id/active': {
+      if (!endWindow(snowflake(id, 'Channel ID'))) throw new HttpError(404, 'ห้องนี้ไม่ได้อยู่ในโหมดฟัง')
+      log('หยุดโหมดฟัง (จากแอป)', id)
+      await postToChannel(id, '🔇 owner หยุดโหมดฟังแล้ว กลับไปโหมดต้องเรียกบอตก่อน').catch(() => {})
+      return json({ ok: true })
+    }
+    case 'PUT triggers': saveTriggers(body); log('แก้วิธีเรียกบอต', JSON.stringify(readConfig().triggers)); return json({ ok: true })
+    case 'PUT delivery': saveDelivery(body); log('แก้การส่งข้อความ'); return json({ ok: true })
+
+    case 'PUT permissions': savePermissionsBody(body); log('แก้สิทธิ์เครื่องมือ'); return json({ ok: true, restart: true })
+    case 'PUT hooks': saveHooks(body ?? {}); log('แก้ hooks', JSON.stringify(body)); return json({ ok: true, restart: true })
+
+    case 'PUT remote': {
+      const enabled = body.enabled === true
+      if (!enabled && !ctx.local && body.confirmCutoff !== true) {
+        return json({ error: 'คุณกำลังใช้งานผ่านอินเทอร์เน็ต ถ้าปิดจะหลุดทันที', needsConfirm: true }, 409)
+      }
+      const cfg = readConfig()
+      cfg.remoteAccess = enabled
+      writeConfig(cfg)
+      if (enabled) enableTunnel(onTunnelUrl)
+      else await disableTunnel()
+      log(enabled ? 'เปิดการเข้าถึงจากทุกที่' : 'ปิดการเข้าถึงจากทุกที่')
+      return json({ ok: true, remote: tunnelState() })
+    }
+    case 'PUT notify': {
+      const cfg = readConfig()
+      for (const k of ['online', 'offline', 'url'] as const) if (typeof body[k] === 'boolean') cfg.notify[k] = body[k]
+      writeConfig(cfg)
+      log('แก้การแจ้งเตือนทาง DM', JSON.stringify(cfg.notify))
+      return json({ ok: true, notify: cfg.notify })
+    }
+    case 'POST remote/:id': {
+      if (id !== 'rotate') break
+      if (!readConfig().remoteAccess) throw new HttpError(400, 'ยังไม่ได้เปิดการเข้าถึงจากทุกที่')
+      if (!ctx.local && body.confirmCutoff !== true) return json({ error: 'ที่อยู่ปัจจุบันจะใช้ไม่ได้ทันที ลิงก์ใหม่จะส่งไปทาง DM', needsConfirm: true }, 409)
+      if (SAFE) throw new HttpError(409, 'โหมดทดสอบ: ไม่เปลี่ยน tunnel')
+      // Fire and forget: when this request came through the tunnel, its connection ends with it.
+      void rotateTunnel().catch(e => console.error(`rotate: ${(e as Error).message}`))
+      log('เปลี่ยนที่อยู่สาธารณะใหม่')
+      return json({ ok: true })
+    }
+    case 'PUT autostart': {
+      await runScript(body.enabled === true ? 'autostart-on' : 'autostart-off')
+      log(body.enabled === true ? 'เปิดการเริ่มอัตโนมัติ' : 'ปิดการเริ่มอัตโนมัติ')
+      return json({ ok: true, autostart: body.enabled === true })
+    }
+
+    case 'DELETE sessions/:id': {
+      if (!auth.revokeById(id)) throw new HttpError(404, 'ไม่พบ session นี้')
+      log('ออกจากระบบอุปกรณ์อื่น', id)
+      return json({ ok: true, signedOut: id === ctx.session.id })
+    }
+    case 'DELETE sessions': {
+      const n = auth.revokeAllExcept(ctx.session.id)
+      log('ออกจากระบบทุกอุปกรณ์อื่น', `${n} session`)
+      return json({ ok: true, revoked: n })
+    }
+    case 'POST key/:id': {
+      if (id !== 'rotate') break
+      auth.rotateKey()
+      log('เปลี่ยน key ของเครื่อง')
+      return json({ ok: true, signedOut: ctx.session.userId === auth.LOCAL_USER })
+    }
+  }
+  return json({ error: 'not found' }, 404)
+}
+
+const server = Bun.serve({
+  hostname: '127.0.0.1',
+  port: PORT,
+  async fetch(req) {
+    if (!hostAllowed(req)) return new Response('bad host', { status: 421 })
+    const ctx = makeCtx(req)
+    const path = ctx.url.pathname
+    try {
+      if (path === '/health') return new Response('ok', { headers: SECURITY_HEADERS })
+      if (req.method === 'GET' && path in STATIC) return serveStatic(path)
+      if (path.startsWith('/auth/')) return (await handleAuth(ctx)) ?? json({ error: 'not found' }, 404)
+      if (path === '/internal/notify' && req.method === 'POST') return handleInternal(ctx)
+      if (path.startsWith('/api/')) return await handleApi(ctx)
+      return new Response('not found', { status: 404, headers: SECURITY_HEADERS })
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : 500
+      if (status === 500) console.error(e)
+      return json({ error: (e as Error).message }, status)
+    }
+  },
+})
+
+if (readConfig().remoteAccess) enableTunnel(onTunnelUrl)
+startListening()
+mkdirSync(LOCAL_DIR, { recursive: true })
+writeFileSync(join(LOCAL_DIR, 'settings.pid'), String(process.pid))
+console.log(`settings app on http://127.0.0.1:${server.port}`)

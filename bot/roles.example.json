@@ -1,0 +1,8 @@
+{
+  "roleDefaults": {
+    "owner": ["*"],
+    "dev": ["chat", "/help", "/status", "/progress-record", "/next", "/conflicts", "/docs", "/diff", "/graph", "/skills"],
+    "viewer": ["chat", "/help", "/status", "/docs"]
+  },
+  "users": {}
+}

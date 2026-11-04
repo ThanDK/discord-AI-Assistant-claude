@@ -1,0 +1,414 @@
+<#
+  Claude Code Discord bot manager for the official discord@claude-plugins-official channel plugin.
+
+  Usage: .\discord-bot.ps1 <setup|check|invite|start|stop|restart|status|logs|state|settings|settings-stop>
+
+    setup    Prompt for the bot token (hidden input), validate it with Discord, store it
+             in ~/.claude/channels/discord/.env with an owner-only ACL.
+    check    Validate token, intents, server membership; list text channels. Never prints the token.
+    invite   Print the OAuth2 URL that adds the bot to the configured server.
+    start    Launch `claude --channels plugin:discord@claude-plugins-official` in its own window.
+    stop     Stop the bot session and its Bun MCP server.
+    restart  stop + start.
+    status   Show whether the bot is running and the current access policy.
+    logs     Show the tail of the newest Discord MCP server log.
+    state    Machine-readable status (JSON) for the settings app.
+    settings Start the local settings app (127.0.0.1 only) and open it in the browser.
+    settings-stop  Stop the settings app.
+    boot     Start the settings app, and the bot too when autoStartBot is on (run at Windows sign-in).
+    autostart-on / autostart-off  Add or remove the Startup-folder shortcut that runs `boot`.
+    tunnel-start / tunnel-stop / tunnel-status  The settings app's Cloudflare quick tunnel, run as
+             its own process so settings-app restarts keep the same public URL (used by the app).
+#>
+param(
+  [Parameter(Position = 0)]
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'settings', 'settings-stop', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status')]
+  [string]$Command = 'status'
+)
+
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$Root       = $PSScriptRoot
+$ConfigFile = Join-Path $Root 'bot.config.json'
+$Config     = Get-Content $ConfigFile -Raw | ConvertFrom-Json
+$BotDir     = Join-Path $Root $Config.workspace
+$PidFile    = Join-Path $BotDir '.bot.pid'
+$StateDir   = Join-Path $env:USERPROFILE '.claude\channels\discord'
+$EnvFile    = Join-Path $StateDir '.env'
+$AccessFile = Join-Path $StateDir 'access.json'
+$Api        = 'https://discord.com/api/v10'
+$SettingsServer = Join-Path $Root 'settings-app\server.ts'
+$NotifyHook     = Join-Path $Root 'settings-app\hooks\notify.ts'
+$KeyFile        = Join-Path $Root '.local\settings.key'
+$SettingsPort   = $(if ($Config.settingsPort) { [int]$Config.settingsPort } else { 7878 })
+$StartupShortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'Discord Coordinator.lnk'
+$TunnelStateFile = Join-Path $Root '.local\tunnel.json'
+$TunnelLog       = Join-Path $Root '.local\tunnel.log'
+# View Channels | Send Messages | Send Messages in Threads | Read Message History | Attach Files | Add Reactions
+$Permissions = 274878008384
+# Application flags: GATEWAY_MESSAGE_CONTENT (1<<18) or GATEWAY_MESSAGE_CONTENT_LIMITED (1<<19)
+$MessageContentFlags = 262144 -bor 524288
+
+function Update-SessionPath {
+  # winget adds claude/bun to PATH, but already-running shells keep the old value.
+  $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+}
+
+function Get-Token {
+  if (-not (Test-Path $EnvFile)) { return $null }
+  foreach ($line in [IO.File]::ReadAllLines($EnvFile)) {
+    if ($line -match '^DISCORD_BOT_TOKEN=(.+)$') { return $Matches[1].Trim() }
+  }
+  return $null
+}
+
+function Invoke-Discord([string]$Path, [string]$Token) {
+  $result = Invoke-RestMethod -Uri "$Api$Path" -Headers @{
+    Authorization = "Bot $Token"
+    'User-Agent'  = 'DiscordBot (claude-code-channel-setup, 1.0)'
+  }
+  # PS 5.1 emits a JSON array as one pipeline object; re-emitting the variable enumerates it.
+  $result
+}
+
+function Get-HttpStatus($ErrorRecord) {
+  $resp = $ErrorRecord.Exception.Response
+  if ($resp) { return [int]$resp.StatusCode }
+  return $ErrorRecord.Exception.Message
+}
+
+function Save-Config {
+  # UTF-8 without BOM, same as the settings app writes it.
+  [IO.File]::WriteAllText($ConfigFile, ($Config | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+}
+
+function Protect-EnvFile {
+  # server.ts chmods .env to 0600, which is a no-op on Windows; restrict the ACL to the current user.
+  $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  $null = & icacls.exe $EnvFile /inheritance:r /grant:r "*${sid}:(F)"
+  if ($LASTEXITCODE -ne 0) { throw "icacls failed to lock down $EnvFile" }
+}
+
+function Read-Access {
+  if (-not (Test-Path $AccessFile)) {
+    return [pscustomobject]@{ dmPolicy = 'pairing'; allowFrom = @(); groups = [pscustomobject]@{}; pending = [pscustomobject]@{} }
+  }
+  Get-Content $AccessFile -Raw | ConvertFrom-Json
+}
+
+function Invoke-Setup {
+  New-Item -ItemType Directory -Force $StateDir | Out-Null
+  while ($true) {
+    $secure = Read-Host 'Paste the Discord bot token (input is hidden)' -AsSecureString
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { $token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+    $token = ($token -replace '^\s*Bot\s+', '').Trim()
+    if (-not $token) { Write-Host 'Nothing entered, try again.' -ForegroundColor Yellow; continue }
+    try {
+      $me = Invoke-Discord '/users/@me' $token
+      break
+    } catch {
+      Write-Host "Discord rejected that token (HTTP $(Get-HttpStatus $_)). Copy a fresh one from Developer Portal > Bot > Reset Token." -ForegroundColor Red
+    }
+  }
+  # LF and no BOM: server.ts splits on "\n" and matches ^(\w+)=(.*)$, so a CR or BOM would corrupt the token.
+  [IO.File]::WriteAllText($EnvFile, "DISCORD_BOT_TOKEN=$token`n", (New-Object Text.UTF8Encoding $false))
+  Protect-EnvFile
+  $token = $null
+  Write-Host "Token saved for bot '$($me.username)' (id $($me.id)). File is readable only by your Windows account." -ForegroundColor Green
+  Invoke-Check
+}
+
+function Invoke-Check {
+  $token = Get-Token
+  if (-not $token) { throw "No token in $EnvFile. Run: .\discord-bot.ps1 setup" }
+
+  $me     = Invoke-Discord '/users/@me' $token
+  $app    = Invoke-Discord '/oauth2/applications/@me' $token
+  $guilds = @(Invoke-Discord '/users/@me/guilds' $token)
+  $guild  = $guilds | Where-Object { $_.id -eq $Config.guildId } | Select-Object -First 1
+
+  if (-not $Config.clientId) { $Config.clientId = $app.id; Save-Config }
+
+  $channels = @()
+  if ($guild) {
+    $channels = @(Invoke-Discord "/guilds/$($Config.guildId)/channels" $token |
+      Where-Object { $_.type -eq 0 -or $_.type -eq 5 } | Sort-Object position |
+      ForEach-Object { [pscustomobject]@{ id = $_.id; name = $_.name } })
+  }
+
+  $access = Read-Access
+  [pscustomobject]@{
+    bot                  = $me.username
+    botUserId            = $me.id
+    clientId             = $app.id
+    clientIdMatches      = ($app.id -eq $Config.clientId)
+    messageContentIntent = (([int64]$app.flags -band $MessageContentFlags) -ne 0)
+    publicBot            = $app.bot_public
+    guildId              = $Config.guildId
+    inGuild              = [bool]$guild
+    guildName            = $(if ($guild) { $guild.name } else { $null })
+    textChannels         = $channels
+    dmPolicy             = $access.dmPolicy
+    allowFrom            = @($access.allowFrom)
+    groups               = $access.groups
+  } | ConvertTo-Json -Depth 5
+}
+
+function Get-InviteUrl {
+  $clientId = $Config.clientId
+  if (-not $clientId) {
+    $token = Get-Token
+    if (-not $token) { throw 'No clientId in bot.config.json and no token to look it up. Run setup first.' }
+    $clientId = (Invoke-Discord '/oauth2/applications/@me' $token).id
+    $Config.clientId = $clientId; Save-Config
+  }
+  "https://discord.com/oauth2/authorize?client_id=$clientId&scope=bot&permissions=$Permissions&integration_type=0&guild_id=$($Config.guildId)&disable_guild_select=true"
+}
+
+function Get-ProcessTree($All, [int]$ParentId) {
+  foreach ($child in $All | Where-Object { $_.ParentProcessId -eq $ParentId }) {
+    $child
+    Get-ProcessTree $All $child.ProcessId
+  }
+}
+
+function Test-HasClaudeAncestor($ById, $Proc) {
+  $seen = @{}
+  $parentId = [int]$Proc.ParentProcessId
+  while ($ById.ContainsKey($parentId) -and -not $seen.ContainsKey($parentId)) {
+    $seen[$parentId] = $true
+    $parent = $ById[$parentId]
+    if ($parent.Name -eq 'claude.exe') { return $true }
+    $parentId = [int]$parent.ParentProcessId
+  }
+  return $false
+}
+
+function Get-BotProcesses {
+  # The bot is the claude.exe launched with --channels for this plugin; its Bun MCP server runs underneath it.
+  $all = @(Get-CimInstance Win32_Process)
+  $byId = @{}
+  foreach ($p in $all) { $byId[[int]$p.ProcessId] = $p }
+  $roots = @($all | Where-Object { $_.Name -eq 'claude.exe' -and $_.CommandLine -like "*--channels*$($Config.channelPlugin)*" })
+  # Bun servers whose claude parent died still hold a gateway connection with the same token.
+  $orphans = @($all | Where-Object {
+      $_.Name -eq 'bun.exe' -and $_.CommandLine -match 'claude-plugins-official[\\/]+discord' -and
+      -not (Test-HasClaudeAncestor $byId $_)
+    })
+  [pscustomobject]@{
+    Roots   = $roots
+    Servers = @($roots + $orphans | ForEach-Object { Get-ProcessTree $all $_.ProcessId } | Where-Object { $_.Name -eq 'bun.exe' })
+    Orphans = $orphans
+  }
+}
+
+function Start-Bot([switch]$Foreground) {
+  $procs = Get-BotProcesses
+  if ($procs.Roots.Count) { Write-Host "Bot is already running (PID $($procs.Roots.ProcessId -join ', '))."; return }
+  if ($procs.Orphans.Count) { Stop-Bot }
+
+  Update-SessionPath
+  if (-not (Get-Token)) { throw "No token yet. Run: .\discord-bot.ps1 setup" }
+  $claude = (Get-Command claude -ErrorAction Stop).Source
+  $null = Get-Command bun -ErrorAction Stop # the plugin's MCP server runs on Bun
+
+  $auth = (& $claude auth status) -join "`n" | ConvertFrom-Json
+  if (-not $auth.loggedIn) {
+    # The settings app runs this hidden, where an interactive login would hang.
+    if ($env:DISCORD_BOT_NONINTERACTIVE) { throw 'Claude Code CLI is not logged in. Run start-bot.cmd once to log in.' }
+    Write-Host 'Claude Code CLI is not logged in; starting login (a browser window will open).' -ForegroundColor Yellow
+    & $claude auth login
+  }
+
+  # The SessionStart hook DMs the owner a link to the settings app, so bring it up first.
+  Start-SettingsApp
+  # Discord senders can steer this session, so it never gets the user's Chrome, and
+  # every tool call outside the allowlist waits for an owner's approval (manual mode).
+  $mode = $(if ($Config.permissionMode) { $Config.permissionMode } else { 'manual' })
+  $botArgs = @('--channels', $Config.channelPlugin, '--no-chrome', '--permission-mode', $mode)
+  if ($Config.model) { $botArgs += '--model', $Config.model }
+  if ($Config.effort) { $botArgs += '--effort', $Config.effort }
+  if ($Config.sessionName) { $botArgs += '-n', $Config.sessionName }
+  if ($Foreground) {
+    # Run inside the current console (e.g. the Claude app's Terminal panel) instead of a new window.
+    Push-Location $BotDir
+    try { & $claude @botArgs } finally { Pop-Location }
+    return
+  }
+  $p = Start-Process -FilePath $claude -ArgumentList $botArgs -WorkingDirectory $BotDir -PassThru
+  Set-Content -Path $PidFile -Value $p.Id
+  Write-Host "Bot started in a new window (PID $($p.Id)). Keep that window open; closing it takes the bot offline." -ForegroundColor Green
+}
+
+function Stop-Bot {
+  $procs = Get-BotProcesses
+  $targets = @($procs.Roots + $procs.Orphans)
+  if (-not $targets.Count) { Write-Host 'Bot is not running.'; Remove-Item $PidFile -ErrorAction SilentlyContinue; return }
+  # Killing the process skips SessionEnd hooks, so send the offline notice from here.
+  $botSettings = Join-Path $BotDir '.claude\settings.json'
+  if ($procs.Roots.Count -and (Test-Path $botSettings) -and ((Get-Content $botSettings -Raw) -match 'hooks/notify\.ts')) {
+    Update-SessionPath
+    try { $null = & bun $NotifyHook offline } catch {}
+  }
+  foreach ($t in $targets) {
+    # /T takes the Bun MCP server down with its claude parent.
+    $null = & taskkill.exe /PID $t.ProcessId /T /F
+  }
+  Remove-Item $PidFile -ErrorAction SilentlyContinue
+  Write-Host "Stopped $($targets.Count) bot process tree(s)." -ForegroundColor Green
+}
+
+function Show-Status {
+  $procs = Get-BotProcesses
+  $access = Read-Access
+  if ($procs.Roots.Count) {
+    $started = $procs.Roots | ForEach-Object { $_.CreationDate } | Sort-Object | Select-Object -First 1
+    Write-Host "Bot: RUNNING (claude PID $($procs.Roots.ProcessId -join ', '), since $started)" -ForegroundColor Green
+    if ($procs.Servers.Count) { Write-Host "Discord MCP server: up (bun PID $($procs.Servers.ProcessId -join ', '))" }
+    else { Write-Host 'Discord MCP server: NOT running. Check the bot window, or run: .\discord-bot.ps1 logs' -ForegroundColor Yellow }
+  } else {
+    Write-Host 'Bot: STOPPED' -ForegroundColor Yellow
+  }
+  if ($procs.Orphans.Count) { Write-Host "Orphaned Discord servers: $($procs.Orphans.Count) (run stop to clean up)" -ForegroundColor Yellow }
+  Write-Host "Token: $(if (Get-Token) { 'set' } else { 'NOT set (run setup)' })"
+  $groupCount = @($access.groups.PSObject.Properties).Count
+  $allowCount = @($access.allowFrom | Where-Object { $_ }).Count
+  Write-Host "DM policy: $($access.dmPolicy) | allowed users: $allowCount | guild channels: $groupCount"
+}
+
+function Get-BotState {
+  # JSON only: the settings app parses stdout, so nothing here may Write-Host.
+  $procs = Get-BotProcesses
+  $since = $null
+  if ($procs.Roots.Count) { $since = ($procs.Roots | ForEach-Object { $_.CreationDate } | Sort-Object | Select-Object -First 1).ToString('o') }
+  [pscustomobject]@{
+    running    = [bool]$procs.Roots.Count
+    serverUp   = [bool]$procs.Servers.Count
+    claudePids = @($procs.Roots | ForEach-Object { $_.ProcessId })
+    serverPids = @($procs.Servers | ForEach-Object { $_.ProcessId })
+    orphans    = $procs.Orphans.Count
+    since      = $since
+    tokenSet   = [bool](Get-Token)
+  } | ConvertTo-Json -Compress
+}
+
+function Test-SettingsApp {
+  try { (Invoke-WebRequest -Uri "http://127.0.0.1:$SettingsPort/health" -UseBasicParsing -TimeoutSec 2).Content -eq 'ok' } catch { $false }
+}
+
+function Start-SettingsApp {
+  if (Test-SettingsApp) { return }
+  Update-SessionPath
+  $bun = (Get-Command bun -ErrorAction Stop).Source
+  # Full path in the command line keeps it distinguishable from the plugin's own `bun server.ts`.
+  Start-Process -FilePath $bun -ArgumentList ('"' + $SettingsServer + '"') -WorkingDirectory (Split-Path $SettingsServer) -WindowStyle Hidden | Out-Null
+  for ($i = 0; $i -lt 20; $i++) {
+    Start-Sleep -Milliseconds 250
+    if (Test-SettingsApp) { return }
+  }
+  throw "Settings app did not come up on port $SettingsPort"
+}
+
+function Open-SettingsApp {
+  Start-SettingsApp
+  $key = (Get-Content $KeyFile -Raw).Trim()
+  Start-Process "http://127.0.0.1:$SettingsPort/#k=$key"
+  Write-Host "Settings app: http://127.0.0.1:$SettingsPort (opened in your browser)" -ForegroundColor Green
+}
+
+function Stop-SettingsApp {
+  $procs = @(Get-CimInstance Win32_Process -Filter "Name='bun.exe'" | Where-Object { $_.CommandLine -like '*settings-app*server.ts*' })
+  foreach ($p in $procs) { $null = & taskkill.exe /PID $p.ProcessId /T /F }
+  Write-Host "Stopped settings app ($($procs.Count) process)."
+}
+
+function Set-Autostart([bool]$On) {
+  if (-not $On) { Remove-Item $StartupShortcut -ErrorAction SilentlyContinue; return }
+  $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($StartupShortcut)
+  $lnk.TargetPath = (Get-Command powershell.exe).Source
+  $lnk.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`" boot"
+  $lnk.WorkingDirectory = $Root
+  $lnk.WindowStyle = 7 # minimized
+  $lnk.Description = 'Start the Discord coordinator settings app (and bot)'
+  $lnk.Save()
+}
+
+function Find-Cloudflared {
+  $c = Get-Command cloudflared -ErrorAction SilentlyContinue
+  if ($c) { return $c.Source }
+  foreach ($p in 'C:\Program Files (x86)\cloudflared\cloudflared.exe', 'C:\Program Files\cloudflared\cloudflared.exe') { if (Test-Path $p) { return $p } }
+  return $null
+}
+
+# Only tunnels pointed at this settings app; other cloudflared tunnels on the PC are left alone.
+function Get-OurTunnels {
+  @(Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" | Where-Object { $_.CommandLine -like "*--url http://127.0.0.1:$SettingsPort*" })
+}
+
+function Start-Tunnel {
+  Update-SessionPath
+  $cf = Find-Cloudflared
+  if (-not $cf) { throw 'cloudflared is not installed (winget install Cloudflare.cloudflared)' }
+  foreach ($t in Get-OurTunnels) { Stop-Process -Id $t.ProcessId -Force -ErrorAction SilentlyContinue }
+  Remove-Item $TunnelLog, "$TunnelLog.out" -ErrorAction SilentlyContinue
+  # Started from this short-lived script, cloudflared is not a child of the settings app, so
+  # restarting the app (taskkill /T on it) leaves the tunnel and its URL in place.
+  $p = Start-Process -FilePath $cf -ArgumentList 'tunnel', '--no-autoupdate', '--url', "http://127.0.0.1:$SettingsPort" `
+    -WindowStyle Hidden -RedirectStandardError $TunnelLog -RedirectStandardOutput "$TunnelLog.out" -PassThru
+  $state = @{ pid = $p.Id; log = $TunnelLog; startedAt = (Get-Date).ToString('o') } | ConvertTo-Json -Compress
+  [IO.File]::WriteAllText($TunnelStateFile, $state, (New-Object Text.UTF8Encoding $false))
+}
+
+function Stop-Tunnel {
+  foreach ($t in Get-OurTunnels) { Stop-Process -Id $t.ProcessId -Force -ErrorAction SilentlyContinue }
+  Remove-Item $TunnelStateFile -ErrorAction SilentlyContinue
+}
+
+function Get-TunnelStatus {
+  # JSON only (parsed by the settings app).
+  $state = $null
+  if (Test-Path $TunnelStateFile) { $state = Get-Content $TunnelStateFile -Raw | ConvertFrom-Json }
+  $ours = Get-OurTunnels
+  [pscustomobject]@{
+    pid     = $(if ($state) { $state.pid } else { $null })
+    alive   = [bool]($state -and ($ours | Where-Object { $_.ProcessId -eq $state.pid }))
+    running = @($ours | ForEach-Object { $_.ProcessId })
+  } | ConvertTo-Json -Compress
+}
+
+function Show-Logs {
+  $dirs = @("$env:LOCALAPPDATA\claude-cli-nodejs", "$env:USERPROFILE\.cache\claude-cli-nodejs") | Where-Object { Test-Path $_ }
+  $log = $dirs | ForEach-Object { Get-ChildItem $_ -Recurse -File -ErrorAction SilentlyContinue } |
+    Where-Object { $_.DirectoryName -like '*mcp-logs*discord*' } |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if (-not $log) { Write-Host 'No Discord MCP log found yet. Start the bot first.'; return }
+  Write-Host "== $($log.FullName)"
+  Get-Content $log.FullName -Tail 60
+}
+
+switch ($Command) {
+  'setup'   { Invoke-Setup }
+  'check'   { Invoke-Check }
+  'invite'  { Get-InviteUrl }
+  'start'   { Start-Bot }
+  'run'     { Start-Bot -Foreground }
+  'stop'    { Stop-Bot }
+  'restart' { Stop-Bot; Start-Sleep -Seconds 2; Start-Bot }
+  'status'  { Show-Status }
+  'logs'    { Show-Logs }
+  'state'   { Get-BotState }
+  'settings'      { Open-SettingsApp }
+  'settings-stop' { Stop-SettingsApp }
+  'boot' {
+    Start-SettingsApp
+    if ($Config.autoStartBot) { $env:DISCORD_BOT_NONINTERACTIVE = '1'; Start-Bot }
+  }
+  'autostart-on'  { Set-Autostart $true }
+  'autostart-off' { Set-Autostart $false }
+  'tunnel-start'  { Start-Tunnel }
+  'tunnel-stop'   { Stop-Tunnel }
+  'tunnel-status' { Get-TunnelStatus }
+}

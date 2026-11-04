@@ -1,0 +1,21 @@
+# Secrets and runtime state: never commit
+.local/
+logs/
+.env
+*.env
+*.key
+
+# Written by the settings app at runtime (examples are committed instead)
+bot.config.json
+bot/roles.json
+bot/progress/
+bot/data/
+
+# Test instances and their copies of real data
+tests/staging/
+tests/staging-state/
+tests/*.out
+tests/*.err
+
+node_modules/
+*.log
