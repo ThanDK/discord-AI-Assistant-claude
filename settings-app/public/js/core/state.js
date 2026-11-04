@@ -11,6 +11,7 @@ export const CHANGES = {}
 export const NAV = [
   { id: 'overview', label: 'ภาพรวม', icon: 'home' },
   { id: 'bot', label: 'บอต', icon: 'bot' },
+  { id: 'workspaces', label: 'Workspace', icon: 'folder' },
   { id: 'people', label: 'ผู้ใช้', icon: 'users', badge: () => app.S?.pending.length ?? 0 },
   { id: 'channels', label: 'ห้อง', icon: 'hash' },
   { id: 'permissions', label: 'สิทธิ์', icon: 'shield' },

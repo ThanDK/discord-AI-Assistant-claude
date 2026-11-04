@@ -1,5 +1,5 @@
 // Every file the settings app reads or writes, and the rules that keep them consistent.
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { spawnSync } from 'node:child_process'
@@ -8,6 +8,7 @@ import { SCHEMA_VERSION } from './settings/meta'
 import { Listen } from './settings/schema'
 import { EMAIL_RE } from './settings/schema/remote'
 import { badPattern } from './settings/schema/triggers'
+import { WORKSPACE_ID } from './settings/schema/workspace'
 import { guardPolicy, hookCommands } from './project'
 export { EMAIL_RE }
 
@@ -89,12 +90,13 @@ export function readCache<T>(file: string, fallback: T): T {
 // process has the target open, so it is retried.
 // The temp file is flushed to disk before the rename (R-17): after a power cut the rename may
 // have reached the disk while the data had not, leaving an empty or truncated file in place.
-export function writeJson(file: string, data: unknown): void {
+export function writeJson(file: string, data: unknown): void { writeFileAtomic(file, JSON.stringify(data, null, 2) + '\n') }
+export function writeFileAtomic(file: string, text: string): void {
   mkdirSync(dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
   const fd = openSync(tmp, 'w')
   try {
-    writeSync(fd, JSON.stringify(data, null, 2) + '\n')
+    writeSync(fd, text)
     fsyncSync(fd)
   } finally { closeSync(fd) }
   for (let attempt = 0; ; attempt++) {
@@ -226,10 +228,23 @@ const WORKSPACE_DIR = /^bot(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)?$/
 export const validWorkspaceDir = (d: unknown): d is string =>
   typeof d === 'string' && d.length <= 100 && WORKSPACE_DIR.test(d)
 
-// Shape follows docs/research/panel-architecture.md §c: `workspaces.<id>.{label, home, bot}`.
-// Only relative homes under the repo are understood here; absolute homes under a
-// workspacesRoot come with W1 together with their own validator (shared with the guard).
-export type WorkspaceProfile = { label: string; home: string; model?: string; effort?: string; valid: boolean }
+// W1 (ROADMAP 1.3): a workspace's home is the legacy bot folder of this checkout (`bot` or
+// `bot/<folder>`) or exactly <WORKSPACES_ROOT>\<id>, a folder the app creates itself (ADR-002 #1:
+// %USERPROFILE%\DiscordBotWorkspaces, private by default). Nobody types a path. A test instance
+// (safe mode, always on a copy of the data) keeps its workspaces inside that copy.
+export const WORKSPACES_ROOT = SAFE ? join(ROOT, 'workspaces') : join(homedir(), 'DiscordBotWorkspaces')
+const samePath = (a: string, b: string) => resolve(a).toLowerCase() === resolve(b).toLowerCase()
+export function validWorkspaceHome(id: string, home: unknown): boolean {
+  if (validWorkspaceDir(home)) return true
+  if (typeof home !== 'string' || !WORKSPACE_ID.test(id) || !samePath(home, join(WORKSPACES_ROOT, id))) return false
+  // A folder that is there must really be there, not a junction to somewhere else.
+  try { return !existsSync(home) || samePath(realpathSync.native(home), home) } catch { return false }
+}
+// The full path of a home: the legacy ones are relative to the data folder.
+export const workspaceHomePath = (home: string) => (validWorkspaceDir(home) ? join(ROOT, home) : home)
+
+// Shape follows docs/research/panel-architecture.md §c: `workspaces.<id>.{label, template, home, bot}`.
+export type WorkspaceProfile = { label: string; home: string; template?: string; model?: string; effort?: string; valid: boolean }
 export function workspaceProfiles(c: Config = readConfig()) {
   const current = c.workspace ?? 'bot'
   const raw = c.workspaces
@@ -237,7 +252,7 @@ export function workspaceProfiles(c: Config = readConfig()) {
   if (raw && typeof raw === 'object') {
     for (const [id, p] of Object.entries<any>(raw)) {
       if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(id) || !p || typeof p !== 'object') continue
-      profiles[id] = { label: String(p.label ?? id).slice(0, 40), home: String(p.home ?? ''), model: p.bot?.model, effort: p.bot?.effort, valid: validWorkspaceDir(p.home) }
+      profiles[id] = { label: String(p.label ?? id).slice(0, 40), home: String(p.home ?? ''), template: typeof p.template === 'string' ? p.template : undefined, model: p.bot?.model, effort: p.bot?.effort, valid: validWorkspaceHome(id, p.home) }
     }
   }
   // The folder in use is always listed, so a config without workspaces behaves exactly as before.
@@ -411,13 +426,23 @@ const isOurHook = (cmd: unknown, file: string) => String(cmd ?? '').replace(/\\/
 
 // S3: the guard learns which workspace it guards from a policy file the app writes (one per
 // workspace, named in that workspace's hook command), not from bot.config.json next to its code.
-export const guardPolicyFile = () => join(LOCAL_DIR, 'workspaces', workspaceProfiles().active, 'guard.json')
-export const hookCommand = (key: keyof typeof HOOKS) => hookCommands(HOOKS_DIR, guardPolicyFile())[key]
+// Without an id: the workspace in use.
+export const guardPolicyFile = (id = workspaceProfiles().active) => join(LOCAL_DIR, 'workspaces', id, 'guard.json')
+export const hookCommand = (key: keyof typeof HOOKS, id?: string) => hookCommands(HOOKS_DIR, guardPolicyFile(id))[key]
 // Written before any settings.json that names it: a guard pointed at a missing policy blocks
 // every tool (fail closed), so the order only matters for the bot's first call after a change.
-export function writeGuardPolicy(): void {
+export function writeGuardPolicy(id?: string, home: string = botDir()): void {
   mkdirSync(LOG_DIR, { recursive: true })
-  writeJson(guardPolicyFile(), guardPolicy(botDir(), LOG_DIR))
+  writeJson(guardPolicyFile(id), guardPolicy(home, LOG_DIR))
+}
+// Our hook entries for one workspace's settings.json (the guard always; the others as chosen).
+export function hookEntries(choice: Record<string, boolean>, id?: string): Record<string, any[]> {
+  const hooks: Record<string, any[]> = {}
+  for (const [k, h] of Object.entries(HOOKS)) {
+    if (!choice[k] && k !== 'guard') continue
+    ;(hooks[h.event] ??= []).push({ matcher: h.matcher, hooks: [{ type: 'command', command: hookCommand(k as keyof typeof HOOKS, id) }] })
+  }
+  return hooks
 }
 
 export const readBotSettings = () => readJson<any>(botSettingsFile(), {})
@@ -426,7 +451,7 @@ export const readBotSettings = () => readJson<any>(botSettingsFile(), {})
 // claude.ai connectors or synced plugins, and its file tools stay inside its own folder
 // (plus the attachment inbox). Re-applied on every write so nothing can drop it silently.
 const DENIED_SERVERS = ['claude-in-chrome']
-function applyLockdown(s: any): any {
+export function applyLockdown(s: any): any {
   s.disableClaudeAiConnectors = true
   // A project setting overrides the user's own settings file, so a disableAllHooks: true there
   // cannot switch the guard off for this folder (R-35; managed policy is the only higher level).
@@ -497,8 +522,8 @@ export function validateRules(list: unknown, label: string): string[] {
   return out
 }
 
-export function savePermissions(presets: Record<string, string>, custom: { allow: string[]; ask: string[]; deny: string[] }): void {
-  const s = readBotSettings()
+// The allow/ask/deny lists for presets plus custom rules (a missing preset = its default).
+export function permissionsFor(presets: Record<string, string>, custom: { allow: string[]; ask: string[]; deny: string[] }) {
   const allow = [...DISCORD_TOOLS, ...custom.allow]
   const ask = [...custom.ask]
   const deny = [...ALWAYS_DENY, ...custom.deny]
@@ -507,7 +532,12 @@ export function savePermissions(presets: Record<string, string>, custom: { allow
     if (!['allow', 'ask', 'deny'].includes(mode)) throw new HttpError(400, `ค่าไม่ถูกต้อง: ${k}`)
     ;(mode === 'allow' ? allow : mode === 'deny' ? deny : ask).push(...p.rules)
   }
-  s.permissions = { ...(s.permissions ?? {}), allow, ask, deny }
+  return { allow, ask, deny }
+}
+
+export function savePermissions(presets: Record<string, string>, custom: { allow: string[]; ask: string[]; deny: string[] }): void {
+  const s = readBotSettings()
+  s.permissions = { ...(s.permissions ?? {}), ...permissionsFor(presets, custom) }
   writeBotSettings(s)
 }
 
@@ -532,10 +562,7 @@ export function saveHooks(choice: Record<string, boolean>): void {
       .filter(e => e.hooks.length)
     if (!hooks[ev].length) delete hooks[ev]
   }
-  for (const [k, h] of Object.entries(HOOKS)) {
-    if (!choice[k]) continue
-    ;(hooks[h.event] ??= []).push({ matcher: h.matcher, hooks: [{ type: 'command', command: hookCommand(k as keyof typeof HOOKS) }] })
-  }
+  for (const [event, entries] of Object.entries(hookEntries(choice))) (hooks[event] ??= []).push(...entries)
   if (Object.keys(hooks).length) s.hooks = hooks
   else delete s.hooks
   writeBotSettings(s)

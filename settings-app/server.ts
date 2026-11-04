@@ -18,6 +18,7 @@ import {
   workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, PLANNED_COMMANDS, CODE_ROOT, RELEASE,
 } from './lib/store'
 import { runMigrations } from './lib/settings/migrations'
+import { createWorkspace, listWorkspaces, preflight, readClaudeMd, removeWorkspace, renameWorkspace, writeClaudeMd } from './lib/workspaces'
 import { cutoffText } from './lib/settings/cutoff'
 import { broadRules } from './lib/rules'
 import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from './lib/settings/service'
@@ -1100,6 +1101,34 @@ api('POST', 'key/rotate', ({ ctx, log }) => {
   log('เปลี่ยน key ของเครื่อง')
   return json({ ok: true, signedOut: ctx.session!.userId === auth.LOCAL_USER })
 })
+
+// ---- workspaces (W1, ROADMAP 1.3): prepare folders the bot can be switched to (switching is W2) ----
+api('GET', 'workspaces', () => json(listWorkspaces()))
+api('POST', 'workspaces', ({ body, log }) => {
+  need(body, { id: z.string(), template: z.string() })
+  const w = createWorkspace(body)
+  log('สร้าง workspace', `${w.id} (${w.template}) ${w.path}`)
+  return json({ ok: true, workspace: w })
+})
+api('PATCH', 'workspaces/:id', ({ id, body, log }) => {
+  need(body, { label: z.string() })
+  renameWorkspace(id, body.label)
+  log('เปลี่ยนชื่อ workspace', `${id} → ${String(body.label).trim().slice(0, 40)}`)
+  return json({ ok: true })
+})
+api('DELETE', 'workspaces/:id', ({ id, log }) => {
+  const r = removeWorkspace(id)
+  log('เอา workspace ออกจากรายการ', `${id} (โฟลเดอร์ ${r.path} ยังอยู่)`)
+  return json({ ok: true, ...r })
+})
+api('GET', 'workspaces/:id/claude-md', ({ id }) => json(readClaudeMd(id)))
+api('PUT', 'workspaces/:id/claude-md', ({ id, body, log }) => {
+  need(body, { text: z.string(), from: z.string() })
+  const r = writeClaudeMd(id, body.text, body.from)
+  log('แก้ CLAUDE.md ของ workspace', id)
+  return json({ ok: true, ...r })
+})
+api('GET', 'workspaces/:id/preflight', ({ id }) => json(preflight(id)))
 
 // /api and /auth answer in JSON (the page reads `error`); anything else is plain text.
 app.notFound(c => (/^\/(api|auth)\//.test(c.req.path) ? json({ error: 'not found' }, 404) : c.text('not found', 404)))
