@@ -1,7 +1,7 @@
 import { $, $$, frag, html } from '../core/html.js'
 import { icon } from '../core/icons.js'
 import { withConfirm } from '../core/api.js'
-import { listItem, seg, toast, toggle } from '../core/ui.js'
+import { listItem, seg, toast } from '../core/ui.js'
 import { ACTIONS, app, reload } from '../core/state.js'
 
 const LOCK_ITEMS = [
@@ -35,14 +35,6 @@ export function render() {
       <div class="input-row"><input type="text" placeholder="เพิ่มกฎ" aria-label="เพิ่มกฎ ${l}" data-enter="add-rule" data-list="${k}"><button type="button" class="btn" data-action="add-rule" data-list="${k}" aria-label="เพิ่มกฎ ${l}">${icon('plus')}</button></div>
     </div>`)}</div>
   </div><div class="card-foot"><button class="btn primary" data-action="save-permissions">${icon('check')}บันทึกสิทธิ์</button></div></div>
-  <div class="card"><div class="card-head"><h2>Hooks</h2><span class="badge owner">มีผลหลังรีสตาร์ต</span></div><div class="card-body">
-    <p class="hint card-lead">สคริปต์ที่ Claude Code รันเองทุกครั้ง ไม่ขึ้นกับว่า AI ตัดสินใจอย่างไร</p>
-    ${Object.entries(S.hooks).map(([k, h]) => {
-      // The real state (audit R-46, D-10): a missing guard shows as missing, and saving reinstalls it.
-      const guardOff = k === 'guard' && !h.on
-      return html`<label class="switch-row"><span><b>${h.label}</b>${guardOff ? html`<span class="hint danger-text">${icon('alert', 'danger')}ยังไม่ได้ติดตั้ง · กดบันทึก hooks เพื่อติดตั้งคืน</span>` : ''}</span>${guardOff ? html`<span class="badge danger">ปิดอยู่</span>` : ''}${toggle({ id: `hook-${k}`, on: h.on, disabled: k === 'guard', label: h.label })}</label>`
-    })}
-  </div><div class="card-foot"><button class="btn primary" data-action="save-hooks">${icon('check')}บันทึก hooks</button></div></div>
   <div class="card"><div class="card-head"><h2>การล็อกความปลอดภัย</h2><span class="badge owner">ล็อกถาวร</span></div><div class="card-body">
     <p class="hint card-lead">บอตรับข้อความจาก Discord จึงถูกล็อกเหล่านี้ไว้เสมอ แอปใส่ค่าซ้ำทุกครั้งที่บันทึก แก้จากหน้านี้ไม่ได้โดยตั้งใจ</p>
     ${LOCK_ITEMS.map(([k, l]) => html`<div class="row">${icon(S.lockdown[k] ? 'check' : 'alert', S.lockdown[k] ? 'ok' : 'danger')}<div class="main-text"><div class="title">${l}</div></div><span class="badge ${S.lockdown[k] ? 'dev' : 'danger'}">${S.lockdown[k] ? 'ล็อกแล้ว' : 'ยังไม่ล็อก'}</span></div>`)}
@@ -72,15 +64,6 @@ Object.assign(ACTIONS, {
     const r = await withConfirm('PUT', '/api/permissions', { presets, custom })
     if (!r) return
     toast(r.restart ? `บันทึกสิทธิ์แล้ว ${restartText()}` : 'บันทึกแล้ว ไม่มีกฎที่เปลี่ยน', 'ok')
-    await reload()
-  },
-
-  async 'save-hooks'() {
-    const body = {}
-    for (const k of Object.keys(app.S.hooks)) body[k] = $(`#hook-${k}`).checked
-    const r = await withConfirm('PUT', '/api/hooks', body)
-    if (!r) return
-    toast(r.restart ? `บันทึก hooks แล้ว ${restartText()}` : 'บันทึกแล้ว ไม่มี hook ที่เปลี่ยน', 'ok')
     await reload()
   },
 })

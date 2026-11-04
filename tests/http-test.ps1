@@ -111,7 +111,7 @@ function SendRaw($method, $path, [string]$raw) {
 $botSettings = "$root\bot\.claude\settings.json"
 $settingsBefore = [IO.File]::ReadAllText($botSettings)
 $configBefore = [IO.File]::ReadAllText("$root\bot.config.json")
-Check 'bad JSON to PUT /api/hooks refused (400)' ((SendRaw PUT '/api/hooks' '{') -eq 400) '-'
+Check 'PUT /api/hooks is gone (404)' ((SendRaw PUT '/api/hooks' '{"notify":false,"audit":false}') -eq 404) '-'
 Check 'bad JSON to PUT /api/permissions refused (400)' ((SendRaw PUT '/api/permissions' '{"presets":') -eq 400) '-'
 Check 'a JSON array is not a body (400)' ((SendRaw PUT '/api/delivery' '[1]') -eq 400) '-'
 Check 'bad JSON to PUT /api/oauth refused (400)' ((SendRaw PUT '/api/oauth' 'nope') -eq 400) '-'
@@ -122,7 +122,7 @@ Check 'no body at all is still fine (action buttons send none)' ((SendRaw POST '
 
 # ---- a body without the fields its card always sends is refused, not read as defaults (R-11) ----
 $oauthBefore = (Get-Content "$root\bot.config.json" -Raw | ConvertFrom-Json).oauthBaseUrl
-foreach ($p in '/api/oauth', '/api/funnel', '/api/remote', '/api/hooks', '/api/permissions', '/api/delivery', '/api/triggers', '/api/remote-emails', '/api/autostart') {
+foreach ($p in '/api/oauth', '/api/funnel', '/api/remote', '/api/permissions', '/api/delivery', '/api/triggers', '/api/remote-emails', '/api/autostart') {
   Check "{} to PUT $p refused (400)" ((SendRaw PUT $p '{}') -eq 400) '-'
 }
 Check 'oauthBaseUrl kept after PUT /api/oauth {}' ((Get-Content "$root\bot.config.json" -Raw | ConvertFrom-Json).oauthBaseUrl -eq $oauthBefore) "$oauthBefore"

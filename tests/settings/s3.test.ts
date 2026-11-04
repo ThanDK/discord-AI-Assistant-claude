@@ -8,12 +8,14 @@ import { join } from 'node:path'
 import { CONFIG, LOCAL, ROOT, seed } from './setup'
 import { guardPolicy, hookCommands, subagentModels } from '../../settings-app/lib/project'
 import {
-  HOOKS, LOG_DIR, applyTriggers, ensureLockdown, guardPolicyFile, hookCommand, hookState, lockdownState, readAccess,
-  readBotSettings, saveHooks, syncHooks, triggerPatterns, writeJson,
+  HOOKS, LOG_DIR, applyTriggers, ensureLockdown, guardPolicyFile, hookCommand, lockdownState, readAccess,
+  readBotSettings, syncHooks, triggerPatterns, writeJson,
 } from '../../settings-app/lib/store'
 
 const BOT_SETTINGS = join(ROOT, 'bot', '.claude', 'settings.json')
 const policyOnDisk = () => JSON.parse(readFileSync(guardPolicyFile(), 'utf8'))
+// How many of our entries each hook has in a settings file.
+const ours = (s: any) => Object.fromEntries(Object.entries(HOOKS).map(([k, h]) => [k, (s.hooks?.[h.event] ?? []).filter((e: any) => e.matcher === h.matcher && (e.hooks ?? []).some((x: any) => x.command === hookCommand(k as keyof typeof HOOKS))).length]))
 
 describe('projectors (lib/project.ts)', () => {
   test('guard policy: version, folders, sorted unique tools and subagent models', () => {
@@ -85,11 +87,36 @@ describe('the bot settings the app writes', () => {
     expect(lockdownState().guardHook).toBe(true)
   })
 
-  test('the guard cannot be switched off, and saving hooks rewrites the policy', () => {
+  test('all three hooks are always on: one left off by an older page, or taken out by hand, comes back', () => {
     seed({ config: { owners: ['100000000000000001'] } })
-    saveHooks({ notify: false, audit: true, guard: false })
-    expect(hookState(readBotSettings())).toEqual({ notify: false, guard: true, audit: true })
+    for (const start of [{}, { hooks: {} }, { hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: hookCommand('guard') }] }] } }]) {
+      writeJson(BOT_SETTINGS, start)
+      syncHooks()
+      expect(ours(readBotSettings())).toEqual({ notify: 1, guard: 1, audit: 1 })
+    }
     expect(policyOnDisk().home).toBe(join(ROOT, 'bot'))
+  })
+
+  test('syncing keeps the hooks of other tools on every event, and never doubles ours', () => {
+    seed({ config: { owners: ['100000000000000001'] } })
+    const start = { matcher: 'startup', hooks: [{ type: 'command', command: 'other start' }] }
+    const post = { matcher: 'Edit', hooks: [{ type: 'command', command: 'other post' }] }
+    const old = 'bun "C:/somewhere/else/settings-app/hooks/audit.ts"'
+    writeJson(BOT_SETTINGS, { model: 'keep', hooks: {
+      SessionStart: [start],
+      PostToolUse: [post, { matcher: '*', hooks: [{ type: 'command', command: old }, { type: 'command', command: 'other in the same entry' }] }],
+      Stop: [{ hooks: [{ type: 'command', command: 'other stop' }] }],
+    } })
+    syncHooks()
+    syncHooks()
+    const s = readBotSettings()
+    expect(s.model).toBe('keep')
+    expect(ours(s)).toEqual({ notify: 1, guard: 1, audit: 1 })
+    expect(s.hooks.SessionStart).toContainEqual(start)
+    expect(s.hooks.PostToolUse).toContainEqual(post)
+    expect(s.hooks.PostToolUse).toContainEqual({ matcher: '*', hooks: [{ type: 'command', command: 'other in the same entry' }] })
+    expect(s.hooks.Stop).toEqual([{ hooks: [{ type: 'command', command: 'other stop' }] }])
+    expect(JSON.stringify(s)).not.toContain(old)
   })
 
   test('the policy follows the workspace folder in bot.config.json', () => {

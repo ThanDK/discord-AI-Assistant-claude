@@ -90,8 +90,7 @@ Expect 'write' 'triggers same values' (Req PUT '/api/triggers' @{ slash = $t.sla
 $presets = @{}; foreach ($p in $st.permissions.presets.PSObject.Properties) { $presets[$p.Name] = $p.Value.mode }
 $cu = $st.permissions.custom
 Expect 'write' 'permissions same values' (Req PUT '/api/permissions' @{ presets = $presets; custom = @{ allow = @($cu.allow); ask = @($cu.ask); deny = @($cu.deny) } }) 200
-$hooks = @{}; foreach ($h in $st.hooks.PSObject.Properties) { $hooks[$h.Name] = [bool]$h.Value.on }
-Expect 'write' 'hooks same values' (Req PUT '/api/hooks' $hooks) 200
+Expect 'write' 'hooks cannot be switched from the app (no route)' (Req PUT '/api/hooks' @{ notify = $false; audit = $false }) 404
 
 # ---- create / update / delete with a throwaway user on a closed channel ----
 $fake = '100000000000000007'

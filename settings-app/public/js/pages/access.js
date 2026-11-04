@@ -36,15 +36,12 @@ function loginCard() {
 export function render() {
   const S = app.S
   const ME = app.ME
-  const N = S.notifyEffective
-  const hookOff = N && !(S.hooks.notify?.on)
   return html`
   ${remoteStatusCard(true)}
   ${renderGroup(store, 'remote')}
   ${loginCard()}
   ${renderGroup(store, 'notify', {
     description: 'ส่งถึง owner ทุกคน · ลิงก์เข้าสู่ระบบที่กดขอเองจะส่งเสมอ',
-    note: hookOff ? notice('warn', html`hook "แจ้ง owner" ปิดอยู่ ตอนนี้จึงไม่มี DM บอตออนไลน์/ออฟไลน์ แม้เปิดสวิตช์ไว้ · <a href="#/permissions">เปิด hook ที่หน้าสิทธิ์</a>`) : '',
   })}
   <div class="card"><div class="card-head"><h2>เริ่มอัตโนมัติเมื่อเปิดคอม</h2></div><div class="card-body">
     <label class="switch-row"><span><b>เปิดแอปตั้งค่าเมื่อล็อกอิน Windows</b><span class="hint">ถ้าคอมรีสตาร์ต แอปจะกลับมาเอง และส่งที่อยู่ใหม่ทาง DM ถ้าเปิด "เข้าถึงจากทุกที่" และ "แจ้งเมื่อที่อยู่สาธารณะเปลี่ยน" ไว้ · เปิดบอตพร้อมกันได้ที่หน้าบอต</span></span>${toggle({ change: 'autostart', on: S.autostart, label: 'เปิดแอปตั้งค่าเมื่อล็อกอิน Windows' })}</label>

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  HttpError, WORKSPACES_ROOT, applyLockdown, guardPolicyFile, hookCommand, hookEntries, hookState, permissionsFor, readBotSettings,
+  HttpError, WORKSPACES_ROOT, applyLockdown, guardPolicyFile, hookCommand, hookEntries, permissionsFor, readBotSettings,
   readConfig, readJson, rolesFile, validWorkspaceDir, validWorkspaceHome, workspaceHomePath, workspaceProfiles, writeConfig,
   writeFileAtomic, writeGuardPolicy, writeJson,
 } from './store'
@@ -53,15 +53,15 @@ function workspace(id: string): WorkspaceInfo {
 }
 
 // The settings.json a new workspace starts with: a coordinator copy keeps the owner's permission
-// rules of the workspace in use; another kind starts from the presets' defaults. Hooks follow
-// the workspace in use (the guard always), each naming the new workspace's own guard policy.
+// rules of the workspace in use; another kind starts from the presets' defaults. All our hooks are
+// on, each naming the new workspace's own guard policy.
 function initialSettings(id: string, template: Template): any {
   const current = readBotSettings()
   const p = current.permissions ?? {}
   const permissions = template === 'coordinator'
     ? { allow: [...(p.allow ?? [])], ask: [...(p.ask ?? [])], deny: [...(p.deny ?? [])] }
     : permissionsFor({}, { allow: [], ask: [], deny: [] })
-  return applyLockdown({ enabledPlugins: { 'discord@claude-plugins-official': true }, permissions, hooks: hookEntries(hookState(current), id) })
+  return applyLockdown({ enabledPlugins: { 'discord@claude-plugins-official': true }, permissions, hooks: hookEntries(id) })
 }
 
 export function createWorkspace(body: { id?: unknown; label?: unknown; template?: unknown }): WorkspaceInfo {

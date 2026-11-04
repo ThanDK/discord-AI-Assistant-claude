@@ -56,8 +56,6 @@ export function warnings() {
   // Computed by the server over both lists (audit R-24).
   const broad = S.permissions.broad ?? []
   if (broad.length) w.push(['danger', `กฎกว้างเกินไป: ${broad.map(b => `${b.rule} (${b.list === 'allow' ? 'อนุญาต' : 'ถามก่อน'})`).join(', ')} · ใครที่สั่งบอตหรือกดปุ่มอนุมัติได้ก็ใช้สิทธิ์นี้ได้`, html`<a class="btn sm" href="#/permissions">ตรวจ</a>`])
-  const N = S.notifyEffective
-  if (N && ((S.notify.online && !N.online) || (S.notify.offline && !N.offline))) w.push(['warn', 'เปิดแจ้งเตือนบอตออนไลน์/ออฟไลน์ไว้ แต่ hook "แจ้ง owner" ปิดอยู่ จึงไม่มี DM ส่งไป', html`<a class="btn sm" href="#/permissions">เปิด hook</a>`])
   if (store.loaded) w.push(...settingsChecks(store))
   if (S.owners.length === 1) w.push(['info', 'มี owner คนเดียว ถ้าเข้าบัญชี Discord นี้ไม่ได้ จะเข้าแอปนี้จากภายนอกไม่ได้ แนะนำให้มี owner สำรองอีกคน'])
   if (S.remote.enabled && S.remote.status === 'error') w.push(['danger', `เข้าถึงจากทุกที่มีปัญหา: ${S.remote.error ?? 'ไม่ทราบสาเหตุ'}`])

@@ -63,6 +63,9 @@ describe('creating a workspace', () => {
     const guard = s.hooks.PreToolUse.flatMap((e: any) => e.hooks).map((x: any) => x.command)
     expect(guard).toEqual([hookCommand('guard', 'art')])
     expect(guard[0]).toContain('/.local/workspaces/art/guard.json')
+    // All our hooks, whatever the workspace in use has (its settings.json above has none).
+    expect(s.hooks.SessionStart.flatMap((e: any) => e.hooks).map((x: any) => x.command)).toEqual([hookCommand('notify', 'art')])
+    expect(s.hooks.PostToolUse.flatMap((e: any) => e.hooks).map((x: any) => x.command)).toEqual([hookCommand('audit', 'art')])
     expect(JSON.parse(readFileSync(guardPolicyFile('art'), 'utf8')).home).toBe(home)
     expect(JSON.parse(readFileSync(join(home, '.claude', 'settings.local.json'), 'utf8'))).toEqual({ syncClaudeAiPlugins: false, syncClaudeAiSkills: false })
     expect((readConfig().workspaces as any).art).toEqual({ label: 'Art room', template: 'blank', home })

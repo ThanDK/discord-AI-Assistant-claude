@@ -440,16 +440,14 @@ export const PRESETS: Record<string, { label: string; rules: string[] }> = {
 export const PRESET_DEFAULTS: Record<string, string> = { git: 'allow', gh: 'ask', web: 'ask', edit: 'allow' }
 
 export const OUR_HOOK = '/settings-app/hooks/'
-export const HOOKS: Record<'notify' | 'guard' | 'audit', { label: string; event: string; matcher: string; file: string }> = {
-  notify: { label: 'แจ้ง owner ทาง DM เมื่อบอตออนไลน์/ออฟไลน์ พร้อมลิงก์เข้าแอป', event: 'SessionStart', matcher: 'startup', file: 'notify.ts' },
+// Always all on (owner ANKIDUN, 2026-11-05): the DMs are controlled by the notify switches alone.
+export const HOOKS: Record<'notify' | 'guard' | 'audit', { event: string; matcher: string }> = {
+  notify: { event: 'SessionStart', matcher: 'startup' },
   // Every tool, so a tool the guard doesn't model (PowerShell, a new built-in) is refused by
   // its default branch instead of never being checked; known-safe tools exit at once.
-  guard: { label: 'กันบอตออกนอกโฟลเดอร์ของตัวเอง อ่านข้อมูลลับ และแก้ไฟล์ตั้งค่าของตัวเอง (ปิดไม่ได้)', event: 'PreToolUse', matcher: '*', file: 'guard.ts' },
-  audit: { label: 'บันทึกทุกเครื่องมือที่บอตใช้ (ดูได้ในหน้าบันทึก)', event: 'PostToolUse', matcher: '*', file: 'audit.ts' },
+  guard: { event: 'PreToolUse', matcher: '*' },
+  audit: { event: 'PostToolUse', matcher: '*' },
 }
-// Matched by file name, not the full command: the command holds the checkout's absolute path,
-// and after the folder moves an exact match would read every hook as off and syncHooks would drop them.
-const isOurHook = (cmd: unknown, file: string) => String(cmd ?? '').replace(/\\/g, '/').includes(OUR_HOOK + file)
 
 // S3: the guard learns which workspace it guards from a policy file the app writes (one per
 // workspace, named in that workspace's hook command), not from bot.config.json next to its code.
@@ -468,11 +466,10 @@ export function writeGuardPolicy(id?: string, home: string = botDir()): void {
   const memory = typeof rec?.config === 'string' && /^[0-9a-f]{64}$/.test(rec.config) ? { config: rec.config } : undefined
   writeJson(guardPolicyFile(id), guardPolicy(home, LOG_DIR, [], subagentModels(readConfig().model), memory))
 }
-// Our hook entries for one workspace's settings.json (the guard always; the others as chosen).
-export function hookEntries(choice: Record<string, boolean>, id?: string): Record<string, any[]> {
+// Our hook entries for one workspace's settings.json.
+export function hookEntries(id?: string): Record<string, any[]> {
   const hooks: Record<string, any[]> = {}
   for (const [k, h] of Object.entries(HOOKS)) {
-    if (!choice[k] && k !== 'guard') continue
     ;(hooks[h.event] ??= []).push({ matcher: h.matcher, hooks: [{ type: 'command', command: hookCommand(k as keyof typeof HOOKS, id) }] })
   }
   return hooks
@@ -574,17 +571,10 @@ export function savePermissions(presets: Record<string, string>, custom: { allow
   writeBotSettings(s)
 }
 
-export function hookState(settings: any): Record<string, boolean> {
-  const out: Record<string, boolean> = {}
-  for (const [k, h] of Object.entries(HOOKS)) {
-    out[k] = (settings.hooks?.[h.event] ?? []).some((e: any) => (e.hooks ?? []).some((x: any) => isOurHook(x.command, h.file)))
-  }
-  return out
-}
-
-export function saveHooks(choice: Record<string, boolean>): void {
-  // The guard is the only limit that holds when the model is fooled or someone clicks Allow.
-  choice = { ...choice, guard: true }
+// Rewrites our hook entries from the current definitions, at every app start and before every bot
+// start: all of them on, so one taken out of the file comes back and a matcher changed in a new
+// version reaches settings.json without anyone saving anything.
+export function syncHooks(): void {
   writeGuardPolicy()
   const s = readBotSettings()
   const hooks: Record<string, any[]> = s.hooks ?? {}
@@ -595,14 +585,9 @@ export function saveHooks(choice: Record<string, boolean>): void {
       .filter(e => e.hooks.length)
     if (!hooks[ev].length) delete hooks[ev]
   }
-  for (const [event, entries] of Object.entries(hookEntries(choice))) (hooks[event] ??= []).push(...entries)
-  if (Object.keys(hooks).length) s.hooks = hooks
-  else delete s.hooks
+  for (const [event, entries] of Object.entries(hookEntries())) (hooks[event] ??= []).push(...entries)
+  s.hooks = hooks
   writeBotSettings(s)
 }
-
-// Rewrites our hook entries from the current definitions (keeping which are on), so a matcher
-// changed in a new version reaches settings.json without the owner re-saving hooks.
-export const syncHooks = () => saveHooks(hookState(readBotSettings()))
 
 export const autostartEnabled = () => existsSync(STARTUP_SHORTCUT)

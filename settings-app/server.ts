@@ -9,9 +9,9 @@ import { z } from 'zod'
 import { secureHeaders } from 'hono/secure-headers'
 import { bodyLimit } from 'hono/body-limit'
 import {
-  APP_DIR, COMMANDS, HOOKS, HttpError, PRESETS, ROLE_DEFAULTS, autostartEnabled, customRules, ensureLockdown,
-  hookState, lockdownState, presetState, readAccess, readBotSettings, readConfig, readRoles,
-  saveHooks, savePermissions, snowflake, snowflakes, syncOwners, validateRules, writeAccess, writeConfig, writeRoles,
+  APP_DIR, COMMANDS, HttpError, PRESETS, ROLE_DEFAULTS, autostartEnabled, customRules, ensureLockdown,
+  lockdownState, presetState, readAccess, readBotSettings, readConfig, readRoles,
+  savePermissions, snowflake, snowflakes, syncOwners, validateRules, writeAccess, writeConfig, writeRoles,
   SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
   CHANNEL_MODES, applyTriggers, channelModeOf, triggerPatterns,
   migrateChannelModes, readCache, syncHooks, wantsRequireMention, writeJson, remoteEmails,
@@ -415,7 +415,6 @@ async function fullState(ctx: Ctx) {
       custom: customRules(settings.permissions ?? {}),
       broad: broadRules(customRules(settings.permissions ?? {})),
     },
-    hooks: Object.fromEntries(Object.entries(HOOKS).map(([k, h]) => [k, { label: h.label, on: hookState(settings)[k] }])),
     lockdown: lockdownState(),
     remote: { enabled: cfg.remoteAccess, emails: remoteEmails(cfg), ...tunnelState() },
     oauth: {
@@ -427,8 +426,6 @@ async function fullState(ctx: Ctx) {
       publicError,
     },
     notify: cfg.notify,
-    // What owners will really get (audit R-47, D-11): the online/offline DMs need the notify hook.
-    notifyEffective: { online: hookState(settings).notify && cfg.notify.online !== false, offline: hookState(settings).notify && cfg.notify.offline !== false, url: cfg.notify.url !== false },
     workspaces: workspaceProfiles(cfg), // switched on the Workspace page (lib/botctl.ts)
     safe: SAFE,
     autostart: autostartEnabled(),
@@ -582,7 +579,6 @@ const ROUTE_FIELDS = {
   triggers: { slash: z.boolean(), bang: z.boolean(), keywords: z.array(z.unknown()), custom: z.array(z.unknown()) },
   delivery: { ackReaction: z.string(), textChunkLimit: z.union([z.number(), z.string()]), replyToMode: z.string(), chunkMode: z.string() },
   permissions: { presets: z.record(z.string(), z.unknown()), custom: z.object({ allow: z.array(z.unknown()), ask: z.array(z.unknown()), deny: z.array(z.unknown()) }) },
-  hooks: Object.fromEntries(Object.keys(HOOKS).filter(k => k !== 'guard').map(k => [k, z.boolean()])),
   oauth: { baseUrl: z.string() },
   enabled: { enabled: z.boolean() },
   emails: { emails: z.array(z.unknown()) },
@@ -1011,11 +1007,6 @@ api('PUT', 'permissions', ({ body, log }) => { need(body, ROUTE_FIELDS.permissio
   }
   const restart = botSettingsChanged(() => savePermissionsBody(body))
   log('แก้สิทธิ์เครื่องมือ')
-  return json({ ok: true, restart })
-})
-api('PUT', 'hooks', ({ body, log }) => { need(body, ROUTE_FIELDS.hooks)
-  const restart = botSettingsChanged(() => saveHooks(body ?? {}))
-  log('แก้ hooks', JSON.stringify(body))
   return json({ ok: true, restart })
 })
 
