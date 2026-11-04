@@ -51,6 +51,13 @@ describe('internal settings that differ from their default', () => {
 })
 
 describe('values in the file that fail validation', () => {
+  test('the settings could not be read at all: said loudly, never read as fine', () => {
+    const [c, ...rest] = checks(() => {}, [{ path: '', message: 'อ่านค่าตั้งไม่ได้ ใช้ค่าเริ่มต้นทั้งหมด' }])
+    expect(rest).toEqual([])
+    expect(c.kind).toBe('danger')
+    expect(c.text).toContain('อ่านค่าตั้งไม่ได้ ใช้ค่าเริ่มต้นทั้งหมด')
+  })
+
   test('an internal one: named with the file to edit, no link to a page that has no field', () => {
     const [c, ...rest] = checks(() => {}, [{ path: 'listen.pollSeconds', message: 'ผิด' }])
     expect(rest).toEqual([])

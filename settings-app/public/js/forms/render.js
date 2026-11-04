@@ -110,12 +110,3 @@ export function renderGroup(store, groupId, opts = {}) {
     <div class="sfields">${leaves.map(l => renderField(store, l, { disabled: opts.disabled?.[l.path] }))}</div>
   </div>${opts.foot ?? ''}</div>`
 }
-
-// The invariants that stay hard-coded (GET /api/schema `locked`), shown read-only with why.
-export function renderLocked(locked = []) {
-  if (!locked.length) return ''
-  return html`<div class="card"><div class="card-head"><h2>${icon('lock')} ค่าที่ล็อกไว้ในโค้ด</h2><span class="badge owner">แก้จากแอปไม่ได้</span></div><div class="card-body">
-    <p class="hint card-lead">บอตรับข้อความจาก Discord ค่าเหล่านี้จึงตั้งไว้ในโค้ดและตรวจซ้ำทั้งในแอปและสคริปต์ ไม่มีหน้าไหนเปลี่ยนได้</p>
-    ${locked.map(l => html`<div class="row"><div class="main-text"><div class="title">${l.title}</div><div class="sub mono">${Array.isArray(l.value) ? l.value.join(' · ') : String(l.value)}</div><div class="sub">${l.reason}</div></div>${icon('lock', 'ok')}</div>`)}
-  </div></div>`
-}

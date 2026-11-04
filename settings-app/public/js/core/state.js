@@ -17,7 +17,6 @@ export const NAV = [
   { id: 'channels', label: 'ห้อง', icon: 'hash' },
   { id: 'permissions', label: 'สิทธิ์', icon: 'shield' },
   { id: 'access', label: 'การเข้าถึง', icon: 'globe' },
-  { id: 'system', label: 'ระบบ', icon: 'sliders' },
   { id: 'logs', label: 'บันทึก', icon: 'list' },
   // ROADMAP 2.3: the director's admin pages, one entry each, under a heading (`section`).
   { id: 'activity', label: 'กิจกรรม director', icon: 'monitor', section: 'Director' },

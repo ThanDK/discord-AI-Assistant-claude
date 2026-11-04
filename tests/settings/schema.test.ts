@@ -3,7 +3,7 @@
 // zod upgrade that changes what z.toJSONSchema emits.
 import './setup'
 import { describe, expect, test } from 'bun:test'
-import { GROUPS, LOCKED, Root } from '../../settings-app/lib/settings/schema'
+import { GROUPS, Root } from '../../settings-app/lib/settings/schema'
 import { LEAVES, defaults } from '../../settings-app/lib/settings/leaves'
 import { RESTARTS, RISKS, SCOPES, STORES } from '../../settings-app/lib/settings/meta'
 import { CONFIG_DEFAULTS, triggerPatterns } from '../../settings-app/lib/store'
@@ -48,10 +48,6 @@ test('every group is used and has a Thai title', () => {
   }
 })
 
-test('locked invariants explain themselves in Thai', () => {
-  for (const l of LOCKED) expect(l.reason).toMatch(THAI)
-})
-
 test('JSON Schema keeps the x-* metadata (catches a zod upgrade that drops it)', () => {
   const js = schemaInfo().jsonSchema as any
   const bot = js.properties.bot.properties
@@ -61,6 +57,8 @@ test('JSON Schema keeps the x-* metadata (catches a zod upgrade that drops it)',
   expect(bot.model.enum).toContain('sonnet')
   expect(js.properties.security.properties.rateLimits.properties.dmPerIp['x-tightenOnly']).toBe(true)
   expect(js.properties.system.properties.settingsPort['x-locked']).toMatch(THAI)
+  expect(js.properties.listen.properties.pollSeconds['x-internal']).toBe(true)
+  expect(js.properties.bot.properties.model['x-internal']).toBeUndefined()
 })
 
 test('defaults are exactly the values the app used before settings existed', () => {

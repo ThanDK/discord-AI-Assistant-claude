@@ -18,7 +18,7 @@ export const Logs = z.object({
   // Turning it on is critical (this PC only, confirmed); turning it off is a downgrade (rank)
   // and so allowed from anywhere with no question. It closes by itself after debugHours.
   debug: z.boolean().default(false).meta(m({
-    title: 'โหมด debug ของแอป', description: 'บันทึกละเอียดทุก request, การเรียก Discord, สคริปต์ และการเขียนค่าตั้ง ลง logs/app-<วันที่>.jsonl (ไม่บันทึก token, cookie, key, ลิงก์ login หรือข้อความ Discord) · ปิดเองเมื่อครบเวลาด้านล่าง · เปิดได้เฉพาะบนคอมที่รันบอต',
+    title: 'โหมด debug ของแอป', description: 'บันทึกละเอียดทุก request, การเรียก Discord, สคริปต์ และการเขียนค่าตั้ง ลง logs/app-<วันที่>.jsonl (ไม่บันทึก token, cookie, key, ลิงก์ login หรือข้อความ Discord) · ปิดเองเมื่อครบเวลา · เปิดได้เฉพาะบนคอมที่รันบอต',
     ...DEVLOG, risk: 'low',
     options: {
       true: { label: 'เปิด', rank: 1, risk: 'critical', confirm: 'เปิดโหมด debug: แอปจะบันทึกรายละเอียดทุกคำขอ (ไม่รวมความลับ) จนครบเวลาที่ตั้งไว้แล้วปิดเอง ยืนยันหรือไม่' },

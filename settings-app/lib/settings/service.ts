@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { z } from 'zod'
 import { ACCESS_FILE, CONFIG_FILE, HttpError, assertConfigWritable, readJson, writeJson } from '../store'
-import { GROUPS, LOCKED, Root, type Settings } from './schema'
+import { GROUPS, Root, type Settings } from './schema'
 import { LEAF, LEAVES, defaults, deleteAt, getAt, leafFor, setAt, skeleton, type Leaf } from './leaves'
 import { SCHEMA_VERSION, maxRisk, newerLayout, type OptionMeta, type Restart, type Store } from './meta'
 import { devlog } from '../devlog'
@@ -156,8 +156,8 @@ export function readSettings() {
   return { values: r.values, explicit: r.explicit, invalid: r.invalid, readOnly: r.readOnly, degraded: r.degraded, version: hash(r.values) }
 }
 
-// Everything the page needs to render a form: JSON Schema (with the x-* metadata), defaults,
-// groups and the locked invariants. Fixed for the life of the process.
+// Everything the page needs to render a form: JSON Schema (with the x-* metadata), defaults and
+// groups. Fixed for the life of the process.
 let schemaCache: Record<string, unknown> | null = null
 export function schemaInfo(): Record<string, unknown> {
   if (schemaCache) return schemaCache
@@ -166,7 +166,6 @@ export function schemaInfo(): Record<string, unknown> {
     jsonSchema: z.toJSONSchema(Root, { io: 'input', unrepresentable: 'any' }),
     defaults: defaults(),
     groups: GROUPS,
-    locked: LOCKED,
   }
   return (schemaCache = { ...body, hash: hash(body) })
 }

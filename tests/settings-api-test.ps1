@@ -52,7 +52,7 @@ $r = Send GET '/api/schema'
 $js = $r.Json
 Check 'schema: JSON Schema with Thai titles and x-* metadata' ($r.Status -eq 200 -and $js.jsonSchema.properties.bot.properties.model.'x-risk' -eq 'medium' -and $js.groups.Count -ge 10) "$($r.Status) groups=$($js.groups.Count)"
 Check 'schema: ETag is the hash' ($r.Headers['ETag'] -eq "`"$($js.hash)`"") $r.Headers['ETag']
-Check 'schema: defaults and locked invariants included' ($js.defaults.bot.model -eq 'sonnet' -and $js.locked.Count -ge 5) "locked=$($js.locked.Count)"
+Check 'schema: defaults included, an internal setting marked and still with its default' ($js.defaults.bot.model -eq 'sonnet' -and $js.jsonSchema.properties.listen.properties.pollSeconds.'x-internal' -eq $true -and $js.defaults.listen.pollSeconds -eq 3) "poll=$($js.defaults.listen.pollSeconds)"
 $s = (Send GET '/api/settings').Json
 Check 'settings: values match the files' ($s.values.bot.model -eq $prod.model -and $s.values.triggers.keywords.Count -eq @($prod.triggers.keywords).Count) "model=$($s.values.bot.model)"
 Check 'settings: nothing invalid in the real config' (@($s.invalid).Count -eq 0) (($s.invalid | ForEach-Object path) -join ',')

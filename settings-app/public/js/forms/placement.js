@@ -1,21 +1,19 @@
 // Where each settings group is shown, and what a save tells the owner. Pure: tested under Bun.
 
-// Groups the hand-made pages show next to their own cards. Every other group, including any
-// group a future schema adds, lands on the "ระบบ" page, so a new setting always has a place.
+// The page that shows each group with a field. A new group needs a line here and its page has to
+// render it: renderer.test.ts fails until both are there. Groups of only internal settings have
+// no page.
 export const PAGE_OF_GROUP = {
   bot: 'bot',
-  workspace: 'bot', // shown by the Workspace card (read-only until switching ships)
   access: 'people',
   triggers: 'channels',
-  listen: 'channels',
-  delivery: 'channels',
   remote: 'access',
   notify: 'access',
+  devlog: 'logs',
   director: 'director',
   workers: 'workers',
 }
-export const pageOfGroup = id => PAGE_OF_GROUP[id] ?? 'system'
-export const groupsOnPage = (page, groups) => groups.filter(g => pageOfGroup(g.id) === page).map(g => g.id)
+export const pageOfGroup = id => PAGE_OF_GROUP[id]
 
 // The toast after PATCH /api/settings, from what the server says happened (audit R-44, R-45):
 // no restart promise for a stopped bot, no DM promise when none will be sent.

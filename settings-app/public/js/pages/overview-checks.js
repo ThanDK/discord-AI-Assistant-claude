@@ -10,6 +10,9 @@ const named = list => list.map(l => `${l.meta.title} (${l.meta.at ?? l.path})`).
 
 export function settingsChecks(store) {
   const w = []
+  // The settings could not be read at all, or a value belongs to no setting.
+  const fileBad = store.fileInvalid()
+  if (fileBad.length) w.push(['danger', `อ่านไฟล์ตั้งค่าบางส่วนไม่ได้: ${fileBad.map(i => i.message).join(' · ')}`])
   const bad = store.leaves().filter(l => store.invalidOf(l.path))
   const badField = bad.filter(l => !l.meta.internal)
   const badInternal = bad.filter(l => l.meta.internal)

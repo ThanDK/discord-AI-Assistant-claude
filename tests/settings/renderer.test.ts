@@ -4,6 +4,7 @@
 import { CONFIG, seed } from './setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { schemaInfo, applyChanges, riskGate, type Applied } from '../../settings-app/lib/settings/service'
 import { LEAF, LEAVES } from '../../settings-app/lib/settings/leaves'
 import { cutoffText } from '../../settings-app/lib/settings/cutoff'
@@ -13,8 +14,9 @@ import { defaults } from '../../settings-app/lib/settings/leaves'
 import { frag } from '../../settings-app/public/js/core/html.js'
 import { groupsOf, leavesOf, widgetOf, WIDGETS } from '../../settings-app/public/js/forms/schema.js'
 import { createStore } from '../../settings-app/public/js/forms/store.js'
-import { renderField, renderGroup, renderLocked } from '../../settings-app/public/js/forms/render.js'
-import { pageOfGroup, groupsOnPage, saveMessage } from '../../settings-app/public/js/forms/placement.js'
+import { renderField, renderGroup } from '../../settings-app/public/js/forms/render.js'
+import { pageOfGroup, saveMessage } from '../../settings-app/public/js/forms/placement.js'
+import { NAV, route } from '../../settings-app/public/js/core/state.js'
 
 const info = () => JSON.parse(JSON.stringify(schemaInfo())) // what the page receives
 const values = () => ({ values: defaults(), explicit: [], invalid: [], readOnly: false, version: 'v' })
@@ -25,6 +27,14 @@ function store(extra: Partial<ReturnType<typeof values>> = {}) {
   return s
 }
 const field = (s: ReturnType<typeof createStore>, path: string, opts = {}) => frag(renderField(s, s.leaf(path)!, opts))
+// A group with a field is placed when the menu has its page and that page's module renders the
+// group's card or each of its fields.
+const placed = (group: string, paths: string[]) => {
+  const page = pageOfGroup(group)
+  if (!NAV.some((n: any) => n.id === page)) return false
+  const src = readFileSync(join(import.meta.dir, '../../settings-app/public/js/pages', `${page}.js`), 'utf8')
+  return src.includes(`renderGroup(store, '${group}'`) || paths.every(p => src.includes(`store.leaf('${p}')`))
+}
 
 beforeEach(() => seed({ config: { owners: ['300861432600330240'] }, access: { dmPolicy: 'allowlist', allowFrom: [], groups: {}, pending: {} } }))
 
@@ -76,7 +86,7 @@ describe('every setting in the schema renders', () => {
     expect(out).not.toContain('<script>')
     expect(out).toContain('&lt;script&gt;')
   })
-  test('a setting type the page does not know still renders (JSON), and an unknown group lands on ระบบ', () => {
+  test('a setting type the page does not know still renders (JSON); a new group has no page until it gets one', () => {
     const i = info()
     i.jsonSchema.properties.future = { type: 'object', properties: { thing: { title: 'สิ่งใหม่', description: 'ทดสอบ', type: 'object', additionalProperties: {}, 'x-scope': 'app', 'x-restart': 'live', 'x-risk': 'low', 'x-group': 'future' } } }
     i.defaults.future = { thing: { a: 1 } }
@@ -86,13 +96,20 @@ describe('every setting in the schema renders', () => {
     expect(widgetOf(s.leaf('future.thing'))).toBe('json')
     expect(field(s, 'future.thing')).toContain('<textarea')
     expect(groupsOf(i, s.leaves()).map((g: any) => g.id)).toContain('future')
-    expect(pageOfGroup('future')).toBe('system')
+    expect(pageOfGroup('future')).toBeUndefined()
+    expect(placed('future', [])).toBe(false)
   })
-  test('every group of the schema has a page, and the "ระบบ" page gets the rest', () => {
-    const groups = groupsOf(info(), leavesOf(info()))
-    const pages = ['bot', 'people', 'channels', 'access', 'system', 'director', 'workers']
-    for (const g of groups) expect(pages).toContain(pageOfGroup(g.id))
-    expect(groupsOnPage('system', groups)).toEqual(expect.arrayContaining(['security', 'system']))
+  test('every group with a field has a page in the menu, and that page really shows it', () => {
+    const withField = new Map<string, string[]>()
+    for (const l of leavesOf(info()) as any[]) if (!l.meta.internal) withField.set(l.group, [...(withField.get(l.group) ?? []), l.path])
+    expect(withField.size).toBeGreaterThan(0)
+    for (const [group, paths] of withField) expect([group, placed(group, paths)]).toEqual([group, true])
+  })
+  test('the address of a page that is gone opens the overview', () => {
+    const at = (hash: string) => { (globalThis as any).location = { hash }; return route() }
+    expect(at('#/system')).toBe('overview')
+    expect(at('#/bot')).toBe('bot')
+    delete (globalThis as any).location
   })
   test('a group card holds its fields; a disabled reason shows under the field', () => {
     const s = store()
@@ -100,7 +117,6 @@ describe('every setting in the schema renders', () => {
     for (const p of ['remote.enabled', 'remote.emails']) expect(out).toContain(`data-field-wrap="${p}"`)
     expect(out).toContain('แก้ตอนนี้ไม่ได้')
     expect(out).toContain('data-disabled=')
-    expect(frag(renderLocked(info().locked))).toContain(info().locked[0].reason)
   })
   test('a value the file holds that failed validation is shown on its field', () => {
     const s = store({ invalid: [{ path: 'triggers.custom', message: 'regex ไม่ถูกต้อง: ..' }] })
