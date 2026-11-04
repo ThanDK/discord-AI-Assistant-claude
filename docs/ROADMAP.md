@@ -33,6 +33,7 @@ The owner's `/code-review ultra` stays at 1.7 (v0.5 close), after 0.4 has pushed
 | 2.2 | `memory` repo | **Owner:** create a private repo + a fine-grained token for that repo only, entered through a local script. Guard allows `git push` only there; gitleaks in that repo |
 | 2.3 | Admin pages | Claude account, Director settings (new schema groups), MCP catalog, Workers |
 | 2.4 | Cost controls | C2/C3: caps, budgets, idle reset, after about a week of C1 data |
+| 2.5 | Adopt OpenClaw's ideas inside our stack ([research/openclaw.md](research/openclaw.md), owner: "หลักของเราคล้าย openclaw") | More chat apps through official channel plugins; scheduled jobs/reports; long-term memory in the `memory` repo; multi-agent routing (one session per worker); skills we write ourselves, never a marketplace. Not OpenClaw itself (subscription terms, skills supply chain) |
 
 ## Stage 3: director commands (v0.7)
 
