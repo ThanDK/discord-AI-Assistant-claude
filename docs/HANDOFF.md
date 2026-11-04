@@ -416,6 +416,7 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 | venv ไปอยู่ใน AppData แบบ MSIX | Python จาก Store | สร้างที่ `%USERPROFILE%\.venvs\...` |
 | classifier ปฏิเสธ `pip install` | นโยบาย auto mode | owner อนุญาตแล้ว ทำได้แค่ใน venv แยก **ห้ามเลี่ยง** |
 | `taskkill /T` ฆ่า tunnel | cloudflared เป็นลูกของแอป | เริ่มผ่านสคริปต์ที่จบเร็ว เพื่อให้ cloudflared ไม่ใช่ลูกของแอป |
+| owner เปิด `https://sonyae.tail90a0b5.ts.net/...` แล้วได้ "DNS address could not be found" (2026-11-04) | **Funnel ยังไม่เปิด** (ยังไม่มี secret แอปจึงไม่ยอมเปิด) จึงไม่มีอะไรฟังที่ 443 · DNS สาธารณะ (1.1.1.1) ตอบ `100.66.142.88` ซึ่งเป็น IP ใน tailnet · Brave ที่ใช้ Secure DNS อาจไม่ resolve IP ช่วง 100.64/10 (ยังไม่ได้ยืนยัน) | ตั้ง secret → ทดสอบที่ `http://localhost:7878` ก่อน → กด "เปิด Funnel" → ทดสอบจากมือถือโดยปิด Wi-Fi ที่หน้าแรก (ไม่ใช่ `/auth/discord/callback`, เพราะ callback ใช้ได้เฉพาะตอน Discord ส่งกลับมาพร้อม code+state) |
 | `icacls /T` กับ `(OI)(CI)` บนไฟล์ | — | ห้ามใช้กับไฟล์ ใช้กับโฟลเดอร์ `.local/` `logs/` เท่านั้น |
 
 ## 10. คำถามที่ยังไม่ได้ตรวจ (อย่าเดา ตรวจจากเอกสารทางการ)
