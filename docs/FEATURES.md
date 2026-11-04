@@ -1,7 +1,7 @@
 # FEATURES: ทำแล้ว / บางส่วน / ยังขาด (2026-11-04, HEAD `e608f44`)
 
 หน้านี้รวบรวมความสามารถทั้งหมดไว้ที่เดียว เทียบกับเป้าหมายใน [VISION.md](VISION.md) ลำดับงานที่ต้องทำดูได้ที่ [ROADMAP.md](ROADMAP.md) และ artifact สรุปอยู่ที่ https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy
-**รวม: ✅ 20 · 🟡 5 · ❌ 12** (autonomous run บน `claude/ankidun-v0.5`: 1.1 เสร็จ)
+**รวม: ✅ 21 · 🟡 5 · ❌ 11** (autonomous run บน `claude/ankidun-v0.5`: 1.1, 1.2 เสร็จ)
 
 ## Director (บอต)
 
@@ -13,7 +13,7 @@
 | ✅ | โหมดฟัง `/active` ปิดเองเมื่อสั่งหยุดตามแผน | R-5 (`df91f2d`) | กรณี crash: supervisor (1.1) เปิดแอปใหม่ แล้วแอปอ่าน `listen.json` ต่อ (ยังไม่ได้ทดสอบ crash ระหว่างที่ window เปิดอยู่) |
 | ✅ | อนุมัติเครื่องมือทาง DM; การจับคู่ต้องยืนยันก่อนได้สิทธิ์อนุมัติ | R-4 | — |
 | 🟡 | สลับ workspace (เช่น Blender) | มี pre-code และ schema แล้ว | W1/W2 |
-| ❌ | คลัง MCP แยกตาม workspace | — | ต้องมี R-8 (S3) ก่อน แล้วค่อยทำ W1/W2 |
+| ❌ | คลัง MCP แยกตาม workspace | R-8 + policy ต่อ workspace พร้อมแล้ว (1.2 `10b250e`: policy เพิ่มเครื่องมือ MCP ได้) | W1/W2 |
 | ❌ | push ความจำลง repo `memory` | — | ADR-003 · owner สร้าง repo และ token |
 | ❌ | สั่งงาน worker dev A/B แล้วรับผลและรูปกลับ | — | ADR-003 |
 | ❌ | คำสั่ง Director `/progress-record` `/progress-next` `/conflicts` | — | Stage 3 |
@@ -23,9 +23,9 @@
 
 | | ความสามารถ | สถานะ / หลักฐาน | ต่อไป |
 |---|---|---|---|
-| ✅ | guard แบบ allowlist ครอบคลุม path, shell, git/gh, WebFetch ไปช่วง private, รูปแบบ `files` และกฎ workspace | 126 เทสต์ (`e0fce5e`) | — |
+| ✅ | guard แบบ allowlist ครอบคลุม path, shell, git/gh, WebFetch ไปช่วง private, รูปแบบ `files` และกฎ workspace | 179 เทสต์ (`10b250e`) | — |
 | 🟡 | ให้คนนอกลองเจาะ guard แบบอิสระ | ยังไม่ได้ทำ เพราะ classifier หยุด agent ที่ใช้โจมตี | owner สั่ง `/code-review ultra` (1.7) |
-| ❌ | allowlist ของเครื่องมือ (R-8) และ `onFailure: block` (R-35) | — | S3 ต้องรีสตาร์ตบอต ให้ถาม owner ก่อน |
+| ✅ | allowlist ของเครื่องมือ (R-8), policy ของ guard ต่อ workspace, `disableAllHooks: false` | 1.2 `10b250e` (ตัวตรวจ 1 ตัวบน diff ของ guard: 5 ข้อ แก้ครบ) · R-35 `onFailure` ไม่มีในเอกสารทางการ จึงไม่ได้ใส่ | รีสตาร์ตบอต 1 ครั้งบน production + ตรวจ R-36 (ROADMAP production check list) |
 | ✅ | env ของบอตมาจาก allowlist; `env-check` ตรวจแบบเข้ม | R-2, OPS-1 | — |
 | ✅ | launcher เรียก PowerShell ด้วย path เต็ม | R-21 + ตรวจใน CI | — |
 | ✅ | audit log ของเครื่องมือที่บอตใช้ เก็บ 90 วัน | ADR-002 | — |
@@ -41,8 +41,8 @@
 | ✅ | ที่อยู่ Funnel คงที่ และทางนี้เข้าได้ด้วย Discord เท่านั้น | P3 · ปิด Cloudflare แล้ว | — |
 | ✅ | หน้าตั้งค่าสร้างจาก schema: setting ทั้งหมด 46 ตัว | S1/S2 + devlog | — |
 | ✅ | แถบบันทึก, 409 เมื่อแก้ชนกัน, 428 ยืนยันค่าเสี่ยง, ค่าวิกฤตแก้ได้เฉพาะบนคอมนี้ | FRONTEND-1 แก้แล้ว (`3f7ea79`) | — |
-| 🟡 | การ์ดสิทธิ์และ hooks ยังไม่อยู่ใน store (ค่าที่ยังไม่บันทึกหายได้) | FRONTEND-2 | S3 |
-| 🟡 | อ่านค่าตั้งผ่านทางเดียว | SETTINGS-1 | S3 |
+| 🟡 | การ์ดสิทธิ์และ hooks ยังไม่อยู่ใน store (ค่าที่ยังไม่บันทึกหายได้) | FRONTEND-2 | ไม่ได้ทำใน 1.2 (ดู ROADMAP decisions) · จัดลำดับใน audit 1.6 |
+| 🟡 | อ่านค่าตั้งผ่านทางเดียว | SETTINGS-1 (SETTINGS-2 แก้แล้วใน 1.2) | จัดลำดับใน audit 1.6 |
 | ✅ | โปรไฟล์บอตตาม Discord (รีเฟรช 10 นาที, ใช้โปรไฟล์ของเซิร์ฟเวอร์ก่อน) | `8dba90e` | — |
 | ❌ | หน้าสำหรับ Director: activity, บัญชี Claude, ตั้งค่า Director, คลัง MCP, workers | — | Stage 2 |
 | ❌ | dashboard การใช้งาน | — | C1 |
