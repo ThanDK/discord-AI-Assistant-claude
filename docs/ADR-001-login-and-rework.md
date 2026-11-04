@@ -1,6 +1,6 @@
 # ADR-001: Login ด้วย Discord จริง + rework แอปตั้งค่า
 
-- สถานะ: **เสนอ รอ owner ตัดสินใจ** (2026-11-04)
+- สถานะ: **อนุมัติทางเลือก A** (owner, 2026-11-04) · P1 Login with Discord เสร็จแล้ว (commit 39a371a) รอ owner ตั้ง Client Secret + ลงทะเบียน redirect · P2-P4 ยังไม่เริ่ม
 - ผู้ขอ: owner ("ไม่ควรมานั่งก๊อบไอดีใส่ ล็อกอินด้วย discord จริงๆ", "rework app setting web")
 
 ## ปัญหา

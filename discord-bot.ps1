@@ -347,6 +347,13 @@ function Start-SettingsApp {
   if (Test-SettingsApp) { return }
   Update-SessionPath
   $bun = (Get-Command bun -ErrorAction Stop).Source
+  # The app depends on pinned packages (package.json + bun.lock); a fresh clone installs exactly
+  # the locked versions, never newer ones.
+  $appDir = Split-Path $SettingsServer
+  if (-not (Test-Path (Join-Path $appDir 'node_modules'))) {
+    Push-Location $appDir
+    try { & $bun install --frozen-lockfile | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'bun install --frozen-lockfile failed' } } finally { Pop-Location }
+  }
   # Full path in the command line keeps it distinguishable from the plugin's own `bun server.ts`.
   Start-Process -FilePath $bun -ArgumentList ('"' + $SettingsServer + '"') -WorkingDirectory (Split-Path $SettingsServer) -WindowStyle Hidden | Out-Null
   # Up to 30 s: right after Windows sign-in (cold disk, antivirus scanning bun) 5 s was not enough
