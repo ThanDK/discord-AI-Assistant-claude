@@ -21,6 +21,7 @@ import { runMigrations } from './lib/settings/migrations'
 import { createWorkspace, listWorkspaces, preflight, readClaudeMd, removeWorkspace, renameWorkspace, writeClaudeMd } from './lib/workspaces'
 import { botctlStatus, manual, recoverJournal, requestMove, requestSwitch, resolveInterrupted } from './lib/botctl'
 import { usageReport } from './lib/usage'
+import { memoryStatus, reconcileMemory, setupMemory } from './lib/memory'
 import { cutoffText } from './lib/settings/cutoff'
 import { broadRules } from './lib/rules'
 import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from './lib/settings/service'
@@ -72,6 +73,8 @@ syncOwners()
 applyTriggers()
 // A switch or move this app was in the middle of when it stopped waits for an owner (never resumed).
 recoverJournal()
+// A memory clone set up for another repository than the setting now names is no longer trusted.
+reconcileMemory()
 // The running bot read the old file when it started; it only gets the new hooks/rules on restart.
 if (JSON.stringify(readBotSettings()) !== settingsBefore) writeJson(join(LOCAL_DIR, 'restart.json'), { changedAt: Date.now() })
 
@@ -293,6 +296,7 @@ async function afterChange(applied: Applied[], actor = 'system'): Promise<Effect
   if (changed('triggers')) applyTriggers()
   // The guard reads the allowed subagent models from the policy on every call: live.
   if (changed('bot.model')) writeGuardPolicy()
+  if (changed('director.memoryRepo')) reconcileMemory()
   if (changed('logs.auditRetentionDays')) pruneAudit()
   if (['logs.debug', 'logs.debugHours', 'logs.devlogMaxMb', 'logs.devlogRetentionDays'].some(changed)) syncDebug('change', actor)
   if (changed('logs.devlogRetentionDays')) pruneDevlog()
@@ -1153,6 +1157,14 @@ api('GET', 'botctl', () => json(botctlStatus()))
 
 // ---- usage (C1, ROADMAP 1.5): counts per day from the bot's session files and the audit log ----
 api('GET', 'usage', async ({ ctx }) => json(await usageReport(ctx.url.searchParams.get('days'))))
+
+// ---- the memory repository (ROADMAP 2.2, ADR-003): the director's clone in the workspace in use ----
+api('GET', 'memory', () => json(memoryStatus()))
+api('POST', 'memory/setup', async ({ log }) => {
+  const s = await setupMemory()
+  log('เตรียม repo memory', `${s.repo} → ${s.dir}`)
+  return json({ ok: true, ...s })
+})
 api('POST', 'botctl/resolve', async ({ body, actor, log }) => {
   need(body, { action: z.enum(['continue', 'rollback', 'dismiss']) })
   const op = await resolveInterrupted(body.action, actor)

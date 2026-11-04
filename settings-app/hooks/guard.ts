@@ -6,7 +6,9 @@
 //   shell  - only commands matching the Bash/PowerShell rules the owner set in the settings
 //            app, one plain command (no quotes, operators, sub-expressions or variables);
 //            git and gh only inside bot/repos/<project>; git only with the subcommands and
-//            options listed in GIT_OPTIONS, gh never on another repository or the browser
+//            options listed in GIT_OPTIONS, gh only with the subcommands in GH_READ, never on
+//            another repository or the browser; git add/commit/push and the gh Issue commands
+//            that write only in the memory repository's clone (ROADMAP 2.2)
 //   reply  - no login links, keys or tokens in the text; attachments only from bot/ or inbox
 //   web    - WebFetch only to public http(s) hosts, never this PC, the LAN or the tailnet
 //   other  - only the tools listed here (R-8): a new built-in, a renamed one or an MCP tool the
@@ -18,7 +20,8 @@
 // the log folder and the MCP tools allowed for that workspace; a policy that is named but
 // missing or wrong blocks every tool. Without it (a bot started before S3)
 // the guard reads bot.config.json next to its own folder, as before.
-import { appendFileSync, existsSync, readFileSync, realpathSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { appendFileSync, existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -113,7 +116,19 @@ const GIT_OPTIONS: Record<string, Record<string, Kind>> = {
     '--write-tree': 'flag', '--name-only': 'flag', '--messages': 'flag', '--no-messages': 'flag',
     '--allow-unrelated-histories': 'flag', '--merge-base': 'rev', '-z': 'flag', '--quiet': 'flag',
   },
+  // In the memory clone only (MEMORY_GIT, checkGit): files under notes/, a message of one word
+  // (no quotes reach here), and a push of the current branch to the clone's own remote.
+  add: { '--': 'flag' },
+  commit: { '-m': 'text', '--message': 'text' },
+  push: {},
 }
+const MEMORY_GIT = new Set(['add', 'commit', 'push'])
+// gh subcommands as "<command> <subcommand>". Under repos/: the read commands the coordinator's
+// ask rules name. In the memory clone: the Issue commands the director needs (ADR-003). Every other
+// gh command is refused everywhere: `gh auth token` prints the token, `gh api` reaches anything the
+// token can, `gh issue transfer` moves an Issue out of the repository.
+const GH_READ = new Set(['pr list', 'pr view', 'pr diff', 'issue list', 'issue view', 'repo view'])
+const GH_MEMORY = new Set(['issue list', 'issue view', 'issue create', 'issue comment', 'issue edit', 'issue close', 'issue reopen'])
 const SECRET_TEXT = /auth\/link\?t=|\b[0-9a-f]{48}\b|[MNO][A-Za-z0-9_-]{23,28}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}|DISCORD_BOT_TOKEN/i
 // Tools that touch nothing on this PC beyond what the plugin and Claude Code already confine.
 // The rest of Claude Code's own bookkeeping: loading deferred tool schemas, the task list, and
@@ -131,7 +146,7 @@ const overlaps = (a: string, b: string) => a === b || a.startsWith(b + '/') || b
 
 // models: the subagent models the bot may ask for (the configured bot model and cheaper ones,
 // written by the app from bot settings; audit v0.5.0 security-4). Missing = none.
-type Policy = { home: string; logs: string; tools: string[]; models: string[] }
+type Policy = { home: string; logs: string; tools: string[]; models: string[]; memory: string | null }
 const SUBAGENT_MODELS = /^(haiku|sonnet|opus|fable)$/
 const AGENT_KEYS = new Set(['description', 'prompt', 'subagent_type', 'model', 'run_in_background'])
 const BUILTIN_AGENTS = new Set(['general-purpose', 'Explore', 'Plan'])
@@ -146,7 +161,8 @@ function readPolicy(file: string): Policy {
   try { p = readJsonFile(file) } catch { block(`guard policy ${file} is missing or not JSON`) }
   if (p?.v !== 1 || !fullPath(p.home) || !fullPath(p.logs) || !Array.isArray(p.tools) || p.tools.length > 200
     || !p.tools.every((t: unknown) => typeof t === 'string' && /^mcp__[A-Za-z0-9_-]{1,120}$/.test(t) && !t.startsWith('mcp__plugin_discord_'))
-    || (p.models !== undefined && (!Array.isArray(p.models) || p.models.length > 4 || !p.models.every((m: unknown) => typeof m === 'string' && SUBAGENT_MODELS.test(m))))) {
+    || (p.models !== undefined && (!Array.isArray(p.models) || p.models.length > 4 || !p.models.every((m: unknown) => typeof m === 'string' && SUBAGENT_MODELS.test(m))))
+    || (p.memory !== undefined && !(p.memory && typeof p.memory === 'object' && Object.keys(p.memory).length === 1 && typeof p.memory.config === 'string' && /^[0-9a-f]{64}$/.test(p.memory.config)))) {
     block(`guard policy ${file} is not valid`)
   }
   // The bot's home may not be, sit inside or contain: a drive root, the profile root, ~/.claude,
@@ -166,7 +182,23 @@ function readPolicy(file: string): Policy {
   // to a missing one would fail silently).
   const logs = slash(realOf(p.logs))
   if (basename(logs) !== 'logs' || !existsSync(p.logs) || overlaps(logs, home)) block(`guard policy ${file}: logs must be an existing logs folder outside the bot's home`)
-  return { home: p.home, logs: p.logs, tools: p.tools, models: p.models ?? [] }
+  return { home: p.home, logs: p.logs, tools: p.tools, models: p.models ?? [], memory: p.memory?.config ?? null }
+}
+
+// ROADMAP 2.2: the memory repository's clone, <home>/repos/memory, is where git add/commit/push
+// and the gh Issue commands that write may run. Only while the folder is that clone exactly: a
+// real .git folder (not a file pointing elsewhere, not a link) whose config still has the hash the
+// app recorded when it set the clone up (lib/memory.ts), so its remote, credential helper and
+// hooks are the app's.
+function inMemoryClone(cwd: string, bot: string, config: string | null): boolean {
+  if (!config || cwd !== bot + '/repos/memory') return false
+  try {
+    const g = lstatSync(join(cwd, '.git'))
+    if (g.isSymbolicLink() || !g.isDirectory()) return false
+    return createHash('sha256').update(readFileSync(join(cwd, '.git', 'config'))).digest('hex') === config
+  } catch {
+    return false
+  }
 }
 // WebFetch may only reach the public web: not this PC, the LAN, the tailnet or file:// (the
 // settings app, local services and files would all be one approved fetch away). The WHATWG URL
@@ -295,7 +327,7 @@ try {
     case 'PowerShell': {
       let perms: any = {}
       try { perms = readJsonFile(join(BOT, '.claude', 'settings.json')).permissions ?? {} } catch {}
-      checkShell(tool, String(args.command ?? ''), canonical(cwd, cwd), BOT, [...(perms.allow ?? []), ...(perms.ask ?? [])])
+      checkShell(tool, String(args.command ?? ''), canonical(cwd, cwd), BOT, [...(perms.allow ?? []), ...(perms.ask ?? [])], policy?.memory ?? null)
       break
     }
     case 'mcp__plugin_discord_discord__reply':
@@ -363,7 +395,7 @@ function ruleWords(rules: string[], tool: string): string[][] {
   return out
 }
 
-function checkShell(tool: string, cmd: string, cwd: string, bot: string, rules: string[]): void {
+function checkShell(tool: string, cmd: string, cwd: string, bot: string, rules: string[], memory: string | null): void {
   // No quoting, escaping or grouping at all: bash and PowerShell would turn `--"output"`,
   // `--outp\ut` or `(gc file)` into something else than the words checked below.
   if (/[;&|<>`\r\n(){}$"'\\]/.test(cmd)) block('quotes, backslashes, operators, sub-expressions and variables are not allowed: run one plain command')
@@ -387,8 +419,9 @@ function checkShell(tool: string, cmd: string, cwd: string, bot: string, rules: 
     // the panel's code and uncommitted changes, and gh would act with the owner's GitHub login.
     if (!cwd.startsWith(bot + '/repos/')) block(`${w[0]} only runs inside bot/repos/<project>`)
   }
-  if (w[0] === 'git') checkGit(w.slice(1))
-  if (w[0] === 'gh') checkGh(w.slice(1))
+  const inMemory = inMemoryClone(cwd, bot, memory)
+  if (w[0] === 'git') checkGit(w.slice(1), inMemory)
+  if (w[0] === 'gh') checkGh(w.slice(1), inMemory)
 }
 
 function checkArg(a: string): void {
@@ -397,11 +430,17 @@ function checkArg(a: string): void {
   if (/::|^[a-z]+:\/\/|@/i.test(a)) block(`URLs and remote addresses are not allowed: ${a}`)
 }
 
-function checkGit(args: string[]): void {
+function checkGit(args: string[], inMemory: boolean): void {
   const sub = args[0] ?? ''
   // Options before the subcommand (-c core.pager=..., -C <dir>) reconfigure git itself.
   if (sub.startsWith('-')) block('git options before the subcommand are not allowed')
   if (!Object.hasOwn(GIT_OPTIONS, sub)) block(`git ${sub} is not a subcommand the guard can check`)
+  if (MEMORY_GIT.has(sub)) {
+    if (!inMemory) block(`git ${sub} only runs in the memory repository's clone (repos/memory, set up in the settings app)`)
+    if (sub === 'push' && args.length > 1) block('git push takes nothing: it pushes the current branch to the memory repository')
+    if (sub === 'commit' && !args.slice(1).some(a => /^(-m|--message)/.test(a))) block('git commit needs -m <one word>')
+    if (sub === 'add') for (const a of args.slice(1)) if (a !== '--' && !a.startsWith('notes/')) block(`git add only takes files under notes/: ${a}`)
+  }
   const opts = GIT_OPTIONS[sub]
   for (const a of args.slice(1)) {
     if (!a.startsWith('-')) {
@@ -447,7 +486,14 @@ function gitOption(sub: string, opts: Record<string, Kind>, a: string): [string,
   return [name, eq < 0 ? undefined : a.slice(eq + 1)]
 }
 
-function checkGh(args: string[]): void {
+function checkGh(args: string[], inMemory: boolean): void {
+  const cmd = args.slice(0, 2).join(' ')
+  const allowed = inMemory ? GH_MEMORY : GH_READ
+  if (args.length < 2 || args[0].startsWith('-') || args[1].startsWith('-') || !allowed.has(cmd)) {
+    block(`gh ${cmd} is not allowed ${inMemory ? 'in the memory clone' : 'here'} (allowed: ${[...allowed].join(', ')})`)
+  }
+  // A bare name after `gh repo view` means <the login's own account>/<name> (audit v0.5.0 security-3).
+  if (cmd === 'repo view' && args.slice(2).some(a => !a.startsWith('-'))) block('gh repo view only shows the repository of the current folder')
   // OWNER/REPO arguments or -R would reach any repository the owner's GitHub account can see.
   // --web/-w would open the owner's logged-in browser.
   const refuse = (a: string) => block(`gh can only act on the repository of the current folder: ${a}`)

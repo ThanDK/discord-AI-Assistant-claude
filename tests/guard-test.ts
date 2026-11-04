@@ -1,7 +1,8 @@
 // Feeds tool calls to hooks/guard.ts the way Claude Code does and checks which are blocked.
 // Usage: bun tests/guard-test.ts   (reads the real bot settings; writes only throwaway policy
 // files in a temp folder)
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -36,6 +37,30 @@ const P_OTHER = policyFile('other', policy({ home: OTHER }))
 // A policy file kept inside the home it describes (the bot could rewrite its own policy).
 const P_INSIDE = join(OTHER, 'guard.json')
 writeFileSync(P_INSIDE, JSON.stringify(policy({ home: OTHER })))
+
+// ROADMAP 2.2: a home with the memory repository's clone (repos/memory, a real .git folder), rules
+// of its own that list the memory commands (the production bot's rules do not: the owner adds
+// them), a project repo next to it, and policies with the right, a stale or no config hash.
+const MEMHOME = join(BOT, 'data', `guard-test-mem-${process.pid}`)
+const MEM = join(MEMHOME, 'repos', 'memory')
+const PROJ = join(MEMHOME, 'repos', 'game')
+const GITFILE = join(BOT, 'data', `guard-test-gitfile-${process.pid}`)
+const MEM_RULES = { permissions: { allow: ['Bash(git push)', 'Bash(git push:*)', 'Bash(git add:*)', 'Bash(git commit:*)', 'Bash(gh issue:*)', 'Bash(gh pr:*)', 'Bash(gh repo:*)', 'Bash(gh auth:*)', 'Bash(gh api:*)'] } }
+for (const home of [MEMHOME, GITFILE]) {
+  mkdirSync(join(home, '.claude'), { recursive: true })
+  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify(MEM_RULES))
+}
+mkdirSync(join(MEM, '.git'), { recursive: true })
+writeFileSync(join(MEM, '.git', 'config'), '[remote "origin"]\n\turl = https://github.com/ThanDK/memory.git\n')
+// A .git file points the repository anywhere (gitdir:), so it never counts as the clone.
+mkdirSync(join(GITFILE, 'repos', 'memory'), { recursive: true })
+writeFileSync(join(GITFILE, 'repos', 'memory', '.git'), 'gitdir: C:/elsewhere/.git\n')
+const MEMHASH = createHash('sha256').update(readFileSync(join(MEM, '.git', 'config'))).digest('hex')
+const P_MEM = policyFile('memory', policy({ home: MEMHOME, memory: { config: MEMHASH } }))
+const P_MEM_STALE = policyFile('memory-stale', policy({ home: MEMHOME, memory: { config: '0'.repeat(64) } }))
+const P_MEM_NONE = policyFile('memory-none', policy({ home: MEMHOME }))
+const P_GITFILE = policyFile('gitfile', policy({ home: GITFILE, memory: { config: MEMHASH } }))
+const sh = (command: string) => ({ command })
 
 const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string?, string[]?, Record<string, string | null>?][] = [
   // files
@@ -271,6 +296,43 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['Agent, background false', 'Agent', { prompt: 'x', run_in_background: false }, 'allow'],
   ['policy models not a list', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels', policy({ models: 'opus' }))],
   ['policy models unknown name', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels2', policy({ models: ['gpt'] }))],
+  // ROADMAP 2.2: writes only in the memory repository's clone; gh by subcommand everywhere
+  ['memory: git push', 'Bash', sh('git push'), 'allow', MEM, P_MEM],
+  ['memory: git push origin main', 'Bash', sh('git push origin main'), 'block', MEM, P_MEM],
+  ['memory: git push --force', 'Bash', sh('git push --force'), 'block', MEM, P_MEM],
+  ['memory: git add notes', 'Bash', sh('git add notes/2026-11-05.md'), 'allow', MEM, P_MEM],
+  ['memory: git add .github', 'Bash', sh('git add .github/workflows/x.yml'), 'block', MEM, P_MEM],
+  ['memory: git add .', 'Bash', sh('git add .'), 'block', MEM, P_MEM],
+  ['memory: git add -A', 'Bash', sh('git add -A'), 'block', MEM, P_MEM],
+  ['memory: git commit -m', 'Bash', sh('git commit -m daily-notes'), 'allow', MEM, P_MEM],
+  ['memory: git commit no message', 'Bash', sh('git commit'), 'block', MEM, P_MEM],
+  ['memory: git commit --amend', 'Bash', sh('git commit --amend -m x'), 'block', MEM, P_MEM],
+  ['memory: git commit -a', 'Bash', sh('git commit -a -m x'), 'block', MEM, P_MEM],
+  ['memory: gh issue create', 'Bash', sh('gh issue create --title Render-the-boss --body-file task-12.md --label task --label worker:a --label status:todo'), 'allow', MEM, P_MEM],
+  ['memory: gh issue comment', 'Bash', sh('gh issue comment 12 --body-file reply.md'), 'allow', MEM, P_MEM],
+  ['memory: gh issue edit labels', 'Bash', sh('gh issue edit 12 --add-label status:doing --remove-label status:todo'), 'allow', MEM, P_MEM],
+  ['memory: gh issue close', 'Bash', sh('gh issue close 12'), 'allow', MEM, P_MEM],
+  ['memory: gh issue transfer', 'Bash', sh('gh issue transfer 12 other'), 'block', MEM, P_MEM],
+  ['memory: gh issue delete', 'Bash', sh('gh issue delete 12'), 'block', MEM, P_MEM],
+  ['memory: gh auth token', 'Bash', sh('gh auth token'), 'block', MEM, P_MEM],
+  ['memory: gh api', 'Bash', sh('gh api user'), 'block', MEM, P_MEM],
+  ['memory: gh pr list', 'Bash', sh('gh pr list'), 'block', MEM, P_MEM],
+  ['memory: gh issue -R', 'Bash', sh('gh issue list -R ThanDK/other'), 'block', MEM, P_MEM],
+  ['memory: stale config hash', 'Bash', sh('git push'), 'block', MEM, P_MEM_STALE],
+  ['memory: not set up', 'Bash', sh('git push'), 'block', MEM, P_MEM_NONE],
+  ['memory: no policy', 'Bash', sh('git push'), 'block', MEM],
+  ['memory: .git is a file', 'Bash', sh('git push'), 'block', join(GITFILE, 'repos', 'memory'), P_GITFILE],
+  ['memory: a subfolder', 'Bash', sh('git push'), 'block', join(MEM, 'notes'), P_MEM],
+  ['project: git push', 'Bash', sh('git push'), 'block', PROJ, P_MEM],
+  ['project: git commit', 'Bash', sh('git commit -m x'), 'block', PROJ, P_MEM],
+  ['project: gh issue create', 'Bash', sh('gh issue create --title x --body-file y.md'), 'block', PROJ, P_MEM],
+  ['project: gh pr view', 'Bash', sh('gh pr view 12'), 'allow', PROJ, P_MEM],
+  ['project: gh repo view', 'Bash', sh('gh repo view'), 'allow', PROJ, P_MEM],
+  ['project: gh repo view a name', 'Bash', sh('gh repo view secret-repo'), 'block', PROJ, P_MEM],
+  ['project: gh auth token', 'Bash', sh('gh auth token'), 'block', PROJ, P_MEM],
+  ['project: gh flag first', 'Bash', sh('gh --version'), 'block', PROJ, P_MEM],
+  ['policy memory not a hash', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmem', policy({ memory: { config: 'x' } }))],
+  ['policy memory extra key', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmem2', policy({ memory: { config: MEMHASH, dir: 'C:/x' } }))],
 ]
 
 let pass = 0
@@ -286,6 +348,6 @@ for (const [name, tool, tool_input, want, cwd = BOT, argv = [], envOver = {}] of
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(28)} ${got}${ok ? '' : `  (want ${want}) ${p.stderr.toString().trim().slice(0, 160)}`}`)
 }
 rmSync(TMP, { recursive: true, force: true })
-rmSync(OTHER, { recursive: true, force: true })
+for (const d of [OTHER, MEMHOME, GITFILE]) rmSync(d, { recursive: true, force: true })
 console.log(`pass: ${pass} / ${cases.length}`)
 process.exit(pass === cases.length ? 0 : 1)

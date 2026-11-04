@@ -86,6 +86,8 @@ test('defaults are exactly the values the app used before settings existed', () 
     // off, closing by itself after 4 hours, kept 14 days, at most 20 MB a day.
     logs: { auditRetentionDays: 90, debug: false, debugHours: 4, devlogRetentionDays: 14, devlogMaxMb: 20 },
     workspace: { profiles: {}, active: 'coordinator' },
+    // ADR-003 (ROADMAP 2.2): the repository the owners decided on.
+    director: { memoryRepo: 'ThanDK/memory' },
   })
 })
 

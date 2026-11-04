@@ -7,10 +7,12 @@
 // and the MCP tools allowed in that workspace on top of the guard's own list (none until W2 adds
 // per-workspace MCP servers). The attachment inbox is always the plugin's own. `models`: the
 // subagent models the bot may ask for, the configured bot model and cheaper ones (audit v0.5.0
-// security-4); a subagent without a model uses the session's own.
-export type GuardPolicy = { v: 1; home: string; logs: string; tools: string[]; models: string[] }
-export function guardPolicy(home: string, logs: string, tools: string[] = [], models: string[] = []): GuardPolicy {
-  return { v: 1, home, logs, tools: [...new Set(tools)].sort(), models: [...new Set(models)].sort() }
+// security-4); a subagent without a model uses the session's own. `memory` (ROADMAP 2.2, only once
+// the app has set up the clone): the hash of <home>/repos/memory/.git/config as the app wrote it;
+// the guard runs git push and gh issue there only while the file still has that hash.
+export type GuardPolicy = { v: 1; home: string; logs: string; tools: string[]; models: string[]; memory?: { config: string } }
+export function guardPolicy(home: string, logs: string, tools: string[] = [], models: string[] = [], memory?: { config: string }): GuardPolicy {
+  return { v: 1, home, logs, tools: [...new Set(tools)].sort(), models: [...new Set(models)].sort(), ...(memory ? { memory } : {}) }
 }
 
 // Cheapest first, by the relative API price per token (settings schema bot.ts).

@@ -12,6 +12,7 @@ import { Security } from './security'
 import { System } from './system'
 import { Workspace } from './workspace'
 import { Logs } from './logs'
+import { Director } from './director'
 
 // Ordered as the page shows them.
 export const GROUPS = [
@@ -26,6 +27,7 @@ export const GROUPS = [
   { id: 'system', title: 'ระบบ', description: 'เวลารอและการจำค่าของแอป' },
   { id: 'devlog', title: 'บันทึกของแอป (devlog)', description: 'log ของแอปตั้งค่าเอง ใช้หาสาเหตุเมื่อแอปดับหรือทำงานผิด · ดูได้ที่หน้า บันทึก → devlog ของแอป' },
   { id: 'workspace', title: 'Workspace', description: 'โฟลเดอร์ที่ session หลักของบอตทำงาน' },
+  { id: 'director', title: 'Director', description: 'repo memory ที่เป็นคิวงานของ worker และที่เก็บรายงาน (ADR-003)' },
 ] as const
 
 export const Root = z.looseObject({
@@ -40,9 +42,10 @@ export const Root = z.looseObject({
   system: System,
   logs: Logs,
   workspace: Workspace,
+  director: Director,
 })
 
 export type Settings = z.output<typeof Root>
 
 export { LOCKED } from './locked'
-export { Bot, Access, Delivery, Triggers, Listen, Notify, Remote, Security, System, Logs, Workspace }
+export { Bot, Access, Delivery, Triggers, Listen, Notify, Remote, Security, System, Logs, Workspace, Director }

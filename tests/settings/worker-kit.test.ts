@@ -56,3 +56,26 @@ describe('worker kit: director-inbox', () => {
     expect(allowedTools(undefined)).toEqual([])
   })
 })
+
+// ROADMAP 2.2: the memory repository's template (worker-kit/memory-repo), copied by the owner.
+// Its secret scan must not drift from the control panel's own supply-chain pins.
+describe('memory repository template: scan workflow', () => {
+  const ROOT = join(import.meta.dir, '..', '..')
+  const wf = Bun.YAML.parse(readFileSync(join(ROOT, 'worker-kit', 'memory-repo', '.github', 'workflows', 'scan.yml'), 'utf8')) as any
+  const steps: any[] = wf.jobs.scan.steps
+
+  test('every action is pinned to a full commit SHA, and the token is read-only', () => {
+    const uses = steps.filter(s => s.uses).map(s => String(s.uses))
+    expect(uses.length).toBeGreaterThan(0)
+    for (const u of uses) expect(u).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/)
+    expect(wf.permissions).toEqual({ contents: 'read' })
+  })
+
+  test('gitleaks: the version and SHA-256 of toolchain.json, checked before it runs', () => {
+    const tc = JSON.parse(readFileSync(join(ROOT, 'toolchain.json'), 'utf8')).scanners.gitleaks
+    const step = steps.find(s => s.env?.GITLEAKS_VERSION)
+    expect(step.env.GITLEAKS_VERSION).toBe(tc.version)
+    expect(step.env.GITLEAKS_SHA256).toBe(tc.assets['linux-x64'].sha256)
+    expect(String(step.run)).toContain('sha256sum -c -')
+  })
+})

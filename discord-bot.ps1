@@ -29,7 +29,7 @@
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check')]
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check')]
   [string]$Command = 'status',
   # stop: no offline notice (the settings app's workspace switch, lib/botctl.ts).
   [switch]$Quiet,
@@ -80,6 +80,9 @@ $LaunchJson = Join-Path $Root '.local\launch.json'
 $ProjectsDir = $(if ($Safe) { Join-Path $Root 'claude-projects' } else { Join-Path $env:USERPROFILE '.claude\projects' })
 # The Discord application id (W2: this script no longer writes bot.config.json, which the app owns).
 $DiscordAppFile = Join-Path $Root '.local\discord-app.json'
+# ROADMAP 2.2 (ADR-003): the director's fine-grained token for the memory repository (memory-token).
+$MemoryTokenFile = Join-Path $Root '.local\memory-token'
+$MemoryTokenRule = '^github_pat_[A-Za-z0-9_]{20,255}\z'
 
 # True when no part of the path is a junction or symbolic link (a home must really be where it
 # says; settings-app/lib/store.ts compares the real path for the same reason).
@@ -197,7 +200,8 @@ function Get-CleanEnv {
   $vars
 }
 
-function New-CleanStartInfo([string]$Exe, [string]$Arguments, [string]$Dir) {
+# $Extra: variables for this one process on top of the clean set (the bot's GH_TOKEN).
+function New-CleanStartInfo([string]$Exe, [string]$Arguments, [string]$Dir, [hashtable]$Extra = @{}) {
   $psi = New-Object System.Diagnostics.ProcessStartInfo $Exe, $Arguments
   $psi.UseShellExecute = $false
   if ($Dir) { $psi.WorkingDirectory = $Dir }
@@ -205,6 +209,7 @@ function New-CleanStartInfo([string]$Exe, [string]$Arguments, [string]$Dir) {
   $psi.Environment.Clear()
   $vars = Get-CleanEnv
   foreach ($k in $vars.Keys) { $psi.Environment[$k] = $vars[$k] }
+  foreach ($k in $Extra.Keys) { $psi.Environment[$k] = $Extra[$k] }
   $psi
 }
 
@@ -231,7 +236,7 @@ function Invoke-Clean([string]$Exe, [string]$Arguments, [string]$Dir = '') {
 # ReadToEnd below would wait for as long as the program runs (seen 2026-11-04: the deploy hung).
 # Started this way (ShellExecute) nothing of ours is inherited. cmd.exe adds PROMPT to what the
 # program gets; env-check probes both ways. Returns the PID of the program, or of that cmd.exe.
-function Start-Clean([string]$Exe, [string[]]$ArgumentList, [string]$Dir, [string]$WindowStyle = 'Normal', [string]$StdOut = '', [string]$StdErr = '') {
+function Start-Clean([string]$Exe, [string[]]$ArgumentList, [string]$Dir, [string]$WindowStyle = 'Normal', [string]$StdOut = '', [string]$StdErr = '', [hashtable]$Extra = @{}) {
   if ($StdOut) {
     # cmd expands %VAR% even inside quotes, and a quote would end the path early.
     foreach ($s in @($Exe, $StdOut, $StdErr) + @($ArgumentList)) { if ("$s".Contains('%')) { throw "Start-Clean: % in '$s'" } }
@@ -246,7 +251,7 @@ function Start-Clean([string]$Exe, [string[]]$ArgumentList, [string]$Dir, [strin
     'if (@($s.args).Count) { $a.ArgumentList = [string[]]@($s.args) }; ' +
     'Remove-Item Env:PSExecutionPolicyPreference, Env:PSModulePath -ErrorAction SilentlyContinue; (Start-Process @a).Id'
   $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($inner))
-  $psi = New-CleanStartInfo $ps "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc" $Dir
+  $psi = New-CleanStartInfo $ps "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc" $Dir $Extra
   $psi.Environment['CLEAN_LAUNCH'] = ConvertTo-Json -Compress -InputObject @{ exe = $Exe; args = @($ArgumentList); dir = $Dir; style = $WindowStyle }
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $true
@@ -335,11 +340,48 @@ function Save-ClientId([string]$Id) {
   else { [IO.File]::Move($tmp, $DiscordAppFile) }
 }
 
-function Protect-EnvFile {
-  # server.ts chmods .env to 0600, which is a no-op on Windows; restrict the ACL to the current user.
+function Protect-EnvFile { Protect-File $EnvFile }
+# server.ts chmods .env to 0600, which is a no-op on Windows; restrict the ACL to the current user.
+function Protect-File([string]$File) {
   $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-  $null = & icacls.exe $EnvFile /inheritance:r /grant:r "*${sid}:(F)"
-  if ($LASTEXITCODE -ne 0) { throw "icacls failed to lock down $EnvFile" }
+  $null = & icacls.exe $File /inheritance:r /grant:r "*${sid}:(F)"
+  if ($LASTEXITCODE -ne 0) { throw "icacls failed to lock down $File" }
+}
+
+# ROADMAP 2.2 (ADR-003 "Design" 4): the director's fine-grained token for the memory repository,
+# typed once on this PC (setup-memory-token.cmd). GitHub must accept it for that repository before
+# it is saved; the file is readable only by this Windows account and never printed.
+function Get-MemoryToken {
+  if (-not (Test-Path -LiteralPath $MemoryTokenFile)) { return $null }
+  $t = ([IO.File]::ReadAllText($MemoryTokenFile)).Trim()
+  if ($t -cmatch $MemoryTokenRule) { return $t }
+  Write-Warning "$MemoryTokenFile does not hold a fine-grained token: the bot starts without one"
+  $null
+}
+function Set-MemoryToken {
+  $repo = "$($Config.director.memoryRepo)"
+  if (-not $repo) { $repo = 'ThanDK/memory' }
+  if ($repo -cnotmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}\z') { throw "bot.config.json: director.memoryRepo '$repo' is not owner/name" }
+  Write-Host "Token for ${repo}: a fine-grained token for that repository only, with Contents and Issues set to read and write."
+  while ($true) {
+    $secure = Read-Host 'Paste the token (input is hidden)' -AsSecureString
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { $token = ([Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)).Trim() }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+    if ($token -cnotmatch $MemoryTokenRule) { Write-Host 'That is not a fine-grained token (github_pat_...). Try again.' -ForegroundColor Yellow; continue }
+    try {
+      $null = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo" -Headers @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'discord-ai-assistant-setup' }
+      break
+    } catch {
+      Write-Host "GitHub refused that token for $repo (HTTP $(Get-HttpStatus $_)). Check that it was made for this repository." -ForegroundColor Red
+    }
+  }
+  [void][IO.Directory]::CreateDirectory((Split-Path $MemoryTokenFile))
+  # LF and no BOM, like .env: lib/memory.ts and Get-MemoryToken trim it.
+  [IO.File]::WriteAllText($MemoryTokenFile, "$token`n", (New-Object Text.UTF8Encoding $false))
+  Protect-File $MemoryTokenFile
+  $token = $null
+  Write-Host "Token saved for $repo, readable only by your Windows account. Restart the bot to give it the token, then press 'set up the memory repository' in the settings app." -ForegroundColor Green
 }
 
 function Read-Access {
@@ -516,13 +558,18 @@ function Start-BotLocked([switch]$Foreground) {
   # when the app itself asked for this start: it is up (it called us), and a slow /health answer
   # would otherwise make Start-SettingsApp stop it (audit v0.5.0 ops-4).
   if (-not $env:DISCORD_BOT_NONINTERACTIVE) { Start-SettingsApp }
+  # ROADMAP 2.2: the director's memory token, to the bot only (never the settings app or a probe):
+  # gh reads GH_TOKEN, and the memory clone's credential helper hands it to git.
+  $extra = @{}
+  $memoryToken = Get-MemoryToken
+  if ($memoryToken) { $extra['GH_TOKEN'] = $memoryToken }
   if ($Foreground) {
     # Run inside the current console (e.g. the Claude app's Terminal panel) instead of a new
     # window; Start-Bot waits for it after releasing the start/stop lock.
-    $script:ForegroundBot = [Diagnostics.Process]::Start((New-CleanStartInfo $claude ($spec.Args -join ' ') $spec.Dir))
+    $script:ForegroundBot = [Diagnostics.Process]::Start((New-CleanStartInfo $claude ($spec.Args -join ' ') $spec.Dir $extra))
     return
   }
-  $botPid = Start-Clean $claude $spec.Args $spec.Dir 'Normal'
+  $botPid = Start-Clean $claude $spec.Args $spec.Dir 'Normal' -Extra $extra
   [void][IO.Directory]::CreateDirectory((Split-Path $PidFile))
   Set-Content -Path $PidFile -Value $botPid
   Write-Host "Bot started in a new window in $($spec.Dir) (workspace $($spec.Workspace), PID $botPid). Keep that window open; closing it takes the bot offline." -ForegroundColor Green
@@ -1225,6 +1272,7 @@ switch ($Command) {
   'settings'      { Open-SettingsApp }
   'settings-start' { Start-SettingsApp } # app only: never starts the bot, opens no browser
   'oauth-setup'    { Set-OAuthSecret }
+  'memory-token'   { Set-MemoryToken } # ROADMAP 2.2: the director's token for the memory repository (setup-memory-token.cmd)
   'settings-stop' { if (-not (Stop-SettingsApp)) { exit 1 } }
   'deploy'        { Invoke-Deploy }
   'supervise'     { Invoke-Supervisor } # internal: started hidden by settings-start, boot and deploy

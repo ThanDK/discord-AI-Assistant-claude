@@ -455,12 +455,18 @@ const isOurHook = (cmd: unknown, file: string) => String(cmd ?? '').replace(/\\/
 // workspace, named in that workspace's hook command), not from bot.config.json next to its code.
 // Without an id: the workspace in use.
 export const guardPolicyFile = (id = workspaceProfiles().active) => join(LOCAL_DIR, 'workspaces', id, 'guard.json')
+// ROADMAP 2.2: the workspace's clone of the memory repository as lib/memory.ts set it up (the
+// repository, its remote and the hash of the .git/config it wrote).
+export const memoryRecordFile = (id = workspaceProfiles().active) => join(LOCAL_DIR, 'workspaces', id, 'memory.json')
 export const hookCommand = (key: keyof typeof HOOKS, id?: string) => hookCommands(HOOKS_DIR, guardPolicyFile(id))[key]
 // Written before any settings.json that names it: a guard pointed at a missing policy blocks
 // every tool (fail closed), so the order only matters for the bot's first call after a change.
+// The memory clone's config hash goes in only from the app's own record of setting it up.
 export function writeGuardPolicy(id?: string, home: string = botDir()): void {
   mkdirSync(LOG_DIR, { recursive: true })
-  writeJson(guardPolicyFile(id), guardPolicy(home, LOG_DIR, [], subagentModels(readConfig().model)))
+  const rec = readJson<{ config?: unknown } | null>(memoryRecordFile(id), null)
+  const memory = typeof rec?.config === 'string' && /^[0-9a-f]{64}$/.test(rec.config) ? { config: rec.config } : undefined
+  writeJson(guardPolicyFile(id), guardPolicy(home, LOG_DIR, [], subagentModels(readConfig().model), memory))
 }
 // Our hook entries for one workspace's settings.json (the guard always; the others as chosen).
 export function hookEntries(choice: Record<string, boolean>, id?: string): Record<string, any[]> {
