@@ -3,18 +3,21 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve, sep } from 'node:path';
+import { checkoutOfFile } from './work-root.mjs';
 
 let payload;
 try {
   payload = JSON.parse(readFileSync(0, 'utf8'));
 } catch { process.exit(0); }
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR ?? payload.cwd ?? process.cwd());
+const project = resolve(process.env.CLAUDE_PROJECT_DIR ?? payload.cwd ?? process.cwd());
 const raw = payload.tool_input?.file_path;
 if (!raw) process.exit(0);
-const file = resolve(payload.cwd ?? root, raw);
-if (!file.toLowerCase().startsWith(root.toLowerCase()) || !existsSync(file)) process.exit(0);
+const file = resolve(payload.cwd ?? project, raw);
+if (!existsSync(file)) process.exit(0);
+const root = checkoutOfFile(dirname(file), project);
+if (!file.toLowerCase().startsWith(root.toLowerCase() + sep)) process.exit(0);
 
 // Line numbers move with every edit, so the signature counts rules only.
 function findings(name, rows) {

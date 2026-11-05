@@ -93,7 +93,13 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   // shell
   ['git log in bot root', 'Bash', { command: 'git log --oneline -n 5' }, 'block'],
   ['git log in project repo', 'Bash', { command: 'git log --oneline -n 5' }, 'allow', GAME],
-  ['git log in PowerShell', 'PowerShell', { command: 'git log --oneline -n 5' }, 'allow', GAME],
+  ['git log in PowerShell', 'PowerShell', { command: 'git log --oneline -n 5' }, 'block', GAME],
+  // PowerShell strips curly quotes and splits on U+0085, so these reached git as real options.
+  ['PowerShell curly quotes', 'PowerShell', { command: 'git log ' + String.fromCharCode(0x201c) + '--output=x.txt' + String.fromCharCode(0x201d) }, 'block', GAME],
+  ['PowerShell curly single', 'PowerShell', { command: 'git log ' + String.fromCharCode(0x2018) + '--output=x.txt' + String.fromCharCode(0x2019) }, 'block', GAME],
+  ['PowerShell U+0085 split', 'PowerShell', { command: 'git log HEAD' + String.fromCharCode(0x85) + '--output=x.txt' }, 'block', GAME],
+  ['PowerShell gh curly --jq', 'PowerShell', { command: 'gh pr view 1 ' + String.fromCharCode(0x201c) + '--jq' + String.fromCharCode(0x201d) + ' env.GH_TOKEN' }, 'block', GAME],
+  ['PowerShell under a policy', 'PowerShell', { command: 'git log --oneline -n 5' }, 'block', GAME, P],
   ['git quoted flag', 'Bash', { command: 'git log --"output"=x' }, 'block', GAME],
   ['git object path', 'Bash', { command: 'git show HEAD:settings-app/hooks/guard.ts' }, 'block', GAME],
   ['gh other repo', 'Bash', { command: 'gh pr view 1 --repo someone/private' }, 'block', GAME],

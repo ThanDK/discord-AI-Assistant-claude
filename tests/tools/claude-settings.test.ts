@@ -2,9 +2,10 @@
 // these tests stop the rules being dropped and cover the script's own decisions.
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { checkoutOf, checkoutOfFile } from '../../.claude/hooks/work-root.mjs'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const settings = JSON.parse(readFileSync(join(ROOT, '.claude', 'settings.json'), 'utf8'))
@@ -56,6 +57,51 @@ describe('checks.ps1', () => {
     const clear = text.indexOf('git rev-parse --local-env-vars')
     expect(clear).toBeGreaterThan(-1)
     expect(clear).toBeLessThan(text.indexOf("Step 'guard tests'"))
+  })
+})
+
+describe('work-root', () => {
+  // Real repositories in a temp folder. No GIT_* from the caller: a hook's GIT_DIR would aim these at the real repository.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')))
+  const temp = () => mkdtempSync(join(realpathSync.native(tmpdir()), 'hook-root-'))
+  function git(cwd: string, ...args: string[]) {
+    const r = spawnSync('git', args, { cwd, env, encoding: 'utf8' })
+    if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`)
+  }
+  function repo(dir: string) {
+    git(dir, 'init', '-q')
+    git(dir, '-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'first')
+  }
+  const same = (a: string, b: string) => expect(a.toLowerCase()).toBe(b.toLowerCase())
+
+  test('a file in a linked worktree belongs to that worktree, even one inside the main checkout', () => {
+    const main = temp()
+    repo(main)
+    const tree = join(main, '.claude', 'worktrees', 'dev')
+    git(main, 'worktree', 'add', '-q', tree)
+    const sub = join(tree, 'lib')
+    mkdirSync(sub)
+    same(checkoutOfFile(sub, main), tree)
+    same(checkoutOfFile(main, tree), main)
+  })
+  test('a file of another repository stays with the project, so the hook skips it', () => {
+    const [mine, other] = [temp(), temp()]
+    repo(mine)
+    repo(other)
+    same(checkoutOfFile(other, mine), mine)
+  })
+  test('outside git the project is the answer', () => {
+    const [project, outside] = [temp(), temp()]
+    same(checkoutOfFile(outside, project), project)
+  })
+  test('the session folder finds its checkout from a subfolder, and stays itself outside git', () => {
+    const main = temp()
+    repo(main)
+    const sub = join(main, 'a')
+    mkdirSync(sub)
+    same(checkoutOf(sub), main)
+    const plain = temp()
+    same(checkoutOf(plain), plain)
   })
 })
 

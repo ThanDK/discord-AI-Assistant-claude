@@ -3,7 +3,7 @@
 // allowlist, so these limits must hold even when the model is fooled or someone clicks Allow.
 //   files  - read only inside the bot folder and the attachment inbox; write only inside the
 //            bot folder, never config (.claude/, CLAUDE.md anywhere, roles.json, .git/)
-//   shell  - only commands matching the Bash/PowerShell rules the owner set in the settings
+//   shell  - Bash only, and only commands matching the Bash rules the owner set in the settings
 //            app, one plain command (no quotes, operators, sub-expressions or variables);
 //            git and gh only inside bot/repos/<project>; git only with the subcommands and
 //            options listed in GIT_OPTIONS, gh only with the subcommands in GH_READ, never on
@@ -345,11 +345,13 @@ try {
       if (!target || !writable(canonical(String(target), cwd))) block(`writing outside the bot folder or into its config: ${target}`)
       break
     }
-    case 'Bash':
-    case 'PowerShell': {
+    // Bash only. The bot runs with the PowerShell tool off (discord-bot.ps1), and checkShell reads a
+    // command the way bash does: PowerShell also takes curly quotes as quotes and splits on U+0085,
+    // so the words checked here would not be the words that run. It falls to the refusal below.
+    case 'Bash': {
       let perms: any = {}
       try { perms = readJsonFile(join(BOT, '.claude', 'settings.json')).permissions ?? {} } catch {}
-      checkShell(tool, String(args.command ?? ''), canonical(cwd, cwd), BOT, [...(perms.allow ?? []), ...(perms.ask ?? [])], policy?.memory ?? null)
+      checkShell(String(args.command ?? ''), canonical(cwd, cwd), BOT, [...(perms.allow ?? []), ...(perms.ask ?? [])], policy?.memory ?? null)
       break
     }
     case 'mcp__plugin_discord_discord__reply':
@@ -408,22 +410,22 @@ try {
 // Rules Claude Code accepts: Bash(git log:*), Bash(git log *), Bash(npm test). Rules come from
 // the owner's own permission settings (allow + ask), so the guard never allows more than the
 // settings app shows, and a click on Allow can't widen them.
-function ruleWords(rules: string[], tool: string): string[][] {
+function ruleWords(rules: string[]): string[][] {
   const out: string[][] = []
   for (const r of rules) {
-    const m = /^(Bash|PowerShell)\((.+?)(:\*| \*)?\)$/.exec(r)
-    if (m && (m[1] === tool || m[1] === 'Bash')) out.push([...m[2].trim().split(/\s+/), ...(m[3] ? ['*'] : [])])
+    const m = /^Bash\((.+?)(:\*| \*)?\)$/.exec(r)
+    if (m) out.push([...m[1].trim().split(/\s+/), ...(m[2] ? ['*'] : [])])
   }
   return out
 }
 
-function checkShell(tool: string, cmd: string, cwd: string, bot: string, rules: string[], memory: string | null): void {
-  // No quoting, escaping or grouping at all: bash and PowerShell would turn `--"output"`,
+function checkShell(cmd: string, cwd: string, bot: string, rules: string[], memory: string | null): void {
+  // No quoting, escaping or grouping at all: the shell would turn `--"output"`,
   // `--outp\ut` or `(gc file)` into something else than the words checked below.
   if (/[;&|<>`\r\n(){}$"'\\]/.test(cmd)) block('quotes, backslashes, operators, sub-expressions and variables are not allowed: run one plain command')
   const w = cmd.trim().split(/\s+/).filter(Boolean)
   if (!w.length) block('empty command')
-  const ok = ruleWords(rules, tool).some(rule => {
+  const ok = ruleWords(rules).some(rule => {
     const prefix = rule[rule.length - 1] === '*' ? rule.slice(0, -1) : rule
     const exact = prefix.length === rule.length
     if (exact ? w.length !== prefix.length : w.length < prefix.length) return false

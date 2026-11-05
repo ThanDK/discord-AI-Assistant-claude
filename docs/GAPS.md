@@ -14,13 +14,12 @@
 
 ตรวจบน merge `6fbf7b2` (`main` + PR #1 + PR #2) · `scripts/ci/checks.ps1` ผ่าน 7/7 · ยังไม่ได้รัน staging และยังไม่ได้ทดสอบกับ Discord จริง
 
-1. **guard: smart quote เลี่ยงการตรวจ option ได้เมื่อใช้ PowerShell tool**
-   - `git log “--output=x.txt”` ผ่าน guard เพราะคำนี้ไม่ขึ้นต้นด้วย `-` แต่ PowerShell ตัดเครื่องหมายออกก่อนส่งให้ git (ทดลองใน repo ชั่วคราวแล้ว ไฟล์ถูกเขียนจริง) · `git fetch` กับ `--upload-pack` และ `gh` กับ `--jq` ผ่าน guard แบบเดียวกัน (ทดสอบเฉพาะการตัดสินของ guard)
-   - บอตที่เริ่มด้วย `discord-bot.ps1` เข้าไม่ถึง เพราะตั้ง `CLAUDE_CODE_USE_POWERSHELL_TOOL=0` · มีอยู่แล้วใน `main` ไม่ได้มาจาก PR #2
-   - ทางแก้: ปฏิเสธเครื่องหมายคำพูด Unicode ใน `checkShell` พร้อม vector ใน `tests/guard-test.ts` และ verifier 1 รอบตามกฎ
-2. **hook ของ Claude Code เงียบเมื่อไฟล์อยู่ใน worktree**
-   - `check-edited-file.mjs` และ `prepare-session.mjs` ใช้ `CLAUDE_PROJECT_DIR` ก่อน `cwd` · เมื่อ project root คือโฟลเดอร์หลัก ESLint จะข้ามไฟล์ใน `.claude/worktrees/` และ hook ไม่แจ้งอะไรเลยทั้งที่ไฟล์มี error (ทดลองแล้ว) · `prepare-session.mjs` จะติดตั้งและอัปเดตกราฟผิดโฟลเดอร์ (อ่านจากโค้ด ยังไม่ได้ทดลอง)
-   - ไม่พบ `.claude/hooks/work-root.mjs` ที่ memory ของเครื่องผู้สร้างอ้างถึงใน git
+1. **แก้แล้วบน `develop`, guard: smart quote เลี่ยงการตรวจ option ได้เมื่อใช้ PowerShell tool**
+   - `git log “--output=x.txt”` ผ่าน guard เพราะคำนี้ไม่ขึ้นต้นด้วย `-` แต่ PowerShell ตัดเครื่องหมายออกก่อนส่งให้ git (ทดลองแล้ว ไฟล์ถูกเขียนจริง) · มีอยู่แล้วใน `main` · บอตที่เริ่มด้วย `discord-bot.ps1` เข้าไม่ถึง เพราะตั้ง `CLAUDE_CODE_USE_POWERSHELL_TOOL=0`
+   - แก้ที่ต้นเหตุ: guard จำลองการอ่านคำสั่งแบบ bash เท่านั้น จึงปฏิเสธ PowerShell tool ทั้งหมด · **`main` ยังมีช่องนี้จนกว่า `develop` จะเข้า**
+2. **แก้แล้วบน `develop`, hook ของ Claude Code เงียบเมื่อไฟล์อยู่ใน worktree**
+   - เดิม `check-edited-file.mjs` และ `prepare-session.mjs` เชื่อ `CLAUDE_PROJECT_DIR` จึงทำงานผิดโฟลเดอร์ · ตอนนี้ `.claude/hooks/work-root.mjs` หาโฟลเดอร์ที่ไฟล์หรือ session อยู่จริง
+   - ยังเหลือ: hook `SessionStart` แรกใน `.claude/settings.json` ยังแสดงสถานะ git ของ `CLAUDE_PROJECT_DIR` ใน worktree ของแอปจึงอาจแสดงของโฟลเดอร์หลัก
 3. **`.claude/settings.json` ยังไม่มีผลกับ session บนโฟลเดอร์หลัก** เพราะ `main` ยังไม่มีไฟล์นี้ (ทดลองอ่าน path ที่ไม่มีอยู่ใต้ `.local` แล้วไม่ถูก deny) · `typescript-lsp` และ `context7` ลงทะเบียนไว้เฉพาะ `.claude/worktrees/optimize-tools-setup-00d2ce` ใน `installed_plugins.json` อาจต้องติดตั้ง scope project ใหม่ในโฟลเดอร์ที่จะใช้ (ยังไม่ได้ทดลอง)
 4. **[รอ owner] `develop` ไม่เข้า CI:** `ci.yml` รันเมื่อ push ขึ้น `main` หรือเปิด PR เข้า `main` เท่านั้น · PR จาก `develop` เข้า `main` ทำให้ CI รันได้โดยไม่ต้องแก้ workflow
 5. **lint และ typecheck ยังไม่เป็นด่าน:** lint 50 error (PR #1 อย่างเดียว 36) · tsc 5 error (PR #1 อย่างเดียว 4) · lint ที่เพิ่ม 14 ข้อยังไม่ได้ไล่อ่านทีละข้อ · `gateway.ts` 2 error มาจากชนิด `Awaitable<void>` ของ `@discordjs/ws` ตอนรันจริง `destroy` เป็น `async` จึงไม่ใช่บั๊ก

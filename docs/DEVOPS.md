@@ -81,7 +81,7 @@
 | `SessionStart` แบบ `async` | `prepare-session.mjs`: `bun install --frozen-lockfile` เมื่อยังไม่มี `node_modules` แล้ว `graphify update .` |
 | `PreToolUse` ที่ `Bash\|Grep` | `graphify hook-guard search` เตือนให้ถามกราฟก่อน |
 | `PreToolUse` ที่ `Read\|Glob` | `graphify hook-guard read --strict` บล็อกการอ่านไฟล์ครั้งแรก เว้นแต่เพิ่งถามกราฟ |
-| `PostToolUse` ที่ `.ts .js .mjs .ps1` | `check-edited-file.mjs`: ESLint หรือ PSScriptAnalyzer แจ้ง error เมื่อผลเปลี่ยน |
+| `PostToolUse` ที่ `.ts .js .mjs .ps1` | `check-edited-file.mjs`: ESLint หรือ PSScriptAnalyzer แจ้ง error เมื่อผลเปลี่ยน · ใช้ `work-root.mjs` หาโฟลเดอร์ที่ไฟล์อยู่จริง เพราะ session ใน worktree ของแอปตั้ง `CLAUDE_PROJECT_DIR` เป็นโฟลเดอร์หลัก |
 
 **ตั้งครั้งแรกต่อเครื่อง**
 
