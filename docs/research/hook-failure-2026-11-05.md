@@ -112,6 +112,8 @@ When the guard cannot answer, **every** tool stops, including the Discord `reply
 ## Not covered
 
 - The real bot was not broken on purpose, so the failure path was never run on the production session. It was run on the same binary with the same flags, apart from `--channels`, the plugin and `-n`.
+- Whether a live bot takes the file with no restart was measured on test sessions only. The owner restarted the real bot at 16:17, after the deploy, so its session loaded the new file at its start. Its transcript shows the SessionStart hook with the new command, exit 0, and `Read`, `ToolSearch` and `reply` passing.
+- **Four refusal lines in the real audit log come from this experiment, not from Discord:** `Write` at 2026-11-05T07:45:32Z (2) and 07:46:30Z (2), reason "a problem with the guard or its policy". Those first runs named a policy the guard rejects, and until it has read a valid policy the guard logs to the checkout's `logs/` folder. The hook environment had no `GUARD_NO_LOG`. The test in the repository uses valid policies and logs to its temp folder.
 - The real Discord `reply` tool was not in the matrix. Built-in tools were. The hook runs by tool name with matcher `*`, and `tests/guard-test.ts` covers what the guard says about `reply`.
 - Versions other than 2.1.302. `tests/tools/hook-failure.test.ts` runs in `scripts\ci\checks.ps1`, and pre-push runs that, so an upgrade that changes the behaviour fails there. CI has no Claude Code and skips it.
 
