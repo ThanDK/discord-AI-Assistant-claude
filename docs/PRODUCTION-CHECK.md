@@ -24,6 +24,8 @@
 
 **ผลเทสต์ที่ `6f9ce88`:** checks 6/6 (guard 327, unit 704) · settings-api 37/37 · staging 23/23 · oauth 11/11 · funnel 18/18 · local-api 53/54 · http 64/64 · workspaces 20/20 · switch 47/47 · usage 14/14 · memory 11/11 · director 11/11 · launcher 5/5 · release 31/31 · shutdown 12/12 · env-check ผ่าน · scan สะอาด · **ไม่มีชุดไหนต่อ Discord จริง**
 
+**ผลเทสต์ที่ `af0604d` (guard ที่รันไม่ได้ต้องหยุดเครื่องมือ, บนเครื่องจริง):** checks ผ่านทุกข้อ (guard 332, unit 716, tools 68 ซึ่งรวมการทดลองกับ `claude` ตัวจริงด้วย API จำลอง) · settings-api 35/35 · staging 23/23 · oauth 11/11 · funnel 18/18 · local-api 53/54 · http 64/64 · workspaces 20/20 · switch 47/47 · usage 14/14 · memory 11/11 · director 11/11 · launcher 5/5 · release 31/31 · shutdown 12/12 · scan สะอาด · **restart-check ยังไม่ได้รัน รอ owner**
+
 **หลังแก้ห้องที่กลับมาเปิดหลังสั่งปิด (รอบเก็บเอกสาร 2026-11-05, ต่อจาก `f0eaa05`):** รันซ้ำ checks 6/6 (guard 327, unit 707 เพิ่มเทสต์ 3 ข้อใน `rooms.test.ts`) · scan สะอาด · local-api 53/54 · shutdown 12/12 · ชุดอื่นไม่ได้รันซ้ำ เพราะโค้ดที่เปลี่ยนคือ `lib/rooms.ts` และค่า `since` ของ 2 setting ซึ่งไม่มีโค้ดอ่าน
 
 ตัวเลขที่ต่างจาก `b2d4665` มาจากงานคำสั่ง slash: guard 273 → 327 (โฟลเดอร์ Claude Code ของบอต 36 ข้อ, บอตอ่าน log ไม่ได้ 18 ข้อ) · unit 448 → 704 (เพิ่มชุด rooms, slash, gateway, system-dm, config-dir, notify-switch, rooms-page, cli-safe, log-digest, persona-preview · เอาออก `listen.test.ts` และกฎของ trigger เพราะฟีเจอร์ไม่มีแล้ว) · settings-api 32 → 37 (migration v6) · local-api 53 → 54 (เว็บเปิดห้องไม่ได้ 2 ข้อ แทนข้อเดิมของโหมดฟัง 1 ข้อ) · http 63 → 64 (`/api/triggers` ตรวจว่าได้ 404 แทน, path ของคำขอที่ถูกปฏิเสธไม่เข้า log) · shutdown 10 → 12 (เปิดกลับเมื่อยังมีเวลา, ไม่กลับเมื่อหมดเวลา)

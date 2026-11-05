@@ -2,7 +2,7 @@
 
 ระบบควบคุมบอต Discord ที่ตัวบอตคือ Claude Code ผ่าน plugin ทางการ `discord@claude-plugins-official` รันบน Windows ด้วย subscription ของ Claude ไม่ใช้ API แบบคิดเงินต่อ token owner คุมบอตผ่านเว็บภาษาไทยและคำสั่ง slash ใน Discord เป้าหมายระยะยาวคือให้บอตเป็น director ที่สั่งงาน dev session อื่นได้ ([VISION](docs/VISION.md))
 
-> **สถานะ ณ 2026-11-05:** งานล่าสุดอยู่ใน PR เดียวเข้า `main` จาก branch `claude/ankidun-v0.5` คือ **v0.5.6** ผ่านเทสต์ที่ไม่ต่อ Discord บนเครื่อง dev ของ ANKIDUN แล้ว แต่**ยังไม่เคยรันกับ Discord จริง ยังไม่ merge ยังไม่ deploy ยังไม่ tag และผู้สร้างยังไม่ได้ตรวจ**
+> **สถานะ ณ 2026-11-05:** โฟลเดอร์จริงอยู่บน branch `develop` (`main` + PR #1 + PR #2) คือ **v0.5.6** แอปรุ่นนี้ deploy บนเครื่องจริงแล้ว และบอตตอบ DM ได้ แต่**คำสั่ง slash ในห้องจริงและปุ่ม Allow/Deny ยังไม่ได้ทดสอบ ยังไม่ merge เข้า `main` ยังไม่ tag และผู้สร้างยังไม่ได้ตรวจงานของ ANKIDUN**
 >
 > **ผู้สร้าง:** บอก AI ว่า "สรุป branch นี้ให้หน่อย" จะได้สไลด์สรุปแบบ artifact หรืออ่านเองที่ [HANDOFF](docs/HANDOFF.md) หัวข้อ "สรุปทั้ง branch สำหรับผู้สร้าง"
 
@@ -74,7 +74,7 @@ flowchart LR
 | ลดหน้าเว็บ (ANKIDUN) | 15 หน้าเหลือ 11, ค่าที่ไม่ต้องตัดสินใจบ่อยย้ายไปอยู่ในไฟล์, hook เปิดเสมอ |
 | คำสั่ง slash (ANKIDUN) | `/on` `/off` `/clear` `/help`, ห้องที่ปิดจริง, การแจ้งเตือนสองชั้น, การ์ด embed, สรุป log `discord-bot.ps1 logs`, โฟลเดอร์ Claude Code ของบอต ([ADR-004](docs/ADR-004-slash-commands-and-system-dms.md)) |
 
-**ผลเทสต์ล่าสุดบนเครื่อง dev:** checks 6/6 (guard 327, unit 707), shutdown 12/12, local-api 53/54 ซึ่งข้อที่เหลือต้องใช้ token จริง, scan สะอาด · ชุดอื่นผ่านที่ commit ก่อนหน้า ([PRODUCTION-CHECK](docs/PRODUCTION-CHECK.md) หัวข้อ 1) · **ไม่มีชุดไหนต่อ Discord จริง**
+**ผลเทสต์ล่าสุดบนเครื่องจริง (`af0604d`):** checks ผ่านทุกข้อ (guard 332, unit 716, tools 68), ชุดบน staging ผ่านครบ, local-api 53/54 ซึ่งข้อที่เหลือต้องใช้ token จริง, scan สะอาด ([PRODUCTION-CHECK](docs/PRODUCTION-CHECK.md) หัวข้อ 1) · **ไม่มีชุดไหนต่อ Discord จริง**
 
 ## ปัญหาที่เจอ
 
