@@ -20,11 +20,16 @@
 2. **แก้แล้วบน `develop`, hook ของ Claude Code เงียบเมื่อไฟล์อยู่ใน worktree**
    - เดิม `check-edited-file.mjs` และ `prepare-session.mjs` เชื่อ `CLAUDE_PROJECT_DIR` จึงทำงานผิดโฟลเดอร์ · ตอนนี้ `.claude/hooks/work-root.mjs` หาโฟลเดอร์ที่ไฟล์หรือ session อยู่จริง
    - ยังเหลือ: hook `SessionStart` แรกใน `.claude/settings.json` ยังแสดงสถานะ git ของ `CLAUDE_PROJECT_DIR` ใน worktree ของแอปจึงอาจแสดงของโฟลเดอร์หลัก
-3. **`.claude/settings.json` ยังไม่มีผลกับ session บนโฟลเดอร์หลัก** เพราะ `main` ยังไม่มีไฟล์นี้ (ทดลองอ่าน path ที่ไม่มีอยู่ใต้ `.local` แล้วไม่ถูก deny) · `typescript-lsp` และ `context7` ลงทะเบียนไว้เฉพาะ `.claude/worktrees/optimize-tools-setup-00d2ce` ใน `installed_plugins.json` อาจต้องติดตั้ง scope project ใหม่ในโฟลเดอร์ที่จะใช้ (ยังไม่ได้ทดลอง)
+3. **`.claude/settings.json` มีผลแล้ว** ตั้งแต่โฟลเดอร์หลักอยู่บน `develop` (ทดลองอ่าน path ที่ไม่มีอยู่ใต้ `.local` แล้วถูก deny) · `typescript-lsp` และ `context7` ลงทะเบียนไว้เฉพาะ `.claude/worktrees/optimize-tools-setup-00d2ce` ใน `installed_plugins.json` อาจต้องติดตั้ง scope project ใหม่ในโฟลเดอร์ที่จะใช้ (ยังไม่ได้ทดลอง)
 4. **[รอ owner] `develop` ไม่เข้า CI:** `ci.yml` รันเมื่อ push ขึ้น `main` หรือเปิด PR เข้า `main` เท่านั้น · PR จาก `develop` เข้า `main` ทำให้ CI รันได้โดยไม่ต้องแก้ workflow
 5. **lint และ typecheck ยังไม่เป็นด่าน:** lint 50 error (PR #1 อย่างเดียว 36) · tsc 5 error (PR #1 อย่างเดียว 4) · lint ที่เพิ่ม 14 ข้อยังไม่ได้ไล่อ่านทีละข้อ · `gateway.ts` 2 error มาจากชนิด `Awaitable<void>` ของ `@discordjs/ws` ตอนรันจริง `destroy` เป็น `async` จึงไม่ใช่บั๊ก
 6. **[รอ owner] กฎอ่าน log:** skill `project-handoff` ของ PR #2 ให้ AI อ่าน `logs/app-*` ได้ และเขียนเองว่าผู้สร้างยังไม่ได้ตรวจ · กฎนี้เป็นข้อความ ไม่มี deny rule รองรับ
 7. **`~/.claude-bot`:** `docs/LOCAL-RUN.md` ใช้โฟลเดอร์นี้เก็บ credentials ของบอต แต่ deny rule ใน `.claude/settings.json` ยังไม่ครอบคลุม (เครื่องผู้สร้างยังไม่มีโฟลเดอร์นี้)
+8. **guard: ภาษาแบบ single-byte ทำให้ bash แยกคำต่างจากที่ guard เห็น** (verifier ของ `339a156` พบ มีอยู่ก่อนแล้ว)
+   - เมื่อ `LANG` หรือ `LC_ALL` เป็น `th_TH.TIS-620` หรือ `en_US.ISO-8859-1` bash แยกคำที่ byte 0xA0 ของตัวอักษร UTF-8 เช่น U+00E0 · `git log --format=%H<U+00E0>--output=out.txt` ผ่าน guard และเขียนไฟล์จริง (ทดลองใน repo ชั่วคราวแล้ว)
+   - บอตที่เริ่มด้วย `discord-bot.ps1` ไม่โดน: `lib/child-env.json` ไม่ส่งตัวแปรภาษาเข้าบอต และเครื่องผู้สร้างไม่ได้ตั้งค่าเหล่านี้
+   - ถ้าจะปิดถาวร: ตรึง `LC_ALL=C.UTF-8` ใน `Get-CleanEnv` หรือปฏิเสธตัวอักษร non-ASCII ใน `checkShell` ซึ่งต้องดูผลกับ commit และ Issue ภาษาไทยของ repo memory ก่อน
+9. **[รอ owner] แอปเปิดเองตอนล็อกอิน:** shortcut ใน Startup รัน `discord-bot.ps1 boot` จากโฟลเดอร์นี้ · ตอนนี้จึงเปิดแอปรุ่นใหม่ (บอตไม่เปิด เพราะ `autoStartBot` ปิด) ซึ่ง `server.ts` เรียก `startSlash` และ `startDmSweep` ตอนเริ่ม · ปิดได้ด้วย `discord-bot.ps1 autostart-off`
 
 ## ความปลอดภัย
 
