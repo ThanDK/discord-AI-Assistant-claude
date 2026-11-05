@@ -2,11 +2,13 @@
 // imported, so they must point at a throwaway folder before any app module loads. Never the
 // real bot.config.json, .local or the plugin's state folder.
 import { expect } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-export const TMP = mkdtempSync(join(tmpdir(), 'settings-test-'))
+// The real path: where the user name is long, as on a GitHub runner, TEMP is spelled with an 8.3 name
+// (RUNNER~1), and validWorkspaceHome refuses a home whose real path is spelled differently.
+export const TMP = mkdtempSync(join(realpathSync.native(tmpdir()), 'settings-test-'))
 export const ROOT = join(TMP, 'root')
 export const STATE = join(TMP, 'state')
 process.env.SETTINGS_ROOT = ROOT

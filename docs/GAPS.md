@@ -103,6 +103,7 @@
    - บอตรันเป็นผู้ใช้ Windows คนเดียวกับ dev จึงโหลด config ระดับ user ของ dev ด้วย (`~\.claude\CLAUDE.md`, plugin, hook, MCP) · `bot.claudeConfigDir` แยกให้แล้ว (ADR-004) แต่ยังไม่เคยลองกับบอตจริง
 5. การเรียก `PUT /api/delivery` ด้วยค่าเดิม (การ์ดการส่งข้อความเอาออกแล้ว 2026-11-05) เขียนค่าที่แอปแสดงแทน key ที่ไม่มี (`replyToMode`, `textChunkLimit`, `chunkMode`) ลง `access.json` จึงไม่ใช่ no-op ในไฟล์ที่ยังไม่มี key เหล่านั้น · ผลเท่ากันถ้าค่าที่แอปแสดงตรงกับ default ของ plugin (ยังไม่ได้ตรวจกับ source ของ plugin)
 6. **CI ไม่สแกนความลับบน branch งาน:** OSV + gitleaks รันเมื่อ push ขึ้น `main`, PR เข้า `main`, กดรันเอง และทุกสัปดาห์เท่านั้น · push ขึ้น `claude/ankidun-v0.5` ไม่ถูกสแกน และ hook `pre-push` ไม่มี gitleaks (audit v0.5.0 cost-truth-5) · **[รอ owner]** เลือกได้: เพิ่ม push ทุก branch ให้ job scan (ใช้นาที Actions เพิ่ม) หรือให้ `pre-push` รัน `bun scripts/ci/scan.ts` (ต้องมี gitleaks บนเครื่อง) · ระหว่างนี้ตรวจรูปแบบ token ใน staged diff ก่อนทุก commit
+7. **`validWorkspaceHome` เรียกชื่อแบบ 8.3 ว่า junction:** ฝั่งแอปเทียบ real path กับ path ที่สะกดไว้ ส่วน `Test-NoReparse` ใน `discord-bot.ps1` เช็ก link ทีละชั้น สองฝั่งจึงตอบต่างกันเมื่อ path มีชื่อแบบ 8.3 · ปัจจุบันไม่กระทบ production เพราะนอก safe mode โฟลเดอร์มาจาก `homedir()` ซึ่งปกติไม่ใช่ชื่อแบบ 8.3 และถ้าเกิดก็ปฏิเสธ ไม่ใช่ยอมรับ · CI ล้มเพราะเรื่องนี้ใน safe mode จึงแก้ที่ `tests/settings/setup.ts` ไม่ได้แตะกฎ · ถ้าจะให้สองฝั่งตรงกัน ให้ฝั่งแอปเช็ก link ทีละชั้นแบบเดียวกัน
 
 ## คำสั่ง slash และ DM ระบบ ([ADR-004](ADR-004-slash-commands-and-system-dms.md))
 
