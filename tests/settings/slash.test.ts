@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { ACCESS, LOCAL, ROOT, seed, withinDiscordLimits } from './setup'
 import { closeRoom, drainingRooms, loadRooms, openRoom, openRooms, roomExpiredCard } from '../../settings-app/lib/rooms'
-import { CLEAR_LOOK, COMMANDS, clearMessages, clearSummary, decide, offCard, registerCommands, removeCommands, runInteraction, type SlashDeps, type View } from '../../settings-app/lib/slash'
+import { CLEAR_LOOK, COMMANDS, clearMessages, clearSummary, decide, helpCard, offCard, registerCommands, removeCommands, runInteraction, type SlashDeps, type View } from '../../settings-app/lib/slash'
 import { DiscordError } from '../../settings-app/lib/discord'
 import { COLOR, FOOTER } from '../../settings-app/lib/notices'
 
@@ -72,7 +72,7 @@ describe('what a command means', () => {
   })
 
   test('the emergency switch stops every command', () => {
-    for (const name of ['on', 'off', 'clear']) {
+    for (const name of ['on', 'off', 'clear', 'help']) {
       const d = decide(command(name), view({ dmPolicy: 'disabled', open: { [ROOM]: {} } }))!
       expect(d.kind).toBe('refuse')
       expect((d as any).text).toContain('ปิดรับข้อความ')
@@ -124,13 +124,125 @@ describe('what a command means', () => {
   })
 })
 
+describe('/help', () => {
+  const NOW = 1_800_000_000_000
+  const inRoom = (id: string) => ({ channel: { id, type: 0 }, channel_id: id })
+  const inThread = { channel: { id: THREAD, type: 11, parent_id: ROOM }, channel_id: THREAD }
+  const fields = (m: ReturnType<typeof helpCard>) => Object.fromEntries((m.embeds[0].fields ?? []).map(f => [f.name, f.value]))
+  const canUse = (m: ReturnType<typeof helpCard>) => fields(m)['คุณใช้คำสั่งไหนได้บ้างตอนนี้'].split('\n')
+  const help = (i: any, v: View) => {
+    const d = decide(i, v) as any
+    return helpCard(i, d.room, v, NOW)
+  }
+
+  test('anyone may ask: in a room, in a thread, in a DM, on a room not on the list', () => {
+    expect(decide(command('help', OTHER), view())).toMatchObject({ kind: 'help', user: OTHER, room: ROOM })
+    expect(decide(command('help', OTHER, inThread), view())).toMatchObject({ kind: 'help', room: ROOM })
+    expect(decide(dmCommand('help', OTHER), view())).toMatchObject({ kind: 'help', user: OTHER, room: null })
+    expect(decide(command('help', OTHER, inRoom('200000000000000099')), view())).toMatchObject({ kind: 'help', room: '200000000000000099' })
+  })
+
+  test('another server is refused, and who asks still comes from the payload', () => {
+    expect(decide(command('help', OWNER, { guild_id: '300000000000000002' }), view())!.kind).toBe('refuse')
+    expect(decide(command('help'), view({ guildId: '' }))!.kind).toBe('refuse')
+    expect(decide(command('help', 'not-an-id'), view())!.kind).toBe('refuse')
+  })
+
+  test('a thread whose room cannot be read still gets an answer, with no room in it', () => {
+    const lost = { channel: { id: THREAD, type: 12 }, channel_id: THREAD }
+    expect(decide(command('help', OWNER, lost), view())).toMatchObject({ kind: 'help', room: null })
+    expect(fields(help(command('help', OWNER, lost), view()))['ห้องนี้']).toBeUndefined()
+  })
+
+  test('it lists exactly what is registered, with what each does, how and who', () => {
+    const m = help(command('help'), view())
+    const listed = (m.embeds[0].fields ?? []).map(f => f.name).filter(n => n.startsWith('/'))
+    expect(listed).toEqual(COMMANDS.map(c => `/${c.name}`))
+    for (const c of COMMANDS) {
+      const value = fields(m)[`/${c.name}`]
+      expect(value).toContain(c.description)
+      expect(value).toContain('วิธีใช้:')
+      expect(value).toContain('ใครใช้ได้:')
+      expect(m.content).toContain(`/${c.name}`)
+    }
+  })
+
+  test('the default time is the one in the settings, not a number written here', () => {
+    expect(fields(help(command('help'), view({ defaultMinutes: 25 })))['/on']).toContain('25 นาที')
+    expect(fields(help(command('help'), view({ defaultMinutes: 25 })))['/on']).not.toContain('{minutes}')
+  })
+
+  test('the rights it shows are the rules themselves: owner, the room\'s person, someone else', () => {
+    const open = view({ open: { [ROOM]: { until: NOW + 600_000 } } })
+    expect(canUse(help(command('help', OWNER), open))).toEqual(['✅ /on', '✅ /off', '✅ /clear', '✅ /clear all', '✅ /help'])
+    const dev = canUse(help(command('help', DEV), open))
+    expect(dev.slice(0, 3)).toEqual(['✅ /on', '✅ /off', '✅ /clear'])
+    expect(dev[3]).toBe('⛔ /clear all: /clear all ใช้ได้เฉพาะ owner')
+    const other = canUse(help(command('help', OTHER), open))
+    for (const line of other.slice(0, 4)) expect(line).toStartWith('⛔')
+    expect(other[0]).toContain('ไม่มีสิทธิ์')
+    expect(other[4]).toBe('✅ /help')
+  })
+
+  test('/off on a closed room, and a room not on the list, say why', () => {
+    expect(canUse(help(command('help', DEV), view()))[1]).toBe('⛔ /off: ห้องนี้ปิดอยู่แล้ว')
+    expect(canUse(help(command('help', OWNER, inRoom('200000000000000099')), view()))[0]).toContain('ยังไม่อยู่ในรายการ')
+  })
+
+  test('in a DM: /on and /off are for rooms, and /clear all does not apply', () => {
+    const lines = canUse(help(dmCommand('help'), view()))
+    expect(lines[0]).toContain('เฉพาะในห้องของเซิร์ฟเวอร์')
+    expect(lines[1]).toContain('เฉพาะในห้องของเซิร์ฟเวอร์')
+    expect(lines[2]).toBe('✅ /clear')
+    expect(lines[3]).toBe('⛔ /clear all: ใน DM ลบได้เฉพาะข้อความของบอต')
+    expect(canUse(help(dmCommand('help', OTHER), view()))[2]).toContain('ไม่มีสิทธิ์')
+    expect(fields(help(dmCommand('help'), view()))['ห้องนี้']).toBeUndefined()
+  })
+
+  test('the room\'s state and the time left: open, closed, not on the list, and a thread\'s parent', () => {
+    const until = NOW + 600_000
+    const unix = Math.floor(until / 1000)
+    const open = view({ open: { [ROOM]: { until } } })
+    expect(fields(help(command('help', OTHER), open))['ห้องนี้']).toBe(`🟢 เปิดอยู่ · ปิดเอง <t:${unix}:t> (<t:${unix}:R>)`)
+    expect(fields(help(command('help', OTHER, inThread), open))['ห้องนี้']).toContain('เปิดอยู่')
+    expect(fields(help(command('help', OTHER), view()))['ห้องนี้']).toContain('ปิดอยู่')
+    expect(fields(help(command('help', OTHER, inRoom('200000000000000099')), view()))['ห้องนี้']).toContain('ยังไม่อยู่ในรายการ')
+  })
+
+  test('it says an @mention no longer wakes the bot', () => {
+    expect(help(command('help'), view()).embeds[0].description).toContain('@mention ปลุกบอตไม่ได้แล้ว')
+  })
+
+  test('no address, login link, id or other inside detail: it goes to anyone', () => {
+    const open = view({ open: { [ROOM]: { until: NOW + 600_000 } } })
+    for (const i of [command('help', OTHER), command('help', OWNER), dmCommand('help', OTHER)]) {
+      const all = JSON.stringify(help(i, open))
+      expect(all).not.toMatch(/https?:|\/auth\/|127\.0\.0\.1|localhost|trycloudflare|ts\.net|settings\.key|\.local|\.env/)
+      expect(all).not.toMatch(/\d{17,20}/)
+      expect(all).not.toContain('@here')
+    }
+  })
+
+  test('the card keeps to the one format and Discord\'s limits', () => {
+    const m = help(command('help'), view({ open: { [ROOM]: { until: NOW + 600_000 } } }))
+    expect(m.embeds[0].footer.text).toBe(FOOTER.help)
+    expect(m.embeds[0].color).toBe(COLOR.info)
+    expect(m.embeds[0].timestamp).toBe(new Date(NOW).toISOString())
+    expect(m.content).not.toMatch(/https?:/)
+    expect(m.allowed_mentions).toEqual({ parse: [] })
+    withinDiscordLimits(m)
+  })
+})
+
 describe('the command list', () => {
   test('global, with /clear also in the bot\'s DM, and the minutes Discord itself enforces', () => {
     const by = Object.fromEntries(COMMANDS.map(c => [c.name, c]))
-    expect(Object.keys(by).sort()).toEqual(['clear', 'off', 'on'])
+    expect(Object.keys(by).sort()).toEqual(['clear', 'help', 'off', 'on'])
     expect(by.on.contexts).toEqual([0])
     expect(by.off.contexts).toEqual([0])
     expect(by.clear.contexts).toEqual([0, 1])
+    expect(by.help.contexts).toEqual([0, 1])
+    expect(by.help.options).toBeUndefined()
     expect(by.on.options![0]).toMatchObject({ name: 'minutes', type: 4, required: false, min_value: 1, max_value: 480 })
     expect(by.clear.options![0]).toMatchObject({ name: 'all', type: 5, required: false })
     for (const c of COMMANDS) {
@@ -147,7 +259,10 @@ describe('the command list', () => {
     expect(calls.length).toBe(1)
     expect(calls[0].path).toBe(`/applications/${CLIENT}/commands`)
     expect(calls[0].init?.method).toBe('PUT')
-    expect(JSON.parse(String(calls[0].init?.body)).map((c: any) => c.name).sort()).toEqual(['clear', 'off', 'on'])
+    const sent = JSON.parse(String(calls[0].init?.body))
+    expect(sent.map((c: any) => c.name).sort()).toEqual(['clear', 'help', 'off', 'on'])
+    // What only /help uses stays here: Discord gets the fields it knows.
+    for (const c of sent) { expect(c.how).toBeUndefined(); expect(c.who).toBeUndefined() }
     expect(await registerCommands(rest, CLIENT)).toBe(true)
     expect(calls.length).toBe(1)
     expect(await registerCommands(rest, '100000000000000011')).toBe(true)
@@ -439,8 +554,11 @@ describe('running a command', () => {
     const clearFail = env({ fail: (_p, init) => ((init?.method ?? 'GET') === 'GET' ? new DiscordError(403, 'Discord ตอบกลับ 403: Missing Access') : null) })
     await runInteraction(command('clear'), clearFail.deps)
     take(clearFail.f.calls.at(-1)!.body)
+    const help = env()
+    await runInteraction(command('help', '100000000000000077'), help.deps)
+    take(help.f.calls[0].body.data)
     cards.push(offCard(NOW), roomExpiredCard(NOW))
-    expect(cards.length).toBe(8)
+    expect(cards.length).toBe(9)
     for (const c of cards) {
       expect(c.embeds.length).toBe(1)
       expect(Object.values(COLOR)).toContain(c.embeds[0].color)
@@ -451,6 +569,46 @@ describe('running a command', () => {
       expect(c.allowed_mentions).toEqual({ parse: [] })
       withinDiscordLimits(c)
     }
+  })
+
+  test('/help: only the one who asked sees it, it changes nothing, and it is not in the log', async () => {
+    const asker = '100000000000000078'
+    const { f, deps } = env()
+    const before = adminLines().length
+    await runInteraction(command('help', asker), deps)
+    expect(f.calls.length).toBe(1)
+    expect(f.calls[0].path).toEndWith('/callback')
+    expect(f.calls[0].body.type).toBe(4)
+    expect(f.calls[0].body.data.flags).toBe(64)
+    expect(f.calls[0].body.data.embeds[0].footer.text).toBe(FOOTER.help)
+    expect(adminLines().length).toBe(before)
+    expect(openRooms()).toEqual({})
+    expect(access().groups).toEqual({})
+  })
+
+  test('/help: a few a minute per person, then a short refusal only they see; others are not held back', async () => {
+    const asker = '100000000000000079'
+    const { f, deps } = env()
+    for (let n = 0; n < 6; n++) await runInteraction(command('help', asker), deps)
+    const replies = f.calls.map(c => c.body.data)
+    expect(replies.slice(0, 5).every(r => r.embeds[0].footer.text === FOOTER.help)).toBe(true)
+    expect(replies[5].embeds[0].footer.text).toBe(FOOTER.command)
+    expect(replies[5].content).toContain('ถี่เกินไป')
+    expect(replies.every(r => r.flags === 64)).toBe(true)
+    await runInteraction(command('help', '100000000000000080'), deps)
+    expect(f.calls.at(-1)!.body.data.embeds[0].footer.text).toBe(FOOTER.help)
+  })
+
+  test('/help refused by the emergency switch: only they see it, and it is in the log like any refusal', async () => {
+    seed({
+      config: { $schemaVersion: 6, owners: [OWNER], guildId: GUILD, clientId: CLIENT, roomAccess: { [ROOM]: { allowFrom: [DEV] } } },
+      access: { dmPolicy: 'disabled', allowFrom: [OWNER], groups: {}, pending: {} },
+    })
+    const { f, deps } = env()
+    await runInteraction(command('help', OWNER), deps)
+    expect(f.calls[0].body.data.flags).toBe(64)
+    expect(f.calls[0].body.data.content).toContain('ปิดรับข้อความ')
+    expect(adminLines().some(l => l.actor === OWNER && l.action.includes('/help'))).toBe(true)
   })
 
   test('the plugin\'s buttons: this app makes no call at all', async () => {

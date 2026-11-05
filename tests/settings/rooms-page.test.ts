@@ -178,9 +178,9 @@ describe('the rooms page', () => {
     expect(out).toContain('data-action="delete-channel"')
   })
 
-  test('the card explains all three commands, with the default time from the settings', () => {
+  test('the card explains all four commands, with the default time from the settings', () => {
     const out = page([])
-    for (const name of ['/on', '/off', '/clear']) expect(out).toContain(`<b class="mono">${name}</b>`)
+    for (const name of ['/on', '/off', '/clear', '/help']) expect(out).toContain(`<b class="mono">${name}</b>`)
     expect(out).toContain(`ปกติ ${settingsStore.value('listen.defaultMinutes')} นาที`)
     expect(out).toContain('1-480')
     expect(out).toContain('ไม่แตะข้อความที่ pin')

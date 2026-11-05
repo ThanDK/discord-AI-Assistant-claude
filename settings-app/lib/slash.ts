@@ -1,7 +1,7 @@
 // The bot's one way of being told what to do in a room: Discord's own slash commands /on, /off and
-// /clear (docs/ADR-004). They arrive over this app's own gateway connection (lib/gateway.ts) and the
-// app answers them itself: the plugin passes no interaction on to Claude (plugin server.ts:748), so a
-// slash command can never wake the bot, only do what this file does.
+// /clear, and /help to see them (docs/ADR-004). They arrive over this app's own gateway connection
+// (lib/gateway.ts) and the app answers them itself: the plugin passes no interaction on to Claude
+// (plugin server.ts:748), so a slash command can never wake the bot, only do what this file does.
 //
 // Who is asking comes from the interaction's payload every time, never from anything a message says.
 // A closed gateway only means commands do not arrive: rooms still end on time (lib/rooms.ts).
@@ -12,6 +12,7 @@ import { HttpError, LOCAL_DIR, SAFE, SNOWFLAKE, discordClientId, readAccess, rea
 import { DiscordError, botToken, botUser, discord } from './discord'
 import { MAX_MINUTES, canControl, closeRoom, openRoom, openRooms } from './rooms'
 import { createGateway, LIMITS, type GatewayStatus } from './gateway'
+import { allow } from './auth'
 import { card, type CardMessage } from './notices'
 import { adminLog } from './logs'
 import { devlog } from './devlog'
@@ -26,40 +27,52 @@ const BULK_MAX_AGE_MS = 14 * 24 * 3600_000 - 3600_000
 const DISCORD_EPOCH = 1420070400000
 const THREADS = [10, 11, 12]
 const DM_CHANNEL = 1
+const HELP_PER_MINUTE = 5
 
-// Global commands: a guild command does not exist in DMs, and /clear has to. contexts 0 = a server,
-// 1 = the bot's DM. Global commands are visible in every server the bot is in, so guild_id is checked
-// against the config on every use.
-export const COMMANDS = [
+// The one list: what is registered with Discord (COMMANDS) and what /help says both come from here.
+// Global commands: a guild command does not exist in DMs, and /clear and /help have to. contexts 0 = a
+// server, 1 = the bot's DM. Global commands are visible in every server the bot is in, so guild_id is
+// checked against the config on every use. {minutes} in `how` is the default time from the settings.
+const ROOM_PEOPLE = 'owner และคนที่ใช้ห้องนั้นได้ (ห้องที่ตั้งให้ทุกคนใช้ได้: owner และคนที่คุย DM กับบอตได้)'
+const DEFS = [
   {
     name: 'on', type: 1, description: 'เปิดให้บอตอ่านทุกข้อความในห้องนี้ชั่วคราว', integration_types: [0], contexts: [0],
     options: [{ type: 4, name: 'minutes', description: `เปิดกี่นาที (1-${MAX_MINUTES})`, required: false, min_value: 1, max_value: MAX_MINUTES }],
+    how: `พิมพ์ /on แล้วบอตปิดเองใน {minutes} นาที · ระบุ minutes ได้ 1-${MAX_MINUTES}`,
+    who: ROOM_PEOPLE,
   },
-  { name: 'off', type: 1, description: 'ปิดบอตในห้องนี้', integration_types: [0], contexts: [0] },
+  { name: 'off', type: 1, description: 'ปิดบอตในห้องนี้', integration_types: [0], contexts: [0], how: 'พิมพ์ /off ในห้องที่เปิดอยู่', who: ROOM_PEOPLE },
   {
     name: 'clear', type: 1, description: `ลบข้อความของบอตใน ${CLEAR_LOOK} ข้อความล่าสุด`, integration_types: [0], contexts: [0, 1],
     options: [{ type: 5, name: 'all', description: `ลบทั้ง ${CLEAR_LOOK} ข้อความของทุกคน (เฉพาะ owner)`, required: false }],
+    how: `พิมพ์ /clear · ตัวเลือก all ลบทั้ง ${CLEAR_LOOK} ข้อความของทุกคน · ไม่แตะข้อความที่ pin`,
+    who: `${ROOM_PEOPLE} · all เฉพาะ owner · ใน DM: owner และคนที่คุย DM กับบอตได้ ลบได้เฉพาะของบอต`,
   },
+  { name: 'help', type: 1, description: 'ดูว่าแต่ละคำสั่งทำอะไร และคุณใช้คำสั่งไหนได้บ้าง', integration_types: [0], contexts: [0, 1], how: 'พิมพ์ /help ในห้องหรือใน DM · เห็นคนเดียว', who: 'ทุกคน' },
 ]
+export const COMMANDS = DEFS.map(({ how, who, ...api }) => api)
+const NAMES = DEFS.map(d => d.name)
 
 export type View = {
   owners: string[]; guildId: string; rooms: Record<string, RoomAccess>; dmAllow: string[]; dmPolicy: string
-  open: Record<string, unknown>; defaultMinutes: number
+  open: Record<string, { until?: number }>; defaultMinutes: number
 }
 export type Decision =
   | { kind: 'refuse'; name: string; user: string; text: string }
+  | { kind: 'help'; name: 'help'; user: string; room: string | null }
   | { kind: 'on'; name: 'on'; user: string; room: string; minutes: number }
   | { kind: 'off'; name: 'off'; user: string; room: string }
   | { kind: 'clear'; name: 'clear'; user: string; channel: string; all: boolean; dm: boolean; askedAll: boolean }
 
 const option = (i: any, name: string): unknown => (Array.isArray(i?.data?.options) ? i.data.options.find((o: any) => o?.name === name)?.value : undefined)
+const WRONG_SERVER = 'บอตนี้รับคำสั่งเฉพาะในเซิร์ฟเวอร์ที่ตั้งไว้ในแอปตั้งค่า'
 
 // What a command means here, from the payload and the files as they are now. Pure. null: not ours,
 // such as the plugin's Allow and Deny buttons (type 3), which must get no answer from this app.
 export function decide(i: any, v: View): Decision | null {
   if (i?.type !== 2) return null
   const name = i.data?.name
-  if (name !== 'on' && name !== 'off' && name !== 'clear') return null
+  if (!NAMES.includes(name)) return null
   const id = i.member?.user?.id ?? i.user?.id
   const user = typeof id === 'string' && SNOWFLAKE.test(id) ? id : ''
   const refuse = (text: string): Decision => ({ kind: 'refuse', name, user: user || 'unknown', text })
@@ -71,14 +84,18 @@ export function decide(i: any, v: View): Decision | null {
   if (typeof channelId !== 'string' || !SNOWFLAKE.test(channelId)) return refuse('อ่านไม่ได้ว่าสั่งจากห้องไหน จึงไม่ทำตามคำสั่งนี้')
 
   if (!i.guild_id) {
+    if (name === 'help') return { kind: 'help', name, user, room: null }
     if (name !== 'clear' || channel.type !== DM_CHANNEL) return refuse('คำสั่งนี้ใช้ได้เฉพาะในห้องของเซิร์ฟเวอร์')
     if (!v.owners.includes(user) && !v.dmAllow.includes(user)) return refuse('คุณไม่มีสิทธิ์ใช้คำสั่งนี้')
     return { kind: 'clear', name, user, channel: channelId, all: false, dm: true, askedAll: option(i, 'all') === true }
   }
-  if (!v.guildId || i.guild_id !== v.guildId) return refuse('บอตนี้รับคำสั่งเฉพาะในเซิร์ฟเวอร์ที่ตั้งไว้ในแอปตั้งค่า')
+  if (!v.guildId || i.guild_id !== v.guildId) return refuse(WRONG_SERVER)
   // A thread counts as its parent room, as it does in the plugin (server.ts:280-282).
   const room = THREADS.includes(channel.type) ? channel.parent_id : channelId
-  if (typeof room !== 'string' || !SNOWFLAKE.test(room)) return refuse('อ่านไม่ได้ว่า thread นี้อยู่ในห้องไหน จึงไม่ทำตามคำสั่งนี้')
+  const roomKnown = typeof room === 'string' && SNOWFLAKE.test(room)
+  // Anyone may ask. The room's state is left out when it cannot be read, not the answer.
+  if (name === 'help') return { kind: 'help', name, user, room: roomKnown ? room : null }
+  if (!roomKnown) return refuse('อ่านไม่ได้ว่า thread นี้อยู่ในห้องไหน จึงไม่ทำตามคำสั่งนี้')
   if (!canControl(room, user, v.rooms, v.owners, v.dmAllow)) return refuse('คุณไม่มีสิทธิ์ใช้คำสั่งนี้ในห้องนี้')
 
   if (name === 'clear') {
@@ -173,6 +190,43 @@ const refuseCard = (text: string, now: number) =>
 const clearCard = (text: string, failed: boolean, now: number) =>
   card({ content: `${failed ? '⚠️' : '🧹'} ${text}`, title: failed ? '⚠️ ลบข้อความไม่สำเร็จ' : '🧹 ลบข้อความ', description: text.replaceAll(' · ', '\n'), color: failed ? 'warn' : 'info', footer: 'command', now })
 
+// What this person can use where they are, by asking decide() itself, so /help cannot drift from the
+// rules. A refusal's own words say why not.
+function canUse(i: any, v: View): string {
+  const ask = (name: string, options?: unknown[]) => decide({ ...i, data: { name, ...(options ? { options } : {}) } }, v)!
+  const line = (label: string, d: Decision) => (d.kind === 'refuse' ? `⛔ ${label}: ${d.text}` : `✅ ${label}`)
+  const all = ask('clear', [{ name: 'all', value: true }])
+  return [
+    line('/on', ask('on')),
+    line('/off', ask('off')),
+    line('/clear', ask('clear')),
+    all.kind === 'clear' && !all.all ? '⛔ /clear all: ใน DM ลบได้เฉพาะข้อความของบอต' : line('/clear all', all),
+    line('/help', ask('help')),
+  ].join('\n')
+}
+
+function roomState(room: string, v: View): string {
+  if (!Object.hasOwn(v.rooms, room)) return 'ห้องนี้ยังไม่อยู่ในรายการของบอต'
+  const until = Object.hasOwn(v.open, room) ? v.open[room].until : undefined
+  return until ? `🟢 เปิดอยู่ · ปิดเอง ${stamp(until, 't')} (${stamp(until, 'R')})` : '🔴 ปิดอยู่ บอตไม่อ่านข้อความในห้องนี้'
+}
+
+// Says what each command is for and who may use it. It holds no address, link or id: it goes to anyone.
+export function helpCard(i: any, room: string | null, v: View, now: number): CardMessage {
+  const value = (d: (typeof DEFS)[number]) => `${d.description}\nวิธีใช้: ${d.how.replace('{minutes}', String(v.defaultMinutes))}\nใครใช้ได้: ${d.who}`
+  return card({
+    content: `📖 คำสั่งของบอต: ${NAMES.map(n => `/${n}`).join(' ')}`,
+    title: '📖 คำสั่งของบอต',
+    description: '@mention ปลุกบอตไม่ได้แล้ว · ห้องที่ปิดอยู่บอตไม่อ่านข้อความเลย ต้องสั่ง /on ก่อน',
+    fields: [
+      ...DEFS.map(d => ({ name: `/${d.name}`, value: value(d) })),
+      { name: 'คุณใช้คำสั่งไหนได้บ้างตอนนี้', value: canUse(i, v) },
+      ...(room ? [{ name: 'ห้องนี้', value: roomState(room, v) }] : []),
+    ],
+    color: 'info', footer: 'help', now,
+  })
+}
+
 export type SlashDeps = {
   rest: Rest
   // true or false when known, null when the check did not answer in time: then no room opens.
@@ -194,15 +248,22 @@ function view(): View {
   return { owners: cfg.owners, guildId: cfg.guildId, rooms: cfg.roomAccess, dmAllow: a.allowFrom, dmPolicy: a.dmPolicy, open: openRooms(), defaultMinutes: settings().listen.defaultMinutes }
 }
 
-// One command, start to end. Every use is in the admin log, with no message text in it.
+// One command, start to end. Every use is in the admin log, with no message text in it, but for /help:
+// it changes nothing, and anyone can call it.
 export async function runInteraction(i: any, d: SlashDeps): Promise<void> {
-  const decision = decide(i, view())
+  const v = view()
+  const decision = decide(i, v)
   if (!decision) return
   const now = d.now?.() ?? Date.now()
   const where = String(i.channel?.id ?? i.channel_id ?? '-')
   if (decision.kind === 'refuse') {
     adminLog(decision.user, `คำสั่ง /${decision.name} ถูกปฏิเสธ`, `${where} · ${decision.text}`)
     await answer(i, d.rest, refuseCard(decision.text, now), true)
+    return
+  }
+  if (decision.kind === 'help') {
+    const fine = allow(`help:${decision.user}`, HELP_PER_MINUTE, 60_000)
+    await answer(i, d.rest, fine ? helpCard(i, decision.room, v, now) : refuseCard('เรียก /help ถี่เกินไป ลองอีกครั้งในอีกสักครู่', now), true)
     return
   }
   if (decision.kind === 'on') {

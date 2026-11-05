@@ -13,12 +13,12 @@ export function slashChecks(slash, now = Date.now()) {
   const w = []
   const g = slash?.gateway
   const still = 'ห้องที่เปิดอยู่ยังปิดเองเมื่อครบเวลา และกด "ปิดตอนนี้" ที่หน้าห้องได้'
-  if (g?.state === 'safe') w.push(['info', 'โหมดทดสอบไม่เชื่อมต่อ Discord: คำสั่ง /on /off /clear จึงใช้ไม่ได้ในแอปตัวนี้'])
-  else if (g?.state === 'no-token') w.push(['warn', 'ยังไม่มี token ของบอตบนเครื่องนี้ แอปจึงรับคำสั่ง /on /off /clear ไม่ได้ · ใส่ด้วย setup-token.cmd แล้วเปิดแอปใหม่'])
-  else if (g?.state === 'stopped') w.push(['danger', `การเชื่อมต่อคำสั่งหยุดอยู่: ${g.reason ?? 'ไม่ทราบสาเหตุ'} · /on /off /clear ใช้ไม่ได้ตอนนี้ · ${still}`])
-  else if (g?.state === 'connecting') { if (now - g.since > CONNECT_GRACE_MS) w.push(['warn', `การเชื่อมต่อคำสั่งล่ม แอปกำลังต่อใหม่ · /on /off /clear ใช้ไม่ได้ตอนนี้ · ${still}`]) }
-  else if (g?.state !== 'ready') w.push(['warn', 'อ่านสถานะการเชื่อมต่อคำสั่งไม่ได้ จึงยังไม่รู้ว่า /on /off /clear ใช้ได้หรือไม่'])
-  if (slash?.commands?.registered === false) w.push(['warn', `คำสั่ง /on /off /clear ยังไม่ถูกลงทะเบียนกับ Discord: ${slash.commands.error ?? 'ไม่ทราบสาเหตุ'} · คนในห้องจะยังไม่เห็นคำสั่งเหล่านี้`])
+  if (g?.state === 'safe') w.push(['info', 'โหมดทดสอบไม่เชื่อมต่อ Discord: คำสั่ง /on /off /clear /help จึงใช้ไม่ได้ในแอปตัวนี้'])
+  else if (g?.state === 'no-token') w.push(['warn', 'ยังไม่มี token ของบอตบนเครื่องนี้ แอปจึงรับคำสั่ง /on /off /clear /help ไม่ได้ · ใส่ด้วย setup-token.cmd แล้วเปิดแอปใหม่'])
+  else if (g?.state === 'stopped') w.push(['danger', `การเชื่อมต่อคำสั่งหยุดอยู่: ${g.reason ?? 'ไม่ทราบสาเหตุ'} · /on /off /clear /help ใช้ไม่ได้ตอนนี้ · ${still}`])
+  else if (g?.state === 'connecting') { if (now - g.since > CONNECT_GRACE_MS) w.push(['warn', `การเชื่อมต่อคำสั่งล่ม แอปกำลังต่อใหม่ · /on /off /clear /help ใช้ไม่ได้ตอนนี้ · ${still}`]) }
+  else if (g?.state !== 'ready') w.push(['warn', 'อ่านสถานะการเชื่อมต่อคำสั่งไม่ได้ จึงยังไม่รู้ว่า /on /off /clear /help ใช้ได้หรือไม่'])
+  if (slash?.commands?.registered === false) w.push(['warn', `คำสั่ง /on /off /clear /help ยังไม่ถูกลงทะเบียนกับ Discord: ${slash.commands.error ?? 'ไม่ทราบสาเหตุ'} · คนในห้องจะยังไม่เห็นคำสั่งเหล่านี้`])
   return w
 }
 
