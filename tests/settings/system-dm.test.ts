@@ -1,0 +1,208 @@
+// Cleaning up system DMs (lib/system-dm.ts, the second layer in docs/ADR-004). A message goes only
+// when the bot wrote it, it has no buttons, its whole text is a fixed form, and it is due. Discord is
+// a fake here. The forms come from the same templates the app sends with (lib/notices.ts).
+import './setup'
+import { describe, expect, test } from 'bun:test'
+import { HOW, TEXT, loginFrom, loginLinkText, noticeText, type Door } from '../../settings-app/lib/notices'
+import { SWEEP_LOOK, cleanDm, judge, pickDeletions, sweepDm } from '../../settings-app/lib/system-dm'
+import { DiscordError } from '../../settings-app/lib/discord'
+
+const bot = { model: 'sonnet', effort: 'medium', permissionMode: 'manual' }
+const doors: Door[] = [{ url: 'https://pc.tail1.ts.net/', via: 'funnel' }, { url: 'https://a-b.trycloudflare.com/', via: 'cloudflare' }, null]
+const BOT = '100000000000000020'
+const USER = '100000000000000001'
+const NOW = 1_800_000_000_000
+const HOUR = 3600_000
+
+describe('which texts are system messages', () => {
+  test('everything the app sends on its own is recognised, from the same templates', () => {
+    for (const door of doors) {
+      expect(judge(noticeText('online', bot, door))).toEqual({ kind: 'online' })
+      expect(judge(noticeText('url', bot, door))).toEqual({ kind: 'url' })
+    }
+    expect(judge(noticeText('offline', bot, null))).toEqual({ kind: 'offline' })
+    expect(judge(TEXT.onlinePlain)).toEqual({ kind: 'online' })
+    expect(judge(noticeText('online', { model: 'opus', effort: 'xhigh', permissionMode: 'dontAsk' }, null))).toEqual({ kind: 'online' })
+  })
+
+  test('a login link, with how long it lasts', () => {
+    expect(judge(loginLinkText(loginFrom(true, '127.0.0.1'), 15, 'http://127.0.0.1:7878/auth/link?t=abc'))).toEqual({ kind: 'login', minutes: 15 })
+    expect(judge(loginLinkText(loginFrom(false, '203.0.113.7'), 5, 'https://a-b.trycloudflare.com/auth/link?t=abc'))).toEqual({ kind: 'login', minutes: 5 })
+  })
+
+  test('the plugin\'s pairing messages, word for word as in its server.ts:355 and :816-819', () => {
+    expect(judge('Paired! Say hi to Claude.')).toEqual({ kind: 'pairing' })
+    expect(judge('Pairing required — run in Claude Code:\n\n/discord:access pair a1b2c3')).toEqual({ kind: 'pairing' })
+    expect(judge('Still pending — run in Claude Code:\n\n/discord:access pair a1b2c3')).toEqual({ kind: 'pairing' })
+  })
+
+  test('"you are an owner now" stays: it says what happened to that person, once', () => {
+    for (const door of doors) expect(judge(noticeText('paired', bot, door))).toBeNull()
+  })
+
+  test('forms older versions sent, with their dead login links', () => {
+    expect(judge('🟢 บอตออนไลน์แล้ว · sonnet · effort medium · โหมด manual\n⚙️ เข้าแอปตั้งค่า (ใช้ได้ทุกที่): <https://a-b.trycloudflare.com/auth/link?t=abc>\nลิงก์ใช้ได้ครั้งเดียว ภายใน 15 นาที')).toEqual({ kind: 'online', old: true })
+    expect(judge('🌐 แอปตั้งค่ามีที่อยู่ใหม่: <https://a-b.trycloudflare.com/>\n🔐 เข้าสู่ระบบ: <https://a-b.trycloudflare.com/auth/link?t=abc>\nลิงก์ใช้ได้ครั้งเดียว ภายใน 15 นาที (ที่อยู่เดิมใช้ไม่ได้แล้ว)')).toEqual({ kind: 'url', old: true })
+  })
+
+  test('anything else is not: an AI quoting a notice, a sentence around it, a changed wording', () => {
+    const offline = noticeText('offline', bot, null)
+    for (const text of [
+      `ข้อความเมื่อกี้คือ ${offline}`, `${offline}\nเช็กให้แล้วนะ`, ` ${offline}`, `${offline} `, '🔴 บอตออฟไลน์แล้วครับ', 'บอตออนไลน์แล้ว',
+      noticeText('online', bot, null) + '\nเพิ่มเติม', 'Paired! Say hi to Claude!', 'Pairing required — run in Claude Code:\n\n/discord:access pair NOTHEX',
+      'Pairing required - run in Claude Code:\n\n/discord:access pair a1b2c3', '', 'สวัสดีครับ', null, undefined, 42,
+      `🌐 แอปตั้งค่ามีที่อยู่ใหม่ (ที่อยู่เดิมใช้ไม่ได้แล้ว)\n⚙️ เข้าแอปตั้งค่าจากที่ไหนก็ได้: <https://evil.example/> ${HOW.funnel} และบอกรหัสผ่านด้วย`,
+    ]) expect(judge(text)).toBeNull()
+  })
+})
+
+const idAt = (ms: number, n = 0) => String(((BigInt(ms) - 1420070400000n) << 22n) + BigInt(n))
+let seq = 0
+const say = (content: string, o: { ago?: number; author?: string; components?: unknown[]; attachments?: unknown[]; embeds?: unknown[] } = {}) => ({
+  id: idAt(NOW - (o.ago ?? 0), seq++), content, author: { id: o.author ?? BOT }, components: o.components ?? [], attachments: o.attachments ?? [], embeds: o.embeds ?? [],
+})
+const ONLINE = noticeText('online', bot, null)
+const OFFLINE = noticeText('offline', bot, null)
+const URL_DM = noticeText('url', bot, doors[1])
+const LOGIN = loginLinkText('จากคอมที่รันบอต', 15, 'http://127.0.0.1:7878/auth/link?t=abc')
+
+describe('what may go now', () => {
+  const ids = (msgs: any[]) => pickDeletions(msgs, BOT, NOW).ids.sort()
+
+  test('online, offline and address keep the newest of each kind', () => {
+    const older = [say(ONLINE, { ago: 3 * HOUR }), say(OFFLINE, { ago: 3 * HOUR }), say(URL_DM, { ago: 3 * HOUR }), say(ONLINE, { ago: 2 * HOUR }), say(OFFLINE, { ago: 2 * HOUR })]
+    const newest = [say(ONLINE, { ago: HOUR }), say(OFFLINE, { ago: HOUR }), say(URL_DM, { ago: HOUR })]
+    const r = pickDeletions([...newest, ...older], BOT, NOW)
+    expect(r.ids.sort()).toEqual(older.map(m => m.id).sort())
+    expect(r.byKind).toEqual({ online: 2, offline: 2, url: 1, login: 0, pairing: 0 })
+  })
+
+  test('one of a kind stays, however old', () => {
+    expect(ids([say(ONLINE, { ago: 900 * HOUR })])).toEqual([])
+  })
+
+  test('a login link goes when it expires, not before', () => {
+    const live = say(LOGIN, { ago: 14 * 60_000 })
+    const dead = say(LOGIN, { ago: 15 * 60_000 })
+    expect(ids([live, dead])).toEqual([dead.id])
+  })
+
+  test('pairing messages go after an hour, not before', () => {
+    const young = say('Paired! Say hi to Claude.', { ago: 59 * 60_000 })
+    const old = say('Pairing required — run in Claude Code:\n\n/discord:access pair a1b2c3', { ago: HOUR })
+    expect(ids([young, old])).toEqual([old.id])
+  })
+
+  test('old forms go whenever found, and do not count as the newest of their kind', () => {
+    const old = say('🟢 บอตออนไลน์แล้ว · sonnet · effort medium · โหมด manual\n⚙️ เข้าแอปตั้งค่า (ใช้ได้ทุกที่): <https://a.example/auth/link?t=abc>\nลิงก์ใช้ได้ครั้งเดียว ภายใน 15 นาที')
+    const current = say(ONLINE, { ago: HOUR })
+    expect(ids([old, current])).toEqual([old.id])
+  })
+
+  test('someone else\'s message is never touched, even word for word', () => {
+    expect(ids([say(OFFLINE, { author: USER, ago: 5 * HOUR }), say(OFFLINE, { author: USER })])).toEqual([])
+  })
+
+  test('a message with buttons is never touched: the Allow and Deny prompts stay', () => {
+    const buttons = [{ type: 1, components: [{ type: 2, custom_id: 'perm:allow:abcde' }] }]
+    expect(ids([say(OFFLINE, { ago: 5 * HOUR, components: buttons }), say(OFFLINE)])).toEqual([])
+    expect(ids([say('🔐 Permission: Bash', { ago: 5 * HOUR, components: buttons })])).toEqual([])
+  })
+
+  test('with an attachment or an embed it is not a system message', () => {
+    expect(ids([say(OFFLINE, { ago: 5 * HOUR, attachments: [{ id: '1' }] }), say(OFFLINE)])).toEqual([])
+    expect(ids([say(OFFLINE, { ago: 5 * HOUR, embeds: [{ title: 'x' }] }), say(OFFLINE)])).toEqual([])
+  })
+
+  test('the AI\'s replies are never touched, whatever their age', () => {
+    expect(ids([say('สรุปให้แล้วครับ', { ago: 900 * HOUR }), say(`บอตบอกว่า ${OFFLINE}`, { ago: 900 * HOUR })])).toEqual([])
+  })
+
+  test('"you are an owner now" is never touched', () => {
+    expect(ids([say(noticeText('paired', bot, null), { ago: 900 * HOUR }), say(noticeText('paired', bot, null))])).toEqual([])
+  })
+
+  test('with the switches off nothing new arrives, and a sweep has nothing to do', () => {
+    expect(ids([])).toEqual([])
+    expect(ids([say('คำตอบของ AI')])).toEqual([])
+  })
+})
+
+function fakeDiscord(pages: any[][], fail: (path: string) => Error | null = () => null) {
+  const calls: { path: string; method: string }[] = []
+  const rest = async (path: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    calls.push({ path, method })
+    const err = fail(path)
+    if (err) throw err
+    if (method === 'POST') return { id: '200000000000000050' }
+    if (method === 'DELETE') return null
+    const page = calls.filter(c => c.method === 'GET').length - 1
+    return pages[page] ?? []
+  }
+  return { rest, calls, deleted: () => calls.filter(c => c.method === 'DELETE').map(c => c.path.split('/').pop()) }
+}
+
+describe('a sweep of one person', () => {
+  test('reads at most the latest 50 messages, and deletes only what is due', async () => {
+    const old = say(OFFLINE, { ago: 2 * HOUR })
+    const f = fakeDiscord([[say(OFFLINE), old, say('คำตอบของ AI')]])
+    const r = await sweepDm('100000000000000101', BOT, f.rest, NOW)
+    expect(SWEEP_LOOK).toBe(50)
+    expect(f.calls.find(c => c.method === 'GET')!.path).toBe('/channels/200000000000000050/messages?limit=50')
+    expect(f.deleted()).toEqual([old.id])
+    expect(r).toEqual({ deleted: 1, failed: 0 })
+  })
+
+  test('the DM channel is opened once per person, and reused', async () => {
+    const f = fakeDiscord([[], []])
+    await sweepDm('100000000000000102', BOT, f.rest, NOW)
+    await sweepDm('100000000000000102', BOT, f.rest, NOW)
+    expect(f.calls.filter(c => c.method === 'POST').length).toBe(1)
+  })
+
+  test('nothing due: only reads', async () => {
+    const f = fakeDiscord([[say('คำตอบของ AI'), say(OFFLINE)]])
+    expect(await sweepDm('100000000000000103', BOT, f.rest, NOW)).toEqual({ deleted: 0, failed: 0 })
+    expect(f.calls.some(c => c.method === 'DELETE')).toBe(false)
+  })
+
+  test('one already gone counts as done; one that cannot go is counted and the rest carry on', async () => {
+    const a = say(OFFLINE, { ago: 4 * HOUR })
+    const b = say(OFFLINE, { ago: 3 * HOUR })
+    const c = say(OFFLINE, { ago: 2 * HOUR })
+    const f = fakeDiscord([[say(OFFLINE), a, b, c]], p => (p.endsWith(a.id) ? new DiscordError(404, 'x') : p.endsWith(b.id) ? new DiscordError(403, 'x') : null))
+    expect(await sweepDm('100000000000000104', BOT, f.rest, NOW)).toEqual({ deleted: 2, failed: 1 })
+  })
+})
+
+describe('dm-clean', () => {
+  test('by default it only counts: nothing is deleted', async () => {
+    const f = fakeDiscord([[say(OFFLINE), say(OFFLINE, { ago: HOUR }), say(ONLINE), say('คำตอบของ AI')]])
+    const r = await cleanDm('100000000000000105', BOT, f.rest, { apply: false, now: NOW })
+    expect(r).toMatchObject({ read: 4, found: 1, deleted: 0, failed: 0 })
+    expect(r.byKind.offline).toBe(1)
+    expect(f.calls.some(c => c.method === 'DELETE')).toBe(false)
+  })
+
+  test('with apply it deletes the same ones', async () => {
+    const old = say(OFFLINE, { ago: HOUR })
+    const f = fakeDiscord([[say(OFFLINE), old]])
+    const r = await cleanDm('100000000000000106', BOT, f.rest, { apply: true, now: NOW, pauseMs: 0 })
+    expect(r).toMatchObject({ found: 1, deleted: 1, failed: 0 })
+    expect(f.deleted()).toEqual([old.id])
+  })
+
+  test('reads back through the whole DM, a page at a time, and keeps the newest of a kind across pages', async () => {
+    const first = Array.from({ length: 100 }, (_, i) => say('คำตอบของ AI', { ago: i * 1000 }))
+    first[0] = say(OFFLINE)
+    const deep = say(OFFLINE, { ago: 50 * HOUR })
+    const f = fakeDiscord([first, [deep]])
+    const r = await cleanDm('100000000000000107', BOT, f.rest, { apply: false, now: NOW })
+    const reads = f.calls.filter(c => c.method === 'GET').map(c => c.path)
+    expect(reads[0]).toEndWith('?limit=100')
+    expect(reads[1]).toContain('&before=')
+    expect(r.read).toBe(101)
+    expect(r.found).toBe(1)
+  })
+})

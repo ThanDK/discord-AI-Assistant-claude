@@ -26,13 +26,19 @@
              its own process so settings-app restarts keep the same public URL (used by the app).
     funnel-start / funnel-stop / funnel-status  Tailscale Funnel: the stable https://<name>.ts.net
              address (port 443) to the settings app's public listener, for Login with Discord.
+    dm-clean Count the system DMs (online, offline, address, login link, pairing) left in each owner's
+             and DM-listed person's history, per person. -Apply deletes them. Never an AI's message.
+    slash-remove  Remove the bot's slash commands from the Discord application (docs/LOCAL-RUN.md).
+             Needs the settings app stopped: a running app would register them again at its next start.
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check', 'auth-status')]
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check', 'auth-status', 'dm-clean', 'slash-remove')]
   [string]$Command = 'status',
   # stop: no offline notice (the settings app's workspace switch, lib/botctl.ts).
   [switch]$Quiet,
+  # dm-clean: really delete. Without it the command only counts.
+  [switch]$Apply,
   # launch-args in safe mode only: read this file instead of .local\launch.json (tests).
   [string]$LaunchFile = ''
 )
@@ -310,6 +316,19 @@ function Get-AuthStatus {
   try { $auth = (Invoke-Clean $claude.Source 'auth status' $dir) | ConvertFrom-Json } catch { $auth = $null }
   if (-not $auth) { ConvertTo-Json -Compress -InputObject @{ installed = $true; readable = $false }; return }
   ConvertTo-Json -Compress -InputObject @{ installed = $true; readable = $true; loggedIn = [bool]$auth.loggedIn; authMethod = "$($auth.authMethod)"; apiProvider = "$($auth.apiProvider)"; subscriptionType = "$($auth.subscriptionType)" }
+}
+
+# The commands that act on Discord through the app's own code (settings-app/cli): in this console,
+# with the clean environment, and never from a safe-mode test instance.
+function Invoke-AppCli([string]$Script, [string[]]$CliArgs = @()) {
+  if ($Safe) { throw "$Command is refused in safe mode (SETTINGS_SAFE=1): a test instance never reaches Discord" }
+  Install-AppPackages (Join-Path $CodeRoot 'settings-app')
+  $bun = (Get-Command bun -ErrorAction Stop).Source
+  $file = Join-Path $CodeRoot "settings-app\cli\$Script"
+  $psi = New-CleanStartInfo $bun ((@('"' + $file + '"') + $CliArgs) -join ' ') (Join-Path $CodeRoot 'settings-app')
+  $p = [Diagnostics.Process]::Start($psi)
+  $p.WaitForExit()
+  exit $p.ExitCode
 }
 
 function Get-Token {
@@ -1305,4 +1324,9 @@ switch ($Command) {
   'funnel-status' { Get-FunnelInfo | Select-Object -Property * -ExcludeProperty exe | ConvertTo-Json -Compress } # JSON only (parsed by the settings app)
   'env-check'     { Test-CleanEnv } # names only: what the bot and the settings app would receive; exit 1 = a name outside the allowlist (audit R-2, OPS-1)
   'auth-status'   { Get-AuthStatus } # JSON only: the overview's check of the Claude account, no e-mail; allowed in safe mode
+  'dm-clean'      { Invoke-AppCli 'dm-clean.ts' $(if ($Apply) { @('--apply') } else { @() }) }
+  'slash-remove'  {
+    if (-not $Safe -and (Test-SettingsApp)) { throw 'Stop the settings app first (settings-stop): it would register the commands again at its next start.' }
+    Invoke-AppCli 'slash-remove.ts'
+  }
 }

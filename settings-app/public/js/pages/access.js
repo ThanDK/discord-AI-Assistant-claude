@@ -40,7 +40,7 @@ export function render() {
   ${renderGroup(store, 'remote')}
   ${loginCard()}
   ${renderGroup(store, 'notify', {
-    description: 'ส่งถึง owner ทุกคน · ลิงก์เข้าสู่ระบบที่กดขอเองจะส่งเสมอ',
+    description: 'สวิตช์ชุดนี้มีผลกับ owner ทุกคน ยังปิดเฉพาะบางคนไม่ได้ · ปิดแล้วจะไม่ส่งข้อความนั้นเลย · ลิงก์เข้าสู่ระบบที่กดขอเองส่งเสมอ',
   })}
   <div class="card"><div class="card-head"><h2>เริ่มอัตโนมัติเมื่อเปิดคอม</h2></div><div class="card-body">
     <label class="switch-row"><span><b>เปิดแอปตั้งค่าเมื่อล็อกอิน Windows</b><span class="hint">ถ้าคอมรีสตาร์ต แอปจะกลับมาเอง และส่งที่อยู่ใหม่ทาง DM ถ้าเปิด "เข้าถึงจากทุกที่" และ "แจ้งเมื่อที่อยู่สาธารณะเปลี่ยน" ไว้ · เปิดบอตพร้อมกันได้ที่หน้าบอต</span></span>${toggle({ change: 'autostart', on: S.autostart, label: 'เปิดแอปตั้งค่าเมื่อล็อกอิน Windows' })}</label>
@@ -84,11 +84,11 @@ Object.assign(ACTIONS, {
   // (state.me.door), and the request then carries confirmCutoff (audit D-12).
   async 'rotate-url'() {
     const cloudflare = app.ME.door === 'cloudflare'
-    const dm = app.S.notify.url ? ' · แอปจะส่งที่อยู่ใหม่พร้อมลิงก์เข้าสู่ระบบไปที่ DM ของ owner (ไม่เกิน 6 ครั้ง/ชม.)' : ' · การแจ้งที่อยู่ใหม่ทาง DM ปิดอยู่ ดูที่อยู่ใหม่ได้ในแอปบนคอมหรือทาง Funnel'
+    const dm = app.S.notify.url ? ' · แอปจะส่งที่อยู่ใหม่ไปที่ DM ของ owner โดยไม่มีลิงก์เข้าสู่ระบบในข้อความ (ไม่เกิน 6 ครั้ง/ชม.)' : ' · การแจ้งที่อยู่ใหม่ทาง DM ปิดอยู่ ดูที่อยู่ใหม่ได้ในแอปบนคอมหรือทาง Funnel'
     if (!(await confirmDialog({ title: 'ขอที่อยู่ใหม่?', text: `ที่อยู่ปัจจุบันจะใช้ไม่ได้ทันที${cloudflare ? ' และหน้านี้จะหลุด เพราะคุณกำลังเข้าผ่าน Cloudflare' : ''}${dm}`, okLabel: 'ขอที่อยู่ใหม่', danger: cloudflare }))) return
     const r = await withCutoffConfirm('POST', '/api/remote/rotate', { confirmCutoff: cloudflare }, 'ขอที่อยู่ใหม่?')
     if (!r) return
-    toast(`กำลังสร้างที่อยู่ใหม่${r.willNotify ? ' · ลิงก์จะส่งทาง DM' : ''}`, 'ok')
+    toast(`กำลังสร้างที่อยู่ใหม่${r.willNotify ? ' · ที่อยู่ใหม่จะส่งทาง DM' : ''}`, 'ok')
     setTimeout(() => reload().catch(() => {}), 7000)
   },
 

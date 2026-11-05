@@ -7,12 +7,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOCAL_DIR, quietActive, readConfig } from '../lib/store'
 import { sendDM } from '../lib/discord'
+import { TEXT, noticeAllowed } from '../lib/notices'
 
 const mode = process.argv[2] === 'offline' ? 'offline' : 'online'
 const config = readConfig()
 // The owner's on/off switches in the settings app apply to this path too, and so does the quiet
 // window of a workspace switch (lib/botctl.ts): checked here too, for when the app is down.
-if (config.notify[mode] === false || quietActive()) process.exit(0)
+if (!noticeAllowed(mode, config.notify) || quietActive()) process.exit(0)
 
 const keyFile = join(LOCAL_DIR, 'settings.key')
 const key = existsSync(keyFile) ? readFileSync(keyFile, 'utf8').trim() : ''
@@ -33,7 +34,7 @@ try {
 }
 
 // Fallback only when the settings app isn't reachable at all. Plain notice, no link.
-const text = mode === 'online' ? '🟢 บอตออนไลน์แล้ว (แอปตั้งค่าไม่ได้เปิดอยู่ ดับเบิลคลิก settings.cmd บนคอมเพื่อเปิด)' : '🔴 บอตออฟไลน์แล้ว'
+const text = mode === 'online' ? TEXT.onlinePlain : TEXT.offline
 for (const id of config.owners) {
   await sendDM(id, text).catch(e => process.stderr.write(`notify ${id}: ${(e as Error).message}\n`))
 }

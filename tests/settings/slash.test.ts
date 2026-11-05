@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { ACCESS, LOCAL, ROOT, seed } from './setup'
 import { closeRoom, drainingRooms, loadRooms, openRoom, openRooms } from '../../settings-app/lib/rooms'
-import { CLEAR_LOOK, COMMANDS, clearMessages, clearSummary, decide, registerCommands, runInteraction, type SlashDeps, type View } from '../../settings-app/lib/slash'
+import { CLEAR_LOOK, COMMANDS, clearMessages, clearSummary, decide, registerCommands, removeCommands, runInteraction, type SlashDeps, type View } from '../../settings-app/lib/slash'
 import { DiscordError } from '../../settings-app/lib/discord'
 
 const OWNER = '100000000000000001'
@@ -159,6 +159,35 @@ describe('the command list', () => {
     expect(await registerCommands(async p => { calls.push(p) }, '')).toBe(false)
     expect(calls).toEqual([])
     expect(existsSync(join(LOCAL, 'slash-commands.json'))).toBe(false)
+  })
+
+  test('slash-remove: an empty list replaces the commands, read back, and a later start registers again', async () => {
+    seed({})
+    const calls: { path: string; method: string; body?: unknown }[] = []
+    let listed: unknown[] = [{ id: '1' }]
+    const rest = async (path: string, init?: RequestInit) => {
+      calls.push({ path, method: init?.method ?? 'GET', body: init?.body })
+      if (init?.method === 'PUT') listed = JSON.parse(String(init.body))
+      return listed
+    }
+    expect(await registerCommands(rest, CLIENT)).toBe(true)
+    expect(existsSync(join(LOCAL, 'slash-commands.json'))).toBe(true)
+    calls.length = 0
+
+    expect(await removeCommands(rest, CLIENT)).toBe(0)
+    expect(calls.map(c => [c.method, c.path])).toEqual([['PUT', `/applications/${CLIENT}/commands`], ['GET', `/applications/${CLIENT}/commands`]])
+    expect(calls[0].body).toBe('[]')
+    expect(existsSync(join(LOCAL, 'slash-commands.json'))).toBe(false)
+
+    calls.length = 0
+    expect(await registerCommands(rest, CLIENT)).toBe(true)
+    expect(calls.map(c => c.method)).toEqual(['PUT'])
+    expect((listed as unknown[]).length).toBe(COMMANDS.length)
+  })
+
+  test('slash-remove: says so when Discord still lists commands', async () => {
+    seed({})
+    expect(await removeCommands(async (_p, init) => (init?.method === 'PUT' ? [] : [{ id: '1' }, { id: '2' }]), CLIENT)).toBe(2)
   })
 })
 

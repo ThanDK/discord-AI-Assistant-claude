@@ -6,6 +6,7 @@
 // Who is asking comes from the interaction's payload every time, never from anything a message says.
 // A closed gateway only means commands do not arrive: rooms still end on time (lib/rooms.ts).
 import { createHash } from 'node:crypto'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { HttpError, LOCAL_DIR, SAFE, SNOWFLAKE, discordClientId, readAccess, readCache, readConfig, writeJson, type RoomAccess } from './store'
 import { DiscordError, botToken, botUser, discord } from './discord'
@@ -251,6 +252,15 @@ export async function registerCommands(rest: Rest, clientId: string): Promise<bo
   writeJson(COMMANDS_FILE, { hash, clientId, at: Date.now() })
   devlog.info('slash.register', { result: 'ok', commands: COMMANDS.length })
   return true
+}
+
+// `discord-bot.ps1 slash-remove`: an empty list replaces the commands, and the record goes so that
+// a later start registers them again. Returns how many Discord still lists, read back to be sure.
+export async function removeCommands(rest: Rest, clientId: string): Promise<number> {
+  await rest(`/applications/${clientId}/commands`, { method: 'PUT', body: '[]' })
+  rmSync(COMMANDS_FILE, { force: true })
+  const left = await rest(`/applications/${clientId}/commands`)
+  return Array.isArray(left) ? left.length : 0
 }
 
 // ---------- the running connection ----------

@@ -35,7 +35,8 @@ import { disableTunnel, enableTunnel, publicHost, publicOrigin, rotateTunnel, tu
 import { runScript } from './lib/script'
 import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
 import { adminLog, pruneAuditPerSettings, readAdminLog, readAuditLog } from './lib/logs'
-import { noticeText, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
+import { loginFrom, loginLinkText, noticeAllowed, noticeText, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
+import { startDmSweep } from './lib/system-dm'
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { routePath } from 'hono/route'
 import {
@@ -185,7 +186,7 @@ async function publicDoor(): Promise<Door> {
 // `door` is passed for 'url' (the new tunnel address); the others look it up.
 async function notifyOwners(kind: NoticeKind, only?: string, door?: Door): Promise<number> {
   const cfg = readConfig()
-  if (kind !== 'paired' && cfg.notify[kind] === false) return 0
+  if (!noticeAllowed(kind, cfg.notify)) return 0
   // A bot stuck in a restart loop must not DM owners on every start.
   if ((kind === 'online' || kind === 'offline') && !only && !auth.allow(`notify-${kind}`, limits().notifyPerHour, 3600_000)) return 0
   const text = noticeText(kind, cfg, kind === 'offline' ? null : door !== undefined ? door : await publicDoor())
@@ -199,7 +200,7 @@ async function notifyOwners(kind: NoticeKind, only?: string, door?: Door): Promi
 // True when owners were told (or chose not to be): only then is the URL recorded as notified.
 async function onTunnelUrl(url: string): Promise<boolean> {
   console.log(`public url ${url}`)
-  if (readConfig().notify.url === false) return true
+  if (!noticeAllowed('url', readConfig().notify)) return true
   if (!auth.allow('notify-url', limits().notifyUrlPerHour, 3600_000)) return false
   return (await notifyOwners('url', undefined, { url: `${url}/`, via: 'cloudflare' })) > 0
 }
@@ -783,8 +784,7 @@ app.post('/auth/dm', async c => {
   authEvent(ctx, 'auth.dm-request', 'dm', sending ? 'ok' : match ? 'owner rate-limited' : 'no owner by that name', match ? { target: match } : {})
   if (match && sending) {
     const link = `${baseUrl(ctx)}/auth/link?t=${auth.mintLink(match)}`
-    const from = ctx.local ? 'จากคอมที่รันบอต' : `จาก IP ${ctx.ip}`
-    await sendDM(match, `🔐 มีคำขอเข้าสู่ระบบแอปตั้งค่าบอต ${from}\nกดเพื่อเข้าสู่ระบบ (ใช้ได้ครั้งเดียว ภายใน ${auth.linkMinutes()} นาที): <${link}>\nถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร ลิงก์จะหมดอายุเอง`)
+    await sendDM(match, loginLinkText(loginFrom(ctx.local, ctx.ip), auth.linkMinutes(), link))
       .catch(e => console.error(`login dm -> ${match}: ${(e as Error).message}`))
   }
   // Same answer either way, so the page can't be used to find out who the owners are.
@@ -1175,6 +1175,7 @@ const server = Bun.serve({ ...SERVE_OPTIONS, port: PORT, fetch: (req: Request) =
 if (readConfig().remoteAccess) enableTunnel(onTunnelUrl)
 startRooms()
 startSlash({ botRunning: botRunningNow })
+startDmSweep()
 syncDebug('start')
 pruneAudit()
 pruneDevlog()
