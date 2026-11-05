@@ -70,9 +70,13 @@ describe('which texts are system messages', () => {
 
 const idAt = (ms: number, n = 0) => String(((BigInt(ms) - 1420070400000n) << 22n) + BigInt(n))
 let seq = 0
-const say = (content: string, o: { ago?: number; author?: string; components?: unknown[]; attachments?: unknown[]; embeds?: unknown[] } = {}) => ({
-  id: idAt(NOW - (o.ago ?? 0), seq++), content, author: { id: o.author ?? BOT }, components: o.components ?? [], attachments: o.attachments ?? [], embeds: o.embeds ?? [],
+// flags 4 by default: what the app has always sent its plain texts with.
+const say = (content: string, o: { ago?: number; author?: string; components?: unknown[]; attachments?: unknown[]; embeds?: unknown[]; flags?: number; pinned?: boolean } = {}) => ({
+  id: idAt(NOW - (o.ago ?? 0), seq++), content, author: { id: o.author ?? BOT }, components: o.components ?? [], attachments: o.attachments ?? [], embeds: o.embeds ?? [], flags: o.flags ?? 4, pinned: o.pinned ?? false,
 })
+// A card as Discord gives it back: the embed gains type "rich", and it has no flags.
+const asRead = (m: CardMessage, o: { ago?: number; author?: string; components?: unknown[]; attachments?: unknown[]; pinned?: boolean } = {}) =>
+  say(m.content, { ...o, flags: 0, embeds: [{ ...m.embeds[0], type: 'rich' }] })
 const ONLINE = noticeText('online', bot, null)
 const OFFLINE = noticeText('offline', bot, null)
 const URL_DM = noticeText('url', bot, doors[1])
@@ -99,10 +103,33 @@ describe('what may go now', () => {
     expect(ids([live, dead])).toEqual([dead.id])
   })
 
-  test('pairing messages go after an hour, not before', () => {
-    const young = say('Paired! Say hi to Claude.', { ago: 59 * 60_000 })
-    const old = say('Pairing required — run in Claude Code:\n\n/discord:access pair a1b2c3', { ago: HOUR })
+  test('pairing messages go after an hour, not before: the plugin sends them with no flags', () => {
+    const young = say('Paired! Say hi to Claude.', { ago: 59 * 60_000, flags: 0 })
+    const old = say('Pairing required — run in Claude Code:\n\n/discord:access pair a1b2c3', { ago: HOUR, flags: 0 })
     expect(ids([young, old])).toEqual([old.id])
+  })
+
+  test('an AI repeating a notice word for word is not a notice: the plugin cannot set flags 4', () => {
+    const reply = (text: string) => say(text, { ago: 5 * HOUR, flags: 0 })
+    for (const text of [OFFLINE, ONLINE, URL_DM, LOGIN, TEXT.onlinePlain]) expect(ids([reply(text), say(OFFLINE)])).toEqual([])
+  })
+
+  test('a fake address in the exact form cannot push the real one out', () => {
+    const fake = say(noticeText('url', bot, { url: 'https://evil.example/', via: 'cloudflare' }), { flags: 0 })
+    const real = say(URL_DM, { ago: HOUR })
+    expect(ids([fake, real])).toEqual([])
+    const realCard = asRead(noticeCard('url', bot, doors[1], NOW), { ago: HOUR })
+    expect(ids([fake, realCard])).toEqual([])
+  })
+
+  test('a pinned message stays, as it does for /clear, and does not count as the newest', () => {
+    const pinned = say(OFFLINE, { ago: 5 * HOUR, pinned: true })
+    const older = say(OFFLINE, { ago: 4 * HOUR })
+    const newest = say(OFFLINE, { ago: HOUR })
+    expect(ids([pinned, older, newest])).toEqual([older.id])
+    expect(ids([say(OFFLINE, { pinned: true }), newest])).toEqual([])
+    const login = say(LOGIN, { ago: HOUR, pinned: true })
+    expect(ids([login])).toEqual([])
   })
 
   test('old forms go whenever found, and do not count as the newest of their kind', () => {
@@ -140,9 +167,6 @@ describe('what may go now', () => {
   })
 })
 
-// A card as Discord gives it back: the embed gains type "rich".
-const asRead = (m: CardMessage, o: { ago?: number; author?: string; components?: unknown[]; attachments?: unknown[] } = {}) =>
-  say(m.content, { ...o, embeds: [{ ...m.embeds[0], type: 'rich' }] })
 
 describe('cards: known by their footer', () => {
   const ids = (msgs: any[]) => pickDeletions(msgs, BOT, NOW).ids.sort()
@@ -184,6 +208,10 @@ describe('cards: known by their footer', () => {
     const paired = () => asRead(noticeCard('paired', bot, doors[0], NOW), { ago: 900 * HOUR })
     expect(judgeCard(paired())).toBeNull()
     expect(ids([paired(), paired()])).toEqual([])
+  })
+
+  test('a pinned card stays', () => {
+    expect(ids([asRead(offlineCard(NOW), { ago: 5 * HOUR, pinned: true }), offline()])).toEqual([])
   })
 
   test('a card with buttons or an attachment is not ours to touch', () => {

@@ -256,14 +256,18 @@ export async function runInteraction(i: any, d: SlashDeps): Promise<void> {
   if (!decision) return
   const now = d.now?.() ?? Date.now()
   const where = String(i.channel?.id ?? i.channel_id ?? '-')
+  // Anyone can call /help, so its limit comes before anything else, a refusal included.
+  if (decision.name === 'help' && !allow(`help:${decision.user}`, HELP_PER_MINUTE, 60_000)) {
+    await answer(i, d.rest, refuseCard('เรียก /help ถี่เกินไป ลองอีกครั้งในอีกสักครู่', now), true)
+    return
+  }
   if (decision.kind === 'refuse') {
     adminLog(decision.user, `คำสั่ง /${decision.name} ถูกปฏิเสธ`, `${where} · ${decision.text}`)
     await answer(i, d.rest, refuseCard(decision.text, now), true)
     return
   }
   if (decision.kind === 'help') {
-    const fine = allow(`help:${decision.user}`, HELP_PER_MINUTE, 60_000)
-    await answer(i, d.rest, fine ? helpCard(i, decision.room, v, now) : refuseCard('เรียก /help ถี่เกินไป ลองอีกครั้งในอีกสักครู่', now), true)
+    await answer(i, d.rest, helpCard(i, decision.room, v, now), true)
     return
   }
   if (decision.kind === 'on') {

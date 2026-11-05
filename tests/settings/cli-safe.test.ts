@@ -2,7 +2,7 @@
 // safe mode, at both levels: a test instance and these tests never reach Discord.
 import './setup'
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { stateDirFor } from '../../settings-app/lib/store'
@@ -98,5 +98,9 @@ describe('where safe mode looks for the token', () => {
     })
     if (p.exitCode !== 0) throw new Error(`powershell exit ${p.exitCode}: ${p.stderr.toString().slice(0, 500)}`)
     expect(JSON.parse(p.stdout.toString())).toEqual(['C:\\data\\.local\\safe-state', 'C:\\state', `${real}`, `${real}`])
+  })
+
+  test('what the script starts in safe mode is told the same folder, so a hook or the plugin cannot look elsewhere', () => {
+    expect(readFileSync(join(REPO, 'discord-bot.ps1'), 'utf8')).toContain('if ($Safe) { $env:DISCORD_STATE_DIR = $StateDir }')
   })
 })

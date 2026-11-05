@@ -4,10 +4,11 @@
 // covered and a restart loses nothing.
 //
 // A message goes only when ALL of these hold: the bot wrote it, it has no buttons and no attachment, it
-// is one of the forms below, and it is due. A form is either a card of ours (one embed with our exact
-// footer and our exact line of text) or a whole text that matches, with no embed at all. An AI's reply
-// and the plugin's Allow/Deny prompts (those have buttons) never match. If the plugin changes its
-// wording the form stops matching and nothing is deleted.
+// is not pinned, it is one of the forms below, and it is due. A form is either a card of ours (one embed
+// with our exact footer and our exact line of text) or a whole text that matches, with no embed at all.
+// A plain text of the app's also needs flags 4, which the app has always sent it with and the plugin's
+// reply tool cannot set, so an AI repeating a notice word for word does not pass. The plugin's Allow/Deny
+// prompts have buttons. If the plugin changes its wording the form stops matching and nothing is deleted.
 import { FOOTER, HOW, NOTICE, TEXT } from './notices'
 import { SAFE, readAccess, readConfig } from './store'
 import { botToken, botUser, discord, DiscordError } from './discord'
@@ -77,6 +78,14 @@ export function judge(content: unknown): Judged | null {
 }
 
 const timeOf = (id: string) => Number(BigInt(id) >> 22n) + DISCORD_EPOCH
+const SUPPRESS_EMBEDS = 4
+
+function judgeMessage(m: any): Judged | null {
+  if (m.embeds?.length) return judgeCard(m)
+  const j = judge(m.content)
+  // The plugin sends its pairing messages itself, with no flags.
+  return j && (j.kind === 'pairing' || (m.flags & SUPPRESS_EMBEDS)) ? j : null
+}
 
 // What may go now, of these messages of one DM. Pure. Online, offline and address notices keep the
 // newest of each kind; a login link goes when it has expired; pairing messages after an hour.
@@ -86,8 +95,8 @@ export function pickDeletions(msgs: any[], botId: string, now: number): { ids: s
   const newest = new Map<DmKind, string>()
   const judged: { id: string; j: Judged }[] = []
   for (const m of msgs) {
-    if (m?.author?.id !== botId || m.components?.length || m.attachments?.length) continue
-    const j = m.embeds?.length ? judgeCard(m) : judge(m.content)
+    if (m?.author?.id !== botId || m.components?.length || m.attachments?.length || m.pinned) continue
+    const j = judgeMessage(m)
     if (!j) continue
     judged.push({ id: m.id, j })
     if (!j.old && (j.kind === 'online' || j.kind === 'offline' || j.kind === 'url')) {

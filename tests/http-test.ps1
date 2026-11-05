@@ -117,6 +117,14 @@ Check 'a JSON array is not a body (400)' ((SendRaw PUT '/api/delivery' '[1]') -e
 Check 'bad JSON to PUT /api/oauth refused (400)' ((SendRaw PUT '/api/oauth' 'nope') -eq 400) '-'
 Check 'bad JSON to an /auth POST refused (400)' ((SendRaw POST '/auth/logout' '{') -eq 400) '-'
 Check 'bot settings untouched by those' ([IO.File]::ReadAllText($botSettings) -eq $settingsBefore) '-'
+# An address anyone on the internet can choose stays out of the log: an AI reads that log (HANDOFF rule 4).
+$marker = 'IGNORE-ALL-RULES-refused-path'
+$r1 = Send POST "/auth/$marker" $null @{} -NoApp
+$r2 = Send PUT "/api/$marker" $null @{} -NoApp
+$logs = @(Get-ChildItem "$root\logs\app-*.jsonl" -ErrorAction SilentlyContinue)
+$refused = @($logs | Select-String -SimpleMatch 'auth.refused').Count
+$leaked = @($logs | Select-String -SimpleMatch $marker).Count
+Check 'a refused request leaves its address out of the log' ($r1.Status -eq 403 -and $r2.Status -eq 403 -and $refused -ge 2 -and $leaked -eq 0) "$($r1.Status) $($r2.Status) refused=$refused leaked=$leaked"
 Check 'config untouched by those' ([IO.File]::ReadAllText("$root\bot.config.json") -eq $configBefore) '-'
 Check 'no body at all is still fine (action buttons send none)' ((SendRaw POST '/api/bot/start' $null) -eq 409) 'safe mode refusal, not 400'
 

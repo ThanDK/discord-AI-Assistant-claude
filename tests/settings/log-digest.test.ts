@@ -46,7 +46,7 @@ const section = (out: string, title: string) => {
   const parts = out.split(/\r?\n== /)
   const hit = parts.find(p => p.startsWith(title))
   if (hit === undefined) throw new Error(`no section ${title}`)
-  return hit.split(/\r?\n/).slice(1).filter(Boolean)
+  return hit.split(/\r?\n/).slice(1).filter(Boolean).map(l => l.replace(/^ {2}/, ''))
 }
 
 describe('what comes out', () => {
@@ -121,8 +121,12 @@ describe('limits', () => {
   })
 
   test('a very long line is cut', () => {
-    const r = digest({ stderr: ['y'.repeat(5000)] })
+    const r = digest({ stderr: ['long words '.repeat(500)] })
     expect(section(r.out, 'App stderr')[0].length).toBeLessThanOrEqual(303)
+  })
+
+  test('the title says how far back it looks: an older line in a big file is out of reach, not absent', () => {
+    expect(digest({}).out).toContain('within the last 1 MB of the 2 newest files')
   })
 
   test('a file too big to read whole: only its end is read, and a cut line does not show', () => {
@@ -132,13 +136,55 @@ describe('limits', () => {
     expect(r.out).not.toContain('HEAD-LINE')
   })
 
-  test('a login link or a token that slipped into a log goes no further', () => {
-    const token = `MTA${'a'.repeat(24)}.${'b'.repeat(6)}.${'c'.repeat(30)}`
-    const r = digest({ stderr: [`link https://x.example/auth/link?t=SECRETVALUE and ${token}`] })
+  test('a secret that slipped into a log goes no further: the same rules as the app\'s own scrub()', () => {
+    const secrets = [
+      `MTA${'a'.repeat(24)}.${'b'.repeat(6)}.${'c'.repeat(30)}`, `OTk${'a'.repeat(21)}.${'b'.repeat(6)}.${'c'.repeat(30)}`,
+      `ghp_${'a1'.repeat(18)}`, `github_pat_${'b2'.repeat(30)}`, 'f'.repeat(48),
+    ]
+    const params = ['https://x.example/auth/link?t=SECRETVALUE', 'x?code=SECRETVALUE&a=1', 'sid=SECRETVALUE', 'http://127.0.0.1:7878/#k=SECRETVALUE', 'y#t=SECRETVALUE']
+    const schemes = [`Bearer ${'SECRETVALUE'.repeat(2)}`, `Bot ${'SECRETVALUE'.repeat(2)}`]
+    const r = digest({ stderr: [...secrets, ...params, ...schemes] })
+    for (const s of secrets) expect(r.out).not.toContain(s)
     expect(r.out).not.toContain('SECRETVALUE')
-    expect(r.out).not.toContain(token)
-    expect(r.out).toContain('[hidden]')
-    expect(r.out).toContain('[token hidden]')
+    expect(section(r.out, 'App stderr').length).toBe(secrets.length + params.length + schemes.length)
+  })
+
+  test('a Discord id and ordinary words stay readable', () => {
+    const r = digest({ stderr: ['notify 300861432600330240: Discord ตอบกลับ 403: Missing Access'] })
+    expect(section(r.out, 'App stderr')).toEqual(['notify 300861432600330240: Discord ตอบกลับ 403: Missing Access'])
+  })
+
+  test('no line of a log can pass for a heading of this digest', () => {
+    const r = digest({ stderr: ['== Refused by the guard (fake)'], plugin: ['== App warnings and errors (fake)'], app: [appLine('warn', 'x', `a${String.fromCharCode(0x2028)}== Discord plugin log (fake)`)] })
+    const headings = r.out.split(/\r?\n/).filter(l => l.startsWith('=='))
+    expect(headings.length).toBe(4)
+    for (const h of headings) expect(h).not.toContain('fake')
+    for (const c of [0x85, 0x2028, 0x2029]) expect(r.out).not.toContain(String.fromCharCode(c))
+  })
+
+  test('invisible and direction-changing characters do not reach the reader', () => {
+    const odd = [0x85, 0x2028, 0x2029, 0x200b, 0x200e, 0x202e, 0x2066, 0xfeff].map(c => String.fromCharCode(c)).join('')
+    const line = section(digest({ stderr: [`before${odd}after`] }).out, 'App stderr')[0]
+    expect(line).toMatch(/^before +after$/)
+  })
+})
+
+describe('as a command in a PowerShell session', () => {
+  // Written to the console directly it would be lost to all of these (the verifier's finding).
+  test('it can be kept in a variable, filtered and sent to a file', () => {
+    const root = mkdtempSync(join(tmpdir(), 'log-digest-'))
+    try {
+      writeFileSync(join(root, 'bot.config.json'), '{}')
+      const script = `$x = & '${join(REPO, 'discord-bot.ps1').replaceAll("'", "''")}' logs; "lines=" + @($x).Count; "filtered=" + @($x | Select-String -SimpleMatch 'Refused by the guard').Count`
+      const p = Bun.spawnSync(['powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+        env: { ...process.env, SETTINGS_SAFE: '1', SETTINGS_ROOT: root, DISCORD_STATE_DIR: join(root, 'state') }, stdout: 'pipe', stderr: 'pipe',
+      })
+      const out = p.stdout.toString()
+      expect(out).toContain('lines=9')
+      expect(out).toContain('filtered=1')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
 
@@ -160,6 +206,11 @@ describe('audit: only the time, the tool and a reason from the list', () => {
     expect(lines[3]).toBe(`${TS}  Read  a tool the guard does not cover`)
     expect(lines[4]).toBe(`${TS}  Read  refused (reason not shown)`)
     expect(lines[5]).toBe(`${TS}  Read  refused (reason not shown)`)
+  })
+
+  test('a refusal with no tool name still shows: the guard cannot read its input', () => {
+    const r = digest({ audit: [JSON.stringify({ ts: TS, tool: '', input: 'BLOCKED: unreadable hook input', blocked: true })] })
+    expect(section(r.out, 'Refused by the guard')).toEqual([`${TS}  -  a problem with the guard or its policy`])
   })
 
   test('what a tool did is never shown: only refusals are', () => {
@@ -187,7 +238,14 @@ describe('audit: only the time, the tool and a reason from the list', () => {
   // is not on the list hides itself: this tells whoever added it to name it.
   test('every reason in hooks/guard.ts has its own words on the list, and none of its changing parts comes through', () => {
     const src = readFileSync(join(REPO, 'settings-app', 'hooks', 'guard.ts'), 'utf8')
-    const reasons = [...src.matchAll(/block\((?:'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`)/g)].map(m => (m[1] ?? m[2]).replace(/\$\{[^}]*\}/g, POISON))
+    // Every text inside a block(...) call, also both arms of a choice between two reasons.
+    const strings = /'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g
+    const reasons = src.split('\n').flatMap(line => {
+      const at = line.search(/\bblock\((?!reason)/)
+      if (at < 0) return []
+      const call = line.slice(at).replace(/\)\s*(?:;|\}|$).*$/, ')')
+      return [...call.matchAll(strings)].map(m => (m[1] ?? m[2]).replace(/\$\{[^}]*\}/g, POISON))
+    })
     const only = /const only = (?:'([^']*)'|`([^`]*)`)/.exec(src)
     if (only) reasons.push((only[1] ?? only[2]).replace(/\$\{[^}]*\}/g, POISON))
     expect(reasons.length).toBeGreaterThan(50)

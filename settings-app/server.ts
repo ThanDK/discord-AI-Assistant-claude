@@ -723,8 +723,8 @@ app.get('/auth/discord/callback', async c => {
 // Every POST under /auth/ (known or not): our CSRF check, then the Funnel door's limits.
 app.post('/auth/*', async (c, next) => {
   const ctx = c.var.ctx
-  if (!mutationAllowed(ctx)) { authEvent(ctx, 'auth.refused', c.req.path, 'csrf check failed'); return json({ error: 'คำขอไม่ถูกต้อง' }, 403) }
-  if (ctx.viaPublic && c.req.path !== '/auth/logout') { authEvent(ctx, 'auth.refused', c.req.path, 'not on the Funnel door'); return json({ error: 'ทางเข้านี้ใช้ได้เฉพาะ "เข้าสู่ระบบด้วย Discord"' }, 403) }
+  if (!mutationAllowed(ctx)) { authEvent(ctx, 'auth.refused', routePath(c, -1), 'csrf check failed'); return json({ error: 'คำขอไม่ถูกต้อง' }, 403) }
+  if (ctx.viaPublic && c.req.path !== '/auth/logout') { authEvent(ctx, 'auth.refused', routePath(c, -1), 'not on the Funnel door'); return json({ error: 'ทางเข้านี้ใช้ได้เฉพาะ "เข้าสู่ระบบด้วย Discord"' }, 403) }
   c.set('body', await jsonBody(c.req.raw))
   await next()
 })
@@ -801,7 +801,7 @@ app.use('/api/*', async (c, next) => {
   const ctx = c.var.ctx
   if (!ctx.session) return json({ error: 'กรุณาเข้าสู่ระบบ' }, 401)
   const method = c.req.method
-  if (method !== 'GET' && !mutationAllowed(ctx)) { authEvent(ctx, 'auth.refused', c.req.path, 'csrf check failed'); return json({ error: 'คำขอไม่ถูกต้อง' }, 403) }
+  if (method !== 'GET' && !mutationAllowed(ctx)) { authEvent(ctx, 'auth.refused', routePath(c, -1), 'csrf check failed'); return json({ error: 'คำขอไม่ถูกต้อง' }, 403) }
   c.set('body', method === 'GET' || method === 'DELETE' ? {} : await jsonBody(c.req.raw))
   await next()
 })

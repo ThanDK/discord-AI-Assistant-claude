@@ -599,6 +599,20 @@ describe('running a command', () => {
     expect(f.calls.at(-1)!.body.data.embeds[0].footer.text).toBe(FOOTER.help)
   })
 
+  test('/help refused: the limit comes first, so nobody can fill the admin log with it', async () => {
+    seed({
+      config: { $schemaVersion: 6, owners: [OWNER], guildId: GUILD, clientId: CLIENT, roomAccess: { [ROOM]: { allowFrom: [DEV] } } },
+      access: { dmPolicy: 'disabled', allowFrom: [OWNER], groups: {}, pending: {} },
+    })
+    const asker = '100000000000000081'
+    const { f, deps } = env()
+    for (let n = 0; n < 8; n++) await runInteraction(command('help', asker), deps)
+    expect(f.calls.length).toBe(8)
+    expect(f.calls.every(c => c.body.data.flags === 64)).toBe(true)
+    expect(f.calls[7].body.data.content).toContain('ถี่เกินไป')
+    expect(adminLines().filter(l => l.actor === asker).length).toBe(5)
+  })
+
   test('/help refused by the emergency switch: only they see it, and it is in the log like any refusal', async () => {
     seed({
       config: { $schemaVersion: 6, owners: [OWNER], guildId: GUILD, clientId: CLIENT, roomAccess: { [ROOM]: { allowFrom: [DEV] } } },
