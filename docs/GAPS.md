@@ -1,4 +1,4 @@
-# สิ่งที่ยังขาด (อัปเดต 2026-11-05 หลังการลดหน้าเว็บของ ANKIDUN)
+# สิ่งที่ยังขาด (อัปเดต 2026-11-05 หลังงานคำสั่ง slash ของ ANKIDUN)
 
 เรียงจากสำคัญมากไปน้อย ข้อที่ **[รอ owner]** ต้องให้ owner ตัดสินใจหรือลงมือเอง
 
@@ -6,7 +6,7 @@
 - ANKIDUN เปิด DM ต่อได้: owner ตัดสินใจคงไว้ "เป็นเพื่อนไว้ใจกัน"
 - ด่าน OTP อีเมลเปิดแล้ว
 - Graphify ติดตั้งแล้ว
-- คำเรียก "นาย": owner ขอคงไว้
+- คำเรียก "นาย": owner เคยขอคงไว้ · ระบบคำเรียกเอาออกทั้งหมดแล้ว (ANKIDUN 2026-11-05, [ADR-004](ADR-004-slash-commands-and-system-dms.md))
 - Login with Discord + Funnel: ใช้ได้จริงแล้ว (secret ตั้งแล้ว, Funnel เปิด) และ Cloudflare ปิดอยู่ (`remoteAccess: false`)
 - router/secure headers ย้ายไป Hono แล้ว (P2) · ค่าเริ่มต้นและการตรวจค่าของ setting ส่วนใหญ่อยู่ใน schema เดียวแล้ว (S1)
 
@@ -33,26 +33,25 @@
    - W2 (ROADMAP 1.4): ปุ่ม "ย้ายออกจาก repo" ทำแล้ว (คัดลอก `bot/` ไป `%USERPROFILE%\DiscordBotWorkspaces\coordinator` แล้วให้ workspace ใช้ที่ใหม่) · การย้ายจริงต้องปิดบอต แล้ว trust โฟลเดอร์ใหม่ก่อนเปิดบอตบน production (ROADMAP check list) · หลังย้าย `bot/CLAUDE.md` ใน git ไม่ถึง coordinator อีก แก้ CLAUDE.md ในแอปแทน
 7. **gh / git ใช้ credential ของ owner** → ควรใช้ fine-grained token เฉพาะ repo โปรเจกต์ ส่งให้บอตตอนเริ่ม · repo `memory` ทำแล้ว (ROADMAP 2.2: token เฉพาะ repo นั้นเป็น `GH_TOKEN` ของบอต และ credential helper ของ clone) · gh ของบอตเป็น allowlist ของคำสั่งย่อยแล้ว · ที่ยังค้าง: repo โปรเจกต์ (เมื่อบอตมี `GH_TOKEN` ของ memory แล้ว gh อ่าน repo โปรเจกต์ที่เป็น private ไม่ได้ จนกว่าจะมีสิทธิ์ของตัวเอง)
 8. **access.json ถูกแก้ทั้งจากแอปและ plugin** ยังมีโอกาสที่การแก้ของฝั่งหนึ่งทับอีกฝั่ง (ไม่มี lock ข้ามโปรเซส)
-   - แอปคืนค่า requireMention ทุก 30 วินาที แต่ pending pairing ที่เขียนในช่วงเดียวกันอาจหาย
+   - แอปเขียน `groups` กลับภายใน 5 วินาทีเมื่อไม่ตรงกับสถานะห้อง (`lib/rooms.ts`) แต่ pending pairing ที่ plugin เขียนในช่วงเดียวกันอาจหาย
 
 ## ค่าใช้จ่าย
 
 1. **[รอ owner]** ~~extra usage = 0~~ ไม่ต้องทำ: บัญชีของ owner (Claude Max) ไม่มีตัวเลือก extra usage เมื่อโควตาหมดจะแค่หยุดรอรอบใหม่ (owner ยืนยัน 2026-11-04) 
-2. **@everyone, @here และ role ที่บอตมี ปลุกบอตได้** เพราะ plugin ใช้ `mentions.has`
-3. **ไม่มีเพดานข้อความต่อคนต่อชั่วโมง** (plugin ไม่เปิดให้ดักข้อความ)
+2. ~~@everyone, @here และ role ที่บอตมี ปลุกบอตได้~~ ไม่มีผลแล้ว: ห้องที่ปิด plugin ทิ้งทุกข้อความ และห้องที่เปิดทุกข้อความของคนที่ใช้ได้ไปถึงบอตอยู่แล้ว (ADR-004)
+3. **ไม่มีเพดานข้อความต่อคนต่อชั่วโมง** (plugin ไม่เปิดให้ดักข้อความ) · ห้องที่เปิดด้วย `/on` ทุกข้อความปลุกบอต จึงมีเวลาหมดอายุเสมอ แต่ไม่มีเพดานจำนวน
 4. **session ของบอตไม่เคยถูกล้าง** context จึงโตขึ้นเรื่อย ๆ ทำให้ข้อความหลังเงียบไปนานแพงขึ้น
    - ควรมีปุ่ม หรือรีสตาร์ตตามเวลาแบบไม่ส่ง DM
-5. **โพสต์แจ้งของแอป ("👂", "⏱️") เป็นข้อความของบอต** ถ้ามีคนตอบกลับจะปลุก Claude
-   - ควรเปลี่ยนเป็น reaction หรือแก้ข้อความเดิมแทนการโพสต์ใหม่
-6. **ห้องที่ฟังทุกข้อความรวม thread ด้วย** แต่ poller อ่านแค่ห้องหลัก จึงไม่เห็น `/quiet` ที่พิมพ์ใน thread
+5. **โพสต์แจ้งของแอปในห้อง ("🟢", "🔴", "⏱️") เป็นข้อความของบอต** ไม่ปลุก Claude แล้ว เพราะ plugin ทิ้งข้อความจากบอต (`server.ts:806`) แต่ระหว่างห้องเปิด ถ้ามีคนตอบกลับ ข้อความนั้นก็ถึงบอตเหมือนข้อความอื่น
+6. ~~ห้องที่ฟังทุกข้อความรวม thread ด้วย แต่ poller อ่านแค่ห้องหลัก~~ ไม่มี poller แล้ว: `/off` ใน thread มีผลกับห้องแม่ (ADR-004)
 7. ~~ไม่มีหน้าแสดงการใช้โควตา~~ หน้า "การใช้งาน" (C1, ROADMAP 1.5) แสดงจำนวนคำตอบ token และค่าเทียบราคา API ต่อวันจากไฟล์ของบอตแล้ว · โควตาจริงของ Max ยังดูไม่ได้ (ไม่มี API ให้แอปอ่าน)
 
 ## ดูแลระบบ (จากงานวิจัย setting)
 
 1. **audit log เก็บ 90 วันแล้ว** (owner อนุมัติ ADR-002 ข้อ 3, setting `logs.auditRetentionDays`) · ที่ยังไม่มีการลบ: admin log (**[รอ owner]** ข้อเสนอ 365 วัน ยังไม่อนุมัติ) และ `inbox/` ของ plugin (ไฟล์แนบที่โหลดมา)
 2. **ค่าหลายตัวประกาศซ้ำหลายที่** ([research](research/settings-catalogue.md) B4) · S1 รวมแล้ว: รายชื่อโมเดล/effort/โหมด (ฝั่ง TS), `EMAIL_RE`, ค่าเริ่มต้นของ config/triggers/notify/โหมดห้อง, อายุลิงก์ (รวมข้อความ DM), rate limit, 15/120
-   - ยังซ้ำ: port (schema `system`/server/ps1/notify.ts), คำ `/active` `/quiet` (listen.ts, `public/js/pages/channels.js`, `bot/CLAUDE.md`), รายการในหน้าที่เขียนเอง (`public/js/pages/` เช่นโหมดห้อง · ช่องที่สร้างจาก schema อ่าน `/api/schema` แล้วใน S2), ประเภทห้อง 0/5, path ของ cloudflared
-   - กฎที่ต้องอยู่ทั้ง TS และ PS โดยตั้งใจ: โหมดอนุมัติ, model, effort, sessionName, กฎโฟลเดอร์ (ps1 ตรวจซ้ำก่อนเริ่มบอต)
+   - ยังซ้ำ: port (schema `system`/server/ps1/notify.ts), รายการในหน้าที่เขียนเอง (`public/js/pages/` · ช่องที่สร้างจาก schema อ่าน `/api/schema` แล้วใน S2), ประเภทห้อง 0/5, path ของ cloudflared
+   - กฎที่ต้องอยู่ทั้ง TS และ PS โดยตั้งใจ: โหมดอนุมัติ, model, effort, sessionName, กฎโฟลเดอร์, `bot.claudeConfigDir` (ps1 ตรวจซ้ำก่อนเริ่มบอต)
 3. **ความไม่สอดคล้องที่เจอ** (B5)
    - ps1 ไม่สน `SETTINGS_PORT`
    - `channelPlugin` ไม่มีค่า default
@@ -80,10 +79,9 @@
    - ยังไม่เลิก track ใน 1.2: commit ที่เลิก track จะลบไฟล์นี้ออกจาก checkout ของ production ตอน merge และกฎสิทธิ์ของ owner อยู่ในไฟล์นี้ที่เดียว · ต้องย้ายสิทธิ์เข้า `bot.config.json` ก่อน (FRONTEND-2/SETTINGS-1) แล้วค่อยเลิก track · hook ไม่มีค่าให้ย้ายแล้ว เพราะแอปสร้างครบทั้ง 3 ตัวเสมอ (2026-11-05)
    - ตั้งแต่ 1.2 คำสั่ง guard ในไฟล์นี้ชี้ไปที่ policy ของ workspace (`.local/workspaces/<id>/guard.json`) ซึ่งแอปเขียนเอง
 5. **ค่าที่ไม่มีช่องบนเว็บแล้ว (ANKIDUN ริเริ่มและตัดสินใจ 2026-11-05, รายการละเอียดมาจากข้อเสนอของ coordinator AI ที่เขาตรวจและอนุมัติ, ผู้สร้างยังไม่ได้ตรวจ: [ADR-002](ADR-002-settings-schema-and-workspaces.md) หัวข้อสุดท้าย):**
-   - ค่า internal 34 ค่าแก้ได้ในไฟล์เท่านั้น (`bot.config.json` หรือ `access.json` ของ plugin) หรือเรียก `PATCH /api/settings` · owner ที่อยู่นอกบ้านปรับจากหน้าเว็บไม่ได้ · การแก้ไฟล์ด้วยมือไม่ผ่าน `afterChange` ของ server: `triggers.custom` จึงมีผลเมื่อแอปหรือบอตเริ่มใหม่
+   - ค่า internal 32 ค่าแก้ได้ในไฟล์เท่านั้น (`bot.config.json` หรือ `access.json` ของ plugin) หรือเรียก `PATCH /api/settings` · owner ที่อยู่นอกบ้านปรับจากหน้าเว็บไม่ได้ · การแก้ไฟล์ด้วยมือไม่ผ่าน `afterChange` ของ server: ค่าที่ต้องเขียน policy ของ guard ต่อ (`bot.claudeConfigDir`) จึงมีผลเมื่อแอปเริ่มใหม่
    - คำสั่งและหัวข้อรายคนอยู่ใน `roles.json` · หน้าต่างผู้ใช้ส่งค่าเดิมกลับ แต่แก้จากหน้าเว็บไม่ได้ · ชื่อคำสั่งที่ไม่อยู่ใน `COMMANDS` ถูก server ตัดตอนบันทึก (พฤติกรรมเดิม)
    - **คำสั่งเฉพาะรายคนใน `roles.json` ยังมีผลกับบอต แต่บนเว็บไม่เห็น:** owner ดูจากหน้าเว็บไม่ได้ว่าใครถูกจำกัดหรือเปิดคำสั่งอะไรไว้ ต้องเปิดไฟล์
-   - เวลาฟังรายห้องแก้ได้ผ่าน `PUT /api/channels/:id` เท่านั้น · ห้องใหม่ได้ค่าจาก `listen.activeDefault` และ `listen.activeMax`
    - `remote.oauthBaseUrl` ถูก Funnel ตั้งให้เอง จึงไม่นับว่า "ต่างจากค่าเริ่มต้น" ในหน้าภาพรวม (ANKIDUN ตัดสินใจ 2026-11-05) · ค่าที่ผิดในไฟล์ยังเตือนเหมือนเดิม
    - **`remote.oauthBaseUrl` ค้างหลังปิด Funnel:** การเปิด Funnel ตั้งค่านี้ แต่การปิดไม่ล้าง (`PUT /api/funnel` ใน `server.ts`) และแก้บนเว็บไม่ได้แล้ว · ค่าที่ค้างไม่เปิดทางเข้าเพิ่ม เพราะการปิด Funnel ปิดทางเข้าจากอินเทอร์เน็ตอยู่แล้ว · ถ้าจะล้างต้องแก้ใน `bot.config.json` หรือเรียก `PATCH /api/settings`
 
@@ -100,11 +98,25 @@
 1. CI มีแล้ว (`f92a7bf`): `scripts\ci\checks.ps1` (guard, unit, build, parse) + OSV/gitleaks · ชุดที่ต้องรันแอปจริง (staging, http, oauth, funnel, settings-api, shutdown, launcher, restart-check) ยังรันมือบนเครื่องนี้
 2. ทดสอบ hook ของบอตกับ bot session จริงไม่ได้โดยไม่รีสตาร์ตบอต ซึ่งส่ง DM ทุกครั้ง
 3. **เครื่อง dev (clone ใหม่) รันชุด staging ได้ครบแล้ว** (2026-11-04) ยกเว้นชุดที่ต้องใช้ production: `restart-check`, `public-test`, `adopt-test`, `dm-peek`, `local-api-test -Production` และข้อ lookup owner (ต้องใช้ token จริง เหมือนบน production)
-4. **[รอ owner] บอตบนเครื่อง dev ยังเปิดไม่ได้อย่างปลอดภัย**
-   - token เดียวกับ production ทำให้บอต 2 ตัวตอบทุกข้อความซ้ำ ต้องมี Discord application + เซิร์ฟเวอร์ทดสอบแยก
-   - บอตรันเป็นผู้ใช้ Windows คนเดียวกับ dev จึงโหลด config ระดับ user ของ dev ด้วย (`~\.claude\CLAUDE.md`, plugin, hook, MCP) · guard บล็อกเครื่องมือที่ไม่รู้จักได้ แต่ CLAUDE.md และ hook ยังเข้าไปใน session · ต้องแยก (ผู้ใช้ Windows แยก หรือ config dir แยก โดยตรวจกับเอกสารทางการก่อน) คู่กับ W2 (ROADMAP 1.4)
+4. **[รอ ANKIDUN] การทดสอบกับ Discord จริงบนเครื่อง dev:** ขั้นตอนอยู่ใน [LOCAL-RUN.md](LOCAL-RUN.md) (ANKIDUN 2026-11-05)
+   - ใช้ ClaudeChan เฉพาะช่วงที่ตกลงกับผู้สร้างและบอตฝั่งนั้นปิดอยู่ เพราะสอง session บน token เดียวตอบทุกข้อความซ้ำ
+   - บอตรันเป็นผู้ใช้ Windows คนเดียวกับ dev จึงโหลด config ระดับ user ของ dev ด้วย (`~\.claude\CLAUDE.md`, plugin, hook, MCP) · `bot.claudeConfigDir` แยกให้แล้ว (ADR-004) แต่ยังไม่เคยลองกับบอตจริง
 5. การเรียก `PUT /api/delivery` ด้วยค่าเดิม (การ์ดการส่งข้อความเอาออกแล้ว 2026-11-05) เขียนค่าที่แอปแสดงแทน key ที่ไม่มี (`replyToMode`, `textChunkLimit`, `chunkMode`) ลง `access.json` จึงไม่ใช่ no-op ในไฟล์ที่ยังไม่มี key เหล่านั้น · ผลเท่ากันถ้าค่าที่แอปแสดงตรงกับ default ของ plugin (ยังไม่ได้ตรวจกับ source ของ plugin)
 6. **CI ไม่สแกนความลับบน branch งาน:** OSV + gitleaks รันเมื่อ push ขึ้น `main`, PR เข้า `main`, กดรันเอง และทุกสัปดาห์เท่านั้น · push ขึ้น `claude/ankidun-v0.5` ไม่ถูกสแกน และ hook `pre-push` ไม่มี gitleaks (audit v0.5.0 cost-truth-5) · **[รอ owner]** เลือกได้: เพิ่ม push ทุก branch ให้ job scan (ใช้นาที Actions เพิ่ม) หรือให้ `pre-push` รัน `bun scripts/ci/scan.ts` (ต้องมี gitleaks บนเครื่อง) · ระหว่างนี้ตรวจรูปแบบ token ใน staged diff ก่อนทุก commit
+
+## คำสั่ง slash และ DM ระบบ ([ADR-004](ADR-004-slash-commands-and-system-dms.md))
+
+1. **[รอ ANKIDUN] ยังไม่เคยทดสอบกับ Discord จริง** ทั้งการเชื่อมต่อ intents 0, ปุ่ม Allow/Deny คู่กับคำสั่ง, สถานะออนไลน์ของบอต และการลบ DM · ตัวเลขเทสต์ทั้งหมดพิสูจน์ได้แค่ระดับโค้ด ([LOCAL-RUN.md](LOCAL-RUN.md) ข้อ 1-4)
+2. **ผู้สร้างยังไม่ได้ตรวจ** การตัดสินใจนี้เปลี่ยนวิธีเรียกบอต (PRODUCTION-CHECK ก่อน merge)
+3. **แอปถูกฆ่าแบบไม่สะอาดขณะห้องเปิด:** การปิดทุกห้องเกิดตอน `/internal/shutdown` เท่านั้น ถ้าแอปดับกะทันหัน รายการใน `access.json` ค้าง บอตยังอ่านห้องนั้นจนกว่า supervisor จะเปิดแอปกลับ แล้ว tick แรกปิดห้องที่หมดเวลา · ถ้าไม่มีใครเปิดแอปกลับ ห้องจะเปิดค้าง · ต้องปิดบอตหรือแก้ไฟล์เอง
+4. **`notify.offline` เปิดอยู่ก็ไม่ครอบคลุมทุกกรณี:** ส่งเฉพาะเมื่อสั่งปิดหรือรีสตาร์ต บอตที่ crash หรือหน้าต่างถูกปิดเองไม่มี DM (พฤติกรรมเดิม หน้าเว็บบอกแล้ว)
+5. **สวิตช์แจ้งเตือนมีผลกับ owner ทุกคน** ยังปิดรายคนไม่ได้ · งานส่งต่อให้ผู้สร้าง
+6. **การกวาดดูแค่ 50 ข้อความล่าสุดของแต่ละคน** ของเก่ากว่านั้นต้องใช้ `dm-clean` · คนที่ออกจากรายชื่อ DM แล้วจะไม่ถูกกวาดอีก
+7. **การจับข้อความเทียบข้อความทั้งก้อนกับรูปแบบตายตัว** ถ้า plugin เปลี่ยนถ้อยคำ ข้อความ pairing จะไม่ถูกลบ (ตั้งใจ ปลอดภัยกว่าการลบผิด) แก้ที่ `lib/system-dm.ts` เมื่ออัปเดต plugin
+8. **`/clear` ลบข้อความเก่ากว่า 14 วันทีละข้อความ** ไม่เกิน 20 ครั้งต่อคำสั่ง · ไม่ได้ทดสอบ rate limit ของ Discord
+9. **แก้ `bot.claudeConfigDir` ด้วยมือตอนแอปรันอยู่** มีผลกับ policy ของ guard เมื่อเริ่มแอปใหม่ ระหว่างนั้น guard ยังดูค่าจาก environment ของบอต
+   - ค่าที่สะกดแบบ NFD: Claude Code ใช้รูป NFC (ตัวตรวจอ่านจาก binary 2.1.317 ยังไม่ได้ลองจริง) จึงอาจเป็นคนละโฟลเดอร์กับที่แอปอ่านประวัติ session ผลคือเริ่ม session ใหม่แทน resume และหน้าการใช้งานไม่เห็นข้อมูล · guard เทียบรูป NFC ให้แล้ว จึงไม่เป็นช่องอ่าน credential
+10. **ชื่อห้องในข้อความคำเตือนมาจาก Discord** ถ้าอ่านรายชื่อห้องไม่ได้ หน้าเว็บแสดงเฉพาะห้องในรายการตาม id
 
 ## Director และ repo memory (ROADMAP 2.1-2.3)
 
@@ -131,6 +143,6 @@
 5. **`claude.cmd` ของ npm ไม่ถูกนับเป็นบอต (ops-7, low):** `Get-BotProcesses` หาเฉพาะ `claude.exe` แต่ตอนเริ่มใช้อะไรก็ได้ที่ `Get-Command claude` เจอก่อน · ควรเริ่มด้วย path ที่ตรวจแล้วว่าเป็น `claude.exe`
 6. **แจ้งเตือน "ออนไลน์" ไม่ทำงานเมื่อ resume (contracts-1, low):** hook ลงทะเบียนกับ SessionStart matcher `startup` แต่ W2 เริ่มด้วย `--resume` ซึ่งมี source `resume` · resume ปิดเป็นค่าเริ่มต้น · ต้องตรวจ matcher บนบอตจริง (ROADMAP production check list)
 7. **บันทึกหลาย store ไม่มี rollback (contracts-2, low):** `applyChanges` เขียน `bot.config.json` แล้วจึง `access.json` ถ้าไฟล์ที่สองล้ม ไฟล์แรกเปลี่ยนไปแล้ว และไม่มี log · เรื่องเดียวกับข้อความปลอดภัย 8 (สองโปรแกรมเขียนไฟล์เดียว)
-8. **เปลี่ยนห้องจาก activatable เป็น mention ระหว่างฟังอยู่ (cost-truth-3, low):** หน้าต่างฟังยังเปิดจนหมดเวลาตามที่ออกแบบ แต่ poller อ่านเฉพาะห้อง activatable จึงพิมพ์ `/quiet` หยุดไม่ได้ (นานสุด activeMax) · ปิดหน้าต่างได้จากหน้าเว็บ
+8. ~~เปลี่ยนห้องจาก activatable เป็น mention ระหว่างฟังอยู่ (cost-truth-3, low)~~ ไม่มีแล้ว: โหมดห้องและ poller เอาออกแล้ว (ADR-004)
 9. **`botDir()` ตรวจทุก workspace ทุกครั้งที่เรียก (CR-5, low):** realpath ของทุก profile ต่อการเรียกหนึ่งครั้ง · ควรตรวจเฉพาะ profile ที่ใช้อยู่
 10. ~~ตรวจ key ของ Agent/Task ทั้งชุด~~ **ทำแล้ว (ตัวตรวจของ 1.6):** allowlist ของ key ตาม AgentInput, agent ในตัวเท่านั้น, ต้องปิดงานเบื้องหลัง · ที่ยังต้องดูบนบอตจริง: subagent รันแบบรอจนจบจริงหรือไม่ และ tool call ของ subagent ผ่าน guard หรือไม่ (R-36, ROADMAP check list)

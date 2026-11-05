@@ -32,7 +32,7 @@
 | Message Content Intent | Developer Portal → Bot → Privileged Gateway Intents | เปิดอยู่แล้วหรือไม่ดูจาก `messageContentIntent` ในผลของ `check` · ปิดอยู่บอตจะเห็นข้อความว่าง |
 | ห้องทดสอบส่วนตัว | สร้างห้องที่มีเฉพาะคนที่ตกลงกันแล้ว | เพิ่มในหน้าห้องของแอปตั้งค่า |
 | สิทธิ์ Manage Messages | ดูข้อถัดไป | ห้องทดสอบ |
-| โฟลเดอร์ config ของบอต | เช่น `C:\Users\<ชื่อ>\.claude-bot` ต้องไม่อยู่ใน `bot\` และ `bot\` ต้องไม่อยู่ในโฟลเดอร์นี้ | `bot.config.json`: `"bot": { "claudeConfigDir": "C:\\Users\\<ชื่อ>\\.claude-bot" }` |
+| โฟลเดอร์ config ของบอต | เช่น `C:\Users\<ชื่อ>\.claude-bot` ต้องไม่อยู่ใน `bot\` และ `bot\` ต้องไม่อยู่ในโฟลเดอร์นี้ และห้ามอยู่ใน inbox ของ plugin · ค่าต้องเป็น path เต็ม ชื่อโฟลเดอร์ห้ามลงท้ายด้วยจุดหรือช่องว่าง ห้ามมีอักขระพิเศษ | `bot.config.json`: `"bot": { "claudeConfigDir": "C:\\Users\\<ชื่อ>\\.claude-bot" }` |
 
 **Manage Messages:** ใช้สำหรับ `/clear` กับข้อความของคนอื่นและการลบหลายข้อความพร้อมกัน เลือกทางใดทางหนึ่ง:
 
@@ -140,6 +140,7 @@ Test-Path "$env:USERPROFILE\.claude\channels\discord\.env"
 4. **แจ้งผู้สร้างให้เปิดบอตกลับ** และเปิด "เปิดบอตเองเมื่อเปิดคอม" กลับถ้าปิดไว้
 5. ถ้าใช้ลิงก์ invite แบบทั้งเซิร์ฟเวอร์ บอกผู้สร้างว่าบอตมี Manage Messages แล้ว ให้เลือกว่าจะคงไว้หรือเอาออกจนกว่าจะ deploy
 6. เอา `bot.claudeConfigDir` ออกจาก `bot.config.json` เมื่อไม่ใช้แล้ว · โฟลเดอร์ `.claude-bot` เก็บ login ของบอต ลบเองเมื่อเลิกใช้ และอย่าส่งต่อ
+7. **ห้าม commit ไฟล์ที่แอปเขียนตอนทดสอบ:** แอปเขียน `bot\.claude\settings.json` และ `settings.local.json` ใหม่ทุกครั้งที่เริ่ม (hook และการล็อก) และทั้งสองไฟล์อยู่ใน git จึงจะขึ้นใน `git status` · ไฟล์เหล่านี้ของเครื่องนี้ไม่ควรไปกับ PR เพราะกฎสิทธิ์ของ production อยู่ในไฟล์นั้น (GAPS UI ข้อ 4) · ดู diff แล้วคืนเอง: `git restore -- bot/.claude/settings.json bot/.claude/settings.local.json`
 
 ## สิ่งที่รู้ว่ายังไม่ครอบคลุม
 

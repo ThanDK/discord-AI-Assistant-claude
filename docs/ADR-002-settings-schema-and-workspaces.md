@@ -66,7 +66,7 @@
 | JSON Schema ไฟล์ + ajv | มาตรฐาน | ต้องเขียน type แยกและตรรกะข้ามช่องไม่สะดวก; zod ได้ทั้ง validate + type + JSON Schema ในที่เดียว |
 | TypeBox / valibot | เล็กกว่า | ADR-001 เลือก zod แล้ว; zod v4 มี `toJSONSchema` + locale ไทยในตัว |
 | เก็บ setting ใน SQLite | query ได้ | ไฟล์ JSON เดิมที่ PowerShell และ plugin อ่านยังต้องมีอยู่ดี เพิ่มอีกชั้นโดยไม่จำเป็น |
-| รันบอตหลายตัวพร้อมกัน (หนึ่งตัวต่อ workspace) | ไม่ต้องสลับ | token เดียวกันเปิด gateway ซ้อน ตอบซ้ำและกินโควตาซ้ำ |
+| รันบอตหลายตัวพร้อมกัน (หนึ่งตัวต่อ workspace) | ไม่ต้องสลับ | token เดียวกันเปิด gateway ซ้อน ตอบซ้ำและกินโควตาซ้ำ · กฎนี้ใช้กับ session ของ Claude ข้อยกเว้นเดียวคือการเชื่อมต่อคำสั่งของแอปแบบ intents 0 ซึ่งไม่รับข้อความจึงไม่มีอะไรให้ตอบซ้ำ ([ADR-004](ADR-004-slash-commands-and-system-dms.md)) |
 | สลับด้วย `/cd` ใน session เดิม | ไม่มี downtime | บอตเรียก `Cd` เองไม่ได้ (`/cd` ใช้ได้เฉพาะคนพิมพ์) |
 | fork plugin Discord | คุมได้ทุกอย่าง | ขัดกฎ "ใช้ของทางการ" และต้องดูแลเองตลอด |
 
@@ -152,6 +152,8 @@
 
 ค่า `scope` ของ `bot.*` แก้เป็น `app` ด้วย เพราะโมเดลและ effort ใช้ค่าเดียวทั้งระบบ (`discord-bot.ps1`)
 
+**แก้เพิ่ม 2026-11-05 ([ADR-004](ADR-004-slash-commands-and-system-dms.md)):** ANKIDUN เปลี่ยนวิธีเปิดห้องเป็นคำสั่ง slash กลุ่ม `triggers`, โหมดห้อง และ `listen` เดิมจึงเอาออก และเพิ่ม `listen.defaultMinutes`, `bot.claudeConfigDir` · ตอนนี้บนเว็บ 14 ค่า และ `internal` 32 ค่า รวม 46 ค่า · ตัวเลข 17 และ 34 ในหัวข้อนี้คือของรอบการลดหน้าเว็บ
+
 ### ความต่างจากคำขอ "ห้าม hard" และวิธีรักษาเจตนา
 
 ผู้ขอเดิมต้องการ "ครอบคลุมทุกอย่าง… รองรับ feature ในอนาคต… ห้าม hard" และข้อ 1 ของ ADR นี้เคยระบุว่า setting ใหม่ขึ้นบนหน้าเว็บเองโดยไม่ต้องแก้ UI การตัดสินใจนี้เปลี่ยนส่วนนั้น: ช่องบนเว็บต้องเป็นการตัดสินใจที่ตั้งใจ และค่า 34 ค่าแก้จากหน้าเว็บไม่ได้
@@ -187,8 +189,8 @@ setting ใหม่เริ่มจาก entry ใน schema เหมือ
 | `logs.auditRetentionDays`, `debugHours`, `devlogRetentionDays`, `devlogMaxMb` | `bot.config.json` | `logs.*` |
 | `bot.sessionName` | `bot.config.json` | `sessionName` |
 | `bot.resumeMaxAgeHours`, `resumeMaxContextTokens` | `bot.config.json` | `bot.*` |
-| `listen.pollSeconds`, `activeDefault`, `activeMax` | `bot.config.json` | `listen.*` |
-| `triggers.custom` | `bot.config.json` | `triggers.custom` |
+| `bot.claudeConfigDir` | `bot.config.json` | `bot.claudeConfigDir` (ค่าเริ่มต้นว่าง แก้ได้เฉพาะบนคอม, [LOCAL-RUN.md](LOCAL-RUN.md)) |
+| `listen.defaultMinutes` | `bot.config.json` | `listen.defaultMinutes` (เวลาของ `/on` เมื่อไม่ระบุ, [ADR-004](ADR-004-slash-commands-and-system-dms.md)) |
 | `remote.oauthBaseUrl` | `bot.config.json` | `oauthBaseUrl` (การเปิด Funnel ตั้งค่านี้ให้เองและถามยืนยันเหมือนเดิม) |
 | `workspace.profiles`, `workspace.active` | `bot.config.json` | `workspaces`, `activeWorkspace` (`locked`: แก้ที่หน้า Workspace) |
 | `delivery.ackReaction`, `replyToMode`, `textChunkLimit`, `chunkMode` | `access.json` ของ plugin | `ackReaction`, `replyToMode`, `textChunkLimit`, `chunkMode` |
