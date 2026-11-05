@@ -49,6 +49,16 @@ describe('settings', () => {
   })
 })
 
+describe('checks.ps1', () => {
+  // The pre-push hook exports GIT_DIR. Left in place, a test's `git init` in a temp folder rewrites the real repository's config.
+  test('clears git\'s own variables before any suite runs', () => {
+    const text = readFileSync(join(ROOT, 'scripts', 'ci', 'checks.ps1'), 'utf8')
+    const clear = text.indexOf('git rev-parse --local-env-vars')
+    expect(clear).toBeGreaterThan(-1)
+    expect(clear).toBeLessThan(text.indexOf("Step 'guard tests'"))
+  })
+})
+
 describe('check-edited-file', () => {
   test('stays silent on unreadable input', () => {
     const r = check({}, ROOT, 'not json')

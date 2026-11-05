@@ -15,6 +15,10 @@ param([switch]$Install)
 $ErrorActionPreference = 'Continue'
 $Root = Split-Path (Split-Path $PSScriptRoot)
 Set-Location $Root
+# Run from a git hook this process inherits GIT_DIR and friends, so a test's git init in a temp
+# folder would act on the real repository (from a linked worktree it set core.bare=true). githooks(5)
+# says to clear them before running git elsewhere; the list is git's own.
+foreach ($v in @(git rev-parse --local-env-vars)) { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }
 $Out = Join-Path ([IO.Path]::GetTempPath()) "ci-checks-$PID"
 $results = New-Object System.Collections.Generic.List[object]
 
