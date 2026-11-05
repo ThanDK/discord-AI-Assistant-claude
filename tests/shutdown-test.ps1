@@ -52,7 +52,12 @@ Check 'devlog: the next start knows the last one stopped cleanly' ($start.previo
 & "$tests\staging.ps1" stop | Out-Null
 PutRooms ([DateTimeOffset]::UtcNow.AddMinutes(-1).ToUnixTimeMilliseconds())
 & "$tests\staging.ps1" start | Out-Null
-Check 'a room whose time ran out stays closed' ((Up) -and $null -eq (RoomEntry)) '-'
+# The first tick closes it the way /off does (docs/ADR-004): at most an entry for a job still running,
+# with one id on it that is no person's, so nobody can wake the bot there.
+$entry = RoomEntry
+$nobody = $null -eq $entry -or ($entry.requireMention -eq $true -and @($entry.allowFrom).Count -eq 1 -and @($cfg.owners) -notcontains @($entry.allowFrom)[0])
+$stillOpen = ([IO.File]::ReadAllText("$root\.local\rooms.json") | ConvertFrom-Json).open.$ch
+Check 'a room whose time ran out does not come back: nobody can wake the bot there' ((Up) -and $nobody -and $null -eq $stillOpen) "$(@($entry.allowFrom) -join ',')"
 
 # A damaged rooms.json (power cut) must not keep the app from starting, and no room opens (R-15).
 & "$tests\staging.ps1" stop | Out-Null
