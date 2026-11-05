@@ -6,7 +6,6 @@
 export const PAGE_OF_GROUP = {
   bot: 'bot',
   access: 'people',
-  triggers: 'channels',
   remote: 'access',
   notify: 'access',
   devlog: 'logs',

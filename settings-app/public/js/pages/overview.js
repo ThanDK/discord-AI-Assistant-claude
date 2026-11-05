@@ -36,8 +36,6 @@ export function warnings() {
     w.push(['danger', `${approvers.map(u => u.name || u.id).join(', ')} ไม่ใช่ owner แต่เปิด DM อยู่ จึงได้ปุ่มอนุมัติคำสั่งของบอตด้วย (กดให้บอตใช้เครื่องมือบนคอมคุณได้) · ปิด DM ของคนนั้น หรือใช้โหมด "ทำเฉพาะที่อนุญาต"`, html`<button class="btn sm" data-action="edit-user" data-id="${approvers[0].id}">แก้ไข</button>`])
   }
   for (const u of S.users.filter(u => u.unset)) w.push(['warn', `${u.name || u.id} ยังไม่มีบทบาทใน roles.json บอตจะไม่ทำตามคำขอของคนนี้ กดบันทึกผู้ใช้ครั้งหนึ่งเพื่อกำหนดบทบาท`, html`<button class="btn sm" data-action="edit-user" data-id="${u.id}">ตั้งบทบาท</button>`])
-  const short = S.triggers.keywords.filter(k => k.length < 4)
-  if (short.length) w.push(['warn', `คำเรียกบอต "${short.join('", "')}" สั้นและอาจอยู่ในคำอื่น (เช่น "นาย" อยู่ใน "ทนาย", "เจ้านาย") บอตจะตื่นบ่อยและกินโควตา`, html`<a class="btn sm" href="#/channels">แก้</a>`])
   if (EXPENSIVE_MODELS.includes(S.config.model) && EXPENSIVE_EFFORTS.includes(S.config.effort)) w.push(['warn', `บอตใช้ ${S.config.model} ระดับความคิด ${S.config.effort} ซึ่งกินโควตามากที่สุด`, html`<a class="btn sm" href="#/bot">เปลี่ยน</a>`])
   // Computed by the server over both lists (audit R-24).
   const broad = S.permissions.broad ?? []

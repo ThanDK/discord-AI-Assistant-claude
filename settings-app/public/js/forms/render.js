@@ -64,7 +64,6 @@ export const WIDGET_RENDER = {
 
   locked: ({ value, leaf }) => html`<div class="locked-value">${icon('lock')}<span class="mono grow">${show(value, leaf)}</span></div><span class="hint">ล็อกไว้: ${leaf.meta.locked}</span>`,
 }
-WIDGET_RENDER['regex-list'] = WIDGET_RENDER.list
 
 // `opts.disabled` = a Thai reason the field can't be edited right now (shown under it).
 export function renderField(store, leaf, opts = {}) {

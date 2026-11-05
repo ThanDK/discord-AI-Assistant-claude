@@ -41,7 +41,6 @@ export async function reload() {
 export const userOf = id => app.S.users.find(u => u.id === id)
 export const nameOf = id => userOf(id)?.name || app.S.pending.find(p => p.senderId === id)?.name || id
 export const channelName = id => app.S.channels.find(c => c.id === id)?.name ?? id
-export const isListening = c => !!(c.activeUntil && c.activeUntil > Date.now())
 export const isOpen = c => !!(c.openUntil && c.openUntil > Date.now())
 
 export function botStatus(st = app.S?.status) {

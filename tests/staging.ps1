@@ -39,17 +39,16 @@ switch ($Action) {
       Copy-Item $src $c[2] -ErrorAction Stop
       "  $(Split-Path $c[2] -Leaf) <- $src"
     }
-    # The suites need what production always has: an owner (offline DM, approver checks), a client
-    # ID (Login with Discord) and a mode for the server channel below. A config without an owner is
-    # the committed example (discord-bot.ps1 also copies it to the repo root on its first run), so
-    # it gets made-up IDs (the unit tests' convention), in the staging copy only.
+    # The suites need what production always has: an owner (offline DM, approver checks) and a client
+    # ID (Login with Discord). A config without an owner is the committed example (discord-bot.ps1
+    # also copies it to the repo root on its first run), so it gets made-up IDs (the unit tests'
+    # convention), in the staging copy only.
     $cfg = [IO.File]::ReadAllText("$root\bot.config.json") | ConvertFrom-Json
     if (-not @($cfg.owners | Where-Object { $_ }).Count) {
       $cfg | Add-Member -NotePropertyName owners -NotePropertyValue @('100000000000000001') -Force
       if (-not $cfg.clientId) { $cfg | Add-Member -NotePropertyName clientId -NotePropertyValue '100000000000000010' -Force }
-      $cfg | Add-Member -NotePropertyName channelModes -NotePropertyValue ([pscustomobject]@{ '200000000000000001' = [pscustomobject]@{ mode = 'mention' } }) -Force
       [IO.File]::WriteAllText("$root\bot.config.json", ($cfg | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false))
-      '  bot.config.json: test owner, client ID and channel mode added'
+      '  bot.config.json: test owner and client ID added'
     }
     # settings-api-test checks the migrated copy against exactly what was copied here.
     Copy-Item "$root\bot.config.json" "$root\bot.config.source.json" -ErrorAction Stop
@@ -59,7 +58,7 @@ switch ($Action) {
       "  access.json <- $access"
     } else {
       # The defaults discord-bot.ps1 (Read-Access) assumes when the plugin has written nothing yet,
-      # one made-up server channel for the listen-window tests, and the delivery values the app reports
+      # one made-up server channel for the migration to move, and the delivery values the app reports
       # for absent keys (server.ts state.delivery), which a save through PUT /api/delivery writes out. Same
       # layout as writeJson (2-space indent, final newline): a no-op save leaves the bytes unchanged.
       $json = "{`n  `"dmPolicy`": `"pairing`",`n  `"allowFrom`": [],`n  `"groups`": {`n    `"200000000000000001`": {`n      `"requireMention`": true,`n      `"allowFrom`": []`n    }`n  },`n  `"pending`": {},`n  `"replyToMode`": `"first`",`n  `"textChunkLimit`": 2000,`n  `"chunkMode`": `"length`"`n}`n"

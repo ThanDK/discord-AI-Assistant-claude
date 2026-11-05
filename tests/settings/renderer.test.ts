@@ -49,10 +49,9 @@ describe('every setting in the schema renders', () => {
     expect(w('bot.effort')).toBe('choice')
     expect(w('delivery.chunkMode')).toBe('seg')
     expect(w('notify.online')).toBe('toggle')
-    expect(w('listen.pollSeconds')).toBe('number')
+    expect(w('listen.defaultMinutes')).toBe('number')
     expect(w('delivery.ackReaction')).toBe('text')
-    expect(w('triggers.keywords')).toBe('list')
-    expect(w('triggers.custom')).toBe('regex-list')
+    expect(w('remote.emails')).toBe('list')
     expect(w('system.settingsPort')).toBe('locked')
     expect(w('workspace.profiles')).toBe('locked')
   })
@@ -154,24 +153,25 @@ describe('every setting in the schema renders', () => {
     expect(out).toContain('data-disabled=')
   })
   test('a value the file holds that failed validation is shown on its field', () => {
-    const s = store({ invalid: [{ path: 'triggers.custom', message: 'regex ไม่ถูกต้อง: ..' }] })
-    expect(field(s, 'triggers.custom')).toContain('ค่าในไฟล์ไม่ถูกต้อง')
+    const s = store({ invalid: [{ path: 'remote.emails', message: 'อีเมลไม่ถูกต้อง' }] })
+    expect(field(s, 'remote.emails')).toContain('ค่าในไฟล์ไม่ถูกต้อง')
   })
 })
 
 // ANKIDUN's decision (ADR-002, 2026-11-05): a field is on the page only when an owner decides it
 // in normal use. Changing this list is a deliberate decision, not a side effect of a new setting.
+// ADR-004 took the three fields of how to wake the bot away.
 const FIELDS = [
   'access.dmPolicy', 'bot.autoStartBot', 'bot.effort', 'bot.model', 'bot.permissionMode', 'bot.resumePolicy',
   'director.memoryRepo', 'director.workers', 'logs.debug', 'notify.offline', 'notify.online', 'notify.url',
-  'remote.emails', 'remote.enabled', 'triggers.bang', 'triggers.keywords', 'triggers.slash',
+  'remote.emails', 'remote.enabled',
 ]
 
 describe('which settings have a field on the page', () => {
   const internal = LEAVES.filter(l => l.meta.internal)
-  test('exactly the 17 agreed settings', () => {
+  test('exactly the 14 agreed settings', () => {
     expect(LEAVES.filter(l => !l.meta.internal).map(l => l.path).sort()).toEqual(FIELDS)
-    expect(internal.length).toBe(36)
+    expect(internal.length).toBe(32)
   })
   test('the group cards show those and nothing else', () => {
     const s = store()
@@ -180,18 +180,18 @@ describe('which settings have a field on the page', () => {
     for (const g of ['security', 'system', 'listen', 'delivery', 'workspace']) expect(frag(renderGroup(s, g))).toBe('')
   })
   test('the page store still knows every internal setting: value, default and invalid notice', () => {
-    const s = store({ invalid: [{ path: 'listen.pollSeconds', message: 'ผิด' }] })
+    const s = store({ invalid: [{ path: 'listen.defaultMinutes', message: 'ผิด' }] })
     expect(s.leaves().length).toBe(LEAVES.length)
     for (const l of internal) expect(s.leaf(l.path)?.meta.internal).toBe(true)
     expect(s.value('security.sessionTtlDays')).toBe(7)
-    expect(s.defaultOf('listen.pollSeconds')).toBe(3)
-    expect(s.invalidOf('listen.pollSeconds')).toBe('ผิด')
+    expect(s.defaultOf('listen.defaultMinutes')).toBe(60)
+    expect(s.invalidOf('listen.defaultMinutes')).toBe('ผิด')
   })
   test('an internal setting keeps its default, validation and API', () => {
     expect(defaults().system.statusCacheSec).toBe(8)
-    expect(LEAF.get('listen.pollSeconds')!.schema.safeParse(1).success).toBe(false)
-    expect(applyChanges([{ path: 'listen.pollSeconds', to: 9 }], { checkFrom: false, gate: true, local: true }).map(a => a.path)).toEqual(['listen.pollSeconds'])
-    expect(JSON.parse(readFileSync(CONFIG, 'utf8')).listen.pollSeconds).toBe(9)
+    expect(LEAF.get('listen.defaultMinutes')!.schema.safeParse(0).success).toBe(false)
+    expect(applyChanges([{ path: 'listen.defaultMinutes', to: 9 }], { checkFrom: false, gate: true, local: true }).map(a => a.path)).toEqual(['listen.defaultMinutes'])
+    expect(JSON.parse(readFileSync(CONFIG, 'utf8')).listen.defaultMinutes).toBe(9)
   })
   test('the model, effort and approval mode apply to the whole app (discord-bot.ps1 reads one value)', () => {
     for (const l of LEAVES.filter(x => x.path.startsWith('bot.'))) expect([l.path, l.meta.scope]).toEqual([l.path, 'app'])
@@ -201,24 +201,24 @@ describe('which settings have a field on the page', () => {
 describe('the store: one draft, one save', () => {
   test('editing marks the field dirty; editing it back clears it', () => {
     const s = store()
-    s.set('listen.pollSeconds', 10)
-    expect(s.isDirty('listen.pollSeconds')).toBe(true)
-    expect(field(s, 'listen.pollSeconds')).toContain('sfield w-number dirty')
-    s.set('listen.pollSeconds', 3)
+    s.set('listen.defaultMinutes', 10)
+    expect(s.isDirty('listen.defaultMinutes')).toBe(true)
+    expect(field(s, 'listen.defaultMinutes')).toContain('sfield w-number dirty')
+    s.set('listen.defaultMinutes', 60)
     expect(s.dirtyCount()).toBe(0)
   })
   test('changes carry from = the value shown and to; reset sends to: null', () => {
-    const s = store({ values: { ...defaults(), listen: { ...defaults().listen, pollSeconds: 7 } }, explicit: ['listen.pollSeconds'] })
+    const s = store({ values: { ...defaults(), listen: { ...defaults().listen, defaultMinutes: 7 } }, explicit: ['listen.defaultMinutes'] })
     s.set('notify.url', false)
-    s.reset('listen.pollSeconds')
+    s.reset('listen.defaultMinutes')
     expect(s.changes()).toEqual([
       { path: 'notify.url', from: true, to: false },
-      { path: 'listen.pollSeconds', from: 7, to: null },
+      { path: 'listen.defaultMinutes', from: 7, to: null },
     ])
   })
   test('reset of a value already at its default and not in the file sends nothing', () => {
     const s = store()
-    s.reset('listen.pollSeconds')
+    s.reset('listen.defaultMinutes')
     expect(s.dirtyCount()).toBe(0)
   })
   test('locked settings and a read-only file ignore edits', () => {
@@ -226,34 +226,34 @@ describe('the store: one draft, one save', () => {
     s.set('system.settingsPort', 9999)
     expect(s.dirtyCount()).toBe(0)
     const r = store({ readOnly: true })
-    r.set('listen.pollSeconds', 10)
+    r.set('listen.defaultMinutes', 10)
     expect(r.dirtyCount()).toBe(0)
   })
   test('409: take the saved value or keep mine with the new from', () => {
     const s = store()
-    s.set('listen.pollSeconds', 10)
+    s.set('listen.defaultMinutes', 10)
     s.set('notify.url', false)
-    s.resolveConflicts([{ path: 'listen.pollSeconds', current: 20 }, { path: 'notify.url', current: false }], new Set(['listen.pollSeconds']))
-    expect(s.changes()).toEqual([{ path: 'listen.pollSeconds', from: 20, to: 10 }])
-    s.resolveConflicts([{ path: 'listen.pollSeconds', current: 25 }])
+    s.resolveConflicts([{ path: 'listen.defaultMinutes', current: 20 }, { path: 'notify.url', current: false }], new Set(['listen.defaultMinutes']))
+    expect(s.changes()).toEqual([{ path: 'listen.defaultMinutes', from: 20, to: 10 }])
+    s.resolveConflicts([{ path: 'listen.defaultMinutes', current: 25 }])
     expect(s.dirtyCount()).toBe(0)
-    expect(s.value('listen.pollSeconds')).toBe(25)
+    expect(s.value('listen.defaultMinutes')).toBe(25)
   })
   test('a fresh read drops edits that now equal what is saved', () => {
     const s = store()
-    s.set('listen.pollSeconds', 10)
-    s.setValues({ ...values(), values: { ...defaults(), listen: { ...defaults().listen, pollSeconds: 10 } } })
+    s.set('listen.defaultMinutes', 10)
+    s.setValues({ ...values(), values: { ...defaults(), listen: { ...defaults().listen, defaultMinutes: 10 } } })
     expect(s.dirtyCount()).toBe(0)
   })
   test('the store\'s changes are what PATCH /api/settings applies (from-check, reset)', () => {
-    writeConfigWith({ owners: ['300861432600330240'], listen: { pollSeconds: 9 } })
-    const s = store({ values: { ...defaults(), listen: { ...defaults().listen, pollSeconds: 9 } }, explicit: ['listen.pollSeconds'] })
-    s.reset('listen.pollSeconds')
+    writeConfigWith({ owners: ['300861432600330240'], listen: { defaultMinutes: 9 } })
+    const s = store({ values: { ...defaults(), listen: { ...defaults().listen, defaultMinutes: 9 } }, explicit: ['listen.defaultMinutes'] })
+    s.reset('listen.defaultMinutes')
     s.set('notify.offline', false)
     const applied = applyChanges(s.changes(), { checkFrom: true, gate: true, local: true })
-    expect(applied.map(a => a.path).sort()).toEqual(['listen.pollSeconds', 'notify.offline'])
+    expect(applied.map(a => a.path).sort()).toEqual(['listen.defaultMinutes', 'notify.offline'])
     const cfg = JSON.parse(readFileSync(CONFIG, 'utf8'))
-    expect(cfg.listen?.pollSeconds).toBeUndefined()
+    expect(cfg.listen?.defaultMinutes).toBeUndefined()
     expect(cfg.notify.offline).toBe(false)
   })
 })
@@ -362,10 +362,9 @@ describe('dialogs that lost a field keep the values it held', () => {
     for (const gone of ['u-cmds', 'u-cmd-default', 'u-topics', 'u-commands-field', 'roleDefaults', 'commandsPlanned']) expect(page('people')).not.toContain(gone)
   })
 
-  test('saving a room sends no listen times, so the server keeps the room\'s own', () => {
-    for (const gone of ['c-active-default', 'c-active-max', 'activeDefault, activeMax']) expect(page('channels')).not.toContain(gone)
-    expect(page('channels')).toContain('{ everyone, allowFrom, mode }')
-    expect(page('channels')).toContain('/active')
+  test('saving a room sends who may use it and nothing else', () => {
+    for (const gone of ['c-active-default', 'c-active-max', 'activeDefault', 'c-mode']) expect(page('channels')).not.toContain(gone)
+    expect(page('channels')).toContain('{ everyone, allowFrom }')
   })
 })
 
@@ -375,17 +374,5 @@ describe('texts say what is enforced (R-22, D-4, D-7)', () => {
     expect(ROLE_DESC.dev).toContain('คุมด้วย AI')
     expect(ROLE_DESC.dev).toContain('ยังไม่เปิดใช้')
     expect(ROLE_DESC.viewer).toContain('คุมด้วย AI')
-    expect(LEAF.get('triggers.slash')!.meta.description).toContain('ยังไม่เปิดใช้')
-  })
-  test('the simulator says the bot is woken too when /active also matches a trigger', async () => {
-    const { app } = await import('../../settings-app/public/js/core/state.js')
-    const { decide } = await import('../../settings-app/public/js/pages/channels.js')
-    const owner = '300861432600330240'
-    const c = { id: '1', mode: 'activatable', allowFrom: [owner], activeDefault: 15, activeMax: 120, activeUntil: null }
-    app.S = { dmPolicy: 'allowlist', owners: [owner], users: [], triggers: { patterns: ['^\\s*/\\S'] } }
-    expect(decide(c, owner, '/active 30', false, false)[0]).toBe('both')
-    app.S.triggers.patterns = []
-    expect(decide(c, owner, '/active 30', false, false)[0]).toBe('app')
-    expect(decide(c, 'stranger', 'hello', true, false)[0]).toBe('no')
   })
 })

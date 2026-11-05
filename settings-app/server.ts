@@ -13,7 +13,6 @@ import {
   lockdownState, presetState, readAccess, readBotSettings, readConfig, readRoles,
   savePermissions, snowflake, snowflakes, syncOwners, validateRules, writeAccess, writeConfig, writeRoles,
   SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
-  applyTriggers, channelModeOf, triggerPatterns,
   readCache, syncHooks, writeJson, remoteEmails,
   workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, CODE_ROOT, RELEASE, quietActive,
 } from './lib/store'
@@ -26,7 +25,6 @@ import { claudeAccount } from './lib/account'
 import { cutoffText } from './lib/settings/cutoff'
 import { broadRules } from './lib/rules'
 import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from './lib/settings/service'
-import { clock, startWindow } from './lib/listen'
 import { ROOMS_FILE, closeRoom, drainingRooms, openRooms, removeFromRooms, removeRoom, saveRoomAccess, startRooms, suspendRooms } from './lib/rooms'
 import { OFF_TEXT, slashStatus, startSlash } from './lib/slash'
 import * as auth from './lib/auth'
@@ -73,7 +71,6 @@ const settingsBefore = JSON.stringify(readBotSettings())
 ensureLockdown()
 syncHooks()
 syncOwners()
-applyTriggers()
 // A switch or move this app was in the middle of when it stopped waits for an owner (never resumed).
 recoverJournal()
 // A memory clone set up for another repository than the setting now names is no longer trusted.
@@ -308,7 +305,6 @@ async function afterChange(applied: Applied[], actor = 'system'): Promise<Effect
   const changed = (path: string) => applied.some(a => a.path === path || a.path.startsWith(path + '.'))
   const fx: Effects = { tunnel: null, willNotify: false }
   if (restartsOf(applied).includes('bot')) markRestartNeeded()
-  if (changed('triggers')) applyTriggers()
   // The guard reads the allowed subagent models from the policy on every call: live.
   if (changed('bot.model') || changed('bot.claudeConfigDir')) writeGuardPolicy()
   if (changed('director.memoryRepo')) reconcileMemory()
@@ -412,7 +408,6 @@ async function fullState(ctx: Ctx) {
     ],
     channelError,
     slash: slashStatus(),
-    triggers: { ...cfg.triggers, patterns: triggerPatterns(cfg.triggers) },
     delivery: {
       ackReaction: a.ackReaction ?? '',
       replyToMode: a.replyToMode ?? 'first',
@@ -529,12 +524,6 @@ function denyPairing(code: string): void {
   writeAccess(a)
 }
 
-function minutes(v: unknown, fallback: number, what: string): number {
-  const n = v === undefined ? fallback : Number(v)
-  if (!Number.isInteger(n) || n < 1 || n > 480) throw new HttpError(400, `${what} ต้องเป็น 1-480 นาที`)
-  return n
-}
-
 // The page keeps who may use a room. It never opens one: that is /on in the room, where people see it.
 function saveChannel(id: string, body: any): void {
   snowflake(id, 'Channel ID')
@@ -552,7 +541,6 @@ function deleteChannel(id: string): void {
 // turn Funnel off), so each route names the fields its card always sends, and a body without them
 // is refused (audit R-11). The values themselves are checked by the schema or the route.
 const ROUTE_FIELDS = {
-  triggers: { slash: z.boolean(), bang: z.boolean(), keywords: z.array(z.unknown()), custom: z.array(z.unknown()) },
   delivery: { ackReaction: z.string(), textChunkLimit: z.union([z.number(), z.string()]), replyToMode: z.string(), chunkMode: z.string() },
   permissions: { presets: z.record(z.string(), z.unknown()), custom: z.object({ allow: z.array(z.unknown()), ask: z.array(z.unknown()), deny: z.array(z.unknown()) }) },
   oauth: { baseUrl: z.string() },
@@ -565,14 +553,8 @@ function need(body: unknown, fields: z.ZodRawShape): void {
 }
 
 // The old cards send whole lists: they are cleaned as the page always cleaned them, and the
-// schema (lib/settings/schema/triggers.ts) decides what is allowed.
+// schema decides what is allowed.
 const cleanList = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(x => String(x).trim()).filter(Boolean))]
-const triggerChanges = (body: any): Change[] => [
-  { path: 'triggers.slash', to: body.slash === true },
-  { path: 'triggers.bang', to: body.bang === true },
-  { path: 'triggers.keywords', to: cleanList(body.keywords) },
-  { path: 'triggers.custom', to: cleanList(body.custom) },
-]
 // A field the card leaves out goes back to its default (null), as the card has always meant.
 const deliveryChanges = (body: any): Change[] => [
   { path: 'delivery.ackReaction', to: String(body.ackReaction ?? '').trim() },
@@ -939,29 +921,12 @@ api('PUT', 'channels/:id', ({ id, body, log }) => {
   return json({ ok: true })
 })
 api('DELETE', 'channels/:id', ({ id, log }) => { deleteChannel(id); log('เอาห้องออกจากรายการ', id); return json({ ok: true }) })
-api('POST', 'channels/:id/active', async ({ id, body, actor, log }) => {
-  snowflake(id, 'Channel ID')
-  if (!readAccess().groups[id]) throw new HttpError(400, 'ต้องเปิดใช้ห้องนี้ก่อน')
-  const m = channelModeOf(id)
-  if (m.mode === 'listen') throw new HttpError(400, 'ห้องนี้ฟังทุกข้อความอยู่แล้ว')
-  const mins = Math.min(m.activeMax, minutes(body.minutes, m.activeDefault, 'เวลาฟัง'))
-  const until = startWindow(id, mins, actor)
-  log('เปิดโหมดฟังทุกข้อความ (จากแอป)', `${id} · ${mins} นาที`)
-  const posted = await postToChannel(id, `👂 owner เปิดให้บอตฟังทุกข้อความในห้องนี้ ${mins} นาที ถึง ${clock(until)}\nไม่ต้อง @mention ระหว่างนี้`).then(() => !SAFE, () => false)
-  return json({ ok: true, until, posted })
-})
 // "ปิดตอนนี้" on the page: when the connection for commands is down, /off cannot arrive.
 api('DELETE', 'channels/:id/open', async ({ id, log }) => {
   if (!closeRoom(snowflake(id, 'Channel ID'), 'page')) throw new HttpError(404, 'ห้องนี้ปิดอยู่แล้ว')
   log('ปิดบอตในห้อง (จากแอป)', id)
   const posted = await postToChannel(id, OFF_TEXT).then(() => !SAFE, () => false)
   return json({ ok: true, posted })
-})
-api('PUT', 'triggers', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.triggers);
-  // Re-applied even when nothing changed, as before: saving again repairs mentionPatterns.
-  if (!(await saveLegacy(ctx, triggerChanges(body), confirmOf(body))).applied.length) applyTriggers()
-  log('แก้วิธีเรียกบอต', JSON.stringify(readConfig().triggers))
-  return json({ ok: true })
 })
 api('PUT', 'delivery', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.delivery); await saveLegacy(ctx, deliveryChanges(body), confirmOf(body)); log('แก้การส่งข้อความ'); return json({ ok: true }) })
 

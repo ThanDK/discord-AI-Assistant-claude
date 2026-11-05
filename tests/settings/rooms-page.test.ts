@@ -2,7 +2,7 @@
 // keeps who may use a room and can close one; it never opens one: that is /on in the room.
 import './setup'
 import { beforeAll, describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { schemaInfo } from '../../settings-app/lib/settings/service'
 import { defaults } from '../../settings-app/lib/settings/leaves'
@@ -25,7 +25,7 @@ beforeAll(() => {
 })
 
 function page(channels: unknown[], slash: unknown = ready) {
-  app.S = { channels, slash, users: [{ id: OWNER, name: 'เจ้าของ' }], pending: [], owners: [OWNER], channelError: null, dmPolicy: 'allowlist', triggers: { keywords: [], custom: [], patterns: [] } }
+  app.S = { channels, slash, users: [{ id: OWNER, name: 'เจ้าของ' }], pending: [], owners: [OWNER], channelError: null, dmPolicy: 'allowlist' }
   return frag(render())
 }
 
@@ -200,12 +200,46 @@ describe('the rooms page', () => {
   })
 })
 
-describe('the page closes rooms through its own route', () => {
+describe('the page closes rooms and never opens one', () => {
   const SRC = resolve(import.meta.dir, '..', '..', 'settings-app')
+  const pageSrc = readFileSync(join(SRC, 'public', 'js', 'pages', 'channels.js'), 'utf8')
+  const server = readFileSync(join(SRC, 'server.ts'), 'utf8')
+
   test('"ปิดตอนนี้" calls the route that closes, and the status carries the connection', () => {
-    expect(readFileSync(join(SRC, 'public', 'js', 'pages', 'channels.js'), 'utf8')).toContain("api('DELETE', `/api/channels/${el.dataset.id}/open`)")
-    const server = readFileSync(join(SRC, 'server.ts'), 'utf8')
+    expect(pageSrc).toContain("api('DELETE', `/api/channels/${el.dataset.id}/open`)")
     expect(server).toContain("api('DELETE', 'channels/:id/open'")
     expect(server).toMatch(/api\('GET', 'status'.*slash: slashStatus\(\)/)
+  })
+
+  test('nothing on the page or the server opens a room from the web', () => {
+    expect(pageSrc).not.toContain("api('POST'")
+    expect(pageSrc).not.toContain('start-listen')
+    expect(server).not.toMatch(/api\('POST', 'channels\//)
+    expect(server).not.toContain('openRoom(')
+  })
+
+  test('what the old way left behind is gone from the page', () => {
+    for (const gone of ['c-mode', 'sim-', 'renderGroup', 'triggers', 'USE_CASES', '/active', '/quiet', 'ฟังทุกข้อความ']) expect(pageSrc).not.toContain(gone)
+  })
+
+  test('saving a room sends who may use it, and nothing else', () => {
+    expect(pageSrc).toContain("api('PUT', `/api/channels/${el.dataset.id}`, { everyone, allowFrom })")
+  })
+})
+
+describe('old commands in what people read', () => {
+  const walk = (dir: string): string[] => readdirSync(dir).flatMap(n => {
+    const p = join(dir, n)
+    return statSync(p).isDirectory() ? walk(p) : /\.(js|html)$/.test(n) ? [p] : []
+  })
+  const PUBLIC = resolve(import.meta.dir, '..', '..', 'settings-app', 'public')
+
+  test('no page names /active, /quiet, the listen mode or wake-up words', () => {
+    for (const file of walk(PUBLIC)) {
+      const text = readFileSync(file, 'utf8')
+      for (const gone of ['/active', '/quiet', 'โหมดฟัง', 'คำเรียกบอต', 'ฟังทุกข้อความ', 'mentionPatterns']) {
+        if (text.includes(gone)) throw new Error(`${file} still says ${gone}`)
+      }
+    }
   })
 })

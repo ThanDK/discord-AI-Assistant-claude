@@ -18,8 +18,8 @@ const page = () => { const s = createStore(); s.setSchema(info()); s.setValues(r
 const save = (changes: unknown[]) => applyChanges(changes as any, { checkFrom: true, gate: true, local: true })
 const status = (fn: () => unknown) => { try { fn(); return null } catch (e) { return (e as any).status ?? 'threw' } }
 const onDisk = () => JSON.parse(readFileSync(CONFIG, 'utf8'))
-const POLL = 'listen.pollSeconds'
-const shown = defaults().listen.pollSeconds
+const POLL = 'listen.defaultMinutes'
+const shown = defaults().listen.defaultMinutes
 
 beforeEach(() => seed({ config: { owners: [OWNER] }, access: { dmPolicy: 'allowlist', allowFrom: [], groups: {}, pending: {} } }))
 
@@ -33,7 +33,7 @@ describe('an unsaved edit keeps the value it was made against (FRONTEND-1)', () 
     expect(a.value(POLL)).toBe(10)
     expect(a.changes()).toEqual([{ path: POLL, from: shown, to: 10 }])
     expect(status(() => save(a.changes()))).toBe(409)
-    expect(onDisk().listen.pollSeconds).toBe(20)
+    expect(onDisk().listen.defaultMinutes).toBe(20)
   })
 
   test('the 409 lists what is saved now; keeping my edit sends that as the new from', () => {
@@ -47,7 +47,7 @@ describe('an unsaved edit keeps the value it was made against (FRONTEND-1)', () 
     a.resolveConflicts(conflicts, new Set([POLL]))
     expect(a.changes()).toEqual([{ path: POLL, from: 20, to: 10 }])
     expect(status(() => save(a.changes()))).toBeNull()
-    expect(onDisk().listen.pollSeconds).toBe(10)
+    expect(onDisk().listen.defaultMinutes).toBe(10)
   })
 
   test('saving one field does not rebase the other edits', () => {
@@ -67,13 +67,13 @@ describe('an unsaved edit keeps the value it was made against (FRONTEND-1)', () 
   test('editing the same field again keeps the first from', () => {
     const a = page()
     a.set(POLL, 10)
-    a.setValues({ ...readSettings(), values: { ...defaults(), listen: { ...defaults().listen, pollSeconds: 20 } } })
+    a.setValues({ ...readSettings(), values: { ...defaults(), listen: { ...defaults().listen, defaultMinutes: 20 } } })
     a.set(POLL, 12)
     expect(a.changes()).toEqual([{ path: POLL, from: shown, to: 12 }])
   })
 
   test('a reset keeps its from too, and is dropped once the key is gone from the file', () => {
-    seed({ config: { owners: [OWNER], listen: { pollSeconds: 7 } }, access: { dmPolicy: 'allowlist', allowFrom: [], groups: {}, pending: {} } })
+    seed({ config: { owners: [OWNER], listen: { defaultMinutes: 7 } }, access: { dmPolicy: 'allowlist', allowFrom: [], groups: {}, pending: {} } })
     const a = page()
     a.reset(POLL)
     save([{ path: POLL, from: 7, to: 9 }]) // B

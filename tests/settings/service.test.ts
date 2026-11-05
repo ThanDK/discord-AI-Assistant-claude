@@ -11,9 +11,9 @@ import { lifetimes } from '../../settings-app/lib/auth'
 const A = '100000000000000001'
 const CH = '200000000000000001'
 const baseConfig = () => ({
-  $schemaVersion: 5, owners: [A], model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'discord-coordinator',
+  $schemaVersion: 6, owners: [A], model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'discord-coordinator',
   settingsPort: 7878, remoteAccess: false, autoStartBot: false, workspace: 'bot', clientId: '42',
-  triggers: { slash: false, bang: false, keywords: ['นาย'], custom: [] }, channelModes: { [CH]: { mode: 'mention', activeDefault: 15, activeMax: 120 } },
+  roomAccess: { [CH]: { allowFrom: [A] } },
   notify: { online: true, offline: true, url: true }, workspaces: { coordinator: { label: 'Coordinator', home: 'bot' } }, activeWorkspace: 'coordinator',
   unknownFutureKey: { keep: 'me' },
 })
@@ -30,7 +30,7 @@ test('reads every file into one document with defaults filled in', () => {
   expect(s.access.dmPolicy).toBe('allowlist')
   expect(s.delivery.textChunkLimit).toBe(1500) // from access.json
   expect(s.delivery.replyToMode).toBe('first') // not in the file: default
-  expect(s.triggers.keywords).toEqual(['นาย'])
+  expect(s.notify.url).toBe(true)
   expect(s.security.sessionTtlDays).toBe(7)
   expect(s.workspace.active).toBe('coordinator')
   expect(readSettings().explicit).toContain('delivery.textChunkLimit')
@@ -38,19 +38,19 @@ test('reads every file into one document with defaults filled in', () => {
 })
 
 test('a hand-edited bad value falls back to its default and is reported; the rest still loads', () => {
-  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt-5', listen: { pollSeconds: 1 } }))
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt-5', listen: { defaultMinutes: 0 } }))
   const r = readSettings()
   expect(r.values.bot.model).toBe('sonnet')
-  expect(r.values.listen.pollSeconds).toBe(3)
-  expect(r.values.triggers.keywords).toEqual(['นาย'])
-  expect(r.invalid.map(i => i.path).sort()).toEqual(['bot.model', 'listen.pollSeconds'])
+  expect(r.values.listen.defaultMinutes).toBe(60)
+  expect(r.values.notify.url).toBe(true)
+  expect(r.invalid.map(i => i.path).sort()).toEqual(['bot.model', 'listen.defaultMinutes'])
 })
 
 test('a broken rule across fields clamps the one setting it names and keeps the rest of the section', () => {
-  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), listen: { pollSeconds: 10, activeMax: 10 } })) // default start 15 > 10
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), security: { sessionTtlDays: 1, loginLinkMinutes: 10 } })) // the default idle 72 h > a 1-day session
   const r = readSettings()
-  expect(r.values.listen).toEqual({ defaultMinutes: 60, pollSeconds: 10, activeDefault: 10, activeMax: 10 }) // start = min(start, max)
-  expect(r.invalid.map(i => i.path)).toEqual(['listen.activeDefault']) // the notice sits on the field the rule names
+  expect(r.values.security).toMatchObject({ sessionTtlDays: 1, idleTtlHours: 24, loginLinkMinutes: 10 }) // idle = min(idle, session)
+  expect(r.invalid.map(i => i.path)).toEqual(['security.idleTtlHours']) // the notice sits on the field the rule names
 })
 
 test('a repair never loosens a tighten-only limit: idle is clamped to the session, nothing else moves (SETTINGS-4)', () => {
@@ -76,8 +76,8 @@ test('an invalid stored value can be repaired: saving the default or a reset wri
   writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt-5' }))
   expect(applyChanges([{ path: 'bot.model', from: 'sonnet', to: null }], LOCAL).length).toBe(1)
   expect(file(CONFIG).model).toBe('sonnet') // a key discord-bot.ps1 reads: the reset writes the default
-  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), listen: { pollSeconds: 1 } }))
-  expect(applyChanges([{ path: 'listen.pollSeconds', from: 3, to: null }], LOCAL).length).toBe(1)
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), listen: { defaultMinutes: 0 } }))
+  expect(applyChanges([{ path: 'listen.defaultMinutes', from: 60, to: null }], LOCAL).length).toBe(1)
   expect(file(CONFIG).listen).toEqual({}) // any other key: the reset removes it
 })
 
@@ -96,7 +96,7 @@ test('a save into a section the file still holds wrongly is refused and lists th
   expect(readSettings().invalid).toEqual([])
   // A bad stored value in another section does not block this one.
   writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt-5' }))
-  expect(applyChanges([{ path: 'listen.pollSeconds', from: 3, to: 5 }], LOCAL).length).toBe(1)
+  expect(applyChanges([{ path: 'listen.defaultMinutes', from: 60, to: 5 }], LOCAL).length).toBe(1)
   expect(file(CONFIG).model).toBe('gpt-5')
 })
 
@@ -122,13 +122,13 @@ test('the debug switch still saves when another setting of its section is wrong 
 })
 
 test('a rule across internal settings: a wrong stored pair holds up nothing, a save that breaks it is refused', () => {
-  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), listen: { pollSeconds: 10, activeMax: 10 } })) // default start 15 > 10
-  expect(applyChanges([{ path: 'listen.pollSeconds', from: 10, to: 5 }], LOCAL).length).toBe(1)
-  expect(readSettings().invalid.map(i => i.path)).toEqual(['listen.activeDefault'])
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), security: { sessionTtlDays: 1, loginLinkMinutes: 10 } })) // the default idle 72 h > a 1-day session
+  expect(applyChanges([{ path: 'security.loginLinkMinutes', from: 10, to: 5 }], LOCAL).length).toBe(1)
+  expect(readSettings().invalid.map(i => i.path)).toEqual(['security.idleTtlHours'])
   writeFileSync(CONFIG, JSON.stringify(baseConfig()))
-  const e = fails(() => applyChanges([{ path: 'listen.activeMax', from: 120, to: 5 }], LOCAL))
+  const e = fails(() => applyChanges([{ path: 'security.sessionTtlDays', from: 7, to: 1 }], LOCAL))
   expect(e.status).toBe(400)
-  expect((e.extra!.issues as { path: string }[]).map(i => i.path)).toEqual(['listen.activeDefault'])
+  expect((e.extra!.issues as { path: string }[]).map(i => i.path)).toEqual(['security.idleTtlHours'])
 })
 
 test('writes only the changed key, in its own file, and keeps everything else', () => {
@@ -144,11 +144,11 @@ test('writes only the changed key, in its own file, and keeps everything else', 
 })
 
 test('new sections are created on first change; null puts a setting back to its default', () => {
-  applyChanges([{ path: 'listen.pollSeconds', from: 3, to: 10 }], LOCAL)
-  expect(file(CONFIG).listen).toEqual({ pollSeconds: 10 })
-  applyChanges([{ path: 'listen.pollSeconds', from: 10, to: null }], LOCAL)
+  applyChanges([{ path: 'listen.defaultMinutes', from: 60, to: 10 }], LOCAL)
+  expect(file(CONFIG).listen).toEqual({ defaultMinutes: 10 })
+  applyChanges([{ path: 'listen.defaultMinutes', from: 10, to: null }], LOCAL)
   expect(file(CONFIG).listen).toEqual({}) // removed, so a later default change applies
-  expect(settings().listen.pollSeconds).toBe(3)
+  expect(settings().listen.defaultMinutes).toBe(60)
   applyChanges([{ path: 'bot.effort', from: 'medium', to: 'low' }], LOCAL)
   applyChanges([{ path: 'bot.effort', from: 'low', to: null }], LOCAL)
   expect(file(CONFIG).effort).toBe('medium') // a key discord-bot.ps1 reads is written, never removed
@@ -181,9 +181,9 @@ test('validation answers 400 in Thai and writes nothing', () => {
   const e = fails(() => applyChanges([{ path: 'bot.model', from: 'sonnet', to: 'gpt-5' }], LOCAL))
   expect(e.status).toBe(400)
   expect(e.message).toMatch(/^โมเดล: /)
-  expect(fails(() => applyChanges([{ path: 'listen.activeMax', from: 120, to: 10 }], LOCAL)).status).toBe(400) // below the default start
+  expect(fails(() => applyChanges([{ path: 'security.sessionTtlDays', from: 7, to: 1 }], LOCAL)).status).toBe(400) // below the default idle time
   expect(fails(() => applyChanges([{ path: 'security.sessionTtlDays', from: 7, to: 30 }], LOCAL)).status).toBe(400) // tighten-only
-  expect(fails(() => applyChanges([{ path: 'triggers.custom', from: [], to: ['.*'] }], LOCAL)).status).toBe(400)
+  expect(fails(() => applyChanges([{ path: 'listen.defaultMinutes', from: 60, to: 481 }], LOCAL)).status).toBe(400)
   expect(readFileSync(CONFIG, 'utf8')).toBe(before)
 })
 

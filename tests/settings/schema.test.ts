@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { GROUPS, Root } from '../../settings-app/lib/settings/schema'
 import { LEAVES, defaults } from '../../settings-app/lib/settings/leaves'
 import { RESTARTS, RISKS, SCOPES, STORES } from '../../settings-app/lib/settings/meta'
-import { CONFIG_DEFAULTS, triggerPatterns } from '../../settings-app/lib/store'
+import { CONFIG_DEFAULTS } from '../../settings-app/lib/store'
 import { schemaInfo } from '../../settings-app/lib/settings/service'
 
 const THAI = /[฀-๿]/
@@ -57,7 +57,7 @@ test('JSON Schema keeps the x-* metadata (catches a zod upgrade that drops it)',
   expect(bot.model.enum).toContain('sonnet')
   expect(js.properties.security.properties.rateLimits.properties.dmPerIp['x-tightenOnly']).toBe(true)
   expect(js.properties.system.properties.settingsPort['x-locked']).toMatch(THAI)
-  expect(js.properties.listen.properties.pollSeconds['x-internal']).toBe(true)
+  expect(js.properties.listen.properties.defaultMinutes['x-internal']).toBe(true)
   expect(js.properties.bot.properties.model['x-internal']).toBeUndefined()
 })
 
@@ -71,8 +71,8 @@ test('defaults are exactly the values the app used before settings existed', () 
     },
     access: { dmPolicy: 'pairing' },
     delivery: { ackReaction: '', replyToMode: 'first', textChunkLimit: 2000, chunkMode: 'length' },
-    triggers: { slash: false, bang: false, keywords: [], custom: [] },
-    listen: { defaultMinutes: 60, pollSeconds: 3, activeDefault: 15, activeMax: 120 },
+    // ADR-004: how long /on opens a room when it names no time.
+    listen: { defaultMinutes: 60 },
     notify: { online: true, offline: true, url: true },
     remote: { enabled: false, emails: [], oauthBaseUrl: '' },
     security: {
@@ -110,24 +110,10 @@ test('the approval modes never include a bypass', () => {
 
 test('cross-field rules', () => {
   const base = defaults()
-  expect(Root.safeParse({ ...base, listen: { ...base.listen, activeDefault: 200, activeMax: 100 } }).success).toBe(false)
   expect(Root.safeParse({ ...base, security: { ...base.security, sessionTtlDays: 1, idleTtlHours: 48 } }).success).toBe(false)
 })
 
 test('value rules carried over from the old endpoints', () => {
-  const t = Root.shape.triggers.shape
-  expect(t.custom.safeParse(['.*']).success).toBe(false) // wakes on everything
-  expect(t.custom.safeParse(['(a+)+$']).success).toBe(false) // nested quantifier
-  expect(t.custom.safeParse(['[']).success).toBe(false) // not a regex
-  expect(t.custom.safeParse(['^deploy\\b']).success).toBe(true)
-  // Audit E-2 (match almost everything) and E-3 (catastrophic backtracking): all accepted by the
-  // old sample-sentence check, all refused by the subset.
-  for (const bad of ['..', '.{2}', '\\S\\S', '[^]{2}', '[\\s\\S]{2}', '[ก-๙]', '\\w', '((a+))+$', '((a)+)+$', '(a|aa)+$', '(a|a)*b', 'a*a*a*a*a*a*b', 'ab', 'abc|x', '^$', '(?:(?:abc))', '^\\s*hey', '(?:deploy)?'])
-    expect(t.custom.safeParse([bad]).success).toBe(false)
-  for (const good of ['^deploy\\b', '\\bstatus\\b', '^(?:deploy|ship)\\b', 'colou?r please', 'สรุปงาน', '^\\s?hey\\s?bot', 'v1\\.2\\.3'])
-    expect(t.custom.safeParse([good]).success).toBe(true)
-  expect(t.keywords.safeParse(['x']).success).toBe(false) // too short
-  expect(t.keywords.safeParse(Array.from({ length: 11 }, (_, i) => `kw${i}`)).success).toBe(false)
   const r = Root.shape.remote.shape
   expect(r.emails.parse([' A@Example.COM '])).toEqual(['a@example.com'])
   expect(r.emails.safeParse(['not-an-email']).success).toBe(false)
@@ -137,14 +123,12 @@ test('value rules carried over from the old endpoints', () => {
   expect(r.oauthBaseUrl.safeParse('https://a-b.trycloudflare.com').success).toBe(false)
   expect(Root.shape.bot.shape.sessionName.safeParse('a b').success).toBe(false)
   expect(Root.shape.delivery.shape.textChunkLimit.safeParse(199).success).toBe(false)
+  const mins = Root.shape.listen.shape.defaultMinutes
+  for (const ok of [1, 60, 480]) expect(mins.safeParse(ok).success).toBe(true)
+  for (const bad of [0, 481, 1.5, '30']) expect(mins.safeParse(bad).success).toBe(false)
   const keep = Root.shape.logs.shape.auditRetentionDays
   for (const ok of [0, 7, 90, 365]) expect(keep.safeParse(ok).success).toBe(true)
   for (const bad of [1, 6, 366, -1, 30.5]) expect(keep.safeParse(bad).success).toBe(false)
-})
-
-test('hand-written config values that break the rules never reach the plugin', () => {
-  const p = triggerPatterns({ slash: true, bang: false, keywords: ['Claude', 'x', ' '], custom: ['..', '^deploy\\b', '((a+))+$'] })
-  expect(p).toEqual(['^\\s*/\\S', 'Claude', '^deploy\\b'])
 })
 
 test('error messages are Thai (service.ts sets the locale when it loads)', () => {

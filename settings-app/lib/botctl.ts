@@ -13,7 +13,7 @@ import { cpSync, existsSync, lstatSync, readdirSync, rmSync, statSync } from 'no
 import { basename, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import {
-  HttpError, LOCAL_DIR, LOG_DIR, QUIET_FILE, SAFE, WORKSPACES_ROOT, applyTriggers, ensureLockdown, lockdownState, readConfig,
+  HttpError, LOCAL_DIR, LOG_DIR, QUIET_FILE, SAFE, WORKSPACES_ROOT, ensureLockdown, lockdownState, readConfig,
   readJson, samePath, syncHooks, syncOwners, validWorkspaceDir, validWorkspaceHome, workspaceHomePath, workspaceProfiles,
   writeConfig, writeGuardPolicy, writeJson,
 } from './store'
@@ -208,7 +208,6 @@ function generate(): string {
   ensureLockdown()
   syncHooks()
   syncOwners()
-  applyTriggers()
   const missing = Object.entries(lockdownState()).filter(([, ok]) => !ok).map(([k]) => k)
   if (missing.length) throw new Error(`lockdown ไม่ครบ: ${missing.join(', ')}`)
   return 'lockdown ครบ'

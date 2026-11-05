@@ -1,5 +1,8 @@
-// Discord REST calls with the bot token. REST opens no gateway connection, so it never
-// competes with the running bot for events.
+// Discord REST calls with the bot token. REST opens no gateway connection, so it never competes with
+// the running bot for events. The rule against a second connection on one token is about sessions of
+// Claude, which would answer every message twice. The app's only one is lib/gateway.ts, with no
+// intents and so no messages, because a slash command can reach an app in no other way that leaves
+// the plugin's Allow and Deny buttons working (docs/ADR-004).
 import { readFileSync } from 'node:fs'
 import { ENV_FILE, HttpError, SAFE, readConfig } from './store'
 import { settings } from './settings/service'

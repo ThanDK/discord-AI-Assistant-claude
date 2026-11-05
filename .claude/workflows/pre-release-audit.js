@@ -50,7 +50,7 @@ const LENSES = [
   {
     key: 'cost-truth',
     title: 'Cost, supply chain and docs truth',
-    files: 'settings-app/lib/listen.ts and the wake rules, anything that polls or wakes the bot, toolchain.json, settings-app/package.json and bun.lock, scripts/ci/scan.ts, docs/FEATURES.md, docs/HANDOFF.md, docs/VERSIONS.md, README.md',
+    files: 'settings-app/lib/rooms.ts, lib/slash.ts, lib/gateway.ts, lib/system-dm.ts, anything that polls or wakes the bot, toolchain.json, settings-app/package.json and bun.lock, scripts/ci/scan.ts, docs/FEATURES.md, docs/HANDOFF.md, docs/VERSIONS.md, README.md',
     look: 'anything that spends Max quota or DMs without need (loops, polling, wake rules that match too much), a path from free to paid, dependencies not pinned or younger than 14 days without a security reason, scanners that can be skipped, and claims in the docs that the code does not back (a feature marked done that is not, a test count that is wrong).',
   },
 ]

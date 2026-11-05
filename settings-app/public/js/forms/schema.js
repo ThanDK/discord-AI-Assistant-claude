@@ -57,7 +57,7 @@ export function groupsOf(info, leaves) {
 }
 
 // x-widget if the page has it, otherwise by type (docs/research/panel-architecture.md §a3).
-export const WIDGETS = ['locked', 'toggle', 'choice', 'seg', 'number', 'text', 'list', 'regex-list', 'records', 'json']
+export const WIDGETS = ['locked', 'toggle', 'choice', 'seg', 'number', 'text', 'list', 'records', 'json']
 export function widgetOf(leaf) {
   const n = leaf.node ?? {}
   const m = leaf.meta ?? {}

@@ -56,12 +56,12 @@ describe('internal settings that differ from their default', () => {
   test('all at their defaults: nothing to say', () => expect(checks()).toEqual([]))
 
   test('an info notice names the setting, says it still applies and where to edit it', () => {
-    const [c, ...rest] = checks(v => { v.security.sessionTtlDays = 3; v.triggers.custom = ['^deploy\\b'] })
+    const [c, ...rest] = checks(v => { v.security.sessionTtlDays = 3; v.listen.defaultMinutes = 30 })
     expect(rest).toEqual([])
     expect(c.kind).toBe('info')
     expect(c.text).toContain('2 ค่า')
     expect(c.text).toContain('อายุ session สูงสุด (security.sessionTtlDays)')
-    expect(c.text).toContain('regex เพิ่มเติม (triggers.custom)')
+    expect(c.text).toContain('เวลาเปิดห้องเริ่มต้น (listen.defaultMinutes)')
     expect(c.text).toContain('ยังมีผล')
     expect(c.text).toContain('bot.config.json')
     expect(c.text).not.toContain('access.json')
@@ -101,10 +101,10 @@ describe('values in the file that fail validation', () => {
   })
 
   test('an internal one: named with the file to edit, no link to a page that has no field', () => {
-    const [c, ...rest] = checks(() => {}, [{ path: 'listen.pollSeconds', message: 'ผิด' }])
+    const [c, ...rest] = checks(() => {}, [{ path: 'listen.defaultMinutes', message: 'ผิด' }])
     expect(rest).toEqual([])
     expect(c.kind).toBe('warn')
-    expect(c.text).toContain('ความถี่ตรวจคำสั่ง /active (listen.pollSeconds)')
+    expect(c.text).toContain('เวลาเปิดห้องเริ่มต้น (listen.defaultMinutes)')
     expect(c.text).toContain('bot.config.json')
     expect(c.action).toBe('')
   })

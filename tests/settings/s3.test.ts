@@ -1,15 +1,15 @@
 // S3 (ROADMAP 1.2): the guard policy and hook commands the app projects into the bot's
-// settings.json, the lockdown keys, flushed writes and hand-edited trigger values.
+// settings.json, the lockdown keys and flushed writes.
 // The guard's side of the policy (fail closed, R-8) is in tests/guard-test.ts.
 import './setup'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { CONFIG, LOCAL, ROOT, seed } from './setup'
+import { LOCAL, ROOT, seed } from './setup'
 import { guardPolicy, hookCommands, subagentModels } from '../../settings-app/lib/project'
 import {
-  HOOKS, LOG_DIR, applyTriggers, ensureLockdown, guardPolicyFile, hookCommand, lockdownState, readAccess,
-  readBotSettings, syncHooks, triggerPatterns, writeJson,
+  HOOKS, LOG_DIR, ensureLockdown, guardPolicyFile, hookCommand, lockdownState,
+  readBotSettings, syncHooks, writeJson,
 } from '../../settings-app/lib/store'
 
 const BOT_SETTINGS = join(ROOT, 'bot', '.claude', 'settings.json')
@@ -133,21 +133,5 @@ describe('writeJson (R-17)', () => {
     writeJson(f, { a: [1, 2, 3], b: 'ข้อความ' })
     expect(JSON.parse(readFileSync(f, 'utf8'))).toEqual({ a: [1, 2, 3], b: 'ข้อความ' })
     expect(readdirSync(LOCAL).filter(n => n.endsWith('.tmp'))).toEqual([])
-  })
-})
-
-describe('hand-edited trigger values (SETTINGS-2)', () => {
-  test('wrong types give no patterns instead of an exception', () => {
-    expect(triggerPatterns({ keywords: 'Claude' as any, custom: null as any, slash: 'yes' as any })).toEqual([])
-    expect(triggerPatterns(undefined)).toEqual([])
-    expect(triggerPatterns({ keywords: ['Claude', 1 as any], custom: [3 as any, '^deploy\\b'], bang: true })).toEqual(['^\\s*!\\S', 'Claude', '^deploy\\b'])
-  })
-
-  test('the app still starts its trigger sync with such a file', () => {
-    seed({ config: { owners: ['100000000000000001'], triggers: { keywords: 'Claude', custom: 'x' } }, access: { dmPolicy: 'pairing', allowFrom: [], groups: {}, mentionPatterns: ['old'] } })
-    expect(() => applyTriggers()).not.toThrow()
-    expect(readAccess().mentionPatterns).toBeUndefined()
-    // The owner's file is left as it is; only the plugin's list is rebuilt.
-    expect(readFileSync(CONFIG, 'utf8')).toContain('"keywords": "Claude"')
   })
 })

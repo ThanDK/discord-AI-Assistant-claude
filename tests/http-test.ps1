@@ -73,7 +73,7 @@ Check 'api unknown route without app header: 403 before 404' ((Send PUT '/api/no
 Check 'auth unknown POST without app header: 403' ((Send POST '/auth/nope' @{} -NoApp).Status -eq 403) '-'
 Check 'auth unknown POST with app header: 404' ((Send POST '/auth/nope' @{}).Status -eq 404) '-'
 Check 'internal notify without the key: 403 (no CSRF header needed)' ((Send POST '/internal/notify' @{ mode = 'online' } -NoApp).Status -eq 403) '-'
-Check 'empty path segment is not collapsed' ((Send DELETE '/api/channels//active').Status -eq 404) '-'
+Check 'empty path segment is not collapsed' ((Send DELETE '/api/channels//open').Status -eq 404) '-'
 Check 'GET-only route refuses POST' ((Send POST '/api/state' @{}).Status -eq 404) '-'
 $r = Send HEAD '/'
 Check 'HEAD answers like GET without a body' ($r.Status -eq 200 -and -not $r.Length -and (Secured $r)) "$($r.Status) len=$($r.Length)"
@@ -122,9 +122,10 @@ Check 'no body at all is still fine (action buttons send none)' ((SendRaw POST '
 
 # ---- a body without the fields its card always sends is refused, not read as defaults (R-11) ----
 $oauthBefore = (Get-Content "$root\bot.config.json" -Raw | ConvertFrom-Json).oauthBaseUrl
-foreach ($p in '/api/oauth', '/api/funnel', '/api/remote', '/api/permissions', '/api/delivery', '/api/triggers', '/api/remote-emails', '/api/autostart') {
+foreach ($p in '/api/oauth', '/api/funnel', '/api/remote', '/api/permissions', '/api/delivery', '/api/remote-emails', '/api/autostart') {
   Check "{} to PUT $p refused (400)" ((SendRaw PUT $p '{}') -eq 400) '-'
 }
+Check 'PUT /api/triggers is gone: nothing wakes the bot but /on (404)' ((SendRaw PUT '/api/triggers' '{}') -eq 404) '-'
 Check 'oauthBaseUrl kept after PUT /api/oauth {}' ((Get-Content "$root\bot.config.json" -Raw | ConvertFrom-Json).oauthBaseUrl -eq $oauthBefore) "$oauthBefore"
 Check 'bot settings untouched by the {} bodies' ([IO.File]::ReadAllText($botSettings) -eq $settingsBefore) '-'
 

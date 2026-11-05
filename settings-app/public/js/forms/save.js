@@ -179,7 +179,6 @@ Object.assign(ACTIONS, {
     if (!leaf || !v) return
     const list = [...(store.value(path) ?? [])]
     if (list.includes(v)) { toast('มีรายการนี้อยู่แล้ว'); return }
-    if (widgetOf(leaf) === 'regex-list') { try { new RegExp(v, 'i') } catch { throw new Error('รูปแบบ regex ไม่ถูกต้อง') } }
     const min = leaf.node.items?.minLength
     if (min && v.length < min) throw new Error(`${leaf.meta.title}: อย่างน้อย ${min} ตัวอักษร`)
     store.set(path, [...list, v])

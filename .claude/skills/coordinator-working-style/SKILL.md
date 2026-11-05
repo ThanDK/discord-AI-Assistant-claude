@@ -29,7 +29,8 @@ description: How to work on the Discord coordinator bot project (repo ThanDK/dis
 - **No Discord side effects while testing.** These all reach real people:
   - Restarting the bot DMs every owner (offline, then online).
   - A new tunnel URL DMs every owner.
-  - `/active` posts in a channel.
+  - `/on` and `/off`, and a room's time running out, post in that room.
+  - `discord-bot.ps1 dm-clean -Apply` and the app's DM sweep delete messages in real DMs.
 
   The owner was annoyed by DM spam. Restart only the settings app when possible (`tests\restart-check.ps1`). Ask before anything that DMs or posts.
 - **Free must stay free.** Before choosing a model, effort level, tool mode or service, check what it costs. Flag anything that can turn into money: Claude API / Agent SDK per-token billing, LLM-backed modes such as Graphify docs extraction, paid domains, metered APIs. Default to the cheaper choice: sonnet/medium, and Graphify `--code-only` with `GRAPHIFY_BACKEND=none`.

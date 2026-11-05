@@ -5,10 +5,8 @@ import { homedir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { LEAVES, defaults } from './settings/leaves'
 import { SCHEMA_VERSION, newerLayout } from './settings/meta'
-import { Listen } from './settings/schema'
 import { CLAUDE_CONFIG_DIR } from './settings/schema/bot'
 import { EMAIL_RE } from './settings/schema/remote'
-import { badPattern } from './settings/schema/triggers'
 import { WORKSPACE_ID } from './settings/schema/workspace'
 import { guardPolicy, hookCommands, subagentModels } from './project'
 export { EMAIL_RE }
@@ -79,7 +77,7 @@ export function readJson<T>(file: string, fallback: T): T {
   }
 }
 
-// For files the app can rebuild (sessions, listen windows, tunnel records): a damaged one,
+// For files the app can rebuild (sessions, room times, tunnel records): a damaged one,
 // e.g. after a power cut, must not stop the app from starting.
 export function readCache<T>(file: string, fallback: T): T {
   try { return readJson(file, fallback) } catch { return fallback }
@@ -145,20 +143,6 @@ export function snowflakes(v: unknown): string[] {
 
 // ---------- bot.config.json ----------
 
-// How a message wakes the bot in server channels. @mention and replies to the bot always do
-// (the plugin's own rule); these add global triggers through the plugin's mentionPatterns.
-export type Triggers = { slash: boolean; bang: boolean; keywords: string[]; custom: string[] }
-// Per channel: 'mention' = must wake the bot first; 'activatable' = same, but allowed people can
-// type /active to make it hear everything for a while; 'listen' = hears every allowed message.
-export type ChannelMode = { mode: 'mention' | 'activatable' | 'listen'; activeDefault: number; activeMax: number }
-export const CHANNEL_MODES = ['mention', 'activatable', 'listen'] as const
-// A channel without its own times gets the listen defaults from settings (schema/listen.ts).
-// Parsed here from the schema itself, because lib/settings/service.ts imports this file.
-export function modeDefaults(): ChannelMode {
-  const l = Listen.safeParse(readConfig().listen ?? {})
-  const { activeDefault, activeMax } = l.success ? l.data : defaults().listen
-  return { mode: 'mention', activeDefault, activeMax }
-}
 // Which DMs owners get. Login links an owner asks for are always sent.
 export type Notify = { online: boolean; offline: boolean; url: boolean }
 // Who may use a room (docs/ADR-004). An empty list means everyone in the room, as in the plugin.
@@ -177,8 +161,6 @@ export type Config = {
   settingsPort: number
   remoteAccess: boolean
   autoStartBot: boolean
-  triggers: Triggers
-  channelModes: Record<string, ChannelMode>
   roomAccess: Record<string, RoomAccess>
   notify: Notify
   [k: string]: unknown
@@ -214,8 +196,6 @@ export function readConfig(): Config {
   return {
     ...rest,
     owners: [...new Set(owners.filter(o => SNOWFLAKE.test(o)))],
-    triggers: { ...d.triggers, ...(raw.triggers ?? {}) },
-    channelModes: raw.channelModes ?? {},
     roomAccess: roomAccessOf(raw.roomAccess),
     notify: { ...d.notify, ...(raw.notify ?? {}) },
   } as Config
@@ -329,7 +309,6 @@ export type Access = {
   allowFrom: string[]
   groups: Record<string, GroupPolicy>
   pending: Record<string, PendingEntry>
-  mentionPatterns?: string[]
   ackReaction?: string
   replyToMode?: 'off' | 'first' | 'all'
   textChunkLimit?: number
@@ -342,67 +321,6 @@ export function readAccess(): Access {
   return { ...a, dmPolicy: a.dmPolicy ?? 'pairing', allowFrom: a.allowFrom ?? [], groups: a.groups ?? {}, pending: a.pending ?? {} }
 }
 export const writeAccess = (a: Access) => writeJson(ACCESS_FILE, a)
-
-// ---------- triggers → plugin mentionPatterns ----------
-
-export const SLASH_PATTERN = '^\\s*/\\S'
-export const BANG_PATTERN = '^\\s*!\\S'
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-// Values hand-written into bot.config.json skip the save-time checks, so the same rules are
-// applied here: a refused pattern is left out of the plugin's list (fail closed), and so is a
-// field of the wrong type (SETTINGS-2: a string where a list belongs stopped the app at start).
-export function triggerPatterns(t: Partial<Triggers> | null | undefined): string[] {
-  const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
-  const keywords = list(t?.keywords).map(k => String(k).trim()).filter(k => k.length >= 2)
-  const custom = list(t?.custom).filter((p): p is string => typeof p === 'string' && !badPattern(p))
-  return [...(t?.slash === true ? [SLASH_PATTERN] : []), ...(t?.bang === true ? [BANG_PATTERN] : []), ...keywords.map(escapeRe), ...custom]
-}
-
-export function applyTriggers(): void {
-  const a = readAccess()
-  const patterns = triggerPatterns(readConfig().triggers)
-  if (patterns.length) a.mentionPatterns = patterns
-  else delete a.mentionPatterns
-  writeAccess(a)
-}
-
-// The mode lives in config only. requireMention in access.json is derived from it (and from
-// any running listen window) and never read back, or a temporary window would look like
-// "listen" and become permanent.
-export function channelModeOf(id: string): ChannelMode {
-  return { ...modeDefaults(), ...(readConfig().channelModes[id] ?? {}) }
-}
-
-export const wantsRequireMention = (id: string, listening: boolean) => !(channelModeOf(id).mode === 'listen' || listening)
-
-// The mode a group without one gets, read from access.json while no listen window can be running:
-// requireMention false outside a window means the channel was set to hear everything. With the
-// windows unknown (`listening` null) that false may be a window, so the cost-safe 'mention' wins.
-export function inferChannelModes(groups: Access['groups'], modes: Record<string, ChannelMode>, listening: Record<string, unknown> | null, base: ChannelMode): Record<string, ChannelMode> {
-  const added: Record<string, ChannelMode> = {}
-  for (const [id, g] of Object.entries(groups)) {
-    if (Object.hasOwn(modes, id)) continue
-    added[id] = { ...base, mode: g.requireMention === false && listening && !listening[id] ? 'listen' : 'mention' }
-  }
-  return added
-}
-
-// .local/listen.json is rebuildable: a damaged one (power cut, hand edit) must not stop the app
-// from starting. null = could not be read.
-export function savedListenWindows(): Record<string, unknown> | null {
-  try { return readJson<Record<string, unknown>>(join(LOCAL_DIR, 'listen.json'), {}) } catch { return null }
-}
-
-// Groups enabled through the plugin's own /discord:access (after the v4 migration did the same
-// for older groups) get an explicit mode at every start.
-export function migrateChannelModes(): void {
-  const cfg = readConfig()
-  const added = inferChannelModes(readAccess().groups, cfg.channelModes, savedListenWindows(), modeDefaults())
-  if (!Object.keys(added).length) return
-  Object.assign(cfg.channelModes, added)
-  writeConfig(cfg)
-}
 
 // ---------- roles.json (soft per-user rules the bot itself checks) ----------
 

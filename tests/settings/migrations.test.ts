@@ -15,7 +15,7 @@ const B = '100000000000000002'
 const CH1 = '200000000000000001'
 const CH2 = '200000000000000002'
 const ctx = (over: Partial<MigrationCtx> = {}): MigrationCtx => ({
-  roles: {}, access: {}, listening: {}, modeBase: { mode: 'mention', activeDefault: 15, activeMax: 120 }, ...over,
+  roles: {}, access: {}, ...over,
 })
 
 test('versions are inferred from what old files lack', () => {
@@ -31,7 +31,7 @@ test('versions are inferred from what old files lack', () => {
 test('v1: ownerId and owner roles become owners; ps1 keys get their defaults', () => {
   const r = migrate({ ownerId: A, model: 'opus', clientId: '42' }, ctx({ roles: { [B]: { role: 'owner' }, '300000000000000003': { role: 'dev' } } }))
   expect(r.from).toBe(1)
-  expect(r.steps).toEqual([2, 3, 4, 5, 6])
+  expect(r.steps).toEqual([2, 5, 6])
   expect(r.raw.ownerId).toBeUndefined()
   expect(r.raw.owners).toEqual([A, B])
   expect(r.raw.model).toBe('opus') // existing values win over defaults
@@ -41,15 +41,16 @@ test('v1: ownerId and owner roles become owners; ps1 keys get their defaults', (
   expect(r.raw.$schemaVersion).toBe(SCHEMA_VERSION)
 })
 
-test('v2 and v3: the old wake-up settings pass through the older steps and do not outlive v6', () => {
-  const r = migrate({ owners: [A] }, ctx({ access: { mentionPatterns: ['^\\s*/\\S', '^deploy\\b', '^\\s*!\\S'] } }))
-  expect(r.steps).toEqual([3, 4, 5, 6])
+test('v2 and v3: a file from before the wake-up settings needs only the later steps', () => {
+  const r = migrate({ owners: [A] }, ctx())
+  expect(r.steps).toEqual([5, 6])
   expect(r.raw.triggers).toBeUndefined()
   expect(r.raw.channelModes).toBeUndefined()
+  expect(migrate({ owners: [A], triggers: { keywords: ['นาย'] } }, ctx()).raw.triggers).toBeUndefined()
 })
 
 test('an unreadable listen.json does not stop the app from starting, and goes with v6', () => {
-  seed({ config: { owners: [A], triggers: {} }, access: { groups: { [CH1]: { requireMention: false, allowFrom: [A] } } }, listen: undefined })
+  seed({ config: { owners: [A], triggers: {} }, access: { groups: { [CH1]: { requireMention: false, allowFrom: [A] } } } })
   writeFileSync(join(LOCAL, 'listen.json'), 'garbage after a power cut')
   expect(() => runMigrations()).not.toThrow()
   expect(JSON.parse(readFileSync(CONFIG, 'utf8')).roomAccess[CH1]).toEqual({ allowFrom: [A] })
@@ -97,7 +98,8 @@ describe('v6: slash commands', () => {
   })
 
   test('the runner backs up both files, and every room starts closed', () => {
-    seed({ config: v5, access: { dmPolicy: 'allowlist', allowFrom: [A], groups, pending: {}, mentionPatterns: ['^deploy\\b'] }, listen: { [CH1]: { until: Date.now() + 60_000, by: A } } })
+    seed({ config: v5, access: { dmPolicy: 'allowlist', allowFrom: [A], groups, pending: {}, mentionPatterns: ['^deploy\\b'] } })
+    writeFileSync(join(LOCAL, 'listen.json'), JSON.stringify({ [CH1]: { until: Date.now() + 60_000, by: A } }))
     const before = { config: readFileSync(CONFIG, 'utf8'), access: readFileSync(ACCESS, 'utf8') }
     const r = runMigrations()
     expect(r.steps).toEqual([6])

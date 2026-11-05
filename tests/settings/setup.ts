@@ -18,7 +18,7 @@ export const ROLES = join(ROOT, 'bot', 'roles.json')
 export const LOCAL = join(ROOT, '.local')
 
 // A fresh copy of the files a test starts from (objects are written as JSON).
-export function seed(files: { config?: unknown; access?: unknown; roles?: unknown; listen?: unknown }): void {
+export function seed(files: { config?: unknown; access?: unknown; roles?: unknown }): void {
   rmSync(TMP, { recursive: true, force: true })
   mkdirSync(join(ROOT, 'bot'), { recursive: true })
   mkdirSync(STATE, { recursive: true })
@@ -27,7 +27,6 @@ export function seed(files: { config?: unknown; access?: unknown; roles?: unknow
   put(CONFIG, files.config)
   put(ACCESS, files.access)
   put(ROLES, files.roles)
-  put(join(LOCAL, 'listen.json'), files.listen)
 }
 
 process.on('exit', () => rmSync(TMP, { recursive: true, force: true }))
