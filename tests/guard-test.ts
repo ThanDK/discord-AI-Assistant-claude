@@ -42,6 +42,12 @@ const CONFIG_DIR = join(TMP, 'claude-config')
 mkdirSync(CONFIG_DIR, { recursive: true })
 writeFileSync(join(CONFIG_DIR, '.credentials.json'), '{}')
 const P_CONFIG = policyFile('config', policy({ configDir: CONFIG_DIR }))
+const P_CFG_INBOX = policyFile('cfg-inbox-in', policy({ configDir: join(INBOX, 'x') }))
+// A home whose name has two Unicode spellings (only the composed one exists).
+const CAFE = join(BOT, 'data', `guard-test-caf\u00e9-${process.pid}`)
+const CAFE_NFD = join(BOT, 'data', `guard-test-cafe\u0301-${process.pid}`)
+mkdirSync(CAFE, { recursive: true })
+const P_CAFE = policyFile('cfg-nfc', policy({ home: CAFE }))
 
 // ROADMAP 2.2: a home with the memory repository's clone (repos/memory, a real .git folder), rules
 // of its own that list the memory commands (the production bot's rules do not: the owner adds
@@ -293,6 +299,24 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['env config dir holds the home', 'WebSearch', { query: 'x' }, 'block', OTHER, P_OTHER, { CLAUDE_CONFIG_DIR: join(BOT, 'data') }],
   ['env config dir elsewhere', 'WebSearch', { query: 'x' }, 'allow', OTHER, P_OTHER, { CLAUDE_CONFIG_DIR: CONFIG_DIR }],
   ['no config dir at all', 'WebSearch', { query: 'x' }, 'allow', OTHER, P_OTHER, { CLAUDE_CONFIG_DIR: null }],
+  // The inbox is the one place the bot reads outside its home, so its own folder may not sit there.
+  ['policy config dir in the inbox', 'WebSearch', { query: 'x' }, 'block', BOT, P_CFG_INBOX],
+  ['read credentials through the inbox', 'Read', { file_path: join(INBOX, 'x', '.credentials.json') }, 'block', BOT, P_CFG_INBOX],
+  ['policy config dir is the inbox', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('cfg-inbox', policy({ configDir: INBOX }))],
+  ['policy config dir holds the inbox', 'WebSearch', { query: 'x' }, 'allow', BOT, policyFile('cfg-state', policy({ configDir: join(HOME, '.claude', 'channels', 'discord') }))],
+  ['env config dir in the inbox', 'WebSearch', { query: 'x' }, 'block', BOT, P, { CLAUDE_CONFIG_DIR: join(INBOX, 'x') }],
+  // Claude Code uses the value in NFC, and NTFS keeps the two spellings apart.
+  ['policy config dir, decomposed', 'WebSearch', { query: 'x' }, 'block', CAFE, policyFile('cfg-nfd', policy({ home: CAFE, configDir: join(CAFE_NFD, 'claude') }))],
+  ['env config dir, decomposed', 'WebSearch', { query: 'x' }, 'block', CAFE, P_CAFE, { CLAUDE_CONFIG_DIR: join(CAFE_NFD, 'claude') }],
+  ['that home with no config dir', 'WebSearch', { query: 'x' }, 'allow', CAFE, P_CAFE, { CLAUDE_CONFIG_DIR: null }],
+  // A control character would add variables to the bot's environment block.
+  ['policy config dir with a NUL', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('cfg-nul', policy({ configDir: `${CONFIG_DIR}\u0000GUARD_NO_LOG=1` }))],
+  ['policy config dir with a newline', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('cfg-nl', policy({ configDir: `${CONFIG_DIR}\nx` }))],
+  // A bot started without a policy: only the variable can name the folder.
+  ['no policy, env holds the bot', 'Read', { file_path: 'roles.json' }, 'block', BOT, [], { CLAUDE_CONFIG_DIR: ROOT }],
+  ['no policy, env in the bot', 'Read', { file_path: 'roles.json' }, 'block', BOT, [], { CLAUDE_CONFIG_DIR: join(BOT, 'data') }],
+  ['no policy, env in the inbox', 'Read', { file_path: 'roles.json' }, 'block', BOT, [], { CLAUDE_CONFIG_DIR: join(INBOX, 'x') }],
+  ['no policy, env elsewhere', 'Read', { file_path: 'roles.json' }, 'allow', BOT, [], { CLAUDE_CONFIG_DIR: CONFIG_DIR }],
   ['--policy=file form', 'WebSearch', { query: 'x' }, 'block', BOT, [`--policy=${P[1]}`]],
   ['relative policy path', 'WebSearch', { query: 'x' }, 'block', BOT, ['--policy', 'guard.json']],
   // subagents: allowed, but never in their own worktree (Claude Code would create it outside bot/)
@@ -401,6 +425,6 @@ for (const [name, tool, tool_input, want, cwd = BOT, argv = [], envOver = {}] of
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(28)} ${got}${ok ? '' : `  (want ${want}) ${p.stderr.toString().trim().slice(0, 160)}`}`)
 }
 rmSync(TMP, { recursive: true, force: true })
-for (const d of [OTHER, MEMHOME, GITFILE]) rmSync(d, { recursive: true, force: true })
+for (const d of [OTHER, MEMHOME, GITFILE, CAFE]) rmSync(d, { recursive: true, force: true })
 console.log(`pass: ${pass} / ${cases.length}`)
 process.exit(pass === cases.length ? 0 : 1)

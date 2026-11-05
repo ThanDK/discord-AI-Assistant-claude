@@ -85,9 +85,13 @@ $LaunchJson = Join-Path $Root '.local\launch.json'
 # docs/LOCAL-RUN.md: a Claude Code folder of the bot's own, for a PC whose ~/.claude belongs to a
 # person. Empty, the default, changes nothing. It goes to the bot and the checks of its account only
 # (Get-BotEnv), never to the machine or this shell: the person's own Claude Code keeps its folder.
-$BotConfigDir = "$($Config.bot.claudeConfigDir)"
+# Read as the app reads it (settings-app/lib/store.ts botConfigDir): on its own PowerShell finds a key
+# under any case and turns a list into text, and the guard's policy would then not name that folder.
+$BotConfigProp = @($Config.PSObject.Properties | Where-Object { $_.Name -ceq 'bot' } | ForEach-Object { $_.Value.PSObject.Properties } | Where-Object { $_.Name -ceq 'claudeConfigDir' })[0]
+$BotConfigDir = $(if ($BotConfigProp -and $BotConfigProp.Value -is [string]) { $BotConfigProp.Value } else { '' })
 # Where Claude Code keeps each folder's sessions (settings-app/lib/transcripts.ts, same rule). A plain
-# join: Join-Path would fail on a wrong drive, and only a start may refuse over this value.
+# join: Join-Path would fail on a wrong drive, and only what starts or checks the bot may refuse over
+# this value (Get-BotEnv).
 $ProjectsDir = $(if ($Safe) { Join-Path $Root 'claude-projects' } elseif ($BotConfigDir) { $BotConfigDir.TrimEnd('\', '/') + '\projects' } else { Join-Path $env:USERPROFILE '.claude\projects' })
 # The Discord application id (W2: this script no longer writes bot.config.json, which the app owns).
 $DiscordAppFile = Join-Path $Root '.local\discord-app.json'
@@ -229,9 +233,13 @@ function New-CleanStartInfo([string]$Exe, [string]$Arguments, [string]$Dir, [has
 # setting (settings-app/lib/settings/schema/bot.ts). A wrong value never falls back to ~/.claude:
 # that would load a person's own persona, plugins and hooks into the bot.
 function Get-BotEnv {
+  # Something there that is not text under exactly this name, a null included, is wrong, not empty.
+  if (($BotConfigProp -and $BotConfigProp.Value -isnot [string]) -or (-not $BotConfigProp -and $null -ne $Config.bot.claudeConfigDir)) {
+    throw 'bot.config.json: bot.claudeConfigDir must be text, under exactly that name'
+  }
   if (-not $BotConfigDir) { return @{} }
-  if ($BotConfigDir -cnotmatch '^(?!.*[\\/]\.\.([\\/]|$))[A-Za-z]:[\\/][^"%$`!\r\n]{0,240}\z') {
-    throw 'bot.config.json: bot.claudeConfigDir must be a full path, with no .. and none of these: " % $ ` !'
+  if ($BotConfigDir -cnotmatch '^(?!.*[. ]([\\/]|\z))[A-Za-z]:[\\/][^"%$`!<>|?*:\x00-\x1f\x7f\u2028\u2029]{0,240}\z' -or -not $BotConfigDir.IsNormalized()) {
+    throw 'bot.config.json: bot.claudeConfigDir must be a full path in Unicode NFC, with no control character and none of " % $ ` ! < > | ? * : after the drive, and no folder name ending in a dot or a space'
   }
   @{ CLAUDE_CONFIG_DIR = $BotConfigDir }
 }

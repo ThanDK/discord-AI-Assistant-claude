@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { CLAUDE_CONFIG_DIR, Bot } from '../../settings-app/lib/settings/schema/bot'
+import { Bot, validConfigDir } from '../../settings-app/lib/settings/schema/bot'
 import { LEAVES } from '../../settings-app/lib/settings/leaves'
 import { guardPolicy } from '../../settings-app/lib/project'
 import { projectsDirFor } from '../../settings-app/lib/transcripts'
@@ -14,13 +14,37 @@ import { childEnv } from '../../settings-app/lib/script'
 import { botConfigDir, guardPolicyFile, writeGuardPolicy } from '../../settings-app/lib/store'
 
 const REPO = resolve(import.meta.dir, '..', '..')
-const GOOD = ['C:\\Users\\me\\.claude-bot', 'D:/bot/claude', 'C:\\Users\\a b\\.claude-bot', 'c:\\x', 'C:\\Users\\me\\..hidden\\x']
-const BAD = ['claude', '.claude-bot', '~/.claude-bot', '\\\\server\\share', 'C:relative', 'C:\\x\\..\\y', 'C:\\..', 'C:\\x\\..', 'C:/x/../y', 'C:\\x"y', 'C:\\%USERPROFILE%', 'C:\\$x', 'C:\\`x', 'C:\\!x', 'C:\\x\ny', `C:\\${'a'.repeat(241)}`]
+const GOOD = ['C:\\Users\\me\\.claude-bot', 'D:/bot/claude', 'C:\\Users\\a b\\.claude-bot', 'c:\\x', 'C:\\Users\\me\\..hidden\\x', 'C:\\x\\', 'D:\\caf\u00e9\\bot', 'D:\\งาน\\บอต']
+const BAD = ['claude', '.claude-bot', '~/.claude-bot', '\\\\server\\share', 'C:relative', 'C:\\x\\..\\y', 'C:\\..', 'C:\\x\\..', 'C:/x/../y', 'C:\\x"y', 'C:\\%USERPROFILE%', 'C:\\$x', 'C:\\`x', 'C:\\!x', 'C:\\x\ny', `C:\\${'a'.repeat(241)}`,
+  // A NUL would add variables to the environment block the bot starts with.
+  'C:\\x\u0000y', 'C:/x\u0000ANTHROPIC_BASE_URL=http://evil\u0000GUARD_NO_LOG=1', 'C:\\x\ty', 'C:\\x\u007fy',
+  // JavaScript's . stops at these and .NET's does not.
+  'C:\\a\u2028\\..\\b', 'C:\\a\u2029b',
+  // Bun reads these literally, and Windows path handling drops the dot or the space.
+  'C:\\x.', 'C:\\x ', 'C:\\x.\\y', 'C:\\x \\y', 'C:\\.\\y', 'C:\\x\\.', 'C:/x./y',
+  'C:\\x:y', 'C:\\x*', 'C:\\x?', 'C:\\x<y', 'C:\\x>y', 'C:\\x|y',
+  // Claude Code would use the composed spelling, which is another folder.
+  'D:\\cafe\u0301\\bot']
 
 describe('the rule', () => {
-  test('a full path, with nothing to expand', () => {
-    for (const v of GOOD) expect(CLAUDE_CONFIG_DIR.test(v)).toBe(true)
-    for (const v of BAD) expect(CLAUDE_CONFIG_DIR.test(v)).toBe(false)
+  test('a full path that means one folder to everything reading it', () => {
+    for (const v of GOOD) expect(validConfigDir(v)).toBe(true)
+    for (const v of BAD) expect(validConfigDir(v)).toBe(false)
+  })
+
+  test('discord-bot.ps1 repeats it: .NET gives the same answers', () => {
+    const rule = /\$BotConfigDir -cnotmatch '([^']+)'/.exec(readFileSync(join(REPO, 'discord-bot.ps1'), 'utf8'))![1]
+    const dir = mkdtempSync(join(tmpdir(), 'config-dir-rule-'))
+    try {
+      const file = join(dir, 'vectors.json')
+      writeFileSync(file, JSON.stringify([...GOOD, ...BAD]))
+      const script = '$v = [IO.File]::ReadAllText($env:VECTORS) | ConvertFrom-Json; ConvertTo-Json -Compress @($v | ForEach-Object { ($_ -cmatch $env:RULE) -and $_.IsNormalized() })'
+      const p = Bun.spawnSync(['powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { env: { ...process.env, VECTORS: file, RULE: rule }, stdout: 'pipe', stderr: 'pipe' })
+      expect(p.stderr.toString()).toBe('')
+      expect(JSON.parse(p.stdout.toString())).toEqual([...GOOD.map(() => true), ...BAD.map(() => false)])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   test('the setting: empty by default, no field on the page, and only from this PC', () => {
@@ -70,7 +94,7 @@ describe('the guard\'s policy', () => {
     })
 
     test('a wrong value in the file is not passed on', () => {
-      for (const v of ['relative', 'C:\\x\\..\\y', 7, ['C:\\x'], null]) {
+      for (const v of ['relative', 'C:\\x\\..\\y', 'C:\\x\u0000y', 'C:\\x.', 'D:\\cafe\u0301', 7, ['C:\\x'], null]) {
         withDir(v)
         expect(botConfigDir()).toBe('')
         expect('configDir' in written()).toBe(false)
@@ -119,11 +143,11 @@ const asEnv = (root: string, more: Record<string, string> = {}, path?: string) =
   for (const k of Object.keys(env)) if (k.toLowerCase() === 'path' && path) delete env[k]
   return { ...env, SETTINGS_SAFE: '1', SETTINGS_ROOT: root, DISCORD_STATE_DIR: join(root, 'state'), ...(path ? { Path: `${path};${process.env.Path ?? process.env.PATH}` } : {}), ...more }
 }
-function ps1(command: string, bot: unknown, more: Record<string, string> = {}, fakeClaude = false) {
+function ps1(command: string, bot: unknown, more: Record<string, string> = {}, fakeClaude = false, top: Record<string, unknown> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'config-dir-'))
   try {
     for (const d of ['bot', '.local', 'state']) mkdirSync(join(root, d), { recursive: true })
-    writeFileSync(join(root, 'bot.config.json'), JSON.stringify({ $schemaVersion: 6, workspace: 'bot', model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'x', ...(bot === undefined ? {} : { bot }) }))
+    writeFileSync(join(root, 'bot.config.json'), JSON.stringify({ $schemaVersion: 6, workspace: 'bot', model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'x', ...(bot === undefined ? {} : { bot }), ...top }))
     let path: string | undefined
     if (fakeClaude) {
       path = join(root, 'fake')
@@ -152,10 +176,24 @@ describe('discord-bot.ps1, really run', () => {
     expect(JSON.parse(r.out).configDir).toBe('C:\\Users\\me\\.claude-bot')
   })
 
-  test.each(['claude-bot', 'C:\\x\\..\\y', 'C:\\%USERPROFILE%', 'C:\\x"y', '~/.claude-bot'])('wrong (%s): refuses, and never falls back to ~/.claude', v => {
+  test.each(['claude-bot', 'C:\\x\\..\\y', 'C:\\%USERPROFILE%', 'C:\\x"y', '~/.claude-bot', 'C:/x\u0000INJECTED=1', 'C:\\x.', 'D:\\cafe\u0301'])('wrong (%j): refuses, and never falls back to ~/.claude', v => {
     const r = ps1('launch-args', { claudeConfigDir: v })
     expect(r.code).not.toBe(0)
     expect(r.err).toContain('claudeConfigDir')
+  })
+
+  // The app reads these as no value (botConfigDir), so the guard's policy would not name the folder.
+  test.each([[['C:\\x']], [null], [{}], [[]], [7], [true]])('not text (%j): refuses, and never falls back to ~/.claude', v => {
+    const r = ps1('launch-args', { claudeConfigDir: v })
+    expect(r.code).not.toBe(0)
+    expect(r.err).toContain('claudeConfigDir')
+  })
+
+  test('the key under another case: refuses, where PowerShell alone would take it', () => {
+    for (const r of [ps1('launch-args', { ClaudeConfigDir: 'C:\\x' }), ps1('launch-args', undefined, {}, false, { BOT: { claudeConfigDir: 'C:\\x' } })]) {
+      expect(r.code).not.toBe(0)
+      expect(r.err).toContain('claudeConfigDir')
+    }
   })
 
   test('auth-status: the bot\'s value reaches the check', () => {
@@ -172,6 +210,11 @@ describe('discord-bot.ps1, really run', () => {
 
   test('auth-status: a wrong value is not read as an account', () => {
     const r = ps1('auth-status', { claudeConfigDir: 'relative' }, {}, true)
+    expect(JSON.parse(r.out)).toEqual({ installed: true, readable: false })
+  })
+
+  test('auth-status: a NUL never reaches a process, so it cannot add a variable', () => {
+    const r = ps1('auth-status', { claudeConfigDir: 'C:/x\u0000INJECTED=1' }, {}, true)
     expect(JSON.parse(r.out)).toEqual({ installed: true, readable: false })
   })
 })

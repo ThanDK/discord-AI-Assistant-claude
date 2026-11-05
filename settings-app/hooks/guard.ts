@@ -142,8 +142,24 @@ const SAFE_TOOLS = new Set(['mcp__plugin_discord_discord__react', 'mcp__plugin_d
   'mcp__plugin_discord_discord__download_attachment', 'WebSearch', 'TodoWrite',
   'ToolSearch', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'TaskOutput', 'TaskStop', 'BashOutput', 'KillShell', 'KillBash'])
 
-const fullPath = (v: unknown): v is string => typeof v === 'string' && /^[a-z]:[\\/]/i.test(v) && !/(^|[\\/])\.\.([\\/]|$)/.test(v)
+const fullPath = (v: unknown): v is string => typeof v === 'string' && /^[a-z]:[\\/]/i.test(v) && !/(^|[\\/])\.\.([\\/]|$)/.test(v) && !/[\x00-\x1f]/.test(v)
 const overlaps = (a: string, b: string) => a === b || a.startsWith(b + '/') || b.startsWith(a + '/')
+const inboxDir = () => slash(realOf(join(STATE_DIR, 'inbox')))
+
+// The bot's own Claude Code folder holds its credentials (docs/LOCAL-RUN.md), so what the bot may
+// read must not reach it: not its home, and not the attachment inbox, the only other place it reads.
+// (The folder may hold the inbox: ~/.claude does, and reading stops at the inbox.) It comes from the
+// policy because a hook can lose CLAUDE_CONFIG_DIR from its environment
+// (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB); the variable counts as well when it is there. NFC because that
+// is the form Claude Code uses it in (read from 2.1.317), and NTFS keeps the two spellings apart.
+function ownFolderInReach(home: string, configDir?: string): boolean {
+  const inbox = inboxDir()
+  return [configDir, process.env.CLAUDE_CONFIG_DIR].some(d => {
+    if (!d) return false
+    const own = slash(realOf(d.normalize('NFC')))
+    return overlaps(home, own) || own === inbox || own.startsWith(inbox + '/')
+  })
+}
 
 // models: the subagent models the bot may ask for (the configured bot model and cheaper ones,
 // written by the app from bot settings; audit v0.5.0 security-4). Missing = none.
@@ -167,19 +183,17 @@ function readPolicy(file: string): Policy {
     || (p.configDir !== undefined && !fullPath(p.configDir))) {
     block(`guard policy ${file} is not valid`)
   }
-  // The bot's home may not be, sit inside or contain: a drive root, the profile root, ~/.claude, the
-  // bot's own Claude Code folder when it has one (its credentials are there, docs/LOCAL-RUN.md),
+  // The bot's home may not be, sit inside or contain: a drive root, the profile root, ~/.claude,
   // Windows, Program Files, AppData, the policy's own folder, or this checkout (only its legacy
   // bot/ folder is allowed). Checked on the real path, so a junction can't point it elsewhere.
-  // That folder comes from the policy because a hook can lose CLAUDE_CONFIG_DIR from its environment
-  // (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB); the variable counts as well when it is there.
   const home = slash(realOf(p.home))
   const profile = slash(realOf(homedir()))
   const code = slash(realOf(CODE_ROOT))
   const legacyBot = slash(realOf(join(CODE_ROOT, 'bot')))
-  const denied = [join(homedir(), '.claude'), p.configDir, process.env.CLAUDE_CONFIG_DIR, dirname(file), process.env.SystemRoot, process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.APPDATA, process.env.LOCALAPPDATA]
+  const denied = [join(homedir(), '.claude'), dirname(file), process.env.SystemRoot, process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.APPDATA, process.env.LOCALAPPDATA]
     .filter((d): d is string => !!d).map(d => slash(realOf(d)))
   if (!existsSync(p.home) || /^[a-z]:$/.test(home) || home === profile || profile.startsWith(home + '/') || denied.some(d => overlaps(home, d))
+    || ownFolderInReach(home, p.configDir)
     || (overlaps(home, code) && !(home === legacyBot || home.startsWith(legacyBot + '/')))) {
     block(`guard policy ${file}: the bot's home ${p.home} is not allowed`)
   }
@@ -271,7 +285,7 @@ try {
   if (SAFE_TOOLS.has(tool)) process.exit(0)
 
   const inside = (p: string, dir: string) => p === dir || p.startsWith(dir + '/')
-  const INBOX = slash(realOf(join(STATE_DIR, 'inbox')))
+  const INBOX = inboxDir()
   let BOT: string
   if (policy) {
     BOT = slash(realOf(policy.home))
@@ -285,6 +299,7 @@ try {
     BOT = slash(realOf(join(CODE_ROOT, workspace)))
     // The spelling is checked above; a junction inside bot/ could still lead anywhere.
     if (!inside(BOT, slash(realOf(join(CODE_ROOT, 'bot'))))) block('the workspace folder leads outside bot/')
+    if (ownFolderInReach(BOT)) block('the bot can reach its own Claude Code folder')
   }
   // Below the bot folder only (the inbox itself lives under ~/.claude). CLAUDE.md anywhere,
   // because Claude Code loads nested ones as instructions.

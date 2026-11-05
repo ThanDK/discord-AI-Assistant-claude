@@ -10,9 +10,14 @@ export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 // bypassPermissions, acceptEdits and plan are never offered for a Discord-facing session.
 export const PERMISSION_MODES = ['manual', 'dontAsk', 'auto'] as const
 export const SESSION_NAME = /^[A-Za-z0-9._-]{1,40}$/
-// A full path, with nothing a shell or Claude Code would expand: Claude Code takes the value as
-// written. Test-BotConfigDir in discord-bot.ps1 repeats this rule.
-export const CLAUDE_CONFIG_DIR = /^(?!.*[\\/]\.\.([\\/]|$))[A-Za-z]:[\\/][^"%$`!\r\n]{0,240}$/
+// A full path that means one folder to everything reading it: nothing a shell or Claude Code would
+// expand; no control character (a NUL would add variables to the environment block the bot starts
+// with); no folder name ending in a dot or a space (Bun reads those literally, Windows path handling
+// drops them); no line separator, so JavaScript and .NET read this rule alike. NFC, the form Claude
+// Code uses it in (hooks/guard.ts). Get-BotEnv in discord-bot.ps1 repeats the rule, and
+// tests/settings/config-dir.test.ts holds the two to the same answers.
+const CONFIG_DIR_SHAPE = /^(?!.*[. ]([\\/]|$))[A-Za-z]:[\\/][^"%$`!<>|?*:\x00-\x1f\x7f\u2028\u2029]{0,240}$/
+export const validConfigDir = (v: string) => CONFIG_DIR_SHAPE.test(v) && v === v.normalize('NFC')
 
 const COST_CONFIRM = 'ค่านี้กินโควตามากกว่าปกติหลายเท่า ทุกข้อความที่ปลุกบอตจะใช้ค่านี้ ยืนยันหรือไม่'
 
@@ -81,7 +86,7 @@ export const Bot = z.object({
   })),
   // docs/LOCAL-RUN.md: for a PC whose ~/.claude belongs to a person. Which folder decides which
   // account, plugins and hooks the bot runs with, so it changes only from this PC.
-  claudeConfigDir: z.string().refine(v => !v || CLAUDE_CONFIG_DIR.test(v), { error: 'ต้องเป็น path เต็ม เช่น C:\\Users\\me\\.claude-bot และห้ามมี " % $ ` !' }).default('').meta(m({
+  claudeConfigDir: z.string().refine(v => !v || validConfigDir(v), { error: 'ต้องเป็น path เต็ม เช่น C:\\Users\\me\\.claude-bot · ห้ามมีอักขระควบคุมและ " % $ ` ! < > | ? * : หลังชื่อไดรฟ์ · ชื่อโฟลเดอร์ห้ามลงท้ายด้วยจุดหรือช่องว่าง' }).default('').meta(m({
     title: 'โฟลเดอร์ Claude Code ของบอต', description: 'ว่าง = ~/.claude ตามเดิม · ถ้ามีค่า บอตและการตรวจบัญชีของบอตใช้โฟลเดอร์นี้แทน โดย Claude Code ของคนที่ใช้เครื่องนี้ไม่เปลี่ยน (มีผลเมื่อเริ่มบอตใหม่)',
     scope: 'app', restart: 'bot', risk: 'critical', store: 'config', emptyUnset: true, internal: true, since: '0.5.0',
     confirm: 'ค่านี้เปลี่ยนบัญชี plugin และ hook ที่บอตใช้ ยืนยันหรือไม่',
