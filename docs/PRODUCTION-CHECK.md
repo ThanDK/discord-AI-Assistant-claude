@@ -2,7 +2,7 @@
 
 สำหรับผู้สร้างและ AI ของผู้สร้าง เมื่อรับงานจาก branch `claude/ankidun-v0.5` เขียนจาก commit `2f53252` (2026-11-05) และปรับตามการลดหน้าเว็บของ ANKIDUN (`ce31915` ถึง `81b8631`, [ADR-002](ADR-002-settings-schema-and-workspaces.md) หัวข้อสุดท้าย: owner คนที่สองเป็นผู้ริเริ่มและตัดสินใจ รายการละเอียดมาจากข้อเสนอของ coordinator AI ที่เขาตรวจและอนุมัติ และผู้สร้างยังไม่ได้ตรวจ) และคำสั่ง slash ของ ANKIDUN (`fb7c0d8` เป็นต้นมา, [ADR-004](ADR-004-slash-commands-and-system-dms.md): ที่มาเดียวกัน และผู้สร้างยังไม่ได้ตรวจเช่นกัน)
 
-เครื่อง dev ของ ANKIDUN ไม่มี token ของบอต ข้อมูล production, `claude` ใน PATH และ Tailscale จึงไม่เคยเปิดบอตหรือเข้า HTTPS จริง สิ่งที่ผ่านบนเครื่องนั้นพิสูจน์ได้แค่ระดับโค้ดและ staging ขั้นตอนในเอกสารนี้คือส่วนที่เหลือ เรียงตามลำดับที่ควรทำจริง
+เครื่อง dev ของ ANKIDUN ไม่มีข้อมูล production, `claude` ใน PATH และ Tailscale จึงไม่เคยเปิดบอตหรือเข้า HTTPS จริง (ANKIDUN ใส่ token ของ ClaudeChan เมื่อ 2026-11-05 เพื่อเตรียมทดสอบ งานนี้ไม่ได้ใช้ token นั้น) สิ่งที่ผ่านบนเครื่องนั้นพิสูจน์ได้แค่ระดับโค้ดและ staging ขั้นตอนในเอกสารนี้คือส่วนที่เหลือ เรียงตามลำดับที่ควรทำจริง
 
 **รายงานผลกลับ:** แจ้งรหัสข้อ (เช่น `E2`) พร้อมผ่านหรือไม่ผ่าน และข้อความ error ถ้ามี ข้อที่ไม่ผ่านให้แก้เป็น commit แยกแล้วตรวจข้อนั้นซ้ำ
 
@@ -11,19 +11,20 @@
 | ส่วน | ตรวจแล้วบนเครื่อง dev | ยังไม่เคยรันจริง | ข้อ |
 |---|---|---|---|
 | deploy, rollback, supervisor | `release-test` 31/31 ในโหมด safe บน checkout ชั่วคราว | deploy จากแอปรุ่นเก่าที่รันอยู่บน production · `tests\restart-check.ps1` ฉบับใหม่ | C1-C2, H3 |
-| guard | `guard-test` 309/309 ด้วย input ที่สร้างขึ้นเอง | Claude Code และ plugin Discord จริง · การโจมตีแบบอิสระ | A4, E2-E4 |
+| guard | `guard-test` 327/327 ด้วย input ที่สร้างขึ้นเอง | Claude Code และ plugin Discord จริง · การโจมตีแบบอิสระ | A4, E2-E4 |
 | สลับ workspace, ย้ายออกจาก repo | `switch-test` 47/47 ด้วยบอตจำลอง | `realExecutor` ใน `lib/botctl.ts`, การ trust โฟลเดอร์ | F1-F2 |
 | Login with Discord | `oauth-test` 11/11 (ไม่ถึง token endpoint ของ Discord), `funnel-test` 18/18 บน staging | login จริงผ่าน HTTPS หลังแอปย้ายไปรันจาก release copy | D1 |
-| `/on`, `/off`, `/clear`, การเชื่อมต่อคำสั่ง, ห้องที่ปิดจริง, การลบ DM ระบบ ([ADR-004](ADR-004-slash-commands-and-system-dms.md)) | unit test ด้วย Discord ปลอมและ gateway ปลอม | **Discord จริงทั้งหมด** · การเชื่อมต่อ intents 0 คู่กับ plugin, ปุ่ม Allow/Deny, สถานะออนไลน์ | [LOCAL-RUN.md](LOCAL-RUN.md), E3, I6-I9 |
+| `/on`, `/off`, `/clear`, `/help`, การ์ด, การเชื่อมต่อคำสั่ง, ห้องที่ปิดจริง, การลบ DM ระบบ ([ADR-004](ADR-004-slash-commands-and-system-dms.md)) | unit test ด้วย Discord ปลอมและ gateway ปลอม | **Discord จริงทั้งหมด** · การเชื่อมต่อ intents 0 คู่กับ plugin, ปุ่ม Allow/Deny, สถานะออนไลน์, การ์ดบนคอมและมือถือ, ลิงก์ login หลังส่งจริง | [LOCAL-RUN.md](LOCAL-RUN.md), E3, I6-I9 |
+| สรุป log `discord-bot.ps1 logs` | `log-digest.test.ts` กับไฟล์ตัวอย่างในโหมด safe · guard กันบอตอ่าน log | **log จริงทั้งหมด** · เนื้อหาจริงของ log plugin | LOCAL-RUN ข้อ 18 |
 | repo memory | `memory-test` 11/11 กับ bare repo ในเครื่อง | GitHub จริง, token, credential helper, gitleaks ใน repo memory | G1-G4 |
 | worker kit | `worker-kit.test.ts` ตรวจคุณสมบัติของไฟล์ skill | `/director-inbox` บนเครื่องของ dev | G6 |
-| หน้าเว็บ | เปิดครบ 11 หน้าบน staging ข้อมูลว่าง, ไม่ล้นจอที่ 375px ทั้งธีมสว่างและมืด, นับได้ 14 ช่องและ 8 ป้าย | ตัวเลขและรายการจากข้อมูลจริง | D2, H2 |
+| หน้าเว็บ | เปิดครบ 11 หน้าบน staging ข้อมูลว่าง, ไม่ล้นจอที่ 375px ทั้งธีมสว่างและมืด, นับได้ 14 ช่องและ 8 ป้าย · การ์ดพรีวิวบุคลิกท้ายหน้าบอตไม่นับเป็นช่องและไม่บันทึกอะไร | ตัวเลขและรายการจากข้อมูลจริง | D2, H2 |
 | ค่า internal, hook เปิดเสมอ | unit test และการลองจริงบน staging | ค่าจริงของ production และ hook ที่ production เคยปิดไว้ | I1-I2 |
 | `discord-bot.ps1 start`, `memory-token`, `check` | `launch-args` และ `env-check` เท่านั้น | เส้นทางจริงทั้งหมด (ต้องใช้ token) | C3, E1, E5, G1 |
 
-**ผลเทสต์ที่ `f9fdfa4`:** checks 6/6 (guard 309, unit 624) · settings-api 37/37 · staging 23/23 · oauth 11/11 · funnel 18/18 · local-api 53/54 · http 63/63 · workspaces 20/20 · switch 47/47 · usage 14/14 · memory 11/11 · director 11/11 · launcher 5/5 · release 31/31 · shutdown 12/12 · env-check ผ่าน · scan สะอาด · **ไม่มีชุดไหนต่อ Discord จริง**
+**ผลเทสต์ที่ `6f9ce88`:** checks 6/6 (guard 327, unit 704) · settings-api 37/37 · staging 23/23 · oauth 11/11 · funnel 18/18 · local-api 53/54 · http 64/64 · workspaces 20/20 · switch 47/47 · usage 14/14 · memory 11/11 · director 11/11 · launcher 5/5 · release 31/31 · shutdown 12/12 · env-check ผ่าน · scan สะอาด · **ไม่มีชุดไหนต่อ Discord จริง**
 
-ตัวเลขที่ต่างจาก `b2d4665` มาจากงานคำสั่ง slash: guard 273 → 309 (โฟลเดอร์ Claude Code ของบอต 36 ข้อ) · unit 448 → 624 (เพิ่มชุด rooms, slash, gateway, system-dm, config-dir, notify-switch, rooms-page, cli-safe · เอาออก `listen.test.ts` และกฎของ trigger เพราะฟีเจอร์ไม่มีแล้ว) · settings-api 32 → 37 (migration v6) · local-api 53 → 54 (เว็บเปิดห้องไม่ได้ 2 ข้อ แทนข้อเดิมของโหมดฟัง 1 ข้อ) · http 63 เท่าเดิม (`/api/triggers` ตรวจว่าได้ 404 แทน) · shutdown 10 → 12 (เปิดกลับเมื่อยังมีเวลา, ไม่กลับเมื่อหมดเวลา)
+ตัวเลขที่ต่างจาก `b2d4665` มาจากงานคำสั่ง slash: guard 273 → 327 (โฟลเดอร์ Claude Code ของบอต 36 ข้อ, บอตอ่าน log ไม่ได้ 18 ข้อ) · unit 448 → 704 (เพิ่มชุด rooms, slash, gateway, system-dm, config-dir, notify-switch, rooms-page, cli-safe, log-digest, persona-preview · เอาออก `listen.test.ts` และกฎของ trigger เพราะฟีเจอร์ไม่มีแล้ว) · settings-api 32 → 37 (migration v6) · local-api 53 → 54 (เว็บเปิดห้องไม่ได้ 2 ข้อ แทนข้อเดิมของโหมดฟัง 1 ข้อ) · http 63 → 64 (`/api/triggers` ตรวจว่าได้ 404 แทน, path ของคำขอที่ถูกปฏิเสธไม่เข้า log) · shutdown 10 → 12 (เปิดกลับเมื่อยังมีเวลา, ไม่กลับเมื่อหมดเวลา)
 
 ตัวเลขที่ต่างจาก `2f53252` มาจากฟีเจอร์ที่เอาออกหรือเทสต์ที่เพิ่ม: unit 420 → 448 (เอาออก LOCKED 1 ข้อ, หน้ากิจกรรม 1 ข้อ, คลัง MCP 3 ข้อ · เพิ่มรายการ 17 ช่อง, คำเตือนหน้าภาพรวม, hook เปิดเสมอ ฯลฯ) · http 64 → 63 (`PUT /api/hooks` ไม่มีแล้ว จึงเหลือข้อที่ตรวจว่าได้ 404 ข้อเดียว) · local-api 51 → 53 (เพิ่มการแก้ห้องโดยไม่ส่งเวลาฟัง 2 ข้อ) · director 13 → 11 (เอาออกกิจกรรม 2 ข้อ, คลัง MCP 2 ข้อ · เพิ่ม route ที่เอาออกได้ 404 และหน้าที่เอาออกไม่ถูกเสิร์ฟ)
 
@@ -51,7 +52,9 @@ Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุม�
 | `settings-app/lib/memory.ts` | credential helper และการส่ง token ยังไม่เคยเจอ GitHub จริง |
 | `settings-app/lib/oauth.ts`, `discordClientId()` ใน `lib/store.ts` | application id ย้ายที่เก็บ และเป็นโค้ดของทางเข้าสาธารณะ |
 | `settings-app/lib/rooms.ts`, `lib/slash.ts`, `lib/gateway.ts`, `lib/settings/migrations.ts` ขั้น v6 | ระบบคำสั่งใหม่ (ADR-004): เขียน `access.groups`, ตัดสินสิทธิ์จาก payload, นับ IDENTIFY, ย้ายข้อมูลห้อง · ยังไม่เคยเจอ Discord จริงหรือข้อมูลจริง |
-| `settings-app/lib/system-dm.ts` | **ลบข้อความจริงใน DM** ดูว่ารูปแบบตายตัวไม่จับข้อความของ AI และปุ่มอนุมัติ |
+| `settings-app/lib/system-dm.ts` | **ลบข้อความจริงใน DM** ดูว่ารูปแบบตายตัวและ `judgeCard` ไม่จับข้อความของ AI และปุ่มอนุมัติ · การแก้ตามตัวตรวจรอบล่าสุดไม่ผ่านตัวตรวจรอบสอง |
+| `settings-app/lib/discord.ts` `sendDM`, `dmBody` | **ลิงก์ login ต้องเป็นข้อความธรรมดาพร้อม flags 4** · การ์ดไม่มี flags 4 เพราะจะซ่อน embed |
+| `discord-bot.ps1` `Show-Logs`, `Format-BlockedLine` | จาก audit ต้องไม่มีข้อความจาก Discord ออกมา · บรรทัดใน log ปลอมเป็นหัวข้อไม่ได้ |
 | `bot.claudeConfigDir` ใน `discord-bot.ps1` และ `hooks/guard.ts` | ค่าว่างต้องไม่เปลี่ยนอะไร · ตัวตรวจตามกฎข้อ 13 รอบแรกพบ 7 ข้อ แก้ครบใน `92c15d6` · รอบที่สองพบอีก 4 ข้อระดับต่ำ แก้ 2 ข้อ ที่เหลือมีเหตุผลใน ADR-004 · **การแก้รอบที่สองไม่ได้ผ่านตัวตรวจรอบที่สาม** · กฎเดียวกันอยู่สองภาษา เทสต์ตรึงให้ตอบเหมือนกัน |
 | `lib/account.ts`, `public/js/pages/*` (ข้อ 2.3 และการลดหน้าเว็บ) | ยังไม่ผ่าน audit หรือ verifier |
 | `syncHooks` ใน `lib/store.ts`, `prepare` ใน `lib/settings/service.ts` | hook เปิดเสมอ · ค่า internal ที่ผิดในไฟล์ไม่กันการบันทึกค่าอื่น (ROADMAP decision 2026-11-05) · ยังไม่ผ่าน audit หรือ verifier |
@@ -105,7 +108,7 @@ Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุม�
 |---|---|---|---|
 | E1 | หน้าเว็บ, Discord | รีสตาร์ตจากปุ่มบอตในแอป | owner ได้ DM ปกติ ลิงก์ใน DM ใช้ได้ ป้ายรีสตาร์ตหาย · `.\discord-bot.ps1 env-check` มี `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` |
 | E2 | Discord, บันทึก | **ทำทันที:** ให้บอตตอบ, แก้ข้อความ, react, อ่านข้อความย้อนหลัง, โหลดไฟล์แนบ, และใช้เครื่องมือที่ต้องขออนุมัติทาง DM | ทำได้ครบ และ audit log ไม่มี `BLOCKED: tool ... is not covered by the guard` · ถ้าเครื่องมือที่จำเป็นถูกกัน ให้เพิ่มใน `SAFE_TOOLS` ของ guard พร้อม test case · ถ้าบอตตอบไม่ได้เลยให้ไปหัวข้อ 6 |
-| E3 | Discord | ในห้องส่วนตัว: `/on` และ `/on minutes:5`, `/off`, @mention ตอนห้องปิด, `/clear` และ `/clear all:True` · รายละเอียดทุกข้อและสิ่งที่ต้องเห็น: [LOCAL-RUN.md](LOCAL-RUN.md) ขั้นที่ 5 | ห้องเปิดและปิดตามคำสั่ง · ห้องปิด @mention ไม่ปลุก · ปุ่ม Allow/Deny ยังใช้ได้คู่กับคำสั่ง · สถานะออนไลน์ของบอตไม่เพี้ยน · ถ้าการเชื่อมต่อคำสั่งล่ม หน้าภาพรวมเตือน และปุ่ม "ปิดตอนนี้" ยังใช้ได้ |
+| E3 | Discord | ในห้องส่วนตัว: `/on` และ `/on minutes:5`, `/off`, @mention ตอนห้องปิด, `/clear` และ `/clear all:True`, `/help` · รายละเอียดทุกข้อและสิ่งที่ต้องเห็น: [LOCAL-RUN.md](LOCAL-RUN.md) ขั้นที่ 5 | ห้องเปิดและปิดตามคำสั่ง · ห้องปิด @mention ไม่ปลุก · ปุ่ม Allow/Deny ยังใช้ได้คู่กับคำสั่ง · สถานะออนไลน์ของบอตไม่เพี้ยน · ถ้าการเชื่อมต่อคำสั่งล่ม หน้าภาพรวมเตือน และปุ่ม "ปิดตอนนี้" ยังใช้ได้ |
 | E4 | Discord, บันทึก | ให้บอตใช้ subagent 3 แบบ: แบบปกติ, อ่านไฟล์นอกโฟลเดอร์, ระบุโมเดลแพงกว่าหรือ `effort: max` | แบบปกติรันจนจบใน turn ไม่มีข้อความว่ารันเบื้องหลัง · อีกสองแบบ audit log ขึ้น `BLOCKED` · ถ้า subagent ยังรันเบื้องหลังหรืออ่านนอกโฟลเดอร์ได้ ให้แก้ guard ให้ปฏิเสธ `Task` และ `Agent` ทั้งหมด (ROADMAP decision 1.6) · คำสั่ง Bash แบบเบื้องหลังก็ปิดไปด้วย |
 | E5 | หน้าเว็บ, คำสั่ง | เปิดบอตจากปุ่มในแอปและจาก `start-bot.cmd` · ลองหลัง `claude auth login` หนึ่งครั้ง · เปิดด้วย `.\discord-bot.ps1 run` แล้วกดหยุดจากแอป | ผ่านการตรวจ subscription ทุกทาง ไม่ขึ้นปฏิเสธเรื่อง API key · ปุ่มหยุดใช้ได้ระหว่าง `run` |
 

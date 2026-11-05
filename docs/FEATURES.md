@@ -1,7 +1,7 @@
 # FEATURES: ทำแล้ว / บางส่วน / ยังขาด (2026-11-05, หลังงานคำสั่ง slash ของ ANKIDUN)
 
 หน้านี้รวบรวมความสามารถทั้งหมดไว้ที่เดียว เทียบกับเป้าหมายใน [VISION.md](VISION.md) ลำดับงานที่ต้องทำดูได้ที่ [ROADMAP.md](ROADMAP.md) และ artifact สรุปอยู่ที่ https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy
-**รวม: ✅ 22 · 🟡 12 · ❌ 10** (autonomous run บน `claude/ankidun-v0.5`: 1.1-1.6 และ 2.1-2.3 เสร็จ, 1.6 = audit v0.5.0 ขั้น 0-5 · ต่อมา ANKIDUN ตัดสินใจลดหน้าเว็บ และเปลี่ยนเป็นคำสั่ง slash · ข้อที่ขึ้น 🟡 เพราะยังไม่เคยทดสอบกับ Discord จริง จะขึ้น ✅ หลังทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md))
+**รวม: ✅ 22 · 🟡 15 · ❌ 10** (autonomous run บน `claude/ankidun-v0.5`: 1.1-1.6 และ 2.1-2.3 เสร็จ, 1.6 = audit v0.5.0 ขั้น 0-5 · ต่อมา ANKIDUN ตัดสินใจลดหน้าเว็บ และเปลี่ยนเป็นคำสั่ง slash · ข้อที่ขึ้น 🟡 เพราะยังไม่เคยทดสอบกับ Discord จริง จะขึ้น ✅ หลังทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md))
 
 ## Director (บอต)
 
@@ -13,6 +13,8 @@
 | 🟡 | ห้องปิดเองเมื่อหมดเวลา, งานค้างตอบได้หลังปิด, แอปปิด = ทุกห้องปิด และเปิดกลับเฉพาะที่ยังมีเวลา | `lib/rooms.ts` · R-5 เดิมยังใช้ · **ยังไม่เคยทดสอบกับ Discord จริง** | LOCAL-RUN ข้อ 7, 10, 11 · กรณีแอปถูกฆ่าแบบไม่สะอาด: GAPS "คำสั่ง slash และ DM ระบบ" |
 | 🟡 | `/clear` ลบข้อความของบอตใน 20 ข้อความล่าสุด · `all` เฉพาะ owner | `lib/slash.ts` · บันทึกใน admin log โดยไม่เก็บเนื้อหา · **ยังไม่เคยทดสอบกับ Discord จริง** | LOCAL-RUN ข้อ 9 · ต้องมีสิทธิ์ Manage Messages (PRODUCTION-CHECK) |
 | 🟡 | DM ระบบสองชั้น: สวิตช์ `notify.*` ไม่ส่งตั้งแต่ต้น · การกวาดลบสิ่งที่ยังส่ง · `discord-bot.ps1 dm-clean` สำหรับของเก่า | `lib/system-dm.ts` · **ยังไม่เคยทดสอบกับ Discord จริง** | LOCAL-RUN ข้อ 4 · ปิดรายคนและช่องทางอื่น: งานส่งต่อให้ผู้สร้าง |
+| 🟡 | `/help` คำสั่งที่ 4: ทุกคนเรียกได้ทั้งในห้องและ DM เห็นคนเดียว บอกคำสั่ง สิทธิ์ของคนที่ถาม และสถานะห้อง | `lib/slash.ts` รายการเดียวกับที่ลงทะเบียน · ANKIDUN ตัดสินใจ ผู้สร้างยังไม่ได้ตรวจ · **ยังไม่เคยทดสอบกับ Discord จริง** | LOCAL-RUN ข้อ 15 |
+| 🟡 | การ์ด embed แบบเดียวกันทุกข้อความที่แอปส่งเอง พร้อมบรรทัดข้อความที่ไม่มี URL · ลิงก์ login ยังเป็นข้อความธรรมดาไม่มี preview | `lib/notices.ts` · ANKIDUN ตัดสินใจ ผู้สร้างยังไม่ได้ตรวจ · ข้อความ AI และปุ่มอนุมัติยังเป็นข้อความธรรมดาเพราะมาจาก plugin · **ยังไม่เคยทดสอบกับ Discord จริง** | LOCAL-RUN ข้อ 16-17 |
 | 🟡 | โฟลเดอร์ Claude Code แยกของบอต (`bot.claudeConfigDir`) สำหรับเครื่องที่ `~/.claude` เป็นของคน | internal ค่าเริ่มต้นว่าง ค่าว่างทำงานเหมือนเดิม · guard ห้าม home ซ้อนกับโฟลเดอร์นี้ และห้ามโฟลเดอร์นี้อยู่ใน inbox · **ยังไม่เคยลองกับบอตจริง** | LOCAL-RUN ขั้นที่ 3 |
 | ✅ | อนุมัติเครื่องมือทาง DM; การจับคู่ต้องยืนยันก่อนได้สิทธิ์อนุมัติ | R-4 | — |
 | 🟡 | สลับ workspace (เช่น Blender) | W1 + W2 เสร็จบนเครื่อง dev (`d52d4d0`, `a295400`): สร้างจาก template, แก้ CLAUDE.md, preflight, สลับผ่าน botctl (quiet, rollback, งานค้างรอ owner), ย้าย coordinator ออกจาก repo, resume policy · ยังไม่มีเครื่องมือ Blender | สลับจริง + trust โฟลเดอร์ + ย้าย บน production (ROADMAP check list 1.4) · Blender MCP เมื่อเพิ่ม server ได้จริง |
@@ -21,7 +23,7 @@
 | ❌ | สั่งงาน worker dev A/B แล้วรับผลและรูปกลับ | 2.1 `f5780bb`: ออกแบบรูปแบบ Issue รายงาน token และกฎ guard (ADR-003) + worker kit `/director-inbox` สำหรับเครื่อง dev | ฝั่ง director: 2.2 (repo memory) · สั่งงานจาก Discord: Stage 3 |
 | ❌ | คำสั่ง Director `/progress-record` `/progress-next` `/conflicts` | — | Stage 3 **ต้องวางแผนใหม่:** plugin ไม่ส่ง slash ให้ Claude (ADR-004) |
 | ❌ | `/active` แบบใหม่ของผู้สร้าง | ยังไม่ได้สร้าง · ANKIDUN ตัดสินใจยกให้ผู้สร้างทำต่อ | HANDOFF §6 "งานส่งต่อให้ผู้สร้าง" |
-| ❌ | บุคลิกและพฤติกรรมบอต | ยังไม่เชื่อมกับบอต · ANKIDUN ตัดสินใจยกให้ผู้สร้างทำต่อ | HANDOFF §6 "งานส่งต่อให้ผู้สร้าง" |
+| ❌ | บุคลิกและพฤติกรรมบอต | มีเฉพาะการ์ดพรีวิวท้ายหน้าบอต (`dc8fc6c`) ทุกช่อง disabled **ยังไม่เชื่อมกับบอต** · ANKIDUN ตัดสินใจยกของจริงให้ผู้สร้างทำต่อ | HANDOFF §6 "งานส่งต่อให้ผู้สร้าง" · [research/bot-persona.md](research/bot-persona.md) |
 | ❌ | ระบบแจ้งเตือนที่ผู้สร้างเสนอ: ปิดรายคน และช่องทางอื่นนอกจาก DM | ยังไม่ได้สร้าง · ANKIDUN ตัดสินใจยกให้ผู้สร้างทำต่อ | HANDOFF §6 "งานส่งต่อให้ผู้สร้าง" |
 | ❌ | รายงานตามเวลา และคุยผ่านแอปแชตอื่น (ไอเดียจาก OpenClaw) | — | ROADMAP 2.5 |
 
@@ -29,13 +31,14 @@
 
 | | ความสามารถ | สถานะ / หลักฐาน | ต่อไป |
 |---|---|---|---|
-| ✅ | guard แบบ allowlist ครอบคลุม path, shell, git/gh, WebFetch ไปช่วง private (รวมชื่อ LAN เช่น `.lan`, `.home.arpa`), รูปแบบ `files`, กฎ workspace และ subagent (ต้องปิดงานเบื้องหลัง, เฉพาะ agent ในตัว, โมเดลไม่เกินของบอต, ห้าม `effort`/`mode`) | 309 เทสต์ (`10b250e` + audit 1.6 `3f618d8`, `7416866` + ROADMAP 2.2 + โฟลเดอร์ของบอต `92c15d6`, `f9fdfa4`) | ดูบนบอตจริงว่า subagent รันแบบรอจนจบ (check list 1.6) |
+| ✅ | guard แบบ allowlist ครอบคลุม path, shell, git/gh, WebFetch ไปช่วง private (รวมชื่อ LAN เช่น `.lan`, `.home.arpa`), รูปแบบ `files`, กฎ workspace และ subagent (ต้องปิดงานเบื้องหลัง, เฉพาะ agent ในตัว, โมเดลไม่เกินของบอต, ห้าม `effort`/`mode`) | 327 เทสต์ (`10b250e` + audit 1.6 `3f618d8`, `7416866` + ROADMAP 2.2 + โฟลเดอร์ของบอต `92c15d6`, `f9fdfa4` + บอตอ่าน log ไม่ได้ `bc87c7e`) | ดูบนบอตจริงว่า subagent รันแบบรอจนจบ (check list 1.6) |
 | 🟡 | ให้คนนอกลองเจาะ guard แบบอิสระ | ยังไม่ได้ทำ เพราะ classifier หยุด agent ที่ใช้โจมตี | owner สั่ง `/code-review ultra` (1.7) |
 | ✅ | allowlist ของเครื่องมือ (R-8), policy ของ guard ต่อ workspace, `disableAllHooks: false` | 1.2 `10b250e` (ตัวตรวจ 1 ตัวบน diff ของ guard: 5 ข้อ แก้ครบ) · R-35 `onFailure` ไม่มีในเอกสารทางการ จึงไม่ได้ใส่ | รีสตาร์ตบอต 1 ครั้งบน production + ตรวจ R-36 (ROADMAP production check list) |
 | ✅ | env ของบอตมาจาก allowlist; `env-check` ตรวจแบบเข้ม | R-2, OPS-1 | — |
 | ✅ | launcher เรียก PowerShell ด้วย path เต็ม | R-21 + ตรวจใน CI | — |
 | ✅ | audit log ของเครื่องมือที่บอตใช้ เก็บ 90 วัน | ADR-002 | — |
 | ✅ | devlog ของแอป + โหมด debug เฉพาะ owner (ปิดเองหลัง 4 ชม.) | `5408433` | — |
+| 🟡 | สรุป log คำสั่งเดียว `discord-bot.ps1 logs` สำหรับคนหรือ AI บนคอม · จาก audit แสดงเฉพาะเวลา เครื่องมือ และเหตุผล · บอตฝั่ง Discord อ่านไม่ได้ | ANKIDUN ตัดสินใจ ผู้สร้างยังไม่ได้ตรวจ · ทดสอบกับไฟล์ตัวอย่างเท่านั้น · guard ตรวจแล้ว | LOCAL-RUN ข้อ 18 |
 | ❌ | ล็อก ACL ของโฟลเดอร์ repo (R-1) | — | **owner** |
 | ❌ | 2FA ของ Discord ทั้ง 2 owner และของ Tailscale | — | **owner** |
 
@@ -62,7 +65,7 @@
 | ✅ | CI (Windows checks + Linux OSV/gitleaks), Dependabot ที่ cooldown 14 วัน | `f92a7bf` · push แล้ว | ดูผล CI ครั้งแรก |
 | ✅ | hook ก่อน push | owner เปิดแล้ว: รัน checks 6/6 ก่อนทุก push (ตรวจ 2026-11-04) | — |
 | 🟡 | ขั้นต่ำของเวอร์ชันเครื่องมือ | git ต่ำกว่าขั้นต่ำ | **owner** รัน `winget upgrade Git.Git` |
-| ✅ | staging + ชุดเทสต์ (หลังงานคำสั่ง slash `f9fdfa4`: unit 624, guard 309, memory 11/11, director 11/11, http 63, local-api 53/54, staging 23, funnel 18, oauth 11, settings-api 37, workspaces 20, switch 47, usage 14, shutdown 12, launcher 5, release 31) · ไม่มีชุดไหนต่อ Discord จริง | — | ทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md) |
+| ✅ | staging + ชุดเทสต์ (หลังงานคำสั่ง slash, `/help`, การ์ด, สรุป log และพรีวิว `6f9ce88`: unit 704, guard 327, memory 11/11, director 11/11, http 64, local-api 53/54, staging 23, funnel 18, oauth 11, settings-api 37, workspaces 20, switch 47, usage 14, shutdown 12, launcher 5, release 31) · ไม่มีชุดไหนต่อ Discord จริง | — | ทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md) |
 | ✅ | ตัวจริงรันจากสำเนา release (deploy ที่ไม่ขึ้นย้อนกลับเอง), `settings-stop` หยุดเฉพาะตัวที่ระบุ (R-19) และตัวดูแล (supervisor) | `f1c4594` (branch `claude/ankidun-v0.5`) · release-test 31/31 บนเครื่อง dev · ส่วน log `5408433` · autostart ตอน login มีอยู่แล้ว | ยังไม่ deploy ที่ production: ROADMAP "Production check list" (1.1) |
 | ❌ | แผนที่โค้ดแบบคลิกได้ | — | ขั้น release กับ owner (ใช้กราฟ Graphify ที่ไม่อยู่ใน git ต้องสร้างบนเครื่องที่จะใช้, HANDOFF §8) |
 | ✅ | ระบบส่งต่องาน: HANDOFF, skill, memory, ROADMAP | `aa77e6c` | — |
