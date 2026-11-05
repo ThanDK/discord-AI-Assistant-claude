@@ -298,6 +298,8 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['env config dir is the home', 'WebSearch', { query: 'x' }, 'block', OTHER, P_OTHER, { CLAUDE_CONFIG_DIR: OTHER }],
   ['env config dir holds the home', 'WebSearch', { query: 'x' }, 'block', OTHER, P_OTHER, { CLAUDE_CONFIG_DIR: join(BOT, 'data') }],
   ['env config dir elsewhere', 'WebSearch', { query: 'x' }, 'allow', OTHER, P_OTHER, { CLAUDE_CONFIG_DIR: CONFIG_DIR }],
+  ['env config dir, a share', 'WebSearch', { query: 'x' }, 'block', OTHER, P_OTHER, { CLAUDE_CONFIG_DIR: `\\\\localhost\\c$\\${OTHER.slice(3)}\\data` }],
+  ['env config dir, relative', 'WebSearch', { query: 'x' }, 'block', OTHER, P_OTHER, { CLAUDE_CONFIG_DIR: 'claude-config' }],
   ['no config dir at all', 'WebSearch', { query: 'x' }, 'allow', OTHER, P_OTHER, { CLAUDE_CONFIG_DIR: null }],
   // The inbox is the one place the bot reads outside its home, so its own folder may not sit there.
   ['policy config dir in the inbox', 'WebSearch', { query: 'x' }, 'block', BOT, P_CFG_INBOX],

@@ -13,11 +13,11 @@ export const SESSION_NAME = /^[A-Za-z0-9._-]{1,40}$/
 // A full path that means one folder to everything reading it: nothing a shell or Claude Code would
 // expand; no control character (a NUL would add variables to the environment block the bot starts
 // with); no folder name ending in a dot or a space (Bun reads those literally, Windows path handling
-// drops them); no line separator, so JavaScript and .NET read this rule alike. NFC, the form Claude
-// Code uses it in (hooks/guard.ts). Get-BotEnv in discord-bot.ps1 repeats the rule, and
+// drops them); no line separator, surrogate or replacement character, which JavaScript and .NET read
+// differently. Not a check of the Unicode form: the two languages' tables differ, so the guard
+// compares the NFC form itself (hooks/guard.ts). Get-BotEnv in discord-bot.ps1 repeats this rule, and
 // tests/settings/config-dir.test.ts holds the two to the same answers.
-const CONFIG_DIR_SHAPE = /^(?!.*[. ]([\\/]|$))[A-Za-z]:[\\/][^"%$`!<>|?*:\x00-\x1f\x7f\u2028\u2029]{0,240}$/
-export const CLAUDE_CONFIG_DIR = { test: (v: string) => CONFIG_DIR_SHAPE.test(v) && v === v.normalize('NFC') }
+export const CLAUDE_CONFIG_DIR = /^(?!.*[. ]([\\/]|$))[A-Za-z]:[\\/][^"%$`!<>|?*:\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffd]{0,240}$/
 
 const COST_CONFIRM = 'ค่านี้กินโควตามากกว่าปกติหลายเท่า ทุกข้อความที่ปลุกบอตจะใช้ค่านี้ ยืนยันหรือไม่'
 

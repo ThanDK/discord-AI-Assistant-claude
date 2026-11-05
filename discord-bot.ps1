@@ -238,8 +238,8 @@ function Get-BotEnv {
     throw 'bot.config.json: bot.claudeConfigDir must be text, under exactly that name'
   }
   if (-not $BotConfigDir) { return @{} }
-  if ($BotConfigDir -cnotmatch '^(?!.*[. ]([\\/]|\z))[A-Za-z]:[\\/][^"%$`!<>|?*:\x00-\x1f\x7f\u2028\u2029]{0,240}\z' -or -not $BotConfigDir.IsNormalized()) {
-    throw 'bot.config.json: bot.claudeConfigDir must be a full path in Unicode NFC, with no control character and none of " % $ ` ! < > | ? * : after the drive, and no folder name ending in a dot or a space'
+  if ($BotConfigDir -cnotmatch '^(?!.*[. ]([\\/]|\z))[A-Za-z]:[\\/][^"%$`!<>|?*:\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffd]{0,240}\z') {
+    throw 'bot.config.json: bot.claudeConfigDir must be a full path, with no control character and none of " % $ ` ! < > | ? * : after the drive, and no folder name ending in a dot or a space'
   }
   @{ CLAUDE_CONFIG_DIR = $BotConfigDir }
 }

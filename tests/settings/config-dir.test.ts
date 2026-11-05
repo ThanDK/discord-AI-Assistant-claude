@@ -14,7 +14,9 @@ import { childEnv } from '../../settings-app/lib/script'
 import { botConfigDir, guardPolicyFile, writeGuardPolicy } from '../../settings-app/lib/store'
 
 const REPO = resolve(import.meta.dir, '..', '..')
-const GOOD = ['C:\\Users\\me\\.claude-bot', 'D:/bot/claude', 'C:\\Users\\a b\\.claude-bot', 'c:\\x', 'C:\\Users\\me\\..hidden\\x', 'C:\\x\\', 'D:\\caf\u00e9\\bot', 'D:\\งาน\\บอต']
+const GOOD = ['C:\\Users\\me\\.claude-bot', 'D:/bot/claude', 'C:\\Users\\a b\\.claude-bot', 'c:\\x', 'C:\\Users\\me\\..hidden\\x', 'C:\\x\\', 'D:\\caf\u00e9\\bot', 'D:\\งาน\\บอต',
+  // The Unicode form is not the rule's business: the guard compares the NFC form itself.
+  'D:\\cafe\u0301\\bot', 'C:/x\ufdd0']
 const BAD = ['claude', '.claude-bot', '~/.claude-bot', '\\\\server\\share', 'C:relative', 'C:\\x\\..\\y', 'C:\\..', 'C:\\x\\..', 'C:/x/../y', 'C:\\x"y', 'C:\\%USERPROFILE%', 'C:\\$x', 'C:\\`x', 'C:\\!x', 'C:\\x\ny', `C:\\${'a'.repeat(241)}`,
   // A NUL would add variables to the environment block the bot starts with.
   'C:\\x\u0000y', 'C:/x\u0000ANTHROPIC_BASE_URL=http://evil\u0000GUARD_NO_LOG=1', 'C:\\x\ty', 'C:\\x\u007fy',
@@ -23,8 +25,8 @@ const BAD = ['claude', '.claude-bot', '~/.claude-bot', '\\\\server\\share', 'C:r
   // Bun reads these literally, and Windows path handling drops the dot or the space.
   'C:\\x.', 'C:\\x ', 'C:\\x.\\y', 'C:\\x \\y', 'C:\\.\\y', 'C:\\x\\.', 'C:/x./y',
   'C:\\x:y', 'C:\\x*', 'C:\\x?', 'C:\\x<y', 'C:\\x>y', 'C:\\x|y',
-  // Claude Code would use the composed spelling, which is another folder.
-  'D:\\cafe\u0301\\bot']
+  // JavaScript and .NET read these differently, or JSON hands them on as another character.
+  'C:/x\ud806\udd35', 'C:/x\ud800', 'C:/x\ufffd', 'C:/x\u0085']
 
 describe('the rule', () => {
   test('a full path that means one folder to everything reading it', () => {
@@ -38,7 +40,7 @@ describe('the rule', () => {
     try {
       const file = join(dir, 'vectors.json')
       writeFileSync(file, JSON.stringify([...GOOD, ...BAD]))
-      const script = '$v = [IO.File]::ReadAllText($env:VECTORS) | ConvertFrom-Json; ConvertTo-Json -Compress @($v | ForEach-Object { ($_ -cmatch $env:RULE) -and $_.IsNormalized() })'
+      const script = '$v = [IO.File]::ReadAllText($env:VECTORS) | ConvertFrom-Json; ConvertTo-Json -Compress @($v | ForEach-Object { $_ -cmatch $env:RULE })'
       const p = Bun.spawnSync(['powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { env: { ...process.env, VECTORS: file, RULE: rule }, stdout: 'pipe', stderr: 'pipe' })
       expect(p.stderr.toString()).toBe('')
       expect(JSON.parse(p.stdout.toString())).toEqual([...GOOD.map(() => true), ...BAD.map(() => false)])
@@ -94,7 +96,7 @@ describe('the guard\'s policy', () => {
     })
 
     test('a wrong value in the file is not passed on', () => {
-      for (const v of ['relative', 'C:\\x\\..\\y', 'C:\\x\u0000y', 'C:\\x.', 'D:\\cafe\u0301', 7, ['C:\\x'], null]) {
+      for (const v of ['relative', 'C:\\x\\..\\y', 'C:\\x\u0000y', 'C:\\x.', 7, ['C:\\x'], null]) {
         withDir(v)
         expect(botConfigDir()).toBe('')
         expect('configDir' in written()).toBe(false)
@@ -176,7 +178,7 @@ describe('discord-bot.ps1, really run', () => {
     expect(JSON.parse(r.out).configDir).toBe('C:\\Users\\me\\.claude-bot')
   })
 
-  test.each(['claude-bot', 'C:\\x\\..\\y', 'C:\\%USERPROFILE%', 'C:\\x"y', '~/.claude-bot', 'C:/x\u0000INJECTED=1', 'C:\\x.', 'D:\\cafe\u0301'])('wrong (%j): refuses, and never falls back to ~/.claude', v => {
+  test.each(['claude-bot', 'C:\\x\\..\\y', 'C:\\%USERPROFILE%', 'C:\\x"y', '~/.claude-bot', 'C:/x\u0000INJECTED=1', 'C:\\x.', 'C:/x\ud806\udd35'])('wrong (%j): refuses, and never falls back to ~/.claude', v => {
     const r = ps1('launch-args', { claudeConfigDir: v })
     expect(r.code).not.toBe(0)
     expect(r.err).toContain('claudeConfigDir')

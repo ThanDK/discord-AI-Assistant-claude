@@ -151,11 +151,13 @@ const inboxDir = () => slash(realOf(join(STATE_DIR, 'inbox')))
 // (The folder may hold the inbox: ~/.claude does, and reading stops at the inbox.) It comes from the
 // policy because a hook can lose CLAUDE_CONFIG_DIR from its environment
 // (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB); the variable counts as well when it is there. NFC because that
-// is the form Claude Code uses it in (read from 2.1.317), and NTFS keeps the two spellings apart.
+// is the form Claude Code uses it in (read from 2.1.317), and NTFS keeps the two spellings apart. A
+// value that is no plain full path counts as in reach: a share can lead back to the home.
 function ownFolderInReach(home: string, configDir?: string): boolean {
   const inbox = inboxDir()
   return [configDir, process.env.CLAUDE_CONFIG_DIR].some(d => {
     if (!d) return false
+    if (!fullPath(d)) return true
     const own = slash(realOf(d.normalize('NFC')))
     return overlaps(home, own) || own === inbox || own.startsWith(inbox + '/')
   })
