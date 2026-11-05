@@ -54,6 +54,7 @@
 | อะไร | วิธี |
 |---|---|
 | hono / zod / oauth4webapi, GitHub Actions | Dependabot เปิด PR ให้ → CI ต้องเขียว → owner รีวิวแล้ว merge (ห้าม auto-merge) |
+| เครื่องมือ dev ที่ root (`package.json`) | Dependabot เปิด PR ให้เหมือนกัน แต่ **CI ไม่ได้ติดตั้งชุดนี้ CI เขียวจึงไม่ได้ทดสอบมัน** ต้องดูเองว่าเครื่องมือรับรุ่นใหม่ได้ · PR #3 (TypeScript 7.0.2) ปิดแล้ว 2026-11-05 เพราะ `typescript-eslint` 8.72.0 รับเฉพาะ `<6.1.0` |
 | ตัวสแกน (osv-scanner, gitleaks) | แก้ `version` และ `sha256` ใน `toolchain.json` โดยเอาค่าจากไฟล์ checksum ของ release นั้น แล้วรัน `bun scripts/ci/scan.ts` |
 | Bun | แก้ `bun` และ `local.bun.min` ใน `toolchain.json` |
 | เครื่องมือบนคอม (git, claude, tailscale, cloudflared) | ถ้ามี advisory ใหม่ ให้ขึ้น `local.<tool>.min` และเขียนเหตุผลใน `why` แล้ว `scripts\check-toolchain.ps1` จะแจ้ง FAIL จนกว่าจะอัปเดต |
@@ -93,6 +94,8 @@ Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser
 ```
 
 แล้วเปิดแอปใหม่ให้ PATH มีผล รัน `gh auth login` และยืนยันตัวตน context7 ผ่าน `/mcp` · ถ้าไม่มี `graphify` ใน PATH hook ของมันจะแจ้ง error แบบไม่บล็อกงานทุกครั้ง
+
+**plugin:** `.claude/settings.json` เปิด plugin ให้ แต่แต่ละเครื่องต้องติดตั้งเอง ([เอกสารทางการ](https://code.claude.com/docs/en/discover-plugins)) · รันที่โฟลเดอร์หลักของ repo ไม่ใช่ใน worktree หรือ `bot/`: `claude plugin install typescript-lsp@claude-plugins-official --scope project` และ `claude plugin install context7@claude-plugins-official --scope project` · คำสั่งนี้จัดรูปแบบ `.claude/settings.json` ใหม่ทั้งไฟล์โดยความหมายเท่าเดิม (ตรวจ 2026-11-05) ให้คืนด้วย `git restore -- .claude/settings.json`
 
 **บอตไม่โหลดชุดนี้:** `.claude/settings.json` ถูกอ่านจากโฟลเดอร์ที่เริ่ม session และบอตเริ่มที่โฟลเดอร์ workspace ของมัน (`bot/` หรือใต้ `%USERPROFILE%\DiscordBotWorkspaces`) · ห้ามใช้ plugin scope user เพราะบอตจะโหลดด้วย ส่วน guard ปฏิเสธ tool ที่ไม่รู้จักแล้ว (R-8) ซึ่งเป็นชั้นกันอีกชั้น ไม่ใช่เหตุผลให้เปิด · ห้ามรัน `graphify claude install` เพราะมันเขียน `CLAUDE.md` ซึ่งบอตจะโหลดเป็นคำสั่ง จึงใส่เฉพาะส่วน hook เอง
 
