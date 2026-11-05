@@ -178,6 +178,8 @@ owner อนุญาตให้ commit และ push จึงเลิกใ
 - จากโฟลเดอร์ `bot/`: plugin ทั้งสองขึ้น disabled และไม่มี context7 ใน `claude mcp list`
 - ผลตรวจโค้ด (ยังไม่แก้และไม่ได้บังคับใน CI): ESLint 36 error (`no-empty` 19, `no-undef` 8), typecheck 4, knip unused exports 17 และ types 5
 
+**แก้ตามเอกสารอีกรอบ:** เทียบกับเอกสารทีละข้อแล้วพบว่ายังเขียนเองเกิน จึงเปลี่ยนเป็น `permissions.deny`, คำสั่ง `git` และ `echo` ใน `SessionStart`, `"async": true`, `graphify hook-guard` แบบไม่ครอบ และตัวกรอง `if` · รายการล่าสุดอยู่ใน [DEVOPS.md](../DEVOPS.md) · การทดสอบก่อนหน้าที่ขึ้นว่า hook หา `graphify` ไม่เจอ เกิดจากตัวทดสอบตั้งทั้ง `PATH` และ `Path` ซ้อนกัน เมื่อตั้งถูกแล้วไม่มี hook error
+
 ## ยังไม่ได้ยืนยัน
 
 - ยังไม่ได้ทดลองเครื่องมือใหม่ในเครื่องนี้ และยังไม่มีตัวเลขประหยัด token ของเราเอง
