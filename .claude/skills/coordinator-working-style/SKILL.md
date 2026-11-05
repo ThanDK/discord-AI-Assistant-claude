@@ -112,8 +112,12 @@ Report honestly. Give test numbers exactly as measured, say what wasn't verified
 
 Rebuild the graph (offline, free):
 ```
-$env:GRAPHIFY_BACKEND='none'; & "$env:USERPROFILE\.venvs\graphify\Scripts\graphify.exe" extract . --code-only
+graphify update .
 ```
+
+The graph keeps one edge per caller and target, so it finds who uses a symbol but not every call line. Confirm exact lines with Grep or the LSP tool.
+
+Project tools (setup: `docs/DEVOPS.md`): `bun run lint`, `bun run typecheck`, `bun run knip`, `bun run usage`, `/usage` for what uses the quota. Before building anything around a tool, read that tool's own docs and source for its official integration.
 
 ## Token budget (owner, 2026-11-04: "optimize, same quality, drop or postpone what is not needed")
 

@@ -1,0 +1,24 @@
+{
+  "name": "discord-coordinator-devtools",
+  "private": true,
+  "description": "Developer tools only. The settings app has its own package.json in settings-app/.",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "knip": "knip",
+    "usage": "ccusage daily --offline"
+  },
+  "overrides": {
+    "minimatch": "11.0.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/bun": "1.4.3",
+    "ccusage": "20.0.40",
+    "eslint": "10.13.0",
+    "globals": "17.13.0",
+    "knip": "6.42.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.0"
+  }
+}

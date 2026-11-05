@@ -1,0 +1,15 @@
+{
+  "//": "For the language server and `bun run typecheck`. No paths or jsx options, so Bun runs the code the same way.",
+  "compilerOptions": {
+    "noEmit": true,
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "strict": false,
+    "skipLibCheck": true,
+    "types": ["bun"]
+  },
+  "include": ["settings-app/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["**/node_modules/**", "tests/staging/**", "tests/staging-state/**"]
+}

@@ -31,6 +31,7 @@
   },
   "lockfiles": [
     { "path": "settings-app/bun.lock", "type": "bun.lock" },
+    { "path": "bun.lock", "type": "bun.lock" },
     { "path": "docs/graphify-requirements.lock.txt", "type": "requirements.txt" }
   ],
   "local": {

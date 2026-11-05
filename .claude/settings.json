@@ -1,0 +1,74 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(//**/.local/**)",
+      "Read(~/.claude/channels/discord/.env)",
+      "Edit(/CLAUDE.md)",
+      "Edit(/CLAUDE.local.md)",
+      "Edit(/.claude/CLAUDE.md)",
+      "PowerShell(Get-Content *.local/*)",
+      "PowerShell(Get-Content *.local\\*)",
+      "PowerShell(Copy-Item *.local/*)",
+      "PowerShell(Copy-Item *.local\\*)",
+      "PowerShell(Get-Content *channels/discord/.env*)",
+      "PowerShell(Get-Content *channels\\discord\\.env*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -C \"$CLAUDE_PROJECT_DIR\" status -sb | head -n 20; git -C \"$CLAUDE_PROJECT_DIR\" log --oneline -3; echo 'If a tool errors, returns nothing, or you are not confident in its answer, check manually (Grep, then Read the line range) and tell the owner it did not settle the question.'",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/prepare-session.mjs"],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Grep",
+        "hooks": [
+          { "type": "command", "command": "graphify hook-guard search", "timeout": 10 }
+        ]
+      },
+      {
+        "matcher": "Read|Glob",
+        "hooks": [
+          { "type": "command", "command": "graphify hook-guard read --strict", "timeout": 10 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit",
+        "hooks": [
+          { "type": "command", "if": "Edit(*.ts)", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/check-edited-file.mjs"], "timeout": 45 },
+          { "type": "command", "if": "Edit(*.js)", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/check-edited-file.mjs"], "timeout": 45 },
+          { "type": "command", "if": "Edit(*.mjs)", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/check-edited-file.mjs"], "timeout": 45 },
+          { "type": "command", "if": "Edit(*.ps1)", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/check-edited-file.mjs"], "timeout": 45 }
+        ]
+      },
+      {
+        "matcher": "Write",
+        "hooks": [
+          { "type": "command", "if": "Write(*.ts)", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/check-edited-file.mjs"], "timeout": 45 },
+          { "type": "command", "if": "Write(*.js)", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/check-edited-file.mjs"], "timeout": 45 },
+          { "type": "command", "if": "Write(*.mjs)", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/check-edited-file.mjs"], "timeout": 45 },
+          { "type": "command", "if": "Write(*.ps1)", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/check-edited-file.mjs"], "timeout": 45 }
+        ]
+      }
+    ]
+  },
+  "enabledPlugins": {
+    "typescript-lsp@claude-plugins-official": true,
+    "context7@claude-plugins-official": true
+  }
+}

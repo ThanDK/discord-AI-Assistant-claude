@@ -1,0 +1,14 @@
+{
+  "ignoreBinaries": ["icacls.exe"],
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/**/*.ts", "tests/**/*.ts", ".claude/hooks/*.mjs"],
+      "project": ["scripts/**/*.ts", "tests/**/*.ts", ".claude/hooks/*.mjs"],
+      "ignore": ["tests/staging/**", "tests/staging-state/**"]
+    },
+    "settings-app": {
+      "entry": ["server.ts", "hooks/*.ts", "public/app.js"],
+      "project": ["**/*.{ts,js}"]
+    }
+  }
+}
