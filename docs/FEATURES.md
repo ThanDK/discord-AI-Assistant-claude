@@ -66,7 +66,7 @@
 | ✅ | hook ก่อน push | owner เปิดแล้ว: รัน checks 6/6 ก่อนทุก push (ตรวจ 2026-11-04) | — |
 | 🟡 | ขั้นต่ำของเวอร์ชันเครื่องมือ | git ต่ำกว่าขั้นต่ำ | **owner** รัน `winget upgrade Git.Git` |
 | ✅ | staging + ชุดเทสต์ (หลังงานคำสั่ง slash, `/help`, การ์ด, สรุป log และพรีวิว `6f9ce88`, และการแก้ห้องในรอบเก็บเอกสาร: unit 707, guard 327, memory 11/11, director 11/11, http 64, local-api 53/54, staging 23, funnel 18, oauth 11, settings-api 37, workspaces 20, switch 47, usage 14, shutdown 12, launcher 5, release 31) · ไม่มีชุดไหนต่อ Discord จริง | — | ทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md) |
-| ✅ | ตัวจริงรันจากสำเนา release (deploy ที่ไม่ขึ้นย้อนกลับเอง), `settings-stop` หยุดเฉพาะตัวที่ระบุ (R-19) และตัวดูแล (supervisor) | `f1c4594` (branch `claude/ankidun-v0.5`) · release-test 31/31 บนเครื่อง dev · ส่วน log `5408433` · autostart ตอน login มีอยู่แล้ว | ยังไม่ deploy ที่ production: ROADMAP "Production check list" (1.1) |
+| ✅ | ตัวจริงรันจากสำเนา release (deploy ที่ไม่ขึ้นย้อนกลับเอง), `settings-stop` หยุดเฉพาะตัวที่ระบุ (R-19) และตัวดูแล (supervisor) | `f1c4594` (branch `claude/ankidun-v0.5`) · release-test 31/31 บนเครื่อง dev · ส่วน log `5408433` · autostart ตอน login มีอยู่แล้ว | deploy แล้ว 2026-11-05 (restart-check True ครบ) · การถอยกลับบนเครื่องจริงยังไม่เคยลอง |
 | ❌ | แผนที่โค้ดแบบคลิกได้ | — | ขั้น release กับ owner (ใช้กราฟ Graphify ที่ไม่อยู่ใน git ต้องสร้างบนเครื่องที่จะใช้, HANDOFF §8) |
 | ✅ | ระบบส่งต่องาน: HANDOFF, skill, memory, ROADMAP | `aa77e6c` | — |
 

@@ -4,7 +4,7 @@ The goal is [VISION.md](VISION.md): a software house whose director is Claude. E
 
 **Tests and audits (owner, 2026-11-04):** during feature work, write the feature's own tests and run the existing automated suites once before commit or deploy; no multi-agent reviews. The full audit happens once per version, at the release step (1.6), with the preset skill `pre-release-audit` and a moderate number of subagents; the owner runs `/code-review ultra` himself (1.7).
 
-**Version (ANKIDUN, 2026-11-05):** the whole branch `claude/ankidun-v0.5` closes as **v0.5.6**, not yet tagged. The earlier plan called Stage 1 v0.5.0 and Stage 2 v0.6; those names stay only where they name something that happened, such as the audit report `v0.5.0-audit`. The items left in Stage 2 and Stage 3 have no version number yet: the creator chooses.
+**Version (ANKIDUN, 2026-11-05):** the whole branch `claude/ankidun-v0.5` closes as **v0.5.6**, not yet tagged. It reached `main` on 2026-11-05 at the creator's word, before PRODUCTION-CHECK section 2 was complete. The earlier plan called Stage 1 v0.5.0 and Stage 2 v0.6; those names stay only where they name something that happened, such as the audit report `v0.5.0-audit`. The items left in Stage 2 and Stage 3 have no version number yet: the creator chooses.
 
 ## Stage 0: finish what is running now
 
@@ -13,7 +13,7 @@ The goal is [VISION.md](VISION.md): a software house whose director is Claude. E
 | 0.1 | Delta audit of everything changed since fba9d88 (`docs/review/v0.5-delta/`) | coordinator workflow | REPORT.md written | **done** `331e9ef` (0 high, 6 medium) |
 | 0.2 | Fix the delta audit's "must fix before the next bot start" items (REPORT §4: SETTINGS-3/4/5, FRONTEND-1, OPS-1, overstated doc claims) | coordinator | tests green, one deploy, committed | **done** `3f7ea79` (deployed once, all suites green) |
 | 0.3 | Owner looks at the new admin UI (S2) and reports problems | **owner** | OK or a list of fixes | waiting (`http://localhost:7878`, Ctrl+F5) |
-| 0.4 | Push to GitHub, then check the first CI run | **owner says yes** → coordinator | Actions green | pushed: GitHub `main` = `2fd22ad` (checked 2026-11-05) · first CI result still to check |
+| 0.4 | Push to GitHub, then check the first CI run | **owner says yes** → coordinator | Actions green | pushed · `develop` went into `main` on 2026-11-05 at the creator's word · the merged work's first CI result shows on that push |
 
 The owner's `/code-review ultra` stays at 1.7 (when the version closes), after the commits it reviews are pushed.
 

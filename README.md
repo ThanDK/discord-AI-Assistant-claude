@@ -2,7 +2,9 @@
 
 ระบบควบคุมบอต Discord ที่ตัวบอตคือ Claude Code ผ่าน plugin ทางการ `discord@claude-plugins-official` รันบน Windows ด้วย subscription ของ Claude ไม่ใช้ API แบบคิดเงินต่อ token owner คุมบอตผ่านเว็บภาษาไทยและคำสั่ง slash ใน Discord เป้าหมายระยะยาวคือให้บอตเป็น director ที่สั่งงาน dev session อื่นได้ ([VISION](docs/VISION.md))
 
-> **สถานะ ณ 2026-11-05:** โฟลเดอร์จริงอยู่บน branch `develop` (`main` + PR #1 + PR #2) คือ **v0.5.6** แอปรุ่นนี้ deploy บนเครื่องจริงแล้ว และบอตตอบ DM ได้ แต่**คำสั่ง slash ในห้องจริงและปุ่ม Allow/Deny ยังไม่ได้ทดสอบ ยังไม่ merge เข้า `main` ยังไม่ tag และผู้สร้างยังไม่ได้ตรวจงานของ ANKIDUN**
+> **สถานะ ณ 2026-11-05:** **v0.5.6** รวมเข้า `main` แล้ว (`main` เท่ากับ `develop`) แอปรุ่นนี้ deploy บนเครื่องจริงแล้ว และบอตตอบ DM ได้ แต่**คำสั่ง slash ในห้องจริงและปุ่ม Allow/Deny ยังไม่ได้ทดสอบ ยังไม่ tag และยังไม่มีบันทึกว่าผู้สร้างตรวจงานของ ANKIDUN**
+>
+> **ANKIDUN:** อ่าน [HANDOFF](docs/HANDOFF.md) หัวข้อ "อัปเดตถึง ANKIDUN" ก่อนเปิดอะไรบนเครื่องคุณ
 >
 > **ผู้สร้าง:** บอก AI ว่า "สรุป branch นี้ให้หน่อย" จะได้สไลด์สรุปแบบ artifact หรืออ่านเองที่ [HANDOFF](docs/HANDOFF.md) หัวข้อ "สรุปทั้ง branch สำหรับผู้สร้าง"
 
@@ -92,7 +94,7 @@ flowchart LR
 - deploy ครั้งแรกบน production ถ้าล้มจะถอยกลับไปที่ checkout ซึ่งเป็นโค้ดใหม่ชุดเดียวกัน ไม่ใช่รุ่นเก่า
 - หลัง `git pull` บอตที่รันอยู่จะใช้ `guard.ts` ใหม่ทันที เพราะ hook ชี้ไฟล์ใน checkout
 - token ของ repo memory ยังอยู่ใน environment ของบอต (ปิดทางที่รู้แล้ว ทางที่แน่นกว่าอยู่ใน GAPS)
-- งานหลังข้อ 1.5 ยังไม่ผ่าน audit เต็ม เพราะ ANKIDUN สั่งไม่ทำ review หลาย agent รอบนี้ ผู้สร้างตัดสินว่าจะทำก่อน merge หรือไม่ ([PRODUCTION-CHECK](docs/PRODUCTION-CHECK.md) A9)
+- งานหลังข้อ 1.5 ยังไม่ผ่าน audit เต็ม เพราะ ANKIDUN สั่งไม่ทำ review หลาย agent รอบนี้ ผู้สร้างตัดสินว่าจะทำหรือไม่ ([PRODUCTION-CHECK](docs/PRODUCTION-CHECK.md) A9)
 
 ## สิ่งที่ฝั่งเครื่อง production ต้องตรวจ
 

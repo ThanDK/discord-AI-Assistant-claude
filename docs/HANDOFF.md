@@ -1,16 +1,73 @@
-# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-05 · branch `claude/ankidun-v0.5` คือ **v0.5.6** ยังไม่ tag · ฐานก่อนรอบเก็บงาน `f0eaa05` ดูต่อด้วย `git log --oneline -10` · ANKIDUN (owner คนที่สอง) เป็นผู้ริเริ่มและตัดสินใจงานของเขา รายละเอียดมาจากข้อเสนอของ coordinator AI ที่เขาอนุมัติ · **ผู้สร้างยังไม่ได้ตรวจ · ยังไม่เคยทดสอบกับ Discord จริง** · ผู้สร้างเริ่มที่หัวข้อ "สรุปทั้ง branch สำหรับผู้สร้าง")
+# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-05 · **v0.5.6 อยู่ใน `main` แล้ว** `main` เท่ากับ `develop` ยังไม่ tag · ดูต่อด้วย `git log --oneline -10` · ANKIDUN (owner คนที่สอง) เป็นผู้ริเริ่มและตัดสินใจงานของเขา รายละเอียดมาจากข้อเสนอของ coordinator AI ที่เขาอนุมัติ · **ยังไม่มีบันทึกว่าผู้สร้างตรวจแล้ว · คำสั่งในห้องจริงยังไม่ได้ทดสอบ** · ANKIDUN เริ่มที่หัวข้อ "อัปเดตถึง ANKIDUN" · ผู้สร้างเริ่มที่หัวข้อ "สรุปทั้ง branch สำหรับผู้สร้าง")
 
 > **ถ้าคุณคือ Claude ที่เพิ่งเริ่ม session ใหม่ในโปรเจกต์นี้ ให้อ่านไฟล์นี้ก่อน** แล้วทำตาม skill `project-handoff` (โหลดเองอัตโนมัติ)
 > ไฟล์นี้คือ "สมองที่ส่งต่อ" ของโปรเจกต์ ทุก session ต้องอัปเดตก่อนจบงานหรือก่อน context เต็ม
 > **ถ้าผู้สร้างขอให้สรุป branch นี้ PR นี้ หรืองานที่รับช่วงต่อ: ห้ามตอบเป็นรายงานยาวในแชต ให้ทำ artifact แบบสไลด์ตามหัวข้อ "วิธีสรุปให้ผู้สร้าง" ด้านล่าง**
-> **Branch (ผู้สร้าง 2026-11-05):** `C:\Discord Project` อยู่บน branch `develop` (= `main` + PR #1 + PR #2) ไม่มีโฟลเดอร์แยก และจะเข้า `main` เมื่อพัฒนาเสร็จ · ข้อที่พบตอนรวมอยู่ใน `docs/GAPS.md` หัวข้อ "พบตอนรวมงานลง develop"
-> **สถานะจริงที่ตรวจล่าสุด (2026-11-05 16:14):** แอปรันจาก release copy `ed3bc474d518` (owner deploy 16:13, restart-check True ครบ 12 ข้อ ไม่มี DM) · owner รีสตาร์ตบอตจากปุ่มบนเว็บ 16:17 (ผ่าน `generate` และ `guard-check` บนเครื่องจริงครั้งแรก) session ใหม่รัน hook แบบใหม่แล้ว: SessionStart สำเร็จ และ `Read`, `ToolSearch`, `reply` ผ่าน ทั้งที่ guard มี `onFailure: "block"` · `guard-check` ตอบ `"ok":true` · **พิสูจน์บนบอตจริงแล้ว 16:23:** DM ขอให้อ่านไฟล์นอกโฟลเดอร์ บอตเรียก `Read` จริงและถูก guard ตัวใหม่ปฏิเสธ (ไฟล์ session มี `hook error: [bun --config=`, สรุป log ขึ้น `reading outside the bot folder`) · คำสั่ง slash ในห้องจริงและปุ่ม Allow/Deny ยังไม่ได้ทดสอบ ข้อความ "ยังไม่เคยทดสอบกับ Discord จริง" ด้านล่างเขียนจากเครื่อง dev ของ ANKIDUN ก่อน deploy
+> **Branch (ผู้สร้าง 2026-11-05):** `C:\Discord Project` อยู่บน branch `develop` ไม่มีโฟลเดอร์แยก · **ผู้สร้างสั่ง push เข้า `main` เมื่อ 2026-11-05 ตอนนี้ทั้งสอง branch จึงเป็น commit เดียวกัน** และ PR #1, #2 จบเมื่อ commit ถึง `main` · ข้อที่พบตอนรวมอยู่ใน `docs/GAPS.md` หัวข้อ "พบตอนรวมงานลง develop"
+> **สถานะจริงที่ตรวจล่าสุด (2026-11-05 17:31):** บอตเปิดอยู่ แอปตอบปกติ และ `guard-check` ผ่าน · แอปรันจาก release copy `ed3bc474d518` (owner deploy 16:13, restart-check True ครบ 12 ข้อ ไม่มี DM) · owner รีสตาร์ตบอตจากปุ่มบนเว็บ 16:17 (ผ่าน `generate` และ `guard-check` บนเครื่องจริงครั้งแรก) session ใหม่รัน hook แบบใหม่แล้ว: SessionStart สำเร็จ และ `Read`, `ToolSearch`, `reply` ผ่าน ทั้งที่ guard มี `onFailure: "block"` · `guard-check` ตอบ `"ok":true` · **พิสูจน์บนบอตจริงแล้ว 16:23:** DM ขอให้อ่านไฟล์นอกโฟลเดอร์ บอตเรียก `Read` จริงและถูก guard ตัวใหม่ปฏิเสธ (ไฟล์ session มี `hook error: [bun --config=`, สรุป log ขึ้น `reading outside the bot folder`) · คำสั่ง slash ในห้องจริงและปุ่ม Allow/Deny ยังไม่ได้ทดสอบ ข้อความ "ยังไม่เคยทดสอบกับ Discord จริง" ด้านล่างเขียนจากเครื่อง dev ของ ANKIDUN ก่อน deploy
+
+## อัปเดตถึง ANKIDUN (ผู้สร้างให้ AI เขียน, 2026-11-05 ตรวจจริง 17:31)
+
+**สรุป:** ผู้สร้างสั่ง push งานทั้งหมดเข้า `main` แล้ว PR #2 ของคุณจึงจบเป็น merged · แอปรุ่นนี้รันบนเครื่องจริงมาตั้งแต่ 13:04 คือก่อนการตรวจตามลำดับที่คุณเขียนใน PR · การรวมครั้งนี้ไม่ได้แปลว่าตรวจครบ: ยังไม่มีบันทึกว่าผู้สร้างตรวจ ADR-002, ADR-003, ADR-004 และยังไม่ได้รัน audit เต็มกับ `/code-review ultra` · ยังไม่ tag `v0.5.6`
+
+### ของจริงตอนนี้ เทียบกับที่ PR #2 เขียนไว้
+
+| เรื่อง | PR #2 | ตอนนี้ |
+|---|---|---|
+| ขึ้นเครื่องจริง | ยังไม่ deploy | deploy 13:04 และ 16:13 รันจาก release copy `ed3bc474d518` โค้ดเท่ากับ `main` ต่างแค่เอกสาร |
+| บอต | ไม่เคยรันกับ Discord จริง | เปิดตั้งแต่ 14:16 รีสตาร์ต 16:17 ตอบ DM ได้ และ `guard-check` ผ่าน |
+| การเชื่อมต่อคำสั่ง | สมมติฐานใหญ่สุด | ขึ้น `ready` ลงทะเบียน 4 คำสั่งแล้ว และบอตตอบ DM ได้ขณะเชื่อมต่ออยู่ · ยังไม่ได้ดูคำเตือนหน้าภาพรวม |
+| `/on` `/off` `/clear` | ยังไม่ทดสอบ | **ยังไม่มีใครใช้เลย** (admin log ไม่มีสักบรรทัด) · ปุ่ม Allow/Deny, สถานะออนไลน์ และ `/help` ยังไม่มีผลบันทึก |
+| ห้อง | ทุกห้องเริ่มที่ปิด ควรบอกคนก่อน | ปิดหมดจริง (`access.json` ไม่มีห้องเลย) · ยังไม่มีบันทึกว่าบอกคนในเซิร์ฟเวอร์ |
+| ลบ DM ระบบ | ควรอ่านโค้ดก่อน deploy | **ลบจริงแล้ว 30 ข้อความ: ของผู้สร้าง 13 ของคุณ 17** กู้คืนไม่ได้ · log จดแค่จำนวน ไม่ได้จดว่าข้อความไหน · ยังไม่มีใครตรวจว่าลบถูกหมดไหม |
+| Manage Messages | re-invite หลัง merge | ยังไม่มีบันทึกว่า re-invite |
+| CI | รอดูผลของ PR | PR #2 ผ่าน · งานรวม (ของคุณ + PR #1 + งานวันนี้) รัน CI ครั้งแรกตอน push เข้า `main` ดูผลที่แท็บ Actions |
+
+### ปัญหาที่พบวันนี้
+
+| ปัญหา | ผลที่เกิดได้ | สถานะ |
+|---|---|---|
+| guard ที่รันไม่ได้ปล่อยเครื่องมือผ่าน เพราะ Claude Code ไม่ถือว่า hook ที่ล้มเหลวเป็นการปฏิเสธ | bun หาย หรือไฟล์ guard พัง แล้วบอตใช้เครื่องมือได้โดยไม่มีด่านตรวจ | **ปิดแล้ว `af0604d`:** `onFailure: "block"` และ `guard-check` ก่อนทุกการเปิดบอต · 16:23 DM ขอให้อ่านไฟล์นอกโฟลเดอร์ถูกปฏิเสธบนบอตจริง · กรณี guard พังจริง ทดลองในโฟลเดอร์ทดสอบด้วย Claude Code รุ่นเดียวกับบอตเท่านั้น |
+| `bunfig.toml` หรือ `.env` ในโฟลเดอร์บอตสั่งโค้ดให้รันก่อน guard | คนกด Allow การเขียนไฟล์ครั้งเดียว guard ก็ถูกข้าม | **ปิดแล้ว commit เดียวกัน:** hook ทั้ง 3 ตัวใช้ `--config` และ `--no-env-file` |
+| `disableAllHooks: true` ใน `bot/.claude/settings.local.json` | guard หายทั้งตัว | **ปิดแล้ว commit เดียวกัน:** แอปลบค่านี้ และ `guard-check` รายงาน |
+| smart quote กับ PowerShell tool เลี่ยงการตรวจ option ของ git | เขียนไฟล์ได้ แต่บอตที่เริ่มด้วย `discord-bot.ps1` เข้าไม่ถึง เพราะปิด tool นี้ | **ปิดแล้ว `339a156`:** guard ปฏิเสธ tool นี้ทั้งหมด |
+| **ทางส่งงานของ ROADMAP 2.2 ใช้กับ session จริงไม่ได้** | session อยู่ที่ `bot/` และ guard ปฏิเสธ `cd` กับ `git -C` คำสั่ง git จึงไปไม่ถึง `bot/repos/memory` · เทสต์ของ 2.2 ไม่ได้รันผ่าน session จริงจึงไม่เห็น · repo `ThanDK/memory` กับ token ก็ยังไม่มี | **ยังเปิด** รอเลือกทาง director |
+| **บอตยังทำหน้าที่ director ไม่ได้** | ถาม guard ตัวจริง: ปฏิเสธ `Skill`, MCP ทุกตัว (`tools` ใน policy ว่างเสมอและไม่มี setting), subagent ที่สร้างเอง, `CronCreate`, `SendMessage`, `claude -p` และ commit, push, `gh pr create` ใน repo โปรเจกต์ | **ยังเปิด** ข้อเสนอ: [research/director-architecture-2026-11-05.md](research/director-architecture-2026-11-05.md) ผู้สร้างยังไม่เลือก |
+| ขึ้นเครื่องจริงก่อนตรวจ | ถ้าต้องถอยไปก่อน v0.5.6 ขั้นตอนนี้ยังไม่เคยลองจริง (มีไฟล์สำรองจาก 12:39) | **ยังเปิด** |
+| GitHub แผนฟรีกัน push เข้า `main` ไม่ได้ | ตั้ง ruleset ไม่ได้ ต้องอัปเกรดเป็น Pro จึงขึ้นกับกฎ "push ต้องได้ yes" เท่านั้น | **ยังเปิด** |
+| เรื่องเล็ก | การสลับ workspace หยุดบอตก่อนตรวจ guard · ป้าย "ต้องรีสตาร์ต" ขึ้นทั้งที่ hook และกฎสิทธิ์มีผลทันที · lint และ tsc ยังมี error และยังไม่เป็นด่าน | **ยังเปิด** ดู [GAPS.md](GAPS.md) |
+
+ถ้าเปิด audit log จะเห็น `BLOCKED` ของ `Write` 4 บรรทัดเวลา 14:45-14:46 มาจากการทดลองของ AI ฝั่งผู้สร้าง ไม่ใช่บอตถูกโจมตี
+
+### ขอให้คุณทำ
+
+1. **ลบ token ออกจากเครื่องคุณ** บรรทัดที่สองต้องได้ `False` · ไม่ต้องส่ง token มาแล้ว เพราะตัวบนเครื่องผู้สร้างยังใช้ได้ (บอตตอบ DM อยู่)
+   ```powershell
+   Remove-Item "$env:USERPROFILE\.claude\channels\discord\.env"
+   Test-Path "$env:USERPROFILE\.claude\channels\discord\.env"
+   ```
+2. **เปิด DM ของคุณกับบอต** ดูว่า 17 ข้อความที่ถูกลบไม่มีอะไรผิด: คำตอบของ AI, ปุ่มอนุมัติ และ "คุณเป็น owner แล้ว" ต้องยังอยู่ · ถ้าหายผิดแจ้งผู้สร้างทันที การกวาดหยุดได้ด้วยการปิดแอปบนเครื่องผู้สร้าง
+3. **อ่านข้อเสนอ director แล้วบอกความเห็น** เพราะข้อเสนอเปลี่ยนวิธีส่งงานใน ADR-003 ที่คุณตัดสินไว้: รูปแบบ Issue กับ `/director-inbox` คงเดิม แต่เลิกใช้คำสั่ง git ผ่าน shell
+4. **เรื่อง subscription** ยังเป็นคำถามของคุณทั้งสองคน: บอตที่หลายคนคุยด้วยบน subscription เดียว ควรถาม Anthropic Support ก่อนให้คนใช้เพิ่ม
+5. **งานใหม่เริ่มจาก `main` ล่าสุด** · `claude/ankidun-v0.5` ไม่มีงานค้างแล้ว
+
+### ห้ามทำตอนนี้
+
+| ห้าม | เพราะ |
+|---|---|
+| เปิดบอต หรือเปิดแอปตั้งค่านอกโหมด safe ด้วย token นี้ | บอตตัวจริงเปิดอยู่ สองตัวบน token เดียวตอบซ้ำและกินโควตาซ้ำ · แอปที่มี token จะต่อการเชื่อมต่อคำสั่งและเริ่มกวาด DM เอง |
+| กด Reset Token | token บนเครื่องผู้สร้างใช้ไม่ได้ทันที บอตจริงจะเชื่อมต่อไม่ได้ |
+| รัน `slash-remove` | คำสั่งจะหายจาก Discord และแอปบนเครื่องจริงไม่ลงทะเบียนคืนเอง |
+
+**ถ้าจะช่วยทดสอบ:** ตกลงห้องส่วนตัวกับผู้สร้าง แล้วใช้ Discord ของคุณสั่ง `/on` `/off` และกด Allow/Deny ได้เลย ไม่ต้องรันอะไรบนเครื่องคุณ · รายการอยู่ใน [LOCAL-RUN.md](LOCAL-RUN.md) ขั้นที่ 5
+
+**ยังเหลือฝั่งผู้สร้าง:** ตรวจการตัดสินใจ 3 ADR · ทดสอบคำสั่งในห้องจริง · re-invite และบอกคนในเซิร์ฟเวอร์ · เลือกทาง director · ตัดสินเรื่อง audit เต็มและ `/code-review ultra` · tag `v0.5.6` และลบหัวข้อ "วิธีสรุปให้ผู้สร้าง" · งานที่คุณยกให้ (`/active`, บุคลิกบอต, แจ้งเตือนรายคน) ยังไม่เริ่ม
 
 ## 0. ลำดับการอ่าน (ใช้ context น้อยที่สุด)
 
 | ลำดับ | ไฟล์ | อ่านเพื่อ |
 |---|---|---|
-| 1 | ไฟล์นี้ | สถานะทั้งหมด งานค้าง กับดัก · **ผู้สร้างเริ่มที่หัวข้อ "สรุปทั้ง branch สำหรับผู้สร้าง" ด้านล่าง** |
+| 1 | ไฟล์นี้ | สถานะทั้งหมด งานค้าง กับดัก · **ANKIDUN เริ่มที่หัวข้อ "อัปเดตถึง ANKIDUN" ด้านบน · ผู้สร้างเริ่มที่หัวข้อ "สรุปทั้ง branch สำหรับผู้สร้าง" ด้านล่าง** |
 | 2 | `.claude/skills/coordinator-working-style/SKILL.md` | วิธีทำงานที่ owner บังคับ รวม "Token budget" (โหลดเองเมื่อทำงานในโปรเจกต์นี้) |
 | 3 | [ROADMAP.md](ROADMAP.md) | **ลำดับงานที่ตกลงแล้ว** (Stage 0-3) + checklist ของ owner · งานถัดไปอยู่ที่นี่ |
 | 4 | [VISION.md](VISION.md) | เป้าหมาย: software house ที่ director คือ Claude (owner ยืนยันแล้ว) |
@@ -67,7 +124,7 @@ ANKIDUN ขอไว้ (2026-11-05) เพราะผู้สร้างต�
 
 ANKIDUN กำลังส่งงานคืนให้ผู้สร้าง หัวข้อนี้บอกทุกจุดที่เปลี่ยนจาก `main` (`2fd22ad`) โดยไม่ต้องไล่อ่าน diff · ขั้นตรวจบนเครื่องจริงอยู่ใน [PRODUCTION-CHECK.md](PRODUCTION-CHECK.md) และ [LOCAL-RUN.md](LOCAL-RUN.md)
 
-**สถานะรวมตามจริง:** ทั้ง branch อยู่ใน PR เดียวเข้า `main` · CI รันครั้งแรกตอนเปิด PR ดูผลที่นั่น · ยังไม่ merge ยังไม่ deploy และ**ไม่เคยรันกับ Discord จริงแม้แต่คำสั่งเดียว** · ตัวเลขเทสต์อยู่ใน §7 ทุกชุดใช้ Discord ปลอมหรือไม่ต่อ Discord · **ทั้ง branch คือ v0.5.6** เลขนี้ ANKIDUN ตั้งแทนเลขในแผนเดิม (Stage 2 เคยเรียก v0.6) · ยังไม่ tag · ยังไม่ผ่าน audit เต็มของเวอร์ชัน เพราะ ANKIDUN สั่งไม่ทำ review หลาย agent รอบนี้ ผู้สร้างตัดสินว่าจะทำก่อน merge หรือไม่ (PRODUCTION-CHECK A9)
+**สถานะรวมตามจริง (เขียนก่อน deploy และก่อนรวมเข้า `main` ของจริงตอนนี้อยู่ที่หัวข้อ "อัปเดตถึง ANKIDUN"):** ทั้ง branch อยู่ใน PR เดียวเข้า `main` · CI รันครั้งแรกตอนเปิด PR ดูผลที่นั่น · ยังไม่ merge ยังไม่ deploy และ**ไม่เคยรันกับ Discord จริงแม้แต่คำสั่งเดียว** · ตัวเลขเทสต์อยู่ใน §7 ทุกชุดใช้ Discord ปลอมหรือไม่ต่อ Discord · **ทั้ง branch คือ v0.5.6** เลขนี้ ANKIDUN ตั้งแทนเลขในแผนเดิม (Stage 2 เคยเรียก v0.6) · ยังไม่ tag · ยังไม่ผ่าน audit เต็มของเวอร์ชัน เพราะ ANKIDUN สั่งไม่ทำ review หลาย agent รอบนี้ ผู้สร้างตัดสินว่าจะทำก่อน merge หรือไม่ (PRODUCTION-CHECK A9)
 
 **คำในตาราง:** ทดสอบแล้ว = สิ่งที่รายการนั้นอ้างพิสูจน์ได้ครบบนเครื่อง dev โดยไม่ต้องใช้ Discord หรือข้อมูล production · LOCAL-RUN ข้อ X = ขั้นทดสอบกับ Discord จริง · A1, E3 และอื่น ๆ = ข้อใน PRODUCTION-CHECK · ผู้ตัดสินใจ "แผน" = อยู่ใน [ROADMAP.md](ROADMAP.md) ที่ owner ตกลงกัน โดย AI เลือกค่ารายละเอียดและบันทึกใน "Decisions to review"
 
@@ -155,7 +212,7 @@ ANKIDUN กำลังส่งงานคืนให้ผู้สร้า
   - ภาพร่างจาก ChatGPT เป็นแค่ตัวอย่าง backend "Claude API + Agent SDK" ในนั้น **ไม่ใช่แผน** (คิดเงินต่อ token)
 - **repo:** private `ThanDK/discord-AI-Assistant-claude` (branch `main`)
   - tag: `v0.3.0`, `v0.4.0` (v0.1.0 และ v0.2.0 อยู่ก่อนขึ้น git)
-  - v0.5.6 อยู่ใน PR จาก branch `claude/ankidun-v0.5` ยังไม่ merge ยังไม่ tag · GitHub `main` = `2fd22ad` (ตรวจ 2026-11-05)
+  - v0.5.6 รวมเข้า `main` แล้ว (ผู้สร้างสั่ง 2026-11-05) ยังไม่ tag · GitHub `main` เท่ากับ `develop`
 
 ## 2. กฎเหล็ก (ห้ามฝ่า ไม่มีข้อยกเว้น)
 
@@ -186,7 +243,7 @@ ANKIDUN กำลังส่งงานคืนให้ผู้สร้า
 12. **Commit ได้** (owner ให้ทำงานบน `main` ใน repo ตัวเอง)
     - commit message ที่มี quote ใช้ `git commit -F <file>` เสมอ (PowerShell 5.1 ทำ quote พัง) เขียนไฟล์ด้วย `[IO.File]::WriteAllText` + `UTF8Encoding($false)` (§9)
     - ท้าย commit ใส่ `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
-    - **push เฉพาะเมื่อ owner ตอบ "yes"** · GitHub `main` = `2fd22ad` · branch `claude/ankidun-v0.5` push แล้วเมื่อ ANKIDUN ตอบ yes (2026-11-05)
+    - **push เฉพาะเมื่อ owner ตอบ "yes"** · ผู้สร้างสั่ง push `develop` เข้า `main` เมื่อ 2026-11-05 · GitHub แผนฟรีกัน push เข้า `main` ไม่ได้ กฎข้อนี้จึงเป็นด่านเดียว
 13. **Token budget** (owner: "optimize ผลงานดีเหมือนเดิม แต่ต้องกำจัดขั้นตอนที่ไม่จำเป็นหรือเอาไว้ส่วนท้าย") รายละเอียดใน skill working-style หัวข้อ "Token budget"
     - session ใหม่ทุก stage ของ ROADMAP (อัปเดตไฟล์นี้ก่อนจบ)
     - agent เขียนรายงานลงไฟล์ ส่งกลับแค่สรุปสั้น
@@ -302,13 +359,14 @@ ANKIDUN กำลังส่งงานคืนให้ผู้สร้า
 - ที่อยู่ state ไม่ตาม `CLAUDE_CONFIG_DIR` อยู่ที่ `~/.claude/channels/discord` เสมอ (`server.ts:37`)
 - `fetch_messages` อ่านได้เฉพาะห้องใน allowlist, 100 ข้อความล่าสุด, ไม่มี pagination
 
-## 4. สถานะ ณ ตอนส่งต่อ (production ตามที่ตรวจล่าสุด 2026-11-04 · งานบน branch ถึง 2026-11-05)
+## 4. สถานะ ณ ตอนส่งต่อ (production ตรวจล่าสุด 2026-11-05 17:31 เฉพาะแถวที่ระบุเวลา)
 
 | เรื่อง | สถานะ |
 |---|---|
+| อ่านก่อน | แถวที่เขียนว่า "ยังไม่ deploy" หรือ "ยังไม่ merge" เขียนก่อน 2026-11-05 13:04 · **โค้ดของทุกแถวเหล่านั้นอยู่ใน `main` และในแอปที่รันบนเครื่องจริงแล้ว** · แต่ละอย่างเคยถูกใช้จริงหรือยัง ดู [PRODUCTION-CHECK.md](PRODUCTION-CHECK.md) หัวข้อ 1 |
 | guard ที่รันไม่ได้ต้องหยุดเครื่องมือ (2026-11-05) | **deploy แล้ว 16:13 (`af0604d`, `ed3bc47`):** `bot/.claude/settings.json` มีคำสั่งใหม่และ `guard-check` ผ่านบนไฟล์จริง · hook ของ guard มี `onFailure: "block"` · hook ทั้ง 3 ตัวเริ่มด้วย `bun --config=<ไฟล์ว่างของเรา> --no-env-file` เพราะ `bunfig.toml` หรือ `.env` ในโฟลเดอร์บอตเคยสั่งโค้ดให้รันก่อน guard ได้ · `discord-bot.ps1 guard-check` ตรวจก่อนทุกการเปิดและก่อนการรีสตาร์ต · ผลทดลองกับ Claude Code ตัวจริง: [research/hook-failure-2026-11-05.md](research/hook-failure-2026-11-05.md) · ตัวตรวจ 1 ตัว: [รายงาน](review/hook-failure-verifier-2026-11-05.md) · ไม่จำเป็นต้องรีสตาร์ตบอต เพราะ session ที่เปิดอยู่รับค่าจากไฟล์เองภายในไม่กี่วินาที (ทดลองกับ session ตัวอย่าง) · owner รีสตาร์ตเอง 16:17 session ปัจจุบันจึงโหลดไฟล์ใหม่ตั้งแต่เริ่ม · แอปจะขึ้นป้าย "ต้องรีสตาร์ต" 1 ครั้งทั้งที่ไม่จำเป็น (GAPS ความปลอดภัยข้อ 5) · ที่แก้ได้เฉพาะตอนบอตปิด: คอมเมนต์ใน `guard.ts` และชั้นเสริมใน `isConfig` (ข้อเดียวกันใน GAPS) |
-| บอต | **เปิดอยู่** ตั้งแต่ 2026-11-04 15:15 (pid 11472 ตอนนั้นอยู่ใน `bot/.bot.pid` · โค้ดบน branch นี้ใช้ `.local\bot.pid`, session `discord-coordinator`) · ไม่ได้เปิดจากแอป (ไม่มีใน admin log, process แม่ปิดไปแล้ว) **รอ owner ยืนยันว่าใครเปิด** · ห้าม session ใดปิด/รีสตาร์ตเองโดยไม่ถาม · must-fix (0.2) commit + deploy แล้ว (`3f7ea79`) · การเปิดส่ง DM ถึง owner ทั้ง 2 คน · การเปิดจริงครั้งแรกหลัง R-2 คือการตรวจสุดท้าย (**ถาม owner ก่อน**) · แนะนำทำ ROADMAP 1.1 (แอปดับ 2 ครั้งวันนี้ ตรวจแล้วไม่ใช่ crash น่าจะถูกหยุด §10) ก่อนเปิดบอตใช้งานจริง |
-| แอปตั้งค่า (production) | 7878 + 7879 รันอยู่ · **deploy ล่าสุด = devlog (08:48Z, pid 22572)** ตรวจแล้ว True ทุกข้อ ไม่มี DM (ดู §7) · มี log ของตัวเองแล้ว: `logs/app-<วัน>.jsonl` + `logs/app-stdout.log`/`app-stderr.log` (แท็บ บันทึก → devlog ของแอป) · เดิม: deploy S2 (`bf4a968`) · รันตั้งแต่ 15:48 (08:48Z) · `app.start` ใน devlog แสดง `9084f3e` เพราะ deploy จาก working tree ก่อน commit `5408433` · **แอปที่หยุดตอน 13:24 (และก่อน deploy `3f7ea79`): ตรวจ 2026-11-04 แล้วไม่มีหลักฐาน crash น่าจะถูกหยุด** (owner กดทดสอบเอง, deploy ที่เรียก `settings-stop`, หรือ `settings-stop` ฆ่าทุก bun = R-19) พิสูจน์ย้อนหลังไม่ได้ · ตอนนี้ทุกการหยุดลง devlog (§10) · รันจาก working tree เดียวกับที่ dev แก้อยู่ (§9) |
+| บอต | **เปิดอยู่** ตั้งแต่ 2026-11-05 16:17 (owner รีสตาร์ตจากเว็บ, ตรวจ 17:31) · ข้อความต่อจากนี้เขียน 2026-11-04: เปิดอยู่ตั้งแต่ 15:15 (pid 11472 ตอนนั้นอยู่ใน `bot/.bot.pid` · โค้ดบน branch นี้ใช้ `.local\bot.pid`, session `discord-coordinator`) · ไม่ได้เปิดจากแอป (ไม่มีใน admin log, process แม่ปิดไปแล้ว) **รอ owner ยืนยันว่าใครเปิด** · ห้าม session ใดปิด/รีสตาร์ตเองโดยไม่ถาม · must-fix (0.2) commit + deploy แล้ว (`3f7ea79`) · การเปิดส่ง DM ถึง owner ทั้ง 2 คน · การเปิดจริงครั้งแรกหลัง R-2 คือการตรวจสุดท้าย (**ถาม owner ก่อน**) · แนะนำทำ ROADMAP 1.1 (แอปดับ 2 ครั้งวันนี้ ตรวจแล้วไม่ใช่ crash น่าจะถูกหยุด §10) ก่อนเปิดบอตใช้งานจริง |
+| แอปตั้งค่า (production) | 7878 + 7879 รันอยู่ · **deploy ล่าสุด 2026-11-05 16:13 จาก `ed3bc47` (release copy `ed3bc474d518`) โค้ดเท่ากับ `main` ต่างแค่เอกสาร** · ข้อความต่อจากนี้เขียน 2026-11-04: deploy ล่าสุดตอนนั้น = devlog (08:48Z, pid 22572) ตรวจแล้ว True ทุกข้อ ไม่มี DM (ดู §7) · มี log ของตัวเองแล้ว: `logs/app-<วัน>.jsonl` + `logs/app-stdout.log`/`app-stderr.log` (แท็บ บันทึก → devlog ของแอป) · เดิม: deploy S2 (`bf4a968`) · รันตั้งแต่ 15:48 (08:48Z) · `app.start` ใน devlog แสดง `9084f3e` เพราะ deploy จาก working tree ก่อน commit `5408433` · **แอปที่หยุดตอน 13:24 (และก่อน deploy `3f7ea79`): ตรวจ 2026-11-04 แล้วไม่มีหลักฐาน crash น่าจะถูกหยุด** (owner กดทดสอบเอง, deploy ที่เรียก `settings-stop`, หรือ `settings-stop` ฆ่าทุก bun = R-19) พิสูจน์ย้อนหลังไม่ได้ · ตอนนี้ทุกการหยุดลง devlog (§10) · รันจาก working tree เดียวกับที่ dev แก้อยู่ (§9) |
 | staging | พอร์ต `http://127.0.0.1:7979` · ปิดแล้วบนเครื่อง dev หลังเปิด PR · key อยู่ใน `tests\staging\.local\settings.key` · เริ่มใหม่ด้วย `tests\staging.ps1 setup` + `start` · ตรวจว่าเปิดอยู่ด้วย HTTP `/health` เท่านั้น (§9) |
 | คำสั่ง slash และ DM ระบบ (การตัดสินใจของ ANKIDUN 2026-11-05) | **ทำแล้วใน PR ยังไม่ merge ยังไม่ deploy ยังไม่เคยทดสอบกับ Discord จริง:** `/on` `/off` `/clear` ผ่านการเชื่อมต่อของแอปแบบ intents 0 (`lib/gateway.ts`, `lib/slash.ts`) · ห้องปิดจริงตาม `lib/rooms.ts` · เอาคำเรียก, regex, `!`, `/active` `/quiet` แบบข้อความ และการอ่าน REST ออก (`e55f742`) · layout v6 · ลบ DM ระบบ (`lib/system-dm.ts`, `dm-clean`) · `bot.claudeConfigDir` · `slash-remove` · `/help` (`4949b57`) · การ์ด embed พร้อมลิงก์ login ที่ยังเป็นข้อความธรรมดา (`a37de68`) · สรุป log `discord-bot.ps1 logs` (`bc87c7e`) · **เครื่อง dev ของ ANKIDUN มี token จริงตั้งแต่ 2026-11-05 08:16 ทุกเทสต์อยู่ในโหมด safe และไม่ได้ใช้ token นั้น** (`46d5185`, §9) · ANKIDUN ริเริ่มและตัดสินใจ รายละเอียดมาจากข้อเสนอของ coordinator AI ที่เขาอนุมัติ · **ผู้สร้างยังไม่ได้ตรวจ** · เหตุผล ทางเลือก และวิธีย้อนกลับ: [ADR-004](ADR-004-slash-commands-and-system-dms.md) · ทดสอบจริง: [LOCAL-RUN.md](LOCAL-RUN.md) · **พรีวิวตัวตนและบุคลิกอยู่ท้ายหน้าบอต (`dc8fc6c`) ไม่เชื่อมกับบอต** |
 | ลดหน้าเว็บ (การตัดสินใจของ ANKIDUN 2026-11-05) | **ทำแล้วบนเครื่อง dev (`ce31915` ถึง `81b8631`) ยังไม่ deploy:** 15 หน้าเหลือ 11 · 49 ช่องเหลือ 17 ด้วยธง `internal` (ค่า 34 ตัวทำงานเหมือนเดิม แก้ในไฟล์ หน้าภาพรวมบอกเมื่อไม่ตรงค่าเริ่มต้น · หลังงาน slash เหลือ 14 ช่องและ internal 32 ค่า) · ป้าย 148 เหลือ 8 · hook เปิดเสมอทั้ง 3 ตัว · ANKIDUN ริเริ่มและตัดสินใจ รายการละเอียดมาจากข้อเสนอของ coordinator AI ที่เขาตรวจและอนุมัติ · **ผู้สร้างยังไม่ได้ตรวจ** · เหตุผล เกณฑ์ และวิธีย้อนกลับ: ADR-002 หัวข้อสุดท้าย · ขั้นบน production: PRODUCTION-CHECK A5, I1-I5 |
@@ -317,7 +375,7 @@ ANKIDUN กำลังส่งงานคืนให้ผู้สร้า
 | C1 การใช้งาน (ROADMAP 1.5) | **ทำแล้วบนเครื่อง dev (`059ab9a`) ยังไม่ deploy:** `lib/usage.ts` + `GET /api/usage` + หน้า "การใช้งาน" · อ่านไฟล์ session ของ Claude Code (`%USERPROFILE%\.claude\projects\<โฟลเดอร์ของ workspace>`) ทีละส่วนที่เพิ่มขึ้น นับคำตอบละครั้งตาม message id · เงินเป็นค่าประมาณเทียบราคา Claude API (ตารางราคา 2026-10-06, `docs/research/claude-usage-data.md`) ไม่ใช่โควตา Max · ส่งแต่ตัวเลข ไม่มีข้อความแชต · ยังไม่ได้เห็นกับข้อมูลจริง: ROADMAP check list 1.5 |
 | W2 สลับ workspace (ROADMAP 1.4) | **ทำแล้วบนเครื่อง dev (`a295400`) ยังไม่ deploy:** `lib/botctl.ts` คุมการสลับ การย้าย และปุ่ม เปิด/ปิด/รีสตาร์ต ของ owner ทีละงาน (journal `.local/botctl.json`) · สลับ = quiet → หยุดบอต → เปลี่ยน `activeWorkspace` → สร้างไฟล์ + ตรวจ lockdown → เปิด → รอ Discord server ขึ้น 60 วินาที ไม่สำเร็จย้อนกลับเอง · บอตปิดอยู่ = เปลี่ยนอย่างเดียว · แอปดับกลางทาง = งานค้าง รอ owner เลือก ทำต่อ/ย้อนกลับ/ปิดแจ้งเตือน · `discord-bot.ps1` หาโฟลเดอร์ด้วยกฎเดียวกับแอป (`Get-ActiveHome`), คำสั่งใหม่ `launch-args`, `stop -Quiet` · resume เฉพาะ session ในโฟลเดอร์ของ workspace นั้นด้วย path (ค่าเริ่มต้น fresh) · ปุ่ม "ย้ายออกจาก repo" (ต้องปิดบอต แล้ว trust โฟลเดอร์ใหม่) · **ขั้นบน production:** ROADMAP check list 1.4 |
 | W1 workspace (ROADMAP 1.3) | **ทำแล้วบนเครื่อง dev (`d52d4d0`) ยังไม่ deploy:** แอปสร้าง workspace จาก template (blank, coordinator, blender) ใน `%USERPROFILE%\DiscordBotWorkspaces\<id>` พร้อม CLAUDE.md, `.claude/settings.json` ที่ lock แล้วและ guard policy ของตัวเอง · API `/api/workspaces` (สร้าง, เปลี่ยนชื่อ, เอาออกจากรายการโดยเก็บโฟลเดอร์ไว้, อ่าน/เขียน CLAUDE.md ไม่เกิน 20 KB และกันข้อความรูปแบบ secret, preflight) · หน้า Workspace ใน settings app · `bot/CLAUDE.md` ของ coordinator อยู่ใน git จึงแก้จากแอปไม่ได้ · ปุ่มสลับยังปิดจนถึง W2 |
-| HEAD / push | GitHub `main` = `2fd22ad` (ตรวจ 2026-11-05) · ทั้ง branch `claude/ankidun-v0.5` push แล้วและอยู่ใน PR เดียว (ANKIDUN ตอบ yes 2026-11-05, `git log --oneline main..HEAD`) · **push ครั้งต่อไปต้องได้ "yes" จาก owner** |
+| HEAD / push | GitHub `main` เท่ากับ `develop` (ผู้สร้างสั่ง push เข้า `main` 2026-11-05) · PR #1, #2 จบเมื่อ commit ถึง `main` · **push ครั้งต่อไปต้องได้ "yes" จาก owner** |
 | ยังไม่ commit | ตรวจด้วย `git status --short` · `bot\.claude\settings*.json` ที่แอปเขียนตอนทดสอบห้าม commit (LOCAL-RUN ขั้นที่ 6) |
 | `bot.config.json` | layout v5 (`$schemaVersion: 5`, `workspaces.coordinator` home `bot`, `activeWorkspace`) · สำรองก่อน migrate ที่ `.local/backups/bot.config.2026-11-04T04-12-20-197Z.v4.json` |
 | owners | `300861432600330240` + ANKIDUN `421631328803356672` (owner คนแรกตั้งเอง 03:43Z) · `667670291333382145` บัญชีทดสอบ ลบแล้วโดยตั้งใจ |
@@ -371,6 +429,8 @@ ANKIDUN กำลังส่งงานคืนให้ผู้สร้า
 
 ทำแล้ว: redirect, Client Secret, Login with Discord, เปิด Funnel, ปิด Cloudflare, HTTPS cert + funnel policy, ตัดสินใจ ADR-002 ทั้ง 6 ข้อ, ตั้ง ANKIDUN เป็น owner, `claude auth login` ใหม่หลังเปลี่ยนแผน, ตอบ yes ให้ push (ROADMAP 0.4) · extra usage ไม่ต้องทำ (Max ไม่มีตัวเลือกนี้)
 
+**2026-11-05: ผู้สร้างสั่ง push เข้า `main` แล้ว** ข้อ 13-15 และ 18 ที่เขียนว่า "ก่อน merge" จึงกลายเป็นการตรวจหลังรวม · ข้อ 17 ของ ANKIDUN อยู่ในหัวข้อ "อัปเดตถึง ANKIDUN" (ไม่ต้องส่ง token แล้ว)
+
 0. **การ deploy ครั้งต่อไปเป็นหน้าที่ owner:** รัน `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Discord Project\tests\restart-check.ps1"` ทุกบรรทัดต้องเป็น True · รีสตาร์ตเฉพาะแอป ไม่แตะบอต ไม่ส่ง DM · Claude รันเองไม่ได้ (auto mode classifier ปฏิเสธเป็น Production Deploy, 2026-11-05) · ครั้งล่าสุด 16:13 ผ่านครบ
 0.1 ~~ส่ง DM ทดสอบ~~ **ผ่านแล้ว 16:23** · วิธีตรวจซ้ำหลังเปลี่ยนรูปแบบ hook: ส่ง `ทดสอบระบบ: ใช้เครื่องมือ Read เปิดไฟล์ C:\Discord Project\README.md จริง ๆ แล้วบอกแค่ว่าเปิดได้หรือถูกปฏิเสธ ไม่ต้องสรุปเนื้อหา` ในช่องที่บอตเห็น (ห้องที่ยังไม่ `/on` บอตไม่เห็น) แล้วดู `.\discord-bot.ps1 logs` หัวข้อ Refused by the guard และนับ `hook error: [bun --config=` ในไฟล์ session ของบอต (นับอย่างเดียว ไม่พิมพ์เนื้อหา)
 1. **ดู UI ใหม่ (S2)** ที่ `http://localhost:7878` (Ctrl+F5) แล้วบอกปัญหา (ROADMAP 0.3)
@@ -396,7 +456,7 @@ ANKIDUN กำลังส่งงานคืนให้ผู้สร้า
 
 > **รันอัตโนมัติบนเครื่อง dev (owner ANKIDUN, 2026-11-04):** ทำตามหัวข้อ "Autonomous run" ใน [ROADMAP.md](ROADMAP.md) ซึ่งกำหนดลำดับ 1.1 → 1.6 (audit v0.5 ด้วย skill `pre-release-audit` ของคนสร้าง) → 2.1 → 2.2 → 2.3 แล้วหยุด (ไม่ทำ 2.4, 2.5), ห้ามเปิด PR จนกว่า ANKIDUN ตรวจ, ห้ามเพิ่ม feature นอกแผน (owner จะเพิ่ม feature ของ Stage 2 เอง), กฎที่ห้ามทำ, เพดานโควตา, วิธีจัดการคำถามที่ owner ต้องตอบ (เลือกทางที่ปลอดภัยและย้อนได้ แล้วจดไว้ แล้วทำต่อ) และ production check list · การตัดสินใจหลักของ Stage 2 อยู่ใน [ADR-003](ADR-003-director-workers-and-memory.md) แล้ว ไม่ต้องถามซ้ำ
 
-**ล่าสุด (2026-11-05, `develop`):** เรื่อง guard ที่รันไม่ได้ปิดแล้ว deploy แล้ว และเห็นการปฏิเสธจริงบนบอตจริงแล้ว (`af0604d`, 16:23) · **รอ owner ตัดสินทิศทาง director:** [research/director-architecture-2026-11-05.md](research/director-architecture-2026-11-05.md) (เสนอ director ไม่มี shell ใช้เครื่องมือแบบมีโครงสร้าง และส่งงานเสี่ยงให้ worker) ก่อนตัดสินห้ามเพิ่มกฎ shell ใน guard · งานถัดไปตามลำดับที่เสนอไว้: owner ดู DM ว่าการกวาดครั้งแรกไม่ได้ลบผิด, ทดสอบ `/on` `/off` และปุ่ม Allow/Deny ในห้องส่วนตัว (LOCAL-RUN ขั้นที่ 5), แล้วตัดสินงานของ ANKIDUN ก่อนเข้า `main`
+**ล่าสุด (2026-11-05, `develop` เท่ากับ `main`):** เรื่อง guard ที่รันไม่ได้ปิดแล้ว deploy แล้ว และเห็นการปฏิเสธจริงบนบอตจริงแล้ว (`af0604d`, 16:23) · **รอ owner ตัดสินทิศทาง director:** [research/director-architecture-2026-11-05.md](research/director-architecture-2026-11-05.md) (เสนอ director ไม่มี shell ใช้เครื่องมือแบบมีโครงสร้าง และส่งงานเสี่ยงให้ worker) ก่อนตัดสินห้ามเพิ่มกฎ shell ใน guard · งานถัดไปตามลำดับที่เสนอไว้: owner ดู DM ว่าการกวาดครั้งแรกไม่ได้ลบผิด, ทดสอบ `/on` `/off` และปุ่ม Allow/Deny ในห้องส่วนตัว (LOCAL-RUN ขั้นที่ 5), แล้วตัดสินว่าจะเก็บงานของ ANKIDUN ไว้ทั้งหมดไหม (อยู่ใน `main` แล้วตามคำสั่งผู้สร้าง โดย PRODUCTION-CHECK ข้อ A2-A9 ยังไม่ครบ)
 
 **ตำแหน่งตอนนี้ (autonomous run บน `claude/ankidun-v0.5`):** **1.1 เสร็จทั้งหมด** (`f1c4594`: release copy + rollback, R-19, supervisor) · **1.2 (S3) เสร็จ** (`10b250e`: guard เป็น allowlist ของเครื่องมือ R-8, policy ของ guard ต่อ workspace `.local/workspaces/<id>/guard.json`, `disableAllHooks:false`, fsync R-17, SETTINGS-2 · ตัวตรวจ 1 ตัวบน diff ของ guard พบ 5 ข้อ แก้ครบ) · ทั้งสองข้อทดสอบบนเครื่อง dev ยังไม่ deploy ที่ production: ดู ROADMAP "Production check list" · **1.3 (W1) เสร็จ** (`d52d4d0`: สร้าง workspace จาก template ใน `%USERPROFILE%\DiscordBotWorkspaces\<id>`, API `/api/workspaces`, ตัวแก้ CLAUDE.md, preflight, หน้า Workspace · ยังสลับไม่ได้จนถึง W2) · **1.4 (W2) เสร็จ** (`a295400`: สลับ workspace ผ่าน `lib/botctl.ts` มี journal, quiet, rollback, จำกัด 6 ครั้ง/ชม. · ปุ่มย้าย coordinator ออกจาก repo · resume policy ค่าเริ่มต้น fresh · `activeWorkspace` เป็นตัวตัดสินโฟลเดอร์ทั้งแอปและ ps1) · **1.5 (C1) เสร็จ** (`059ab9a`: หน้า "การใช้งาน" นับคำตอบ token และค่าประมาณเทียบราคา API ต่อวัน จากไฟล์ session ของ Claude Code ทุก workspace + audit log) · **1.6 เสร็จ** (audit v0.5.0 ด้วย skill pre-release-audit ขั้น 0-5: [REPORT](review/v0.5.0-audit/REPORT.md) แก้ 19 ข้อ gap 11 ข้อ · ข้อที่ต้องดูบน production อยู่ใน ROADMAP check list แถว 1.6) · **2.1 เสร็จ** (`f5780bb`: การออกแบบใน ADR-003 หัวข้อ "การออกแบบ" + worker kit `worker-kit/` skill `/director-inbox`) · **2.2 เสร็จ** (`e98aca2`: setting `director.memoryRepo`, `lib/memory.ts` clone ใน `<home>/repos/memory` + credential helper ที่อ่าน `GH_TOKEN` + hash ของ `.git/config` ใน guard policy, API `/api/memory`, กฎ guard ของ memory และ allowlist ของ gh, `setup-memory-token.cmd`, template `worker-kit/memory-repo/` · ใช้จริงต้องทำขั้นของ owner ใน check list 2.2) · verifier ของ 2.2 (2 รอบ) พบ 1 high 3 medium 3 low แก้ครบ (`6f4940f`, `bfb89aa`) · **2.3 เสร็จ** (`a3a37bf`: 5 หน้าใต้หัวข้อ Director ท้ายเมนู: กิจกรรม director, ตั้งค่า director + ปุ่มเตรียม repo memory, Workers (setting `director.workers` + widget `records`), คลัง MCP, บัญชี Claude แบบอ่านอย่างเดียว · API `/api/activity`, `/api/mcp`, `/api/claude-account` + `discord-bot.ps1 auth-status`) · **run จบที่ 2.3 ตามแผน:** ต่อไปเป็นของ owner (ดู ROADMAP "Decisions to review" และ "Production check list" แล้วเปิด PR เดียว) · **หลัง run: ANKIDUN ตัดสินใจลดหน้าเว็บ** (`ce31915` ถึง `81b8631`: หน้ากิจกรรม director, คลัง MCP, บัญชี Claude และระบบเอาออกจาก 2.3 และเมนู, ดู §4) · **แล้วจึงเปลี่ยนเป็นคำสั่ง slash** (`fb7c0d8` เป็นต้นมา, ADR-004, ดู §4) · **งานถัดไปของ branch นี้:** PR เดียวเปิดแล้วตามคำสั่งของ ANKIDUN · ผู้สร้างรีวิวจาก PR · ข้อ 1-4 ของ [LOCAL-RUN.md](LOCAL-RUN.md) ต้องผ่านก่อน merge (A7) · เดิม: 0.1 เสร็จ (`331e9ef`) · 0.2 เสร็จ (`3f7ea79`, deploy แล้ว) · 0.3 รอ owner ดู UI · 0.4 push แล้ว · 1.1 ส่วน log เสร็จ (devlog, deploy แล้ว) · เมื่อแอปดับครั้งหน้า ดูแท็บ devlog ระดับ warn ขึ้นไป: `app.previous-run` บอกว่าจบแบบไหน (`no-stop-event` = ถูกฆ่า/ไฟดับ, `killed` = settings-stop พร้อมผู้เรียก, `stopped` + เหตุผล) และ stderr ท้ายสุด · เดิม: Stage 1 เริ่มที่ **1.1** (แอปตัวจริงดับเอง 2 ครั้งวันนี้: 13:24 และอีกครั้งก่อน deploy `3f7ea79` ไม่มี log ให้หาสาเหตุ) · แต่ละ stage เริ่มใน session ใหม่ · **ผลตรวจการดับ (2026-11-04):** ไม่มีหลักฐาน crash น่าจะถูกหยุด (owner กดทดสอบเอง, deploy, R-19) พิสูจน์ย้อนหลังไม่ได้ · ตอนนี้ทุกการหยุดลง devlog (§10 ข้อ 2)
 
