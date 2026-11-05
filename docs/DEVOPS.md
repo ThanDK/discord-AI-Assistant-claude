@@ -59,6 +59,34 @@
 | เครื่องมือบนคอม (git, claude, tailscale, cloudflared) | ถ้ามี advisory ใหม่ ให้ขึ้น `local.<tool>.min` และเขียนเหตุผลใน `why` แล้ว `scripts\check-toolchain.ps1` จะแจ้ง FAIL จนกว่าจะอัปเดต |
 | lock ของ Graphify | สร้างใหม่ใน venv (`pip freeze`), บันทึกแบบ **ไม่มี BOM** (แก้แล้ว 2026-11-04) และต่อไปควรมี `--hash` (audit R-62) |
 
+## เครื่องมือของ Claude Code (ตั้งตามวิธีทางการของแต่ละตัว, 2026-11-05)
+
+| เครื่องมือ | ตั้งไว้ที่ | ใช้ |
+|---|---|---|
+| ESLint + typescript-eslint | `eslint.config.mjs`, devDependency ที่ root | `bun run lint` และ hook หลังแก้ไฟล์ |
+| TypeScript | `tsconfig.json` | `bun run typecheck` |
+| knip | `knip.json` | `bun run knip` รายงานอย่างเดียว ตรวจทีละตัวก่อนลบ |
+| ccusage | devDependency | `bun run usage` · ดูสัดส่วนการใช้ด้วย `/usage` ก่อน |
+| PSScriptAnalyzer | `Install-Module` ต่อผู้ใช้ | hook หลังแก้ `.ps1` |
+| Graphify | hook ทางการ `graphify hook-guard` ใน `.claude/settings.json` | `graphify query`, `explain`, `path` · อัปเดตด้วย `graphify update .` |
+| typescript-lsp, context7 | plugin scope project ใน `.claude/settings.json` | tool `LSP` และ MCP ของ context7 |
+| gh | winget | `gh auth login` |
+| hook ของโปรเจกต์ | `.claude/hooks/project-hook.mjs` | สถานะจาก git, กันไฟล์ลับและ `CLAUDE.md` ที่ root, ตรวจไฟล์หลังแก้ |
+
+**ตั้งครั้งแรกต่อเครื่อง**
+
+```powershell
+python -m venv "$env:USERPROFILE\.venvs\graphify"; & "$env:USERPROFILE\.venvs\graphify\Scripts\pip.exe" install -r docs\graphify-requirements.lock.txt
+npm install -g typescript-language-server@6.0.2 typescript@6.0.3
+Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser
+```
+
+แล้วรัน `gh auth login` และยืนยันตัวตน context7 ผ่าน `/mcp` · `bun install` ที่ root กับ `settings-app` และการอัปเดตกราฟ hook ทำเองตอนเริ่ม session · hook หา `graphify` จาก PATH ก่อน แล้วค่อยดู venv นี้ ถ้าไม่พบก็ข้ามโดยไม่แจ้ง error · `hook-guard` เป็นของ Graphify ส่วน `project-hook.mjs` แค่หาตำแหน่งแล้วเรียกต่อ
+
+**บอตไม่โหลดชุดนี้:** `.claude/settings.json` ถูกอ่านจากโฟลเดอร์ที่เริ่ม session และบอตเริ่มที่ `bot/` · ห้ามใช้ plugin scope user เพราะบอตจะได้ด้วย และ guard ไม่บล็อก tool ที่ไม่มี argument แบบ path · ห้ามรัน `graphify claude install` เพราะมันเขียน `CLAUDE.md` ซึ่งบอตจะโหลดเป็นคำสั่ง จึงใส่เฉพาะส่วน hook เอง
+
+**เหตุผลที่ override `minimatch` เป็น 11.0.4:** GHSA-g3hv-75wg-m249 กระทบ 10.2.6 ที่ ESLint ดึงมา รุ่นแก้ทั้งหมดอายุยังไม่ถึง 14 วัน จึงเข้าข้อยกเว้น security fix · ESLint รันผ่านแล้ว · เอาออกได้เมื่อ ESLint ใช้รุ่นที่แก้แล้วเอง
+
 ## ข้อจำกัดที่รู้อยู่
 
 - **ชุดเทสต์ที่ต้องเปิดแอป** (staging/oauth/funnel/http/settings-api) ยังไม่อยู่ใน CI

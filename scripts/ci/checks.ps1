@@ -36,6 +36,8 @@ Step 'guard tests' { bun tests/guard-test.ts }
 
 Step 'settings unit tests' { bun test ./tests/settings/ }
 
+Step 'Claude Code project hook tests' { bun test ./tests/tools/ }
+
 # Every entry point the app or the bot runs, so a syntax or import error fails here and not at
 # the next restart. Found by pattern, not listed by hand.
 Step 'build every entry point' {
