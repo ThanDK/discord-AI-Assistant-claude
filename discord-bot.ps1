@@ -150,8 +150,8 @@ function Get-ActiveHome {
   [pscustomobject]@{ Id = $id; Dir = $full; Valid = $true }
 }
 # DISCORD_STATE_DIR only for a safe-mode test instance: a variable leaked into a normal shell
-# must never send `setup` (the token) or a real bot to a test copy.
-$StateDir   = $(if ($env:DISCORD_STATE_DIR -and $Safe) { $env:DISCORD_STATE_DIR } else { Join-Path $env:USERPROFILE '.claude\channels\discord' })
+# must never send `setup` (the token) or a real bot to a test copy. Safe mode never falls back to the real folder either: it holds the production token (lib/store.ts stateDirFor).
+$StateDir   = $(if (-not $Safe) { Join-Path $env:USERPROFILE '.claude\channels\discord' } elseif ($env:DISCORD_STATE_DIR) { $env:DISCORD_STATE_DIR } else { Join-Path $Root '.local\safe-state' })
 $EnvFile    = Join-Path $StateDir '.env'
 $AccessFile = Join-Path $StateDir 'access.json'
 $Api        = 'https://discord.com/api/v10'
@@ -319,6 +319,7 @@ function Test-CleanEnv {
   $spec = [IO.File]::ReadAllText((Join-Path $CodeRoot 'settings-app\lib\child-env.json')) | ConvertFrom-Json
   $fixed = @('Path', 'CLAUDE_CODE_USE_POWERSHELL_TOOL', 'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS', 'NoDefaultCurrentDirectoryInExePath')
   $allowed = @($spec.windows) + @($spec.tools) + $fixed + @('PROMPT')
+  if ($Safe) { $allowed += @($spec.app) } # Get-CleanEnv passes these on in safe mode
   # Case-sensitive: the child gets each name exactly as the allowlist spells it (Git Bash needs Path).
   $unexpected = @(@($names) + @($redirected) | Where-Object { $allowed -cnotcontains $_ } | Select-Object -Unique)
   $missing = @($fixed | Where-Object { ($names -cnotcontains $_) -or ($redirected -cnotcontains $_) })

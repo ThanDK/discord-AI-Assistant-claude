@@ -26,12 +26,18 @@ export const LOCAL_DIR = join(ROOT, '.local')
 export const SCRIPT = join(CODE_ROOT, 'discord-bot.ps1')
 export const HOOKS_DIR = hooksDir(RELEASE, APP_DIR)
 export const LOG_DIR = join(ROOT, 'logs')
-export const STATE_DIR = process.env.DISCORD_STATE_DIR ?? join(homedir(), '.claude', 'channels', 'discord')
+export const STATE_DIR = stateDirFor({ safe: SAFE, root: ROOT, own: process.env.DISCORD_STATE_DIR, home: homedir() })
 export const ACCESS_FILE = join(STATE_DIR, 'access.json')
 export const APPROVED_DIR = join(STATE_DIR, 'approved')
 export const ENV_FILE = join(STATE_DIR, '.env')
 export const INBOX_DIR = join(STATE_DIR, 'inbox')
 export const STARTUP_SHORTCUT = join(process.env.APPDATA ?? '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Discord Coordinator.lnk')
+
+// Safe mode never falls back to the plugin's real folder: it holds the production token, and
+// lib/discord.ts lets a safe-mode read through when it finds a token.
+export function stateDirFor(o: { safe: boolean; root: string; own?: string; home: string }): string {
+  return o.own || (o.safe ? join(o.root, '.local', 'safe-state') : join(o.home, '.claude', 'channels', 'discord'))
+}
 
 export type Release = { commit: string; dataRoot: string }
 // The commit a release copy was made from and the data folder it serves (bot.config.json, .local,
