@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOCAL_DIR, quietActive, readConfig } from '../lib/store'
 import { sendDM } from '../lib/discord'
-import { TEXT, noticeAllowed } from '../lib/notices'
+import { noticeAllowed, offlineCard, onlineFallbackCard } from '../lib/notices'
 
 const mode = process.argv[2] === 'offline' ? 'offline' : 'online'
 const config = readConfig()
@@ -33,9 +33,9 @@ try {
   if ((e as Error).name === 'TimeoutError') process.exit(0)
 }
 
-// Fallback only when the settings app isn't reachable at all. Plain notice, no link.
-const text = mode === 'online' ? TEXT.onlinePlain : TEXT.offline
+// Fallback only when the settings app isn't reachable at all. No link in it.
+const message = mode === 'online' ? onlineFallbackCard(Date.now()) : offlineCard(Date.now())
 for (const id of config.owners) {
-  await sendDM(id, text).catch(e => process.stderr.write(`notify ${id}: ${(e as Error).message}\n`))
+  await sendDM(id, message).catch(e => process.stderr.write(`notify ${id}: ${(e as Error).message}\n`))
 }
 process.exit(0)

@@ -3,11 +3,12 @@
 // minutes the latest messages of each DM are read and judged, so the plugin's own messages are
 // covered and a restart loses nothing.
 //
-// A message goes only when ALL of these hold: the bot wrote it, it has no buttons, no attachment and
-// no embed, its whole text is one of the fixed forms below, and it is due. An AI's reply and the
-// plugin's Allow/Deny prompts (those have buttons) never match. If the plugin changes its wording the
-// form stops matching and nothing is deleted.
-import { HOW, TEXT } from './notices'
+// A message goes only when ALL of these hold: the bot wrote it, it has no buttons and no attachment, it
+// is one of the forms below, and it is due. A form is either a card of ours (one embed with our exact
+// footer and our exact line of text) or a whole text that matches, with no embed at all. An AI's reply
+// and the plugin's Allow/Deny prompts (those have buttons) never match. If the plugin changes its
+// wording the form stops matching and nothing is deleted.
+import { FOOTER, HOW, NOTICE, TEXT } from './notices'
 import { SAFE, readAccess, readConfig } from './store'
 import { botToken, botUser, discord, DiscordError } from './discord'
 import { devlog } from './devlog'
@@ -53,6 +54,17 @@ const OLD: { kind: DmKind; re: RegExp }[] = [
   { kind: 'url', re: /^🌐 แอปตั้งค่ามีที่อยู่ใหม่: <https?:\/\/[^\s<>]{1,400}>\n🔐 เข้าสู่ระบบ: <?https?:\/\/[^\s<>]{1,400}>?\nลิงก์ใช้ได้ครั้งเดียว ภายใน \d{1,4} นาที \(ที่อยู่เดิมใช้ไม่ได้แล้ว\)$/ },
 ]
 
+// Which card of ours this message is, or null. Only an embed made by a bot is type "rich", and our line
+// of text holds no URL, so a preview of a link in an AI's reply cannot pass for one. The card that says
+// "คุณเป็น owner แล้ว" is deliberately not here: it stays, like its plain form.
+export function judgeCard(m: any): Judged | null {
+  if (m?.embeds?.length !== 1 || m.embeds[0]?.type !== 'rich') return null
+  for (const kind of ['online', 'offline', 'url'] as const) {
+    if (m.embeds[0].footer?.text === FOOTER[kind] && m.content === NOTICE[kind].content) return { kind }
+  }
+  return null
+}
+
 // Which system message this text is, or null. "คุณเป็น owner แล้ว" is deliberately not here: it stays.
 export function judge(content: unknown): Judged | null {
   if (typeof content !== 'string') return null
@@ -74,8 +86,8 @@ export function pickDeletions(msgs: any[], botId: string, now: number): { ids: s
   const newest = new Map<DmKind, string>()
   const judged: { id: string; j: Judged }[] = []
   for (const m of msgs) {
-    if (m?.author?.id !== botId || m.components?.length || m.attachments?.length || m.embeds?.length) continue
-    const j = judge(m.content)
+    if (m?.author?.id !== botId || m.components?.length || m.attachments?.length) continue
+    const j = m.embeds?.length ? judgeCard(m) : judge(m.content)
     if (!j) continue
     judged.push({ id: m.id, j })
     if (!j.old && (j.kind === 'online' || j.kind === 'offline' || j.kind === 'url')) {

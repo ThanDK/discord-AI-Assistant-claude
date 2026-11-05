@@ -20,6 +20,7 @@ import {
   type Access, type GroupPolicy, type RoomAccess,
 } from './store'
 import { postToChannel } from './discord'
+import { card } from './notices'
 import { adminLog } from './logs'
 import { devlog } from './devlog'
 
@@ -179,6 +180,8 @@ export function suspendRooms(): number {
 }
 
 export const ROOM_EXPIRED = '⏱️ หมดเวลาแล้ว บอตปิดในห้องนี้ · ผู้ที่มีสิทธิ์สั่ง /on เพื่อเปิดอีกครั้ง'
+export const roomExpiredCard = (now: number) =>
+  card({ content: ROOM_EXPIRED, title: '⏱️ หมดเวลาแล้ว บอตปิดในห้องนี้', description: 'ผู้ที่มีสิทธิ์สั่ง /on เพื่อเปิดอีกครั้ง', color: 'off', footer: 'room', now })
 
 // Ends what ran out of time and puts access.json back in line. Independent of the gateway: a room
 // closes on time when the connection for commands is down, and when Discord is unreachable.
@@ -200,7 +203,7 @@ export async function roomsTick(now = Date.now()): Promise<void> {
   for (const id of expired) {
     adminLog('system', 'ห้องหมดเวลาแล้วปิดเอง', id)
     devlog.info('rooms.state', { result: 'expired', channel: id })
-    await postToChannel(id, ROOM_EXPIRED).catch(e => devlog.warn('rooms.notice', { result: 'not posted', error: (e as Error).message }))
+    await postToChannel(id, roomExpiredCard(now)).catch(e => devlog.warn('rooms.notice', { result: 'not posted', error: (e as Error).message }))
   }
 }
 

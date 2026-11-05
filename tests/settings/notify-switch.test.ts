@@ -47,8 +47,9 @@ describe('every path that sends asks it', () => {
     expect(fn.indexOf('noticeAllowed(kind, cfg.notify)')).toBeLessThan(fn.indexOf('sendDM('))
     const sends = [...src.matchAll(/\bsendDM\(([^,]+),\s*([^)\n]+)/g)].map(m => m[2])
     expect(sends.length).toBe(2)
-    expect(sends.some(s => s.startsWith('text'))).toBe(true)
+    expect(sends.some(s => s.startsWith('message'))).toBe(true)
     expect(sends.some(s => s.startsWith('loginLinkText'))).toBe(true)
+    expect(fn).toContain('noticeCard(')
   })
 
   test('server.ts: a new tunnel address asks too, and answers "done" so it is not retried', () => {

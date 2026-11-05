@@ -26,14 +26,14 @@ import { cutoffText } from './lib/settings/cutoff'
 import { broadRules } from './lib/rules'
 import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from './lib/settings/service'
 import { ROOMS_FILE, closeRoom, drainingRooms, openRooms, removeFromRooms, removeRoom, saveRoomAccess, startRooms, suspendRooms } from './lib/rooms'
-import { OFF_TEXT, slashStatus, startSlash } from './lib/slash'
+import { offCard, slashStatus, startSlash } from './lib/slash'
 import * as auth from './lib/auth'
 import { botUser, guildChannels, postToChannel, sendDM, userInfo, usersInfo } from './lib/discord'
 import { disableTunnel, enableTunnel, publicHost, publicOrigin, rotateTunnel, tunnelState } from './lib/tunnel'
 import { runScript } from './lib/script'
 import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
 import { adminLog, pruneAuditPerSettings, readAdminLog, readAuditLog } from './lib/logs'
-import { loginFrom, loginLinkText, noticeAllowed, noticeText, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
+import { loginFrom, loginLinkText, noticeAllowed, noticeCard, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
 import { startDmSweep } from './lib/system-dm'
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { routePath } from 'hono/route'
@@ -186,10 +186,10 @@ async function notifyOwners(kind: NoticeKind, only?: string, door?: Door): Promi
   if (!noticeAllowed(kind, cfg.notify)) return 0
   // A bot stuck in a restart loop must not DM owners on every start.
   if ((kind === 'online' || kind === 'offline') && !only && !auth.allow(`notify-${kind}`, limits().notifyPerHour, 3600_000)) return 0
-  const text = noticeText(kind, cfg, kind === 'offline' ? null : door !== undefined ? door : await publicDoor())
+  const message = noticeCard(kind, cfg, kind === 'offline' ? null : door !== undefined ? door : await publicDoor(), Date.now())
   let sent = 0
   for (const id of only ? [only] : cfg.owners) {
-    try { await sendDM(id, text); sent++ } catch (e) { console.error(`notify ${kind} -> ${id}: ${(e as Error).message}`) }
+    try { await sendDM(id, message); sent++ } catch (e) { console.error(`notify ${kind} -> ${id}: ${(e as Error).message}`) }
   }
   return sent
 }
@@ -925,7 +925,7 @@ api('DELETE', 'channels/:id', ({ id, log }) => { deleteChannel(id); log('เอ�
 api('DELETE', 'channels/:id/open', async ({ id, log }) => {
   if (!closeRoom(snowflake(id, 'Channel ID'), 'page')) throw new HttpError(404, 'ห้องนี้ปิดอยู่แล้ว')
   log('ปิดบอตในห้อง (จากแอป)', id)
-  const posted = await postToChannel(id, OFF_TEXT).then(() => !SAFE, () => false)
+  const posted = await postToChannel(id, offCard(Date.now())).then(() => !SAFE, () => false)
   return json({ ok: true, posted })
 })
 api('PUT', 'delivery', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.delivery); await saveLegacy(ctx, deliveryChanges(body), confirmOf(body)); log('แก้การส่งข้อความ'); return json({ ok: true }) })

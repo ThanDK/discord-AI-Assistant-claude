@@ -4,10 +4,11 @@ import './setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { ACCESS, LOCAL, ROOT, seed } from './setup'
-import { closeRoom, drainingRooms, loadRooms, openRoom, openRooms } from '../../settings-app/lib/rooms'
-import { CLEAR_LOOK, COMMANDS, clearMessages, clearSummary, decide, registerCommands, removeCommands, runInteraction, type SlashDeps, type View } from '../../settings-app/lib/slash'
+import { ACCESS, LOCAL, ROOT, seed, withinDiscordLimits } from './setup'
+import { closeRoom, drainingRooms, loadRooms, openRoom, openRooms, roomExpiredCard } from '../../settings-app/lib/rooms'
+import { CLEAR_LOOK, COMMANDS, clearMessages, clearSummary, decide, offCard, registerCommands, removeCommands, runInteraction, type SlashDeps, type View } from '../../settings-app/lib/slash'
 import { DiscordError } from '../../settings-app/lib/discord'
+import { COLOR, FOOTER } from '../../settings-app/lib/notices'
 
 const OWNER = '100000000000000001'
 const DEV = '100000000000000002'
@@ -415,6 +416,41 @@ describe('running a command', () => {
     const { f, deps } = env({ fail: (p, init) => ((init?.method ?? 'GET') === 'GET' ? new DiscordError(403, 'Discord ตอบกลับ 403: Missing Access') : null) })
     await runInteraction(command('clear'), deps)
     expect(f.calls.at(-1)!.body.content).toContain('ไม่สำเร็จ')
+  })
+
+  test('every answer is a card in the one format, with a line of text and no URL', async () => {
+    const cards: any[] = []
+    const take = (body: any) => cards.push(body)
+    const on = env()
+    await runInteraction(command('on', DEV, {}, [{ name: 'minutes', value: 30 }]), on.deps)
+    take(on.f.calls[0].body.data)
+    const off = env()
+    await runInteraction(command('off', DEV), off.deps)
+    take(off.f.calls[0].body.data)
+    const refused = env()
+    await runInteraction(command('on', OTHER), refused.deps)
+    take(refused.f.calls[0].body.data)
+    const botOff = env({ running: false })
+    await runInteraction(command('on'), botOff.deps)
+    take(botOff.f.calls[0].body.data)
+    const clear = env({ messages: [msg(BOT)] })
+    await runInteraction({ ...command('clear', DEV), app_permissions: MANAGE }, clear.deps)
+    take(clear.f.calls.at(-1)!.body)
+    const clearFail = env({ fail: (_p, init) => ((init?.method ?? 'GET') === 'GET' ? new DiscordError(403, 'Discord ตอบกลับ 403: Missing Access') : null) })
+    await runInteraction(command('clear'), clearFail.deps)
+    take(clearFail.f.calls.at(-1)!.body)
+    cards.push(offCard(NOW), roomExpiredCard(NOW))
+    expect(cards.length).toBe(8)
+    for (const c of cards) {
+      expect(c.embeds.length).toBe(1)
+      expect(Object.values(COLOR)).toContain(c.embeds[0].color)
+      expect(Object.values(FOOTER)).toContain(c.embeds[0].footer.text)
+      expect(c.embeds[0].timestamp).toBe(new Date(NOW).toISOString())
+      expect(c.content.length).toBeGreaterThan(0)
+      expect(c.content).not.toMatch(/https?:/)
+      expect(c.allowed_mentions).toEqual({ parse: [] })
+      withinDiscordLimits(c)
+    }
   })
 
   test('the plugin\'s buttons: this app makes no call at all', async () => {

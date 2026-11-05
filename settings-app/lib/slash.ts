@@ -12,6 +12,7 @@ import { HttpError, LOCAL_DIR, SAFE, SNOWFLAKE, discordClientId, readAccess, rea
 import { DiscordError, botToken, botUser, discord } from './discord'
 import { MAX_MINUTES, canControl, closeRoom, openRoom, openRooms } from './rooms'
 import { createGateway, LIMITS, type GatewayStatus } from './gateway'
+import { card, type CardMessage } from './notices'
 import { adminLog } from './logs'
 import { devlog } from './devlog'
 import { settings } from './settings/service'
@@ -160,6 +161,18 @@ export const onText = (until: number, everyone: boolean) =>
   `🟢 บอตเปิดในห้องนี้ถึง ${stamp(until, 't')} (${stamp(until, 'R')}) · บอตอ่านทุกข้อความของ${everyone ? 'ทุกคนในห้อง' : 'คนที่ได้รับอนุญาต'} · สั่ง /off เพื่อปิดก่อนเวลา`
 export const OFF_TEXT = '🔴 บอตปิดในห้องนี้แล้ว · ผู้ที่มีสิทธิ์สั่ง /on เพื่อเปิดอีกครั้ง'
 
+const onCard = (until: number, everyone: boolean, now: number) => card({
+  content: onText(until, everyone), title: '🟢 บอตเปิดในห้องนี้', color: 'good', footer: 'room', now,
+  description: `บอตอ่านทุกข้อความของ${everyone ? 'ทุกคนในห้อง' : 'คนที่ได้รับอนุญาต'}`,
+  fields: [{ name: 'ปิดเองเมื่อ', value: `${stamp(until, 't')} (${stamp(until, 'R')})` }, { name: 'ปิดก่อนเวลา', value: 'ผู้ที่มีสิทธิ์สั่ง /off' }],
+})
+export const offCard = (now: number) =>
+  card({ content: OFF_TEXT, title: '🔴 บอตปิดในห้องนี้แล้ว', description: 'ผู้ที่มีสิทธิ์สั่ง /on เพื่อเปิดอีกครั้ง', color: 'off', footer: 'room', now })
+const refuseCard = (text: string, now: number) =>
+  card({ content: `⛔ ${text}`, title: '⛔ ทำตามคำสั่งไม่ได้', description: text, color: 'warn', footer: 'command', now })
+const clearCard = (text: string, failed: boolean, now: number) =>
+  card({ content: `${failed ? '⚠️' : '🧹'} ${text}`, title: failed ? '⚠️ ลบข้อความไม่สำเร็จ' : '🧹 ลบข้อความ', description: text.replaceAll(' · ', '\n'), color: failed ? 'warn' : 'info', footer: 'command', now })
+
 export type SlashDeps = {
   rest: Rest
   // true or false when known, null when the check did not answer in time: then no room opens.
@@ -169,11 +182,10 @@ export type SlashDeps = {
 }
 
 const EPHEMERAL = 64
-const noMentions = { parse: [] as string[] }
-const answer = (i: any, rest: Rest, content: string, ephemeral: boolean) =>
+const answer = (i: any, rest: Rest, message: CardMessage, ephemeral: boolean) =>
   rest(`/interactions/${i.id}/${encodeURIComponent(i.token)}/callback`, {
     method: 'POST',
-    body: JSON.stringify({ type: 4, data: { content, allowed_mentions: noMentions, ...(ephemeral ? { flags: EPHEMERAL } : {}) } }),
+    body: JSON.stringify({ type: 4, data: { ...message, ...(ephemeral ? { flags: EPHEMERAL } : {}) } }),
   })
 
 function view(): View {
@@ -190,7 +202,7 @@ export async function runInteraction(i: any, d: SlashDeps): Promise<void> {
   const where = String(i.channel?.id ?? i.channel_id ?? '-')
   if (decision.kind === 'refuse') {
     adminLog(decision.user, `คำสั่ง /${decision.name} ถูกปฏิเสธ`, `${where} · ${decision.text}`)
-    await answer(i, d.rest, decision.text, true)
+    await answer(i, d.rest, refuseCard(decision.text, now), true)
     return
   }
   if (decision.kind === 'on') {
@@ -198,14 +210,14 @@ export async function runInteraction(i: any, d: SlashDeps): Promise<void> {
     if (running !== true) {
       const text = running === false ? 'บอตปิดอยู่ จึงยังไม่เปิดห้องนี้ · เปิดบอตที่แอปตั้งค่าก่อน แล้วสั่ง /on อีกครั้ง' : 'ตรวจสถานะบอตไม่ทัน จึงยังไม่เปิดห้องนี้ · ลองสั่งอีกครั้ง'
       adminLog(decision.user, 'คำสั่ง /on ถูกปฏิเสธ', `${decision.room} · ${text}`)
-      await answer(i, d.rest, text, true)
+      await answer(i, d.rest, refuseCard(text, now), true)
       return
     }
     const until = openRoom(decision.room, decision.minutes, decision.user, now)
     adminLog(decision.user, 'เปิดบอตในห้อง (/on)', `${decision.room} · ${decision.minutes} นาที`)
     const everyone = !view().rooms[decision.room]?.allowFrom.length
     try {
-      await answer(i, d.rest, onText(until, everyone), false)
+      await answer(i, d.rest, onCard(until, everyone, now), false)
     } catch (e) {
       // People in the room must know the bot is reading: no announcement, no open room.
       closeRoom(decision.room, 'not announced', now)
@@ -217,25 +229,25 @@ export async function runInteraction(i: any, d: SlashDeps): Promise<void> {
   if (decision.kind === 'off') {
     closeRoom(decision.room, '/off', now)
     adminLog(decision.user, 'ปิดบอตในห้อง (/off)', decision.room)
-    await answer(i, d.rest, OFF_TEXT, false)
+    await answer(i, d.rest, offCard(now), false)
     return
   }
   // Deferred: a clear can take longer than the 3 seconds an answer has.
   await d.rest(`/interactions/${i.id}/${encodeURIComponent(i.token)}/callback`, { method: 'POST', body: JSON.stringify({ type: 5, data: { flags: EPHEMERAL } }) })
-  let text: string
+  let message: CardMessage
   let detail: string
   try {
     const botId = await d.botId()
     if (!botId) throw new HttpError(502, 'อ่านข้อมูลของบอตไม่ได้')
     const r = await clearMessages({ channel: decision.channel, all: decision.all, dm: decision.dm, botId, appPermissions: i.app_permissions, now }, d.rest)
-    text = clearSummary(r, decision)
+    message = clearCard(clearSummary(r, decision), false, now)
     detail = `${decision.channel} · ลบ ${r.deleted} · ลบไม่ได้ ${r.failed} · ข้าม pin ${r.pinned}`
   } catch (e) {
-    text = `ลบข้อความไม่สำเร็จ: ${(e as Error).message}`
+    message = clearCard(`ลบข้อความไม่สำเร็จ: ${(e as Error).message}`, true, now)
     detail = `${decision.channel} · ไม่สำเร็จ`
   }
   adminLog(decision.user, decision.all ? 'ลบข้อความทุกคน (/clear all)' : 'ลบข้อความของบอต (/clear)', detail)
-  await d.rest(`/webhooks/${i.application_id}/${encodeURIComponent(i.token)}/messages/@original`, { method: 'PATCH', body: JSON.stringify({ content: text, allowed_mentions: noMentions }) })
+  await d.rest(`/webhooks/${i.application_id}/${encodeURIComponent(i.token)}/messages/@original`, { method: 'PATCH', body: JSON.stringify(message) })
 }
 
 // ---------- registering the commands ----------

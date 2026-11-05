@@ -1,6 +1,7 @@
 // Import this first in every settings test: lib/store.ts reads these paths when it is first
 // imported, so they must point at a throwaway folder before any app module loads. Never the
 // real bot.config.json, .local or the plugin's state folder.
+import { expect } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,6 +28,25 @@ export function seed(files: { config?: unknown; access?: unknown; roles?: unknow
   put(CONFIG, files.config)
   put(ACCESS, files.access)
   put(ROLES, files.roles)
+}
+
+// The limits in Discord's documentation (message resource, embed limits): over them the send fails.
+export function withinDiscordLimits(m: { content: string; embeds: { title: string; description?: string; fields?: { name: string; value: string }[]; footer: { text: string } }[] }): void {
+  const e = m.embeds[0]
+  expect(m.content.length).toBeGreaterThan(0)
+  expect(m.content.length).toBeLessThanOrEqual(2000)
+  expect(e.title.length).toBeLessThanOrEqual(256)
+  expect((e.description ?? '').length).toBeLessThanOrEqual(4096)
+  expect((e.fields ?? []).length).toBeLessThanOrEqual(25)
+  for (const f of e.fields ?? []) {
+    expect(f.name.length).toBeGreaterThan(0)
+    expect(f.name.length).toBeLessThanOrEqual(256)
+    expect(f.value.length).toBeGreaterThan(0)
+    expect(f.value.length).toBeLessThanOrEqual(1024)
+  }
+  expect(e.footer.text.length).toBeLessThanOrEqual(2048)
+  const total = e.title.length + (e.description ?? '').length + e.footer.text.length + (e.fields ?? []).reduce((n, f) => n + f.name.length + f.value.length, 0)
+  expect(total).toBeLessThanOrEqual(6000)
 }
 
 process.on('exit', () => rmSync(TMP, { recursive: true, force: true }))

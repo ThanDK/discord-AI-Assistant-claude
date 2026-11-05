@@ -1,10 +1,10 @@
 // Cleaning up system DMs (lib/system-dm.ts, the second layer in docs/ADR-004). A message goes only
-// when the bot wrote it, it has no buttons, its whole text is a fixed form, and it is due. Discord is
-// a fake here. The forms come from the same templates the app sends with (lib/notices.ts).
+// when the bot wrote it, it has no buttons, it is a fixed form, and it is due. Discord is a fake here.
+// The forms come from the same templates the app sends with (lib/notices.ts).
 import './setup'
 import { describe, expect, test } from 'bun:test'
-import { HOW, TEXT, loginFrom, loginLinkText, noticeText, type Door } from '../../settings-app/lib/notices'
-import { SWEEP_LOOK, cleanDm, judge, pickDeletions, sweepDm } from '../../settings-app/lib/system-dm'
+import { FOOTER, HOW, TEXT, loginFrom, loginLinkText, noticeCard, offlineCard, onlineFallbackCard, type CardMessage, type Door, type NoticeKind } from '../../settings-app/lib/notices'
+import { SWEEP_LOOK, cleanDm, judge, judgeCard, pickDeletions, sweepDm } from '../../settings-app/lib/system-dm'
 import { DiscordError } from '../../settings-app/lib/discord'
 
 const bot = { model: 'sonnet', effort: 'medium', permissionMode: 'manual' }
@@ -13,6 +13,18 @@ const BOT = '100000000000000020'
 const USER = '100000000000000001'
 const NOW = 1_800_000_000_000
 const HOUR = 3600_000
+
+// The plain forms DMs still hold from before the cards, built from the templates the sweep reads.
+const fill = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (_, k) => v[k])
+function noticeText(kind: NoticeKind, b: typeof bot, door: Door): string {
+  const app = door ? fill(TEXT.appAnywhere, { url: door.url, how: HOW[door.via] }) : TEXT.appLocal
+  return {
+    online: fill(TEXT.online, { model: b.model, effort: b.effort, mode: b.permissionMode, app }),
+    offline: TEXT.offline,
+    paired: `👑 คุณเป็น owner ของบอตนี้แล้ว\n${app}`,
+    url: fill(TEXT.url, { app }),
+  }[kind]
+}
 
 describe('which texts are system messages', () => {
   test('everything the app sends on its own is recognised, from the same templates', () => {
@@ -125,6 +137,91 @@ describe('what may go now', () => {
   test('with the switches off nothing new arrives, and a sweep has nothing to do', () => {
     expect(ids([])).toEqual([])
     expect(ids([say('คำตอบของ AI')])).toEqual([])
+  })
+})
+
+// A card as Discord gives it back: the embed gains type "rich".
+const asRead = (m: CardMessage, o: { ago?: number; author?: string; components?: unknown[]; attachments?: unknown[] } = {}) =>
+  say(m.content, { ...o, embeds: [{ ...m.embeds[0], type: 'rich' }] })
+
+describe('cards: known by their footer', () => {
+  const ids = (msgs: any[]) => pickDeletions(msgs, BOT, NOW).ids.sort()
+  const online = (ago = 0) => asRead(noticeCard('online', bot, doors[0], NOW), { ago })
+  const offline = (ago = 0) => asRead(offlineCard(NOW), { ago })
+  const url = (ago = 0) => asRead(noticeCard('url', bot, doors[1], NOW), { ago })
+
+  test('everything the app sends on its own is recognised, whatever is in the card', () => {
+    for (const door of doors) {
+      expect(judgeCard(asRead(noticeCard('online', bot, door, NOW)))).toEqual({ kind: 'online' })
+      expect(judgeCard(asRead(noticeCard('url', bot, door, NOW)))).toEqual({ kind: 'url' })
+    }
+    expect(judgeCard(asRead(onlineFallbackCard(NOW)))).toEqual({ kind: 'online' })
+    expect(judgeCard(asRead(offlineCard(NOW)))).toEqual({ kind: 'offline' })
+  })
+
+  test('online, offline and address keep the newest of each kind', () => {
+    const older = [online(3 * HOUR), offline(3 * HOUR), url(3 * HOUR)]
+    const newest = [online(HOUR), offline(HOUR), url(HOUR)]
+    const r = pickDeletions([...newest, ...older], BOT, NOW)
+    expect(r.ids.sort()).toEqual(older.map(m => m.id).sort())
+    expect(r.byKind).toEqual({ online: 1, offline: 1, url: 1, login: 0, pairing: 0 })
+  })
+
+  test('one of a kind stays, however old', () => {
+    expect(ids([online(900 * HOUR)])).toEqual([])
+  })
+
+  test('a card and an older plain form are one kind: the newest of them stays', () => {
+    const plain = say(noticeText('online', bot, null), { ago: 2 * HOUR })
+    const newer = online(HOUR)
+    expect(ids([plain, newer])).toEqual([plain.id])
+    const oldCard = online(3 * HOUR)
+    const newerPlain = say(noticeText('online', bot, null), { ago: HOUR })
+    expect(ids([oldCard, newerPlain])).toEqual([oldCard.id])
+  })
+
+  test('"you are an owner now" is never touched, as a card either', () => {
+    const paired = () => asRead(noticeCard('paired', bot, doors[0], NOW), { ago: 900 * HOUR })
+    expect(judgeCard(paired())).toBeNull()
+    expect(ids([paired(), paired()])).toEqual([])
+  })
+
+  test('a card with buttons or an attachment is not ours to touch', () => {
+    const buttons = [{ type: 1, components: [{ type: 2, custom_id: 'perm:allow:abcde' }] }]
+    expect(ids([asRead(offlineCard(NOW), { ago: 5 * HOUR, components: buttons }), offline()])).toEqual([])
+    expect(ids([asRead(offlineCard(NOW), { ago: 5 * HOUR, attachments: [{ id: '1' }] }), offline()])).toEqual([])
+  })
+
+  test('someone else\'s card is never touched, even exactly the same', () => {
+    expect(ids([asRead(offlineCard(NOW), { ago: 5 * HOUR, author: USER }), asRead(offlineCard(NOW), { author: USER })])).toEqual([])
+  })
+
+  test('near misses stay: the footer, the line of text, the embed type, a second embed', () => {
+    const base = asRead(offlineCard(NOW), { ago: 5 * HOUR })
+    const e = base.embeds[0] as any
+    const misses = [
+      { ...base, embeds: [{ ...e, footer: { text: `${FOOTER.offline} ` } }] },
+      { ...base, embeds: [{ ...e, footer: { text: FOOTER.command } }] },
+      { ...base, embeds: [{ ...e, footer: undefined }] },
+      { ...base, embeds: [{ ...e, type: 'link' }] },
+      { ...base, embeds: [{ ...e, type: 'article' }] },
+      { ...base, embeds: [e, e] },
+      { ...base, content: `${base.content} ครับ` },
+      { ...base, content: '' },
+      { ...base, content: undefined },
+    ]
+    for (const m of misses) expect(ids([m, offline()])).toEqual([])
+  })
+
+  test('an AI\'s reply is never touched, with a link preview, or with the same words as a notice around a link', () => {
+    const preview = [{ type: 'link', url: 'https://example.com/', title: 'x', footer: { text: FOOTER.offline } }]
+    expect(ids([say('ลองดูลิงก์นี้ https://example.com/', { ago: 900 * HOUR, embeds: preview })])).toEqual([])
+    expect(ids([say(`${offlineCard(NOW).content} https://example.com/`, { ago: 900 * HOUR, embeds: [{ ...preview[0], type: 'rich' }] }), offline()])).toEqual([])
+  })
+
+  test('a card about a room or a command is not a notice, even in a DM', () => {
+    const other = { ...offline(5 * HOUR), embeds: [{ type: 'rich', footer: { text: FOOTER.room } }] }
+    expect(ids([other, offline()])).toEqual([])
   })
 })
 
