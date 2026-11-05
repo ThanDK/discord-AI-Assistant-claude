@@ -9,11 +9,11 @@ const limit = (max: number, title: string, description: string) => z.int().min(1
 
 export const Security = z.object({
   sessionTtlDays: z.int().min(1).max(7).default(7).meta(m({
-    title: 'อายุ session สูงสุด', description: 'หลัง login นานเท่านี้ต้อง login ใหม่ แม้ใช้งานอยู่ (ลดลงแล้วมีผลกับ session เดิมด้วย)',
+    title: 'อายุ session สูงสุด', description: 'หลัง login นานเท่านี้ต้อง login ใหม่ แม้ใช้งานอยู่ (ลดลงแล้วมีผลกับการเข้าสู่ระบบเดิมด้วย)',
     scope: 'app', restart: 'live', risk: 'medium', store: 'config', unit: 'วัน', tightenOnly: true, internal: true, since: '0.5.0',
   })),
   idleTtlHours: z.int().min(1).max(72).default(72).meta(m({
-    title: 'ออกจากระบบเมื่อไม่ได้ใช้', description: 'session ที่ไม่มีการใช้งานนานเท่านี้หมดอายุ',
+    title: 'ออกจากระบบเมื่อไม่ได้ใช้', description: 'การเข้าสู่ระบบที่ไม่มีการใช้งานนานเท่านี้หมดอายุ',
     scope: 'app', restart: 'live', risk: 'medium', store: 'config', unit: 'ชั่วโมง', tightenOnly: true, internal: true, since: '0.5.0',
   })),
   loginLinkMinutes: z.int().min(5).max(15).default(15).meta(m({

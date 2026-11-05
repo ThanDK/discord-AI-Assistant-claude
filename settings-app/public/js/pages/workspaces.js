@@ -26,7 +26,7 @@ export function render() {
   return html`<div class="card"><div class="card-head"><h2>Workspace</h2></div>
     <div class="card-body"><div id="ws-op"></div><div id="ws-body">${loading()}</div></div></div>
   <div class="card"><div class="card-head"><h2>สร้าง workspace ใหม่</h2></div><div class="card-body">
-    <p class="hint card-lead">แอปสร้างโฟลเดอร์ใหม่เอง (ไม่มีการพิมพ์ path) พร้อม CLAUDE.md, settings.json ที่ล็อกครบ และ guard ของ workspace นั้น · บอตยังทำงานที่เดิมจนกว่าจะสลับ</p>
+    <p class="hint card-lead">แอปสร้างโฟลเดอร์ใหม่เอง (ไม่มีการพิมพ์ path) พร้อม CLAUDE.md, settings.json ที่ล็อกครบ และด่านตรวจของ workspace นั้น · บอตยังทำงานที่เดิมจนกว่าจะสลับ</p>
     <div class="grid cols-3 tight">
       <div class="field"><label for="ws-id">ชื่อ (a-z, 0-9, -)</label><input type="text" id="ws-id" maxlength="32" placeholder="เช่น blender" autocomplete="off"></div>
       <div class="field"><label for="ws-label">ชื่อที่แสดง</label><input type="text" id="ws-label" maxlength="40" placeholder="เช่น งาน Blender"></div>
@@ -123,7 +123,7 @@ Object.assign(ACTIONS, {
       title: `สลับบอตไปใช้ ${w.label}?`,
       body: html`<p class="confirm-text">ถ้าบอตเปิดอยู่: แอปจะหยุดบอต (ไม่ส่ง DM แจ้ง owner) เปลี่ยนไปใช้โฟลเดอร์ <span class="mono">${w.path}</span> สร้างไฟล์ของบอตใหม่ แล้วเปิดบอตอีกครั้ง ถ้าขั้นไหนไม่สำเร็จจะย้อนกลับไปที่เดิมเอง · ถ้าบอตปิดอยู่: เปลี่ยน workspace อย่างเดียว ใช้ครั้งถัดไปที่เปิดบอต</p>
         ${w.legacy ? '' : notice('info', 'ครั้งแรกที่บอตใช้โฟลเดอร์นี้ Claude Code ต้อง trust ก่อน: บนคอม เปิด claude ในโฟลเดอร์นี้หนึ่งครั้งแล้วกดยอมรับ ไม่อย่างนั้นบอตจะไม่ขึ้นและการสลับย้อนกลับเอง')}
-        <label class="row"><input type="checkbox" id="ws-resume"> ทำต่อจาก session ล่าสุดของ workspace นี้ (ถ้ายังใหม่และไม่ใหญ่เกินไป)</label>`,
+        <label class="row"><input type="checkbox" id="ws-resume"> ทำต่อจากรอบการทำงานล่าสุดของ workspace นี้ (ถ้ายังใหม่และไม่ใหญ่เกินไป)</label>`,
       okLabel: 'สลับ',
     })
     if (!d) return
@@ -166,7 +166,7 @@ Object.assign(ACTIONS, {
     const r = await api('PUT', `/api/workspaces/${md.id}/claude-md`, { text: $('#ws-md').value, from: md.hash }).catch(e => { toast(e.message, 'danger'); return null })
     if (!r) return
     md.hash = r.hash
-    toast('บันทึก CLAUDE.md แล้ว (มีผลกับบอตเมื่อเริ่ม session ใน workspace นี้)', 'ok')
+    toast('บันทึก CLAUDE.md แล้ว (มีผลกับบอตเมื่อเริ่มรอบการทำงานใหม่ใน workspace นี้)', 'ok')
     closeModal()
   },
   async 'ws-preflight'(el) {
@@ -197,7 +197,7 @@ Object.assign(ACTIONS, {
   },
   async 'ws-remove'(el) {
     const w = byId(el)
-    if (!(await confirmDialog({ title: `เอา ${w.label} ออกจากรายการ?`, text: `โฟลเดอร์ ${w.path} และไฟล์ข้างในยังอยู่ (ลบเองได้ภายหลัง) · guard policy ของ workspace นี้ถูกลบ`, okLabel: 'เอาออก', danger: true }))) return
+    if (!(await confirmDialog({ title: `เอา ${w.label} ออกจากรายการ?`, text: `โฟลเดอร์ ${w.path} และไฟล์ข้างในยังอยู่ (ลบเองได้ภายหลัง) · กฎของด่านตรวจของ workspace นี้ถูกลบ`, okLabel: 'เอาออก', danger: true }))) return
     const r = await api('DELETE', `/api/workspaces/${w.id}`).catch(e => { toast(e.message, 'danger'); return null })
     if (!r) return
     toast(`เอา ${w.id} ออกแล้ว · โฟลเดอร์ยังอยู่ที่ ${r.path}`, 'ok')

@@ -72,13 +72,13 @@ function table(head, rows) {
 
 function view(u) {
   const t = u.totals
-  const out = [notice('info', html`นับจากไฟล์ของบอตเอง: session ของ Claude Code ในโฟลเดอร์ของแต่ละ workspace และ audit log · เงินเป็น<b>ค่าประมาณเทียบราคา Claude API</b> (${u.priceSource}) บอตใช้ subscription Max จึงไม่ได้จ่ายตามนี้ และแอปมองไม่เห็นโควตาที่เหลือ`)]
-  if (!u.parser.ok) out.push(notice('warn', `อ่านไฟล์ session ของบอตไม่ออก ${u.parser.unreadable} ไฟล์ (รูปแบบไฟล์ของ Claude Code อาจเปลี่ยน) ตัวเลขด้านล่างอาจขาด`))
+  const out = [notice('info', html`นับจากไฟล์ของบอตเอง: บันทึกรอบการทำงานของ Claude Code ในโฟลเดอร์ของแต่ละ workspace และ audit log · เงินเป็น<b>ค่าประมาณเทียบราคา Claude API</b> (${u.priceSource}) บอตใช้ subscription Max จึงไม่ได้จ่ายตามนี้ และแอปมองไม่เห็นโควตาที่เหลือ`)]
+  if (!u.parser.ok) out.push(notice('warn', `อ่านไฟล์บันทึกรอบการทำงานของบอตไม่ออก ${u.parser.unreadable} ไฟล์ (รูปแบบไฟล์ของ Claude Code อาจเปลี่ยน) ตัวเลขด้านล่างอาจขาด`))
   if (t.unpriced) out.push(notice('info', `มี ${n0(t.unpriced)} คำตอบจากโมเดลที่ไม่มีในตารางราคา: นับ token แต่ไม่คิดเงิน`))
   if (!t.turns && !t.subagentTurns) return frag(html`${out}${empty(`ยังไม่มีการใช้งานในช่วง ${u.days} วันนี้`)}`)
   out.push(html`<div class="grid cols-4 tight">
     ${tile('คำตอบของบอต', n0(t.turns), t.subagentTurns ? `+ subagent ${n0(t.subagentTurns)}` : '', 'message')}
-    ${tile('session', n0(t.sessions), '', 'bot')}
+    ${tile('รอบการทำงาน', n0(t.sessions), '', 'bot')}
     ${tile('token รวม', compact(tokensOf(t)), `ส่ง ${compact(t.input + t.cacheWrite)} · อ่าน cache ${compact(t.cacheRead)} · ตอบ ${compact(t.output)}`, 'list')}
     ${tile('ค่าประมาณเทียบ API', usd(t.usd), `${u.from} ถึง ${u.to}`, 'clock')}
   </div>`)

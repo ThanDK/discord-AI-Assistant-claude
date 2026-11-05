@@ -16,17 +16,20 @@ export function render() {
 
 function view(m) {
   const state = m.ready ? notice('ok', html`พร้อม: บอตใช้ git และ gh ได้ใน <span class="mono">${m.dir}</span> เท่านั้น`)
-    : m.cloned ? notice('warn', 'มี clone แล้ว แต่ยังไม่ได้เตรียมกับ repo นี้ หรือ .git/config ของมันเปลี่ยนไป: guard จึงยังไม่ยอมให้ push หรือสร้าง Issue · กดเตรียมอีกครั้ง')
+    : m.cloned ? notice('warn', 'มี clone แล้ว แต่ยังไม่ได้เตรียมกับ repo นี้ หรือ .git/config ของมันเปลี่ยนไป: ด่านตรวจของแอปจึงยังไม่ยอมให้ push หรือสร้าง Issue · กดเตรียมอีกครั้ง')
       : notice('info', 'ยังไม่ได้ clone: ทำตามขั้นตอนด้านล่าง')
+  // The token comes first: preparing refuses without it (lib/memory.ts setupMemory). The restart
+  // comes last and only once: the bot gets both the token and the new rules when it starts.
   return frag(html`${state}
     ${m.safe ? notice('info', 'โหมดทดสอบ: ใช้ bare repo ในโฟลเดอร์ข้อมูลของสำเนานี้ ไม่ใช่ GitHub') : ''}
     ${m.token === false ? notice('warn', 'ยังไม่มี token ของ repo memory: ทำขั้นที่ 2 ก่อน') : ''}
-    <ol class="steps">
+    ${m.ready ? '' : html`<ol class="steps">
       <li>สร้าง repo <span class="mono">${m.repo}</span> บน GitHub จากแม่แบบในโฟลเดอร์ <span class="mono">worker-kit/memory-repo</span></li>
-      <li>บนคอมที่รันบอต ดับเบิลคลิก <span class="mono">setup-memory-token.cmd</span> เพื่อใส่ token ที่ใช้ได้เฉพาะ repo นี้ แล้วรีสตาร์ตบอต (บอตได้ token ตอนเริ่มเท่านั้น)</li>
+      <li>บนคอมที่รันบอต ดับเบิลคลิก <span class="mono">setup-memory-token.cmd</span> เพื่อใส่ token ที่ใช้ได้เฉพาะ repo นี้</li>
       <li>กด "เตรียม repo memory" ด้านล่าง แอปจะ clone repo ลงในโฟลเดอร์ของ workspace ที่ใช้อยู่</li>
       <li>ที่หน้า <a href="#/permissions">สิทธิ์</a> เพิ่มกฎถามก่อนหรืออนุญาต บอตจึงจะใช้ git และ gh ใน repo นี้ได้: <span class="mono">Bash(gh issue:*)</span>, <span class="mono">Bash(git add:*)</span>, <span class="mono">Bash(git commit:*)</span>, <span class="mono">Bash(git push)</span></li>
-    </ol>
+      <li>รีสตาร์ตบอตหนึ่งครั้งเมื่อทำครบแล้ว บอตได้ token และกฎใหม่ตอนเริ่มเท่านั้น</li>
+    </ol>`}
     <div class="row wrap"><div class="main-text grow"><div class="title">workspace ที่ใช้อยู่</div><div class="sub mono">${m.workspace} · ${m.dir || 'โฟลเดอร์ไม่ถูกต้อง'}</div></div>
       <button class="btn primary" data-action="memory-setup">${icon('refresh')}เตรียม repo memory</button></div>`)
 }

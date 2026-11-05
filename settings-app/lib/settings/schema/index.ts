@@ -26,7 +26,7 @@ export const GROUPS = [
   { id: 'security', title: 'ความปลอดภัย', description: 'อายุการ login และ rate limit (ปรับได้แค่ให้เข้มขึ้น)' },
   { id: 'system', title: 'ระบบ', description: 'เวลารอและการจำค่าของแอป' },
   { id: 'devlog', title: 'บันทึกของแอป (devlog)', description: 'log ของแอปตั้งค่าเอง ใช้หาสาเหตุเมื่อแอปดับหรือทำงานผิด' },
-  { id: 'workspace', title: 'Workspace', description: 'โฟลเดอร์ที่ session หลักของบอตทำงาน' },
+  { id: 'workspace', title: 'Workspace', description: 'โฟลเดอร์ที่บอตทำงาน' },
   { id: 'director', title: 'Director', description: '' },
   { id: 'workers', title: 'Workers', description: '' },
 ] as const

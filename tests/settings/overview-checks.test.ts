@@ -68,7 +68,7 @@ describe('internal settings that differ from their default', () => {
   })
 
   test('the name is the key in the file, and a setting of the plugin\'s file says that file', () => {
-    expect(checks(v => { v.remote.oauthBaseUrl = 'https://pc.tail1.ts.net' })[0].text).toContain('(oauthBaseUrl)')
+    expect(checks(v => { v.bot.sessionName = 'other' })[0].text).toContain('(sessionName)')
     const [c] = checks(v => { v.delivery.textChunkLimit = 1500 })
     expect(c.text).toContain('ความยาวต่อข้อความ (textChunkLimit)')
     expect(c.text).toContain('access.json ของ plugin')
@@ -81,6 +81,14 @@ describe('internal settings that differ from their default', () => {
 
   test('a setting with a field is not counted: its own page shows it', () => {
     expect(checks(v => { v.bot.model = 'haiku'; v.notify.url = false })).toEqual([])
+  })
+
+  test('the Funnel address is not counted: the app sets it itself when Funnel opens', () => {
+    expect(checks(v => { v.remote.oauthBaseUrl = 'https://pc.tail1.ts.net' })).toEqual([])
+    const [c, ...rest] = checks(v => { v.remote.oauthBaseUrl = 'https://pc.tail1.ts.net'; v.bot.sessionName = 'other' })
+    expect(rest).toEqual([])
+    expect(c.text).toContain('1 ค่า')
+    expect(c.text).not.toContain('oauthBaseUrl')
   })
 })
 
@@ -99,6 +107,14 @@ describe('values in the file that fail validation', () => {
     expect(c.text).toContain('ความถี่ตรวจคำสั่ง /active (listen.pollSeconds)')
     expect(c.text).toContain('bot.config.json')
     expect(c.action).toBe('')
+  })
+
+  test('a wrong Funnel address in the file still warns, like any other internal value', () => {
+    const [c, ...rest] = checks(() => {}, [{ path: 'remote.oauthBaseUrl', message: 'ผิด' }])
+    expect(rest).toEqual([])
+    expect(c.kind).toBe('warn')
+    expect(c.text).toContain('(oauthBaseUrl)')
+    expect(c.text).toContain('bot.config.json')
   })
 
   test('one with a field: a link to the page that shows it', () => {

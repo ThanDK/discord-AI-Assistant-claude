@@ -233,7 +233,7 @@ function writeLaunch(id: string, mode: Resume): string {
   if (!p) throw new Error(`ไม่พบ workspace ${id}`)
   const resume = resumeCandidate(workspaceHomePath(p.home), mode)
   writeJson(LAUNCH_FILE, { v: 1, workspace: id, resume, created: Date.now() })
-  return resume ? `ทำต่อจาก ${basename(resume)}` : 'เริ่ม session ใหม่'
+  return resume ? `ทำต่อจาก ${basename(resume)}` : 'เริ่มรอบการทำงานใหม่'
 }
 
 const defaultResume = (): Resume => (settings().bot.resumePolicy === 'auto' ? 'auto' : 'fresh')

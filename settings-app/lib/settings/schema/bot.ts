@@ -15,7 +15,7 @@ const COST_CONFIRM = 'ค่านี้กินโควตามากกว�
 
 export const Bot = z.object({
   model: z.enum(MODELS).default('sonnet').meta(m({
-    title: 'โมเดล', description: 'โมเดลที่ session หลักของบอตใช้ (มีผลเมื่อเริ่มบอตใหม่)',
+    title: 'โมเดล', description: 'โมเดลที่บอตใช้ทำงาน (มีผลเมื่อเริ่มบอตใหม่)',
     scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'model', legacy: true, since: '0.1.0',
     options: {
       sonnet: { label: 'Sonnet', help: 'สมดุลระหว่างความเร็วกับความฉลาด · กินโควตา 1× (แนะนำ)', cost: 1 },
@@ -39,37 +39,37 @@ export const Bot = z.object({
     title: 'โหมดอนุมัติ', description: 'บอตทำอะไรได้เองเมื่อเจอเครื่องมือที่ไม่ได้อนุญาตไว้ (มีผลเมื่อเริ่มบอตใหม่)',
     scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'permissionMode', legacy: true, since: '0.1.0',
     options: {
-      manual: { label: 'ถามก่อนทุกครั้ง', help: 'ส่งปุ่มอนุญาต/ปฏิเสธไปที่ DM ของทุกคนที่คุยกับบอตทาง DM ได้ · คำสั่ง shell นอกกฎถูก hook กันไว้เสมอ' },
+      manual: { label: 'ถามก่อนทุกครั้ง', help: 'ส่งปุ่มอนุญาต/ปฏิเสธไปที่ DM ของทุกคนที่คุยกับบอตทาง DM ได้ · คำสั่ง shell นอกกฎถูกด่านตรวจของแอปกันไว้เสมอ' },
       dontAsk: { label: 'ทำเฉพาะที่อนุญาต', help: 'ไม่ถามเลย อะไรนอกรายการอนุญาตถูกปฏิเสธทันที' },
       auto: { label: 'ให้ AI ตัดสินเอง', help: 'ตัวจัดประเภทของ Claude ตัดสินเองและใช้โควตาเพิ่ม ไม่แนะนำสำหรับบอตที่รับคำสั่งจาก Discord', risk: 'high', confirm: 'โหมดนี้ให้ตัวจัดประเภทตัดสินแทนคน และใช้โควตาเพิ่มทุกครั้งที่ตัดสิน ยืนยันหรือไม่' },
     },
   })),
-  sessionName: z.string().regex(SESSION_NAME, { error: 'ชื่อเซสชันใช้ได้เฉพาะ A-Z, 0-9, . _ - (ไม่เกิน 40 ตัว)' }).default('discord-coordinator').meta(m({
-    title: 'ชื่อเซสชัน', description: 'ชื่อที่ Claude Code แสดงสำหรับ session ของบอต',
+  sessionName: z.string().regex(SESSION_NAME, { error: 'ชื่อรอบการทำงานใช้ได้เฉพาะ A-Z, 0-9, . _ - (ไม่เกิน 40 ตัว)' }).default('discord-coordinator').meta(m({
+    title: 'ชื่อรอบการทำงาน', description: 'ชื่อที่ Claude Code แสดงสำหรับรอบการทำงานของบอต',
     scope: 'app', restart: 'bot', risk: 'low', store: 'config', at: 'sessionName', legacy: true, internal: true, since: '0.1.0',
   })),
   // W2 (ROADMAP 1.4): applies when the app starts the bot (the bot card, a workspace switch).
   // A start from start-bot.cmd or at Windows sign-in is always fresh. Resumed only by the session
   // file's path inside that workspace's own folder (lib/botctl.ts resumeCandidate).
   resumePolicy: z.enum(['fresh', 'auto']).default('fresh').meta(m({
-    title: 'ทำต่อจาก session เดิม', description: 'เมื่อแอปเปิดบอตหรือสลับ workspace: เริ่ม session ใหม่ หรือทำต่อจาก session ล่าสุดของ workspace นั้น (เฉพาะเมื่อยังใหม่และ context ไม่ใหญ่เกินไป) · การเปิดจาก start-bot.cmd หรือตอนเปิดคอมเริ่มใหม่เสมอ',
+    title: 'ทำต่อจากรอบการทำงานเดิม', description: 'เมื่อแอปเปิดบอตหรือสลับ workspace: เริ่มรอบการทำงานใหม่ หรือทำต่อจากรอบล่าสุดของ workspace นั้น (เฉพาะเมื่อยังใหม่และ context ไม่ใหญ่เกินไป) · การเปิดจาก start-bot.cmd หรือตอนเปิดคอมเริ่มใหม่เสมอ',
     scope: 'app', restart: 'live', risk: 'low', store: 'config', since: '0.5.0',
     // Resuming carries the old context into every message, so turning it on is confirmed first
     // (audit v0.5.0 contracts-4); going back to fresh is a downgrade.
     options: {
       fresh: { label: 'เริ่มใหม่ทุกครั้ง', help: 'เหมือนเดิม: บอตจำบทสนทนาก่อนหน้าไม่ได้ แต่ใช้โควตาต่อข้อความน้อยที่สุด (แนะนำ)', rank: 1 },
       auto: {
-        label: 'ทำต่อถ้าเพิ่งใช้', help: 'ทำต่อจาก session ล่าสุดของ workspace นั้นเมื่อยังใหม่และไม่ใหญ่เกิน · context ที่ใหญ่ขึ้นทำให้ทุกข้อความใช้โควตามากขึ้น', rank: 2,
-        risk: 'high', confirm: 'ทุกข้อความที่ปลุกบอตจะส่ง context ของ session เดิมไปด้วยและกินโควตามากขึ้น ยืนยันหรือไม่',
+        label: 'ทำต่อถ้าเพิ่งใช้', help: 'ทำต่อจากรอบล่าสุดของ workspace นั้นเมื่อยังใหม่และไม่ใหญ่เกิน · context ที่ใหญ่ขึ้นทำให้ทุกข้อความใช้โควตามากขึ้น', rank: 2,
+        risk: 'high', confirm: 'ทุกข้อความที่ปลุกบอตจะส่ง context ของรอบเดิมไปด้วยและกินโควตามากขึ้น ยืนยันหรือไม่',
       },
     },
   })),
   resumeMaxAgeHours: z.int().min(1).max(168).default(24).meta(m({
-    title: 'ทำต่อได้ถ้า session ล่าสุดเก่าไม่เกิน', description: 'นับจากครั้งสุดท้ายที่ session นั้นถูกเขียน · ใช้เมื่อเลือก "ทำต่อถ้าเพิ่งใช้"',
+    title: 'ทำต่อได้ถ้ารอบล่าสุดเก่าไม่เกิน', description: 'นับจากครั้งสุดท้ายที่รอบนั้นทำงาน · ใช้เมื่อเลือก "ทำต่อถ้าเพิ่งใช้"',
     scope: 'app', restart: 'live', risk: 'low', store: 'config', unit: 'ชั่วโมง', internal: true, since: '0.5.0',
   })),
   resumeMaxContextTokens: z.int().min(10_000).max(200_000).default(60_000).meta(m({
-    title: 'ทำต่อได้ถ้า context ไม่เกิน', description: 'ขนาด context ของคำตอบล่าสุดใน session นั้น · ใหญ่กว่านี้เริ่มใหม่ (ทุกข้อความต้องส่ง context ทั้งหมดไปด้วย) · ใช้เมื่อเลือก "ทำต่อถ้าเพิ่งใช้"',
+    title: 'ทำต่อได้ถ้า context ไม่เกิน', description: 'ขนาด context ของคำตอบล่าสุดในรอบนั้น · ใหญ่กว่านี้เริ่มใหม่ (ทุกข้อความต้องส่ง context ทั้งหมดไปด้วย) · ใช้เมื่อเลือก "ทำต่อถ้าเพิ่งใช้"',
     scope: 'app', restart: 'live', risk: 'medium', store: 'config', unit: 'token', internal: true, since: '0.5.0',
   })),
   autoStartBot: z.boolean().default(false).meta(m({

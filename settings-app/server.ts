@@ -1088,7 +1088,7 @@ api('PUT', 'autostart', async ({ body, log }) => { need(body, ROUTE_FIELDS.enabl
 })
 
 api('DELETE', 'sessions/:id', ({ ctx, id, log }) => {
-  if (!auth.revokeById(id)) throw new HttpError(404, 'ไม่พบ session นี้')
+  if (!auth.revokeById(id)) throw new HttpError(404, 'ไม่พบการเข้าสู่ระบบนี้')
   log('ออกจากระบบอุปกรณ์อื่น', id)
   return json({ ok: true, signedOut: id === ctx.session!.id })
 })
