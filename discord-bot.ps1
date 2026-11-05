@@ -161,7 +161,8 @@ $ReleasePointer  = Join-Path $Root '.local\release.json'
 $SupervisorFile  = Join-Path $Root '.local\supervisor.json'
 $AppPidFile      = Join-Path $Root '.local\settings.pid'
 # View Channels | Send Messages | Send Messages in Threads | Read Message History | Attach Files | Add Reactions
-$Permissions = 274878008384
+# | Manage Messages (/clear all and bulk delete, docs/ADR-004)
+$Permissions = 274878016576
 # Application flags: GATEWAY_MESSAGE_CONTENT (1<<18) or GATEWAY_MESSAGE_CONTENT_LIMITED (1<<19)
 $MessageContentFlags = 262144 -bor 524288
 

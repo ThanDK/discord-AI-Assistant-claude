@@ -7,6 +7,11 @@ import { devlog, restPath } from './devlog'
 
 const API = 'https://discord.com/api/v10'
 
+// What Discord answered, for callers that treat 403 and 404 differently. To the page it is a 502.
+export class DiscordError extends HttpError {
+  constructor(public discordStatus: number, message: string) { super(502, message) }
+}
+
 export function botToken(): string | null {
   try {
     const m = readFileSync(ENV_FILE, 'utf8').match(/^DISCORD_BOT_TOKEN=(.+)$/m)
@@ -48,8 +53,13 @@ export async function discord(path: string, init: RequestInit = {}, retry = true
   }
   if (r.status === 204) return null
   const body: any = await r.json().catch(() => null)
-  if (!r.ok) throw new HttpError(502, `Discord ตอบกลับ ${r.status}${body?.message ? `: ${body.message}` : ''}`)
+  if (!r.ok) throw new DiscordError(r.status, `Discord ตอบกลับ ${r.status}${body?.message ? `: ${body.message}` : ''}`)
   return body
+}
+
+export async function postToChannel(channelId: string, content: string): Promise<void> {
+  if (SAFE) { console.log(`[safe mode] post to ${channelId} not sent: ${content.split('\n')[0]}`); return }
+  await discord(`/channels/${channelId}/messages`, { method: 'POST', body: JSON.stringify({ content, allowed_mentions: { parse: [] } }) })
 }
 
 export type UserInfo = { id: string; name: string; username: string; avatar: string }

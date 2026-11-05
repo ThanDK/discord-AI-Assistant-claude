@@ -5,7 +5,7 @@
 
 // The bot.config.json layout this code writes. A file with a higher number came from a newer
 // app: it is read, never written (lib/store.ts writeConfig, lib/settings/service.ts).
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 // The one rule for "a newer app wrote this file", for the readers, the writers and the migrations
 // alike: any $schemaVersion that reads as a number above SCHEMA_VERSION, a string "6" included.
 export const newerLayout = (v: unknown): boolean => Number(v) > SCHEMA_VERSION

@@ -160,6 +160,8 @@ export function modeDefaults(): ChannelMode {
 }
 // Which DMs owners get. Login links an owner asks for are always sent.
 export type Notify = { online: boolean; offline: boolean; url: boolean }
+// Who may use a room (docs/ADR-004). An empty list means everyone in the room, as in the plugin.
+export type RoomAccess = { allowFrom: string[] }
 
 export type Config = {
   workspace: string
@@ -176,8 +178,24 @@ export type Config = {
   autoStartBot: boolean
   triggers: Triggers
   channelModes: Record<string, ChannelMode>
+  roomAccess: Record<string, RoomAccess>
   notify: Notify
   [k: string]: unknown
+}
+
+// A hand-edited file: an entry that cannot be read is no room at all. A list that held only bad ids
+// is dropped too: read as empty it would open the room to everyone.
+export function roomAccessOf(raw: unknown): Record<string, RoomAccess> {
+  const out: Record<string, RoomAccess> = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const [id, r] of Object.entries<any>(raw)) {
+    const list = r?.allowFrom
+    if (!SNOWFLAKE.test(id) || !Array.isArray(list)) continue
+    const valid = [...new Set(list.filter((x: unknown): x is string => typeof x === 'string' && SNOWFLAKE.test(x)))]
+    if (list.length && !valid.length) continue
+    out[id] = { allowFrom: valid }
+  }
+  return out
 }
 
 // The top-level keys discord-bot.ps1 reads, with the schema's defaults (sonnet/medium: the
@@ -197,6 +215,7 @@ export function readConfig(): Config {
     owners: [...new Set(owners.filter(o => SNOWFLAKE.test(o)))],
     triggers: { ...d.triggers, ...(raw.triggers ?? {}) },
     channelModes: raw.channelModes ?? {},
+    roomAccess: roomAccessOf(raw.roomAccess),
     notify: { ...d.notify, ...(raw.notify ?? {}) },
   } as Config
 }

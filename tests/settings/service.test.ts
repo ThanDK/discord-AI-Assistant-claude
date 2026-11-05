@@ -49,7 +49,7 @@ test('a hand-edited bad value falls back to its default and is reported; the res
 test('a broken rule across fields clamps the one setting it names and keeps the rest of the section', () => {
   writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), listen: { pollSeconds: 10, activeMax: 10 } })) // default start 15 > 10
   const r = readSettings()
-  expect(r.values.listen).toEqual({ pollSeconds: 10, activeDefault: 10, activeMax: 10 }) // start = min(start, max)
+  expect(r.values.listen).toEqual({ defaultMinutes: 60, pollSeconds: 10, activeDefault: 10, activeMax: 10 }) // start = min(start, max)
   expect(r.invalid.map(i => i.path)).toEqual(['listen.activeDefault']) // the notice sits on the field the rule names
 })
 
@@ -233,10 +233,10 @@ test('critical settings only from this PC, gate or not', () => {
 })
 
 test('a config file from a newer app is read-only for every writer', () => {
-  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), $schemaVersion: 6 }))
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), $schemaVersion: 7 }))
   expect(readSettings().readOnly).toBe(true)
   expect(fails(() => applyChanges([{ path: 'notify.url', from: true, to: false }], LOCAL)).status).toBe(409)
-  expect(fails(() => assertConfigWritable({ $schemaVersion: 6 })).status).toBe(409)
+  expect(fails(() => assertConfigWritable({ $schemaVersion: 7 })).status).toBe(409)
   expect(file(CONFIG).notify.url).toBe(true)
 })
 

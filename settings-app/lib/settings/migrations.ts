@@ -1,11 +1,11 @@
 // bot.config.json layout versions (docs/ADR-002 §1). Each step is a pure function of the raw file
 // plus what it needs from the other files, so the fixtures in tests/settings run it without disk.
 // runMigrations() backs the file up first and never touches a file from a newer app.
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ACCESS_FILE, BANG_PATTERN, CONFIG_DEFAULTS, CONFIG_FILE, LOCAL_DIR, SLASH_PATTERN, SNOWFLAKE,
-  inferChannelModes, modeDefaults, readJson, rolesFile, savedListenWindows, writeJson, type ChannelMode,
+  inferChannelModes, modeDefaults, readJson, roomAccessOf, rolesFile, savedListenWindows, writeJson, type ChannelMode,
 } from '../store'
 import { SCHEMA_VERSION, newerLayout } from './meta'
 import { defaults } from './leaves'
@@ -74,6 +74,16 @@ export const MIGRATIONS: { to: number; up: (raw: Raw, ctx: MigrationCtx) => Raw 
       return { ...raw, workspaces, activeWorkspace: active }
     },
   },
+  // v6 (docs/ADR-004): slash commands switch a room, so a closed room has no entry in access.json at
+  // all and who may use it moves here. Every room starts closed. Nothing wakes the bot but /on, so
+  // the wake-up settings and the per-room modes and times go.
+  {
+    to: 6,
+    up: (raw, ctx) => {
+      const { triggers: _triggers, channelModes: _modes, listen: _listen, ...rest } = raw
+      return { ...rest, roomAccess: { ...roomAccessOf(raw.roomAccess), ...roomAccessOf(ctx.access.groups) } }
+    },
+  },
 ]
 
 export type MigrationResult = { raw: Raw; from: number; steps: number[]; newer: boolean }
@@ -108,13 +118,21 @@ export function runMigrations(): { from: number; steps: number[]; newer: boolean
   if (r.newer) console.error(`bot.config.json is layout v${r.from}, newer than this app (v${SCHEMA_VERSION}): read-only until the app is updated`)
   let backup: string | null = null
   if (r.steps.length) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    const dir = join(LOCAL_DIR, 'backups')
     if (existed) {
-      const dir = join(LOCAL_DIR, 'backups')
       mkdirSync(dir, { recursive: true })
-      backup = join(dir, `bot.config.${new Date().toISOString().replace(/[:.]/g, '-')}.v${r.from}.json`)
+      backup = join(dir, `bot.config.${stamp}.v${r.from}.json`)
       copyFileSync(CONFIG_FILE, backup)
     }
+    // v6: lib/rooms.ts empties the groups in access.json at this start, after the lists moved here.
+    if (r.steps.includes(6) && existsSync(ACCESS_FILE)) {
+      mkdirSync(dir, { recursive: true })
+      copyFileSync(ACCESS_FILE, join(dir, `access.${stamp}.v${r.from}.json`))
+    }
     writeJson(CONFIG_FILE, r.raw)
+    // v6: every room starts closed, so a listen window saved by the old code never comes back.
+    if (r.steps.includes(6)) rmSync(join(LOCAL_DIR, 'listen.json'), { force: true })
     console.log(`bot.config.json migrated v${r.from} -> v${SCHEMA_VERSION}${backup ? ` (backup ${backup})` : ''}`)
   }
   return { from: r.from, steps: r.steps, newer: r.newer, backup }

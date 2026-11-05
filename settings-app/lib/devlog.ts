@@ -89,7 +89,9 @@ export function redact(v: unknown, depth = 0): unknown {
 }
 
 // Discord REST paths as patterns: no ids, no query (the query of a messages poll is a cursor).
-export const restPath = (p: string): string => p.split('?')[0].replace(/\/\d{17,20}(?=\/|$)/g, '/:id')
+// An interaction's token sits in the path of its answers: it can answer for 15 minutes, so it is
+// never written either.
+export const restPath = (p: string): string => p.split('?')[0].replace(/\/\d{17,20}(?=\/|$)/g, '/:id').replace(/^(\/(?:interactions|webhooks)\/:id)\/[^/]+/, '$1/:token')
 
 // ---------- writing ----------
 

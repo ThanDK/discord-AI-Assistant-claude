@@ -72,7 +72,7 @@ test('defaults are exactly the values the app used before settings existed', () 
     access: { dmPolicy: 'pairing' },
     delivery: { ackReaction: '', replyToMode: 'first', textChunkLimit: 2000, chunkMode: 'length' },
     triggers: { slash: false, bang: false, keywords: [], custom: [] },
-    listen: { pollSeconds: 3, activeDefault: 15, activeMax: 120 },
+    listen: { defaultMinutes: 60, pollSeconds: 3, activeDefault: 15, activeMax: 120 },
     notify: { online: true, offline: true, url: true },
     remote: { enabled: false, emails: [], oauthBaseUrl: '' },
     security: {

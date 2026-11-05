@@ -5,7 +5,7 @@
 // never gets to change its own access.
 import { join } from 'node:path'
 import { LOCAL_DIR, SAFE, channelModeOf, readAccess, readConfig, readCache, wantsRequireMention, writeAccess, writeJson } from './store'
-import { discord } from './discord'
+import { discord, postToChannel as post } from './discord'
 import { adminLog } from './logs'
 import { settings } from './settings/service'
 import { devlog } from './devlog'
@@ -86,17 +86,7 @@ function reconcile(): void {
 export const windowMinutes = (asked: number, m: { activeDefault: number; activeMax: number }) =>
   Math.max(1, Math.min(m.activeMax, asked > 0 ? asked : m.activeDefault))
 
-export async function postToChannel(channelId: string, content: string, replyTo?: string): Promise<void> {
-  if (SAFE) { console.log(`[safe mode] post to ${channelId} not sent: ${content.split('\n')[0]}`); return }
-  await discord(`/channels/${channelId}/messages`, {
-    method: 'POST',
-    body: JSON.stringify({
-      content,
-      allowed_mentions: { parse: [] },
-      ...(replyTo ? { message_reference: { message_id: replyTo, fail_if_not_exists: false } } : {}),
-    }),
-  })
-}
+const postToChannel = (channelId: string, content: string, _replyTo?: string) => post(channelId, content)
 
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
 

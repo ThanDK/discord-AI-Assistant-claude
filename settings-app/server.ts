@@ -13,8 +13,8 @@ import {
   lockdownState, presetState, readAccess, readBotSettings, readConfig, readRoles,
   savePermissions, snowflake, snowflakes, syncOwners, validateRules, writeAccess, writeConfig, writeRoles,
   SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
-  CHANNEL_MODES, applyTriggers, channelModeOf, triggerPatterns,
-  migrateChannelModes, readCache, syncHooks, wantsRequireMention, writeJson, remoteEmails,
+  applyTriggers, channelModeOf, triggerPatterns,
+  readCache, syncHooks, writeJson, remoteEmails,
   workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, CODE_ROOT, RELEASE, quietActive,
 } from './lib/store'
 import { runMigrations } from './lib/settings/migrations'
@@ -26,9 +26,11 @@ import { claudeAccount } from './lib/account'
 import { cutoffText } from './lib/settings/cutoff'
 import { broadRules } from './lib/rules'
 import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from './lib/settings/service'
-import { clock, endWindow, listenWindows, pollFailures, postToChannel, startListening, startWindow, suspendWindows } from './lib/listen'
+import { clock, startWindow } from './lib/listen'
+import { ROOMS_FILE, closeRoom, drainingRooms, openRooms, removeFromRooms, removeRoom, saveRoomAccess, startRooms, suspendRooms } from './lib/rooms'
+import { OFF_TEXT, slashStatus, startSlash } from './lib/slash'
 import * as auth from './lib/auth'
-import { botUser, guildChannels, sendDM, userInfo, usersInfo } from './lib/discord'
+import { botUser, guildChannels, postToChannel, sendDM, userInfo, usersInfo } from './lib/discord'
 import { disableTunnel, enableTunnel, publicHost, publicOrigin, rotateTunnel, tunnelState } from './lib/tunnel'
 import { runScript } from './lib/script'
 import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
@@ -66,7 +68,6 @@ restrictDirToOwner(LOCAL_DIR)
 restrictDirToOwner(LOG_DIR)
 // bot.config.json up to the current layout (backed up to .local/backups first), before anything reads it.
 runMigrations()
-migrateChannelModes()
 const settingsBefore = JSON.stringify(readBotSettings())
 ensureLockdown()
 syncHooks()
@@ -215,6 +216,18 @@ function botState(fresh = false): Promise<any> {
   return stateCache.value
 }
 
+// For /on, which has 3 seconds to answer: the pid the script recorded when it started the bot says
+// yes at once. Otherwise the script's own check gets 2 seconds; no answer in time is not read as
+// either way (null), and then no room opens.
+async function botRunningNow(): Promise<boolean | null> {
+  try {
+    const pid = Number(readFileSync(join(LOCAL_DIR, 'bot.pid'), 'utf8').trim())
+    if (pid > 0) { process.kill(pid, 0); return true }
+  } catch {}
+  const st = await Promise.race([botState(), Bun.sleep(2000).then(() => null)])
+  return !st || st.error ? null : st.running === true
+}
+
 // Settings that only reach the bot when it restarts. The browser can't remember this across
 // reloads and devices, so the change time is kept here and compared with the bot's start time.
 const RESTART_FILE = join(LOCAL_DIR, 'restart.json')
@@ -342,7 +355,8 @@ async function fullState(ctx: Ctx) {
   const roles = readRoles()
   const settings = readBotSettings()
   const pending = Object.entries(a.pending).filter(([, p]) => p.expiresAt > Date.now())
-  const userIds = [...new Set([...a.allowFrom, ...cfg.owners, ...Object.keys(roles.users), ...Object.values(a.groups).flatMap(g => g.allowFrom)])]
+  const rooms = cfg.roomAccess
+  const userIds = [...new Set([...a.allowFrom, ...cfg.owners, ...Object.keys(roles.users), ...Object.values(rooms).flatMap(r => r.allowFrom)])]
   const sessions = auth.listSessions()
   const me = ctx.session!.userId
   const infos = await usersInfo([...userIds, ...pending.map(([, p]) => p.senderId), ...sessions.map(s => s.userId).filter(id => id !== auth.LOCAL_USER), ...(me !== auth.LOCAL_USER ? [me] : [])])
@@ -351,22 +365,15 @@ async function fullState(ctx: Ctx) {
   let channelError: string | null = null
   try { channels = await guildChannels(cfg.guildId) } catch (e) { channelError = (e as Error).message }
   const known = new Set(channels.map(c => c.id))
-  const windows = listenWindows()
-  const fails = pollFailures()
-  const groupRow = (id: string) => {
-    const m = channelModeOf(id)
-    return {
-      enabled: !!a.groups[id],
-      requireMention: a.groups[id]?.requireMention ?? true,
-      allowFrom: a.groups[id]?.allowFrom ?? [],
-      mode: m.mode,
-      activeDefault: m.activeDefault,
-      activeMax: m.activeMax,
-      activeUntil: windows[id]?.until ?? null,
-      activeBy: windows[id]?.by ?? null,
-      pollFailing: (fails[id] ?? 0) >= 3,
-    }
-  }
+  const open = openRooms()
+  const draining = drainingRooms()
+  const groupRow = (id: string) => ({
+    enabled: Object.hasOwn(rooms, id),
+    allowFrom: Object.hasOwn(rooms, id) ? rooms[id].allowFrom : [],
+    openUntil: open[id]?.until ?? null,
+    openBy: open[id]?.by ?? null,
+    draining: !!draining[id],
+  })
 
   const [status, bot] = await Promise.all([botState(), botUser()])
   return {
@@ -394,15 +401,16 @@ async function fullState(ctx: Ctx) {
         unset: !owner && !r,
         commands: owner ? null : r?.commands ?? null,
         topics: r?.topics ?? [],
-        channels: Object.entries(a.groups).filter(([, g]) => g.allowFrom.includes(id)).map(([cid]) => cid),
+        channels: Object.entries(rooms).filter(([, r]) => r.allowFrom.includes(id)).map(([cid]) => cid),
       }
     }),
     pending: pending.map(([code, p]) => ({ code, senderId: p.senderId, name: infos[p.senderId]?.name ?? null, avatar: infos[p.senderId]?.avatar ?? null, ageMin: Math.round((Date.now() - p.createdAt) / 60000), confirm: pairingConfirm({ senderId: p.senderId, name: infos[p.senderId]?.name ?? null, username: infos[p.senderId]?.username ?? null }, cfg.permissionMode) })),
     channels: [
       ...channels.map(c => ({ ...c, missing: false, ...groupRow(c.id) })),
-      ...Object.keys(a.groups).filter(id => !known.has(id)).map(id => ({ id, name: id, category: '', type: 0, missing: true, ...groupRow(id) })),
+      ...Object.keys(rooms).filter(id => !known.has(id)).map(id => ({ id, name: id, category: '', type: 0, missing: true, ...groupRow(id) })),
     ],
     channelError,
+    slash: slashStatus(),
     triggers: { ...cfg.triggers, patterns: triggerPatterns(cfg.triggers) },
     delivery: {
       ackReaction: a.ackReaction ?? '',
@@ -439,7 +447,7 @@ async function fullState(ctx: Ctx) {
 // plugin's own writes): one cheap stamp of the files the state is built from (audit R-50, D-16).
 function stateVersion(): string {
   const stamp = (f: string) => { try { const s = statSync(f); return `${s.mtimeMs}:${s.size}` } catch { return '-' } }
-  return [CONFIG_FILE, ACCESS_FILE, rolesFile(), botSettingsFile(), RESTART_FILE].map(stamp).join('|')
+  return [CONFIG_FILE, ACCESS_FILE, rolesFile(), botSettingsFile(), RESTART_FILE, ROOMS_FILE].map(stamp).join('|')
 }
 
 // ---------- mutations ----------
@@ -482,28 +490,13 @@ function deleteUser(id: string): string[] {
   }
   const a = readAccess()
   a.allowFrom = a.allowFrom.filter(x => x !== id)
-  const closed: string[] = []
-  for (const [ch, g] of Object.entries(a.groups)) {
-    if (!g.allowFrom.includes(id)) continue
-    g.allowFrom = g.allowFrom.filter(x => x !== id)
-    // An empty allowFrom means "everyone in the channel": removing a person must never
-    // widen a channel, so a channel left with nobody is switched off instead.
-    if (!g.allowFrom.length) { delete a.groups[ch]; closed.push(ch) }
-  }
   writeAccess(a)
+  const closed = removeFromRooms(id)
   const r = readRoles()
   delete r.users[id]
   writeRoles(r)
-  for (const ch of closed) forgetChannel(ch)
   auth.revokeUser(id)
   return closed
-}
-
-// A channel that is switched off loses its mode and any running listen window.
-function forgetChannel(id: string): void {
-  if (listenWindows()[id]) endWindow(id, 'channel removed')
-  const cfg = readConfig()
-  if (cfg.channelModes[id]) { delete cfg.channelModes[id]; writeConfig(cfg) }
 }
 
 // Mirrors the plugin's /discord:access pair: allowlist the sender, drop the code, and leave
@@ -541,32 +534,17 @@ function minutes(v: unknown, fallback: number, what: string): number {
   return n
 }
 
+// The page keeps who may use a room. It never opens one: that is /on in the room, where people see it.
 function saveChannel(id: string, body: any): void {
   snowflake(id, 'Channel ID')
   const everyone = body.everyone === true
   const allowFrom = everyone ? [] : snowflakes(body.allowFrom ?? [])
   if (!everyone && !allowFrom.length) throw new HttpError(400, 'เลือกคนที่ใช้ห้องนี้ได้อย่างน้อย 1 คน หรือเลือก "ทุกคนในห้อง"')
-  const prev = channelModeOf(id)
-  const mode = oneOf(body.mode ?? prev.mode, CHANNEL_MODES, 'โหมดของห้อง')
-  const activeDefault = minutes(body.activeDefault, prev.activeDefault, 'เวลาฟังเริ่มต้น')
-  const activeMax = minutes(body.activeMax, prev.activeMax, 'เวลาฟังสูงสุด')
-  if (activeDefault > activeMax) throw new HttpError(400, 'เวลาฟังเริ่มต้นต้องไม่เกินเวลาสูงสุด')
-
-  const cfg = readConfig()
-  cfg.channelModes[id] = { mode, activeDefault, activeMax }
-  writeConfig(cfg)
-  // A running listen window keeps running whatever the mode; it ends on its own (with a post).
-  const a = readAccess()
-  a.groups[id] = { requireMention: wantsRequireMention(id, !!listenWindows()[id]), allowFrom }
-  writeAccess(a)
+  saveRoomAccess(id, allowFrom)
 }
 
 function deleteChannel(id: string): void {
-  snowflake(id, 'Channel ID')
-  forgetChannel(id)
-  const a = readAccess()
-  delete a.groups[id]
-  writeAccess(a)
+  removeRoom(snowflake(id, 'Channel ID'))
 }
 
 // The old card routes read a missing field as "back to the default" (e.g. {} to /api/funnel would
@@ -822,14 +800,14 @@ app.post('/auth/logout', c => {
 
 app.post('/internal/notify', async c => handleInternal(c.var.ctx, await jsonBody(c.req.raw)))
 
-// Called by discord-bot.ps1 settings-stop on this PC before it ends the process: listen windows
-// go back to "mention first" while nothing is running to end them (audit R-5).
+// Called by discord-bot.ps1 settings-stop on this PC before it ends the process: every room closes
+// while nothing is running to end it (audit R-5).
 app.post('/internal/shutdown', c => {
   const ctx = c.var.ctx
   if (!ctx.local || !auth.checkKey(ctx.req.headers.get('x-settings-key'))) { authEvent(ctx, 'auth.refused', '/internal/shutdown', 'forbidden'); return json({ error: 'forbidden' }, 403) }
-  const suspended = suspendWindows()
+  const suspended = suspendRooms()
   setStopReason('shutdown request (discord-bot.ps1 settings-stop)')
-  devlog.info('app.stopping', { result: 'shutdown request', suspendedWindows: suspended })
+  devlog.info('app.stopping', { result: 'shutdown request', suspendedRooms: suspended })
   setTimeout(() => process.exit(0), 200)
   return json({ ok: true, suspended })
 })
@@ -957,7 +935,7 @@ api('POST', 'pairing/:id/deny', ({ id, log }) => { denyPairing(id); log('ปฏ�
 
 api('PUT', 'channels/:id', ({ id, body, log }) => {
   saveChannel(id, body)
-  log('บันทึกห้อง', `${id} · ${body.everyone ? 'ทุกคน' : `${(body.allowFrom ?? []).length} คน`} · โหมด ${body.mode}`)
+  log('บันทึกห้อง', `${id} · ${body.everyone ? 'ทุกคน' : `${(body.allowFrom ?? []).length} คน`}`)
   return json({ ok: true })
 })
 api('DELETE', 'channels/:id', ({ id, log }) => { deleteChannel(id); log('ปิดห้อง', id); return json({ ok: true }) })
@@ -972,10 +950,11 @@ api('POST', 'channels/:id/active', async ({ id, body, actor, log }) => {
   const posted = await postToChannel(id, `👂 owner เปิดให้บอตฟังทุกข้อความในห้องนี้ ${mins} นาที ถึง ${clock(until)}\nไม่ต้อง @mention ระหว่างนี้`).then(() => !SAFE, () => false)
   return json({ ok: true, until, posted })
 })
+// "ปิดตอนนี้" on the page: when the connection for commands is down, /off cannot arrive.
 api('DELETE', 'channels/:id/active', async ({ id, log }) => {
-  if (!endWindow(snowflake(id, 'Channel ID'), 'owner')) throw new HttpError(404, 'ห้องนี้ไม่ได้อยู่ในโหมดฟัง')
-  log('หยุดโหมดฟัง (จากแอป)', id)
-  const posted = await postToChannel(id, '🔇 owner หยุดโหมดฟังแล้ว กลับไปโหมดต้องเรียกบอตก่อน').then(() => !SAFE, () => false)
+  if (!closeRoom(snowflake(id, 'Channel ID'), 'page')) throw new HttpError(404, 'ห้องนี้ปิดอยู่แล้ว')
+  log('ปิดบอตในห้อง (จากแอป)', id)
+  const posted = await postToChannel(id, OFF_TEXT).then(() => !SAFE, () => false)
   return json({ ok: true, posted })
 })
 api('PUT', 'triggers', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.triggers);
@@ -1194,7 +1173,8 @@ catch (e) { publicError = `พอร์ต ${PUBLIC_PORT}: ${(e as Error).messag
 const server = Bun.serve({ ...SERVE_OPTIONS, port: PORT, fetch: (req: Request) => app.fetch(req, { viaPublic: false }) })
 
 if (readConfig().remoteAccess) enableTunnel(onTunnelUrl)
-startListening()
+startRooms()
+startSlash({ botRunning: botRunningNow })
 syncDebug('start')
 pruneAudit()
 pruneDevlog()
