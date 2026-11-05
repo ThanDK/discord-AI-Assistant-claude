@@ -845,7 +845,7 @@ api('GET', 'lookup/:id', async ({ id }) => {
   const info = await userInfo(snowflake(id, 'User ID'))
   return info ? json(info) : json({ error: 'ไม่พบผู้ใช้ Discord ที่มี ID นี้' }, 404)
 })
-api('GET', 'status', async () => json({ bot: await botState(), remote: { enabled: readConfig().remoteAccess, emails: remoteEmails(), ...tunnelState() }, stateVersion: stateVersion() }))
+api('GET', 'status', async () => json({ bot: await botState(), remote: { enabled: readConfig().remoteAccess, emails: remoteEmails(), ...tunnelState() }, slash: slashStatus(), stateVersion: stateVersion() }))
 api('GET', 'logs', async ({ ctx }) => {
   const q = ctx.url.searchParams
   const limit = Math.min(500, Math.max(1, Number(q.get('limit')) || 100))
@@ -938,7 +938,7 @@ api('PUT', 'channels/:id', ({ id, body, log }) => {
   log('บันทึกห้อง', `${id} · ${body.everyone ? 'ทุกคน' : `${(body.allowFrom ?? []).length} คน`}`)
   return json({ ok: true })
 })
-api('DELETE', 'channels/:id', ({ id, log }) => { deleteChannel(id); log('ปิดห้อง', id); return json({ ok: true }) })
+api('DELETE', 'channels/:id', ({ id, log }) => { deleteChannel(id); log('เอาห้องออกจากรายการ', id); return json({ ok: true }) })
 api('POST', 'channels/:id/active', async ({ id, body, actor, log }) => {
   snowflake(id, 'Channel ID')
   if (!readAccess().groups[id]) throw new HttpError(400, 'ต้องเปิดใช้ห้องนี้ก่อน')
@@ -951,7 +951,7 @@ api('POST', 'channels/:id/active', async ({ id, body, actor, log }) => {
   return json({ ok: true, until, posted })
 })
 // "ปิดตอนนี้" on the page: when the connection for commands is down, /off cannot arrive.
-api('DELETE', 'channels/:id/active', async ({ id, log }) => {
+api('DELETE', 'channels/:id/open', async ({ id, log }) => {
   if (!closeRoom(snowflake(id, 'Channel ID'), 'page')) throw new HttpError(404, 'ห้องนี้ปิดอยู่แล้ว')
   log('ปิดบอตในห้อง (จากแอป)', id)
   const posted = await postToChannel(id, OFF_TEXT).then(() => !SAFE, () => false)

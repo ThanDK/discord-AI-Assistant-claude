@@ -15,7 +15,7 @@ export const NAV = [
   { id: 'workspaces', label: 'Workspace', icon: 'folder', lead: 'Workspace คือโฟลเดอร์ที่บอตใช้ทำงาน แต่ละโฟลเดอร์มีคำสั่งประจำและสิทธิ์ของตัวเอง มาหน้านี้เมื่อจะเริ่มงานเรื่องใหม่หรือสลับบอตไปทำงานอีกเรื่อง' },
   { id: 'usage', label: 'การใช้งาน', icon: 'clock', lead: 'ดูว่าบอตตอบกี่ครั้งและใช้ token ไปเท่าไรในแต่ละวัน มาดูเมื่ออยากรู้ว่าโควตาหมดไปกับอะไร' },
   { id: 'people', label: 'ผู้ใช้', icon: 'users', badge: () => app.S?.pending.length ?? 0, lead: 'กำหนดว่าใครคุยกับบอตได้และมีบทบาทอะไร มาหน้านี้เมื่อเพิ่มคน เปลี่ยนบทบาท หรือมีคำขอจับคู่รออยู่' },
-  { id: 'channels', label: 'ห้อง', icon: 'hash', lead: 'เลือกห้องที่บอตรับข้อความและอะไรปลุกบอตได้ มาแก้เมื่อเปิดห้องใหม่ หรือบอตตื่นบ่อยหรือน้อยเกินไป' },
+  { id: 'channels', label: 'ห้อง', icon: 'hash', lead: 'ดูว่าบอตใช้ห้องไหนได้ ใครใช้ได้ และห้องไหนเปิดอยู่ · เปิดหรือปิดห้องด้วยคำสั่ง /on และ /off ในห้องนั้น มาหน้านี้เมื่อเพิ่มห้อง เปลี่ยนคน หรือต้องปิดห้องที่ยังเปิดอยู่' },
   { id: 'permissions', label: 'สิทธิ์', icon: 'shield', lead: 'กำหนดว่าบอตทำอะไรบนคอมได้เอง อะไรต้องถามก่อน และอะไรห้ามทำ มาแก้เมื่อบอตติดสิทธิ์จนทำงานไม่ได้ หรืออยากให้เข้มขึ้น' },
   { id: 'access', label: 'การเข้าถึง', icon: 'globe', lead: 'ตั้งทางเข้าแอปจากนอกบ้าน การแจ้งเตือนทาง DM และดูอุปกรณ์ที่เข้าสู่ระบบอยู่ มาแก้เมื่อจะใช้แอปจากข้างนอก หรือเห็นอุปกรณ์ที่ไม่รู้จัก' },
   { id: 'logs', label: 'บันทึก', icon: 'list', lead: 'ดูย้อนหลังว่าเกิดอะไรขึ้น · บอตใช้เครื่องมือ: บอตทำอะไรบนคอม ใช้ตอนตรวจงานของบอต · การแก้ไขในแอป: ใครแก้ค่าอะไร ใช้ตอนหาว่าค่าเปลี่ยนเพราะใคร · devlog ของแอป: การทำงานของแอปเอง ใช้ตอนแอปดับหรือทำงานผิด' },
@@ -42,6 +42,7 @@ export const userOf = id => app.S.users.find(u => u.id === id)
 export const nameOf = id => userOf(id)?.name || app.S.pending.find(p => p.senderId === id)?.name || id
 export const channelName = id => app.S.channels.find(c => c.id === id)?.name ?? id
 export const isListening = c => !!(c.activeUntil && c.activeUntil > Date.now())
+export const isOpen = c => !!(c.openUntil && c.openUntil > Date.now())
 
 export function botStatus(st = app.S?.status) {
   if (st?.running && st?.serverUp) return { cls: 'on', text: 'ออนไลน์' }

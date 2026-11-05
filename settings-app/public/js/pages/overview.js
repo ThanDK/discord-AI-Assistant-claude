@@ -1,13 +1,13 @@
 import { frag, html, $ } from '../core/html.js'
 import { icon } from '../core/icons.js'
 import { api } from '../core/api.js'
-import { ago, avatar, clock, empty, loading, notice } from '../core/ui.js'
-import { ACTIONS, app, botStatus } from '../core/state.js'
+import { ago, avatar, empty, loading, notice } from '../core/ui.js'
+import { ACTIONS, app, botStatus, isOpen } from '../core/state.js'
 import { settingsStore as store } from '../forms/store.js'
 import { saveNow } from '../forms/save.js'
 import { botButtons, statusPill } from './common.js'
 import { remoteStatusCard } from './access.js'
-import { accountWarning, settingsChecks } from './overview-checks.js'
+import { accountWarning, roomChecks, settingsChecks, slashChecks } from './overview-checks.js'
 
 const EXPENSIVE_MODELS = ['opus', 'fable']
 const EXPENSIVE_EFFORTS = ['xhigh', 'max']
@@ -26,21 +26,7 @@ export function warnings() {
   if (S.pending.length) w.push(['info', `มีคำขอจับคู่รออนุมัติ ${S.pending.length} รายการ`, html`<a class="btn sm" href="#/people">ไปดู</a>`])
   if (S.dmPolicy === 'pairing') w.push(['warn', 'นโยบาย DM ยังเป็น "เปิดรับคำขอจับคู่" ใครในเซิร์ฟเวอร์ก็ขอรหัสได้ ควรเปลี่ยนเป็น "เฉพาะรายชื่อ" เมื่อเพิ่มคนครบ', html`<button class="btn sm" data-action="set-dm-policy" data-policy="allowlist">เปลี่ยนเลย</button>`])
   if (S.dmPolicy === 'disabled') w.push(['danger', 'นโยบาย DM เป็น "ปิดรับข้อความ" บอตไม่รับข้อความใหม่ แต่ปุ่มอนุมัติสิทธิ์ยังใช้ได้ · ถ้าต้องการหยุดจริงให้ปิดบอต', html`<button class="btn sm" data-action="set-dm-policy" data-policy="allowlist">เปิดกลับ</button>`])
-  for (const c of S.channels.filter(c => c.enabled && !c.missing && !c.allowFrom.length)) {
-    const loud = c.mode === 'listen'
-    w.push([loud ? 'danger' : 'warn', loud
-      ? `ห้อง #${c.name} ฟังทุกข้อความของทุกคนในห้อง ทุกข้อความจะไปถึง Claude บนคอมคุณและกินโควตา`
-      : `ห้อง #${c.name} เปิดให้ทุกคนในห้องสั่งบอตได้ ข้อความของทุกคนจะไปถึง Claude บนคอมคุณ`, html`<button class="btn sm" data-action="edit-channel" data-id="${c.id}">แก้ไข</button>`])
-  }
-  for (const c of S.channels.filter(c => c.activeUntil && c.activeUntil > Date.now())) {
-    w.push(['info', `ห้อง #${c.name} กำลังฟังทุกข้อความถึง ${clock(c.activeUntil)}`, html`<button class="btn sm" data-action="stop-listen" data-id="${c.id}">หยุดฟัง</button>`])
-  }
-  for (const c of S.channels.filter(c => c.pollFailing)) {
-    w.push(['warn', `แอปอ่านคำสั่ง /active ในห้อง #${c.name} ไม่ได้ ตรวจว่าบอตมีสิทธิ์ดูห้องและอ่านประวัติข้อความ`])
-  }
-  for (const c of S.channels.filter(c => c.enabled && c.missing)) {
-    w.push(['warn', `ห้อง ${c.id} ไม่มีในเซิร์ฟเวอร์แล้ว แต่ยังเปิดใช้อยู่`, html`<button class="btn sm" data-action="delete-channel" data-id="${c.id}">ลบออก</button>`])
-  }
+  w.push(...slashChecks(S.slash), ...roomChecks(S.channels))
   if (account) w.push(account)
   if (!Object.values(S.lockdown).every(Boolean)) w.push(['danger', 'การล็อกความปลอดภัยของบอตไม่ครบ ให้ปิดแล้วเปิดแอปตั้งค่าใหม่บนคอม (แอปใส่ค่าล็อกให้ตอนเริ่ม) แล้วรีสตาร์ตบอต'])
   if (S.config.permissionMode === 'auto') w.push(['warn', 'โหมดอนุมัติเป็น "ให้ AI ตัดสินเอง" แนะนำ "ถามก่อนทุกครั้ง" สำหรับบอตที่รับคำสั่งจาก Discord', html`<a class="btn sm" href="#/bot">เปลี่ยน</a>`])
@@ -92,7 +78,7 @@ export function render() {
   <div class="grid cols-4">
     ${stat('คุยกับบอตทาง DM ได้', S.users.filter(u => u.dm).length, 'users', '#/people')}
     ${stat('Owner', S.owners.length, 'shield', '#/people')}
-    ${stat('ห้องที่เปิดใช้', S.channels.filter(c => c.enabled).length, 'hash', '#/channels')}
+    ${stat('ห้องที่เปิดอยู่', S.channels.filter(isOpen).length, 'hash', '#/channels')}
     ${stat('คำขอจับคู่', S.pending.length, 'message', '#/people')}
   </div>
   <div class="grid cols-2">${botCard()}${remoteStatusCard(false)}</div>

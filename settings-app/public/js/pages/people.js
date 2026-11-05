@@ -120,11 +120,11 @@ Object.assign(ACTIONS, {
     if (!u) return
     const self = u.id === app.ME.id
     const rooms = u.channels.map(id => `#${channelName(id)}`)
-    const text = `ลบ ${u.name || u.id} ออกจากรายชื่อ DM${rooms.length ? ` และห้อง ${rooms.join(', ')}` : ''}${u.owner ? ' รวมถึงสิทธิ์ owner' : ''} · ห้องที่ไม่เหลือใครจะถูกปิดอัตโนมัติ${self ? ' · คุณจะออกจากระบบทันที' : ''}`
+    const text = `ลบ ${u.name || u.id} ออกจากรายชื่อ DM${rooms.length ? ` และห้อง ${rooms.join(', ')}` : ''}${u.owner ? ' รวมถึงสิทธิ์ owner' : ''} · ห้องที่ไม่เหลือใครจะถูกเอาออกจากรายการ${self ? ' · คุณจะออกจากระบบทันที' : ''}`
     if (!(await confirmDialog({ title: 'ลบผู้ใช้?', text, okLabel: 'ลบ', danger: true }))) return
     const r = await api('DELETE', `/api/users/${u.id}`)
     closeModal()
-    if (r.closedChannels?.length) toast(`ปิดห้องที่ไม่เหลือใครแล้ว ${r.closedChannels.length} ห้อง`)
+    if (r.closedChannels?.length) toast(`เอาห้องที่ไม่เหลือใครออกจากรายการแล้ว ${r.closedChannels.length} ห้อง`)
     toast('ลบผู้ใช้แล้ว', 'ok')
     await reload()
   },

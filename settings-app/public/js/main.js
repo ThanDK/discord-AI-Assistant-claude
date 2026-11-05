@@ -5,12 +5,13 @@
 import { $, $$, frag, html } from './core/html.js'
 import { icon } from './core/icons.js'
 import { api, setUnauthorizedHandler } from './core/api.js'
-import { avatar, closeModal, notice, toast } from './core/ui.js'
+import { avatar, closeModal, notice, timeLeft, toast } from './core/ui.js'
 import { ACTIONS, CHANGES, NAV, app, reload, route, setRender } from './core/state.js'
 import { settingsStore as store } from './forms/store.js'
 import { loadSettings, renderSaveBar } from './forms/save.js'
 import { botButtons, doorLabel, statusPill } from './pages/common.js'
 import { showLinkConfirm, showLogin, setStopPolling } from './login.js'
+import { slashChecks } from './pages/overview-checks.js'
 import * as overview from './pages/overview.js'
 import * as bot from './pages/bot.js'
 import * as people from './pages/people.js'
@@ -152,6 +153,7 @@ let pollTimer = null
 let lastVersion = null
 async function pollStatus() {
   if (!app.S || document.hidden) return
+  for (const el of $$('[data-until]')) el.textContent = timeLeft(Number(el.dataset.until))
   try {
     const r = await api('GET', '/api/status')
     const S = app.S
@@ -166,8 +168,12 @@ async function pollStatus() {
     }
     lastVersion = r.stateVersion ?? lastVersion
     const changed = JSON.stringify([S.status?.running, S.status?.serverUp, S.remote.status, S.remote.url]) !== JSON.stringify([r.bot?.running, r.bot?.serverUp, r.remote.status, r.remote.url])
+    // No file records the connection for commands: what the pages say about it is compared here.
+    const slashChanged = JSON.stringify(slashChecks(S.slash)) !== JSON.stringify(slashChecks(r.slash))
     S.status = r.bot
     S.remote = { ...S.remote, ...r.remote }
+    S.slash = r.slash
+    if (slashChanged && (route() === 'overview' || route() === 'channels')) renderWhenIdle()
     if (!changed) return
     for (const p of $$('[data-status-pill]')) p.outerHTML = frag(statusPill())
     for (const box of $$('[data-bot-actions]')) box.innerHTML = frag(botButtons(true))

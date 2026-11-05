@@ -44,6 +44,14 @@ export function ago(ts) {
 export const fullTime = ts => new Date(ts).toLocaleString('th-TH')
 export const clock = ms => new Date(ms).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
 
+// How long a room stays open, for a person: never "0 minutes" while it is still open.
+export function timeLeft(until, now = Date.now()) {
+  const ms = until - now
+  if (ms < 60_000) return 'เหลือไม่ถึง 1 นาที'
+  const m = Math.ceil(ms / 60_000)
+  return m < 60 ? `เหลือ ${m} นาที` : `เหลือ ${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} นาที` : ''}`
+}
+
 export function device(ua = '') {
   const os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad/i.test(ua) ? 'iOS' : /Windows/i.test(ua) ? 'Windows' : /Mac OS/i.test(ua) ? 'macOS' : /Linux/i.test(ua) ? 'Linux' : 'อุปกรณ์อื่น'
   const br = /Discord/i.test(ua) ? 'แอป Discord' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'เบราว์เซอร์'
