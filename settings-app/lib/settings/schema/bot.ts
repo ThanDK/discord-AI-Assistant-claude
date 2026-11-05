@@ -17,7 +17,7 @@ export const SESSION_NAME = /^[A-Za-z0-9._-]{1,40}$/
 // Code uses it in (hooks/guard.ts). Get-BotEnv in discord-bot.ps1 repeats the rule, and
 // tests/settings/config-dir.test.ts holds the two to the same answers.
 const CONFIG_DIR_SHAPE = /^(?!.*[. ]([\\/]|$))[A-Za-z]:[\\/][^"%$`!<>|?*:\x00-\x1f\x7f\u2028\u2029]{0,240}$/
-export const validConfigDir = (v: string) => CONFIG_DIR_SHAPE.test(v) && v === v.normalize('NFC')
+export const CLAUDE_CONFIG_DIR = { test: (v: string) => CONFIG_DIR_SHAPE.test(v) && v === v.normalize('NFC') }
 
 const COST_CONFIRM = 'ค่านี้กินโควตามากกว่าปกติหลายเท่า ทุกข้อความที่ปลุกบอตจะใช้ค่านี้ ยืนยันหรือไม่'
 
@@ -86,7 +86,7 @@ export const Bot = z.object({
   })),
   // docs/LOCAL-RUN.md: for a PC whose ~/.claude belongs to a person. Which folder decides which
   // account, plugins and hooks the bot runs with, so it changes only from this PC.
-  claudeConfigDir: z.string().refine(v => !v || validConfigDir(v), { error: 'ต้องเป็น path เต็ม เช่น C:\\Users\\me\\.claude-bot · ห้ามมีอักขระควบคุมและ " % $ ` ! < > | ? * : หลังชื่อไดรฟ์ · ชื่อโฟลเดอร์ห้ามลงท้ายด้วยจุดหรือช่องว่าง' }).default('').meta(m({
+  claudeConfigDir: z.string().refine(v => !v || CLAUDE_CONFIG_DIR.test(v), { error: 'ต้องเป็น path เต็ม เช่น C:\\Users\\me\\.claude-bot · ห้ามมีอักขระควบคุมและ " % $ ` ! < > | ? * : หลังชื่อไดรฟ์ · ชื่อโฟลเดอร์ห้ามลงท้ายด้วยจุดหรือช่องว่าง' }).default('').meta(m({
     title: 'โฟลเดอร์ Claude Code ของบอต', description: 'ว่าง = ~/.claude ตามเดิม · ถ้ามีค่า บอตและการตรวจบัญชีของบอตใช้โฟลเดอร์นี้แทน โดย Claude Code ของคนที่ใช้เครื่องนี้ไม่เปลี่ยน (มีผลเมื่อเริ่มบอตใหม่)',
     scope: 'app', restart: 'bot', risk: 'critical', store: 'config', emptyUnset: true, internal: true, since: '0.5.0',
     confirm: 'ค่านี้เปลี่ยนบัญชี plugin และ hook ที่บอตใช้ ยืนยันหรือไม่',

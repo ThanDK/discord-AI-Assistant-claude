@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { Bot, validConfigDir } from '../../settings-app/lib/settings/schema/bot'
+import { Bot, CLAUDE_CONFIG_DIR } from '../../settings-app/lib/settings/schema/bot'
 import { LEAVES } from '../../settings-app/lib/settings/leaves'
 import { guardPolicy } from '../../settings-app/lib/project'
 import { projectsDirFor } from '../../settings-app/lib/transcripts'
@@ -28,8 +28,8 @@ const BAD = ['claude', '.claude-bot', '~/.claude-bot', '\\\\server\\share', 'C:r
 
 describe('the rule', () => {
   test('a full path that means one folder to everything reading it', () => {
-    for (const v of GOOD) expect(validConfigDir(v)).toBe(true)
-    for (const v of BAD) expect(validConfigDir(v)).toBe(false)
+    for (const v of GOOD) expect(CLAUDE_CONFIG_DIR.test(v)).toBe(true)
+    for (const v of BAD) expect(CLAUDE_CONFIG_DIR.test(v)).toBe(false)
   })
 
   test('discord-bot.ps1 repeats it: .NET gives the same answers', () => {

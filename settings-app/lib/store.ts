@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { LEAVES, defaults } from './settings/leaves'
 import { SCHEMA_VERSION, newerLayout } from './settings/meta'
-import { validConfigDir } from './settings/schema/bot'
+import { CLAUDE_CONFIG_DIR } from './settings/schema/bot'
 import { EMAIL_RE } from './settings/schema/remote'
 import { WORKSPACE_ID } from './settings/schema/workspace'
 import { guardPolicy, hookCommands, subagentModels } from './project'
@@ -214,7 +214,7 @@ export const writeConfig = (c: Config) => { assertConfigWritable(c); writeJson(C
 // fails the rule counts as '' here, and discord-bot.ps1 refuses to start the bot on it.
 export function botConfigDir(): string {
   const v = (readConfig().bot as { claudeConfigDir?: unknown } | undefined)?.claudeConfigDir
-  return typeof v === 'string' && validConfigDir(v) ? v : ''
+  return typeof v === 'string' && CLAUDE_CONFIG_DIR.test(v) ? v : ''
 }
 
 // Both sides lowercase before filtering (discord-bot.ps1 does the same), so the list the
