@@ -1,6 +1,6 @@
 // .claude/settings.json and the hook scripts it runs. Real sessions confirm that Claude Code enforces the rules;
 // these tests stop the rules being dropped and cover the script's own decisions.
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -11,6 +11,9 @@ const ROOT = resolve(import.meta.dir, '..', '..')
 const settings = JSON.parse(readFileSync(join(ROOT, '.claude', 'settings.json'), 'utf8'))
 const CHECK = join(ROOT, '.claude', 'hooks', 'check-edited-file.mjs')
 let counter = 0
+
+// These tests start real node, git and ESLint processes, which can pass Bun's 5 s default on a busy PC.
+setDefaultTimeout(60_000)
 
 function check(payload: Record<string, unknown>, projectDir = ROOT, input?: string) {
   const r = spawnSync('node', [CHECK], {
