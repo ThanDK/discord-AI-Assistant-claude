@@ -10,7 +10,7 @@
 | ✅ | บอต Discord บน plugin ทางการ (Claude Code + channels) | v0.1+ | — |
 | ✅ | ใช้แพ็กเกจ Max เท่านั้น ไม่ใช้ API | env allowlist R-2 (`df91f2d`); ตอนเริ่มตรวจว่า `authMethod` เป็น claude.ai | — |
 | 🟡 | เปิดปิดห้องด้วยคำสั่ง slash `/on` `/off` เท่านั้น: ห้องที่ปิด @mention ปลุกไม่ได้ · เอาคำเรียก, regex, `!` และ `/active` `/quiet` แบบข้อความออก | ANKIDUN ตัดสินใจ 2026-11-05 ([ADR-004](ADR-004-slash-commands-and-system-dms.md)) · ผ่านเทสต์ที่ไม่ต่อ Discord **ยังไม่เคยทดสอบกับ Discord จริง** ผู้สร้างยังไม่ได้ตรวจ | ทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md) |
-| 🟡 | ห้องปิดเองเมื่อหมดเวลา, งานค้างตอบได้หลังปิด, แอปปิด = ทุกห้องปิด และเปิดกลับเฉพาะที่ยังมีเวลา | `lib/rooms.ts` · R-5 เดิมยังใช้ · **ยังไม่เคยทดสอบกับ Discord จริง** | LOCAL-RUN ข้อ 7, 10, 11 · กรณีแอปถูกฆ่าแบบไม่สะอาด: GAPS "คำสั่ง slash และ DM ระบบ" |
+| 🟡 | ห้องปิดเองเมื่อหมดเวลา, งานค้างตอบได้หลังปิด, แอปปิด = ทุกห้องปิด และเปิดกลับเฉพาะที่ยังมีเวลา | `lib/rooms.ts` · R-5 เดิมยังใช้ และปิดช่วงหลังสั่งปิดก่อนแอปจบแล้ว (QC 2026-11-05) · **ยังไม่เคยทดสอบกับ Discord จริง** | LOCAL-RUN ข้อ 7, 10, 11 · กรณีแอปถูกฆ่าแบบไม่สะอาด: GAPS "คำสั่ง slash และ DM ระบบ" |
 | 🟡 | `/clear` ลบข้อความของบอตใน 20 ข้อความล่าสุด · `all` เฉพาะ owner | `lib/slash.ts` · บันทึกใน admin log โดยไม่เก็บเนื้อหา · **ยังไม่เคยทดสอบกับ Discord จริง** | LOCAL-RUN ข้อ 9 · ต้องมีสิทธิ์ Manage Messages (PRODUCTION-CHECK) |
 | 🟡 | DM ระบบสองชั้น: สวิตช์ `notify.*` ไม่ส่งตั้งแต่ต้น · การกวาดลบสิ่งที่ยังส่ง · `discord-bot.ps1 dm-clean` สำหรับของเก่า | `lib/system-dm.ts` · **ยังไม่เคยทดสอบกับ Discord จริง** | LOCAL-RUN ข้อ 4 · ปิดรายคนและช่องทางอื่น: งานส่งต่อให้ผู้สร้าง |
 | 🟡 | `/help` คำสั่งที่ 4: ทุกคนเรียกได้ทั้งในห้องและ DM เห็นคนเดียว บอกคำสั่ง สิทธิ์ของคนที่ถาม และสถานะห้อง | `lib/slash.ts` รายการเดียวกับที่ลงทะเบียน · ANKIDUN ตัดสินใจ ผู้สร้างยังไม่ได้ตรวจ · **ยังไม่เคยทดสอบกับ Discord จริง** | LOCAL-RUN ข้อ 15 |
@@ -65,7 +65,7 @@
 | ✅ | CI (Windows checks + Linux OSV/gitleaks), Dependabot ที่ cooldown 14 วัน | `f92a7bf` · push แล้ว | ดูผล CI ครั้งแรก |
 | ✅ | hook ก่อน push | owner เปิดแล้ว: รัน checks 6/6 ก่อนทุก push (ตรวจ 2026-11-04) | — |
 | 🟡 | ขั้นต่ำของเวอร์ชันเครื่องมือ | git ต่ำกว่าขั้นต่ำ | **owner** รัน `winget upgrade Git.Git` |
-| ✅ | staging + ชุดเทสต์ (หลังงานคำสั่ง slash, `/help`, การ์ด, สรุป log และพรีวิว `6f9ce88`: unit 704, guard 327, memory 11/11, director 11/11, http 64, local-api 53/54, staging 23, funnel 18, oauth 11, settings-api 37, workspaces 20, switch 47, usage 14, shutdown 12, launcher 5, release 31) · ไม่มีชุดไหนต่อ Discord จริง | — | ทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md) |
+| ✅ | staging + ชุดเทสต์ (หลังงานคำสั่ง slash, `/help`, การ์ด, สรุป log และพรีวิว `6f9ce88`, และการแก้ห้องในรอบเก็บเอกสาร: unit 707, guard 327, memory 11/11, director 11/11, http 64, local-api 53/54, staging 23, funnel 18, oauth 11, settings-api 37, workspaces 20, switch 47, usage 14, shutdown 12, launcher 5, release 31) · ไม่มีชุดไหนต่อ Discord จริง | — | ทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md) |
 | ✅ | ตัวจริงรันจากสำเนา release (deploy ที่ไม่ขึ้นย้อนกลับเอง), `settings-stop` หยุดเฉพาะตัวที่ระบุ (R-19) และตัวดูแล (supervisor) | `f1c4594` (branch `claude/ankidun-v0.5`) · release-test 31/31 บนเครื่อง dev · ส่วน log `5408433` · autostart ตอน login มีอยู่แล้ว | ยังไม่ deploy ที่ production: ROADMAP "Production check list" (1.1) |
 | ❌ | แผนที่โค้ดแบบคลิกได้ | — | ขั้น release กับ owner (ใช้กราฟ Graphify ที่ไม่อยู่ใน git ต้องสร้างบนเครื่องที่จะใช้, HANDOFF §8) |
 | ✅ | ระบบส่งต่องาน: HANDOFF, skill, memory, ROADMAP | `aa77e6c` | — |

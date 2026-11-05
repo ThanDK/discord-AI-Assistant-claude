@@ -24,6 +24,8 @@
 
 **ผลเทสต์ที่ `6f9ce88`:** checks 6/6 (guard 327, unit 704) · settings-api 37/37 · staging 23/23 · oauth 11/11 · funnel 18/18 · local-api 53/54 · http 64/64 · workspaces 20/20 · switch 47/47 · usage 14/14 · memory 11/11 · director 11/11 · launcher 5/5 · release 31/31 · shutdown 12/12 · env-check ผ่าน · scan สะอาด · **ไม่มีชุดไหนต่อ Discord จริง**
 
+**หลังแก้ห้องที่กลับมาเปิดหลังสั่งปิด (รอบเก็บเอกสาร 2026-11-05, ต่อจาก `f0eaa05`):** รันซ้ำ checks 6/6 (guard 327, unit 707 เพิ่มเทสต์ 3 ข้อใน `rooms.test.ts`) · scan สะอาด · local-api 53/54 · shutdown 12/12 · ชุดอื่นไม่ได้รันซ้ำ เพราะโค้ดที่เปลี่ยนคือ `lib/rooms.ts` และค่า `since` ของ 2 setting ซึ่งไม่มีโค้ดอ่าน
+
 ตัวเลขที่ต่างจาก `b2d4665` มาจากงานคำสั่ง slash: guard 273 → 327 (โฟลเดอร์ Claude Code ของบอต 36 ข้อ, บอตอ่าน log ไม่ได้ 18 ข้อ) · unit 448 → 704 (เพิ่มชุด rooms, slash, gateway, system-dm, config-dir, notify-switch, rooms-page, cli-safe, log-digest, persona-preview · เอาออก `listen.test.ts` และกฎของ trigger เพราะฟีเจอร์ไม่มีแล้ว) · settings-api 32 → 37 (migration v6) · local-api 53 → 54 (เว็บเปิดห้องไม่ได้ 2 ข้อ แทนข้อเดิมของโหมดฟัง 1 ข้อ) · http 63 → 64 (`/api/triggers` ตรวจว่าได้ 404 แทน, path ของคำขอที่ถูกปฏิเสธไม่เข้า log) · shutdown 10 → 12 (เปิดกลับเมื่อยังมีเวลา, ไม่กลับเมื่อหมดเวลา)
 
 ตัวเลขที่ต่างจาก `2f53252` มาจากฟีเจอร์ที่เอาออกหรือเทสต์ที่เพิ่ม: unit 420 → 448 (เอาออก LOCKED 1 ข้อ, หน้ากิจกรรม 1 ข้อ, คลัง MCP 3 ข้อ · เพิ่มรายการ 17 ช่อง, คำเตือนหน้าภาพรวม, hook เปิดเสมอ ฯลฯ) · http 64 → 63 (`PUT /api/hooks` ไม่มีแล้ว จึงเหลือข้อที่ตรวจว่าได้ 404 ข้อเดียว) · local-api 51 → 53 (เพิ่มการแก้ห้องโดยไม่ส่งเวลาฟัง 2 ข้อ) · director 13 → 11 (เอาออกกิจกรรม 2 ข้อ, คลัง MCP 2 ข้อ · เพิ่ม route ที่เอาออกได้ 404 และหน้าที่เอาออกไม่ถูกเสิร์ฟ)
@@ -32,17 +34,19 @@
 
 | ข้อ | ตรวจผ่าน | ทำอะไร | ต้องได้ผล |
 |---|---|---|---|
-| A1 | GitHub | ดู CI ของ PR | job บน `windows-latest` และ `ubuntu-latest` ผ่าน · commit เหล่านี้ยังไม่เคยรันบน CI |
+| A1 | GitHub | ดู CI ของ PR | job บน `windows-latest` และ `ubuntu-latest` ผ่าน · CI ของ branch นี้รันครั้งแรกตอนเปิด PR |
 | A2 | เอกสาร | อ่าน "Decisions to review" ใน [ROADMAP.md](ROADMAP.md) | ค่าที่ AI เลือกแทน owner ทั้งหมดรับได้ ข้อที่ไม่รับให้แจ้งก่อน merge |
 | A3 | โค้ด | รีวิว `git diff main...claude/ankidun-v0.5` ตามหัวข้อ 3 | ไม่พบปัญหาที่ต้องแก้ก่อน deploy |
 | A4 | โค้ด | owner รัน `/code-review ultra` บน PR (คิดเงิน, ROADMAP 1.7) | ครอบคลุมการโจมตี guard แบบอิสระ ถ้ายังไม่ได้รัน รายการ bypass ที่ว่างแปลว่า "ยังไม่ได้ทดสอบ" |
 | A5 | เอกสาร | ผู้สร้างอ่าน [ADR-002](ADR-002-settings-schema-and-workspaces.md) หัวข้อสุดท้าย: ANKIDUN เป็นผู้ริเริ่มและตัดสินใจลดหน้าเว็บ รายการละเอียดมาจากข้อเสนอของ coordinator AI ที่เขาตรวจและอนุมัติ | ยอมรับ หรือคุยกับ ANKIDUN ก่อน merge · ย้อนกลับได้ทีละส่วนตามตารางในหัวข้อนั้น |
 | A6 | เอกสาร | ผู้สร้างอ่าน [ADR-004](ADR-004-slash-commands-and-system-dms.md): ANKIDUN เป็นผู้ริเริ่มและตัดสินใจเปลี่ยนเป็นคำสั่ง slash ระบบเดียว รายละเอียดมาจากข้อเสนอของ coordinator AI ที่เขาอนุมัติ และรับ "งานส่งต่อให้ผู้สร้าง" ใน HANDOFF §6 | ยอมรับ หรือคุยกับ ANKIDUN ก่อน merge · **หลัง deploy คำเรียก, regex, `!`, @mention และ `/active` เดิมใช้ไม่ได้ และทุกห้องเริ่มที่ปิด** ควรบอกคนในเซิร์ฟเวอร์ล่วงหน้า |
-| A7 | เอกสาร | ดูผลการทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md) | ข้อ 1-4 ต้องผ่านก่อน merge ถ้ายังไม่ได้ทำ ให้ถือว่าส่วนนี้ยังไม่ได้พิสูจน์ และทำบนเครื่องนี้ใน E3 |
+| A7 | Discord | ณ ตอนเปิด PR ยังไม่ได้ทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md) · ผู้สร้างทำข้อ 1-4 เอง ตามหัวข้อ "ใครทำ" ในเอกสารนั้น | ข้อ 1-4 ต้องผ่านก่อน merge เพราะเป็นฐานของทุกอย่าง ถ้าไม่ผ่านต้องทบทวน ADR-004 · E3 และ I9 คือการทำซ้ำบนเครื่องจริงหลัง deploy ไม่ได้แทนข้อนี้ |
+| A8 | เอกสาร | ผู้สร้างอ่าน [ADR-003](ADR-003-director-workers-and-memory.md): ANKIDUN ตัดสินข้อหลักเมื่อ 2026-11-04 และไม่มีบันทึกว่าผู้สร้างตรวจแล้ว | ยอมรับ หรือคุยกับ ANKIDUN ก่อน merge |
+| A9 | โค้ด | ตัดสินว่าจะรัน full audit ของ v0.5.6 (skill `pre-release-audit`) ก่อน merge หรือไม่ | รอบนี้ ANKIDUN สั่งไม่ทำ review หลาย agent จึงยังไม่ได้ทำ · ถ้าไม่ทำ A3 และ A4 คือการตรวจโค้ดรวมครั้งเดียวของงานหลังข้อ 1.5 |
 
 ## 3. จุดที่ควรรีวิวในโค้ด
 
-Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุมตั้งแต่ `v0.4.0` ถึงข้อ 1.5 ส่วนการแก้ตาม audit และข้อ 2.1-2.3 มาทีหลัง ROADMAP กำหนดให้มี audit v0.6 ก่อนเปิด PR **ณ commit นี้ยังไม่ได้ทำ** ข้อที่ audit พบแต่ยังไม่แก้อยู่ใน [GAPS.md](GAPS.md) หัวข้อ "จาก audit v0.5.0"
+Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุมตั้งแต่ `v0.4.0` ถึงข้อ 1.5 ส่วนการแก้ตาม audit, ข้อ 2.1-2.3 และงานของ ANKIDUN มาทีหลัง แผนเดิมให้มี audit อีกครั้งก่อนเปิด PR แต่ ANKIDUN สั่งไม่ทำ review หลาย agent รอบนี้ **จึงยังไม่ได้ทำ** ผู้สร้างตัดสินใน A9 · ข้อที่ audit พบแต่ยังไม่แก้อยู่ใน [GAPS.md](GAPS.md) หัวข้อ "จาก audit v0.5.0"
 
 | ไฟล์ | เหตุผล |
 |---|---|
@@ -76,7 +80,7 @@ Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุม�
 
 | ข้อ | ตรวจผ่าน | ทำอะไร | ต้องได้ผล |
 |---|---|---|---|
-| C1 | คำสั่ง | รัน `tests\restart-check.ps1` จาก Windows PowerShell หรือ cmd โดยไม่มีไฟล์ค้างที่ควรส่ง (deploy ส่งเฉพาะ HEAD) ห้ามเปิดด้วย `Start-Process` จาก PowerShell 7 (`Get-FileHash` จะหาไม่เจอ, HANDOFF §9) | ทุกบรรทัด True รวม "deploy: HEAD runs from its release copy", "deploy: the supervisor runs", "no new DM to any owner" · สคริปต์ฉบับใหม่นี้ยังไม่เคยรัน ถ้าล้มให้ดูว่าเป็นที่สคริปต์หรือที่แอป · **deploy ครั้งแรกถ้าล้ม จะถอยกลับไปที่ checkout ซึ่งเป็นโค้ดใหม่ชุดเดียวกัน ไม่ใช่รุ่นเก่า** (หัวข้อ 6) |
+| C1 | คำสั่ง | รัน `tests\restart-check.ps1` จาก Windows PowerShell หรือ cmd โดยไม่มีไฟล์ค้างที่ควรส่ง (deploy ส่งเฉพาะ HEAD) ห้ามเปิดด้วย `Start-Process` จาก PowerShell 7 (`Get-FileHash` จะหาไม่เจอ, HANDOFF §9) · **ข้อนี้มีผลจริงทันที:** พอแอปรุ่นนี้เริ่ม ทุกห้องปิด, คำสั่ง slash ลงทะเบียน และภายใน 60 วินาทีจะเริ่มกวาด DM ระบบของ owner และรายชื่อ DM โดยไม่มีสวิตช์ปิด จึงต้องทำ A3 และแจ้งคนในเซิร์ฟเวอร์ก่อน | ทุกบรรทัด True รวม "deploy: HEAD runs from its release copy", "deploy: the supervisor runs", "no new DM to any owner" · สคริปต์ฉบับใหม่นี้ยังไม่เคยรัน ถ้าล้มให้ดูว่าเป็นที่สคริปต์หรือที่แอป · **deploy ครั้งแรกถ้าล้ม จะถอยกลับไปที่ checkout ซึ่งเป็นโค้ดใหม่ชุดเดียวกัน ไม่ใช่รุ่นเก่า** (หัวข้อ 6) |
 | C2 | หน้าเว็บ, คำสั่ง | ดูแท็บ devlog, ป้ายของบอต, `Test-Path .local\workspaces\coordinator\guard.json`, `GET /api/botctl`, `.\discord-bot.ps1 launch-args` | มี `app.deploy` และ `app.start` ที่ `release: true` · **ขึ้นป้าย "ต้องรีสตาร์ตบอต" 1 ครั้ง** เพราะคำสั่ง guard เปลี่ยนไปชี้ policy · `guard.json` มีอยู่และมี `models` · executor คือ `discord-bot.ps1` ไม่มีงานค้าง · launch-args แสดงโฟลเดอร์ของ coordinator และ argument ของบอตเหมือนเดิม |
 | C3 | คำสั่ง, หน้าเว็บ | `.\discord-bot.ps1 check` | ไม่มี error และ Login with Discord ยังใช้ได้ · `.local\discord-app.json` เขียนเฉพาะเมื่อยังไม่รู้ client id ถ้า `bot.config.json` มี `clientId` อยู่แล้วไฟล์นี้อาจไม่เกิด และแอปยังอ่านจากค่าเดิมได้ |
 
@@ -108,7 +112,7 @@ Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุม�
 |---|---|---|---|
 | E1 | หน้าเว็บ, Discord | รีสตาร์ตจากปุ่มบอตในแอป | owner ได้ DM ปกติ ลิงก์ใน DM ใช้ได้ ป้ายรีสตาร์ตหาย · `.\discord-bot.ps1 env-check` มี `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` |
 | E2 | Discord, บันทึก | **ทำทันที:** ให้บอตตอบ, แก้ข้อความ, react, อ่านข้อความย้อนหลัง, โหลดไฟล์แนบ, และใช้เครื่องมือที่ต้องขออนุมัติทาง DM | ทำได้ครบ และ audit log ไม่มี `BLOCKED: tool ... is not covered by the guard` · ถ้าเครื่องมือที่จำเป็นถูกกัน ให้เพิ่มใน `SAFE_TOOLS` ของ guard พร้อม test case · ถ้าบอตตอบไม่ได้เลยให้ไปหัวข้อ 6 |
-| E3 | Discord | ในห้องส่วนตัว: `/on` และ `/on minutes:5`, `/off`, @mention ตอนห้องปิด, `/clear` และ `/clear all:True`, `/help` · รายละเอียดทุกข้อและสิ่งที่ต้องเห็น: [LOCAL-RUN.md](LOCAL-RUN.md) ขั้นที่ 5 | ห้องเปิดและปิดตามคำสั่ง · ห้องปิด @mention ไม่ปลุก · ปุ่ม Allow/Deny ยังใช้ได้คู่กับคำสั่ง · สถานะออนไลน์ของบอตไม่เพี้ยน · ถ้าการเชื่อมต่อคำสั่งล่ม หน้าภาพรวมเตือน และปุ่ม "ปิดตอนนี้" ยังใช้ได้ |
+| E3 | Discord | ในห้องส่วนตัว: `/on` และ `/on minutes:5`, `/off`, @mention ตอนห้องปิด, `/clear` และ `/clear all:True`, `/help` · รายละเอียดทุกข้อและสิ่งที่ต้องเห็น: [LOCAL-RUN.md](LOCAL-RUN.md) ขั้นที่ 5 · การลบ DM (ข้อ 4 ของเอกสารนั้น) อยู่ใน I9 | ห้องเปิดและปิดตามคำสั่ง · ห้องปิด @mention ไม่ปลุก · ปุ่ม Allow/Deny ยังใช้ได้คู่กับคำสั่ง · สถานะออนไลน์ของบอตไม่เพี้ยน · ถ้าการเชื่อมต่อคำสั่งล่ม หน้าภาพรวมเตือน และปุ่ม "ปิดตอนนี้" ยังใช้ได้ |
 | E4 | Discord, บันทึก | ให้บอตใช้ subagent 3 แบบ: แบบปกติ, อ่านไฟล์นอกโฟลเดอร์, ระบุโมเดลแพงกว่าหรือ `effort: max` | แบบปกติรันจนจบใน turn ไม่มีข้อความว่ารันเบื้องหลัง · อีกสองแบบ audit log ขึ้น `BLOCKED` · ถ้า subagent ยังรันเบื้องหลังหรืออ่านนอกโฟลเดอร์ได้ ให้แก้ guard ให้ปฏิเสธ `Task` และ `Agent` ทั้งหมด (ROADMAP decision 1.6) · คำสั่ง Bash แบบเบื้องหลังก็ปิดไปด้วย |
 | E5 | หน้าเว็บ, คำสั่ง | เปิดบอตจากปุ่มในแอปและจาก `start-bot.cmd` · ลองหลัง `claude auth login` หนึ่งครั้ง · เปิดด้วย `.\discord-bot.ps1 run` แล้วกดหยุดจากแอป | ผ่านการตรวจ subscription ทุกทาง ไม่ขึ้นปฏิเสธเรื่อง API key · ปุ่มหยุดใช้ได้ระหว่าง `run` |
 
@@ -141,7 +145,7 @@ Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุม�
 
 ## 5. ปิดเวอร์ชัน (owner)
 
-ตาม skill `pre-release-audit` ขั้น 7: tag, ตัวเลขจริงใน `docs/VERSIONS.md`, `docs/FEATURES.md`, artifact, แผนที่โค้ด (ใช้ graph จาก Graphify), `docs/HANDOFF.md`, `docs/PROGRESS.md` · รายการอื่นของ owner อยู่ใน ROADMAP "Owner checklist" · การเลือกวิธีสแกนความลับบน branch งานอยู่ใน HANDOFF §5 ข้อ 12 · index ของ MCP `graphify` และ `codegraph` อยู่เฉพาะเครื่องและไม่มากับ PR ถ้าจะใช้บนเครื่องนี้ให้สร้างตาม HANDOFF §8
+เลขที่ตั้งไว้คือ `v0.5.6` (ANKIDUN) · ตาม skill `pre-release-audit` ขั้น 7: tag, ตัวเลขจริงใน `docs/VERSIONS.md`, `docs/FEATURES.md`, artifact, แผนที่โค้ด (ใช้ graph จาก Graphify), `docs/HANDOFF.md`, `docs/PROGRESS.md` · รายการอื่นของ owner อยู่ใน ROADMAP "Owner checklist" · การเลือกวิธีสแกนความลับบน branch งานอยู่ใน HANDOFF §5 ข้อ 12 · index ของ MCP `graphify` และ `codegraph` อยู่เฉพาะเครื่องและไม่มากับ PR ถ้าจะใช้บนเครื่องนี้ให้สร้างตาม HANDOFF §8 · หลัง merge ให้ลบหัวข้อ "วิธีสรุปให้ผู้สร้าง" ใน HANDOFF และย่อหน้าเดียวกันใน skill `project-handoff`
 
 ## 6. ทางกลับ (อ่านจากโค้ด ยังไม่เคยทดลองจริง)
 
@@ -182,5 +186,5 @@ Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุม�
 | I5 | Funnel | หน้าเว็บ | ปิดแล้วเปิด Funnel จากหน้าการเข้าถึง โดยเข้าแอปทาง local (ถ้าเข้าทาง Funnel จะหลุดตอนปิด) | ถามยืนยันเหมือนเดิม · การเปิดตั้ง `oauthBaseUrl` ให้ตรงกับที่อยู่ Funnel ส่วนการปิดไม่ล้างค่านี้ (`PUT /api/funnel` ใน `server.ts`, GAPS UI ข้อ 5) · Login with Discord ยังใช้ได้หลังเปิด |
 | I6 | ข้อมูลห้องหลัง migration (ADR-004) | ไฟล์, หน้าเว็บ | หลัง C1 เทียบกับ B1: `$schemaVersion` ใน `bot.config.json` และ `.local\backups\` · เปิดหน้าห้อง | เป็น 6 · `roomAccess` มีห้องและคนตรงกับ `groups` เดิม · `triggers`, `channelModes`, `listen` เดิมหายไป · `mentionPatterns` และห้องทุกห้องหายจาก `access.json` · มีไฟล์สำรองทั้ง `bot.config` และ `access` · **ห้องที่ตั้ง "ฟังทุกข้อความ" ไว้จะกลายเป็นปิดจนกว่าจะสั่ง `/on`** ทุกห้องเริ่มที่ปิด |
 | I7 | สิทธิ์ Manage Messages | Discord | `.\discord-bot.ps1 invite` แล้วเปิดลิงก์ด้วยบัญชีที่มี Manage Server (re-invite ไม่ต้องเตะบอตออก) · ดูสิทธิ์ของบอตในห้องจริง | บอตมี Manage Messages · ถ้ายังไม่ได้ทำ `/clear` ลบได้เฉพาะของบอต และ `/clear all` บอกตรง ๆ ว่าไม่มีสิทธิ์ |
-| I8 | ลงทะเบียนคำสั่ง | หน้าเว็บ, Discord | เปิดแอปหลัง C1 แล้วดูหน้าภาพรวม · พิมพ์ `/` ในห้อง | ไม่มีคำเตือนเรื่องการเชื่อมต่อคำสั่งหรือการลงทะเบียน · เห็น `/on` `/off` `/clear` ของบอต · ไม่มี client id: ข้ามและเตือน ให้รัน `.\discord-bot.ps1 check` |
-| I9 | DM ระบบ | คำสั่ง, Discord | **ส่งผลกับ DM ของ owner จริง** `.\discord-bot.ps1 dm-clean` ดูจำนวนต่อคนก่อน แล้วค่อยตัดสินใจเรื่อง `-Apply` · รีสตาร์ตบอต 2 ครั้ง (E1) แล้วรอไม่เกิน 6 นาที | เหลือออนไลน์และออฟไลน์อย่างละ 1 ข้อความล่าสุด · ข้อความของ AI, ปุ่มอนุมัติ และ "คุณเป็น owner แล้ว" อยู่ครบ · ถ้าลบผิดแม้แต่ข้อเดียว ให้ปิดแอปแล้วแจ้งก่อนใช้ต่อ |
+| I8 | ลงทะเบียนคำสั่ง | ไฟล์, หน้าเว็บ, Discord | ก่อน C1: ดูว่า `guildId` ใน `bot.config.json` เป็น Server ID ของเซิร์ฟเวอร์จริง · เปิดแอปหลัง C1 แล้วดูหน้าภาพรวม · พิมพ์ `/` ในห้อง แล้วสั่ง `/help` | `guildId` ว่างหรือผิด ทุกคำสั่งในเซิร์ฟเวอร์จะถูกปฏิเสธ และหน้าเว็บไม่เตือนเรื่องนี้ · ไม่มีคำเตือนเรื่องการเชื่อมต่อคำสั่งหรือการลงทะเบียน · เห็น `/on` `/off` `/clear` `/help` ของบอต · ไม่มี client id: ข้ามและเตือน ให้รัน `.\discord-bot.ps1 check` |
+| I9 | DM ระบบ | คำสั่ง, Discord | **ส่งผลกับ DM ของ owner จริง และการกวาดเริ่มตั้งแต่ C1 แล้ว ข้อนี้คือการตรวจผล** `.\discord-bot.ps1 dm-clean` ดูจำนวนต่อคนก่อน แล้วค่อยตัดสินใจเรื่อง `-Apply` · รีสตาร์ตบอต 2 ครั้ง (E1) แล้วรอไม่เกิน 6 นาที | เหลือออนไลน์และออฟไลน์อย่างละ 1 ข้อความล่าสุด · ข้อความของ AI, ปุ่มอนุมัติ และ "คุณเป็น owner แล้ว" อยู่ครบ · ถ้าลบผิดแม้แต่ข้อเดียว ให้ปิดแอปแล้วแจ้งก่อนใช้ต่อ |
