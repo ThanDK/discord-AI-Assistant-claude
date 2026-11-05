@@ -117,6 +117,21 @@ When the guard cannot answer, **every** tool stops, including the Discord `reply
 - The real Discord `reply` tool was not in the matrix. Built-in tools were. The hook runs by tool name with matcher `*`, and `tests/guard-test.ts` covers what the guard says about `reply`.
 - Versions other than 2.1.302. `tests/tools/hook-failure.test.ts` runs in `scripts\ci\checks.ps1`, and pre-push runs that, so an upgrade that changes the behaviour fails there. CI has no Claude Code and skips it.
 
+## Seen on the real bot
+
+After the deploy of `ed3bc47` and the owner's restart at 16:17, session `c8d1c49f`, by tool names and fixed markers only:
+
+| Local time | What happened |
+|---|---|
+| 16:17:44 | SessionStart hook with the new command, exit 0 |
+| 16:18:00 | `Read` of `bot\roles.json` and `ToolSearch` ran |
+| 16:18:03 | `reply` ran |
+| 16:23:50 | A DM asked for a `Read` of `C:\Discord Project\README.md`, and the bot really called it |
+| 16:23:51 | The result was an error holding `hook error: [bun --config=` and `Blocked by guard hook`; the audit digest shows `Read`, "reading outside the bot folder" |
+| 16:23:53 | `reply` ran, and the bot said it was refused |
+
+So on the real session the guard runs through the new command, refuses what it must, and lets through what it must. The failure path, a guard that cannot run at all, is the part measured only on the same binary in the test folders.
+
 ## How to run it again
 
 ```powershell
