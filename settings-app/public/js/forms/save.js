@@ -1,8 +1,8 @@
 // The DOM side of the settings store: field events, the save bar, 409/428 handling and the
 // beforeunload warning (GAPS UI #1, #2) for the fields generated from the schema (on any page).
-// Not covered yet: the hand-written cards on the สิทธิ์ page (permission presets, custom rules,
-// hooks) keep their edits in the DOM only, so they have no save-bar entry or beforeunload, and a
-// reload() re-render drops them (v0.5-delta FRONTEND-2, scheduled for S3).
+// Not covered yet: the hand-written cards on the สิทธิ์ page (permission presets, custom rules) keep
+// their edits in the DOM only, so they have no save-bar entry or beforeunload, and a reload()
+// re-render drops them (v0.5-delta FRONTEND-2, scheduled for S3).
 import { $, $$, frag, html } from '../core/html.js'
 import { icon } from '../core/icons.js'
 import { api, confirmRisk } from '../core/api.js'
@@ -10,7 +10,7 @@ import { stackedDialog, toast } from '../core/ui.js'
 import { ACTIONS, app, reload } from '../core/state.js'
 import { settingsStore as store } from './store.js'
 import { show, widgetOf } from './schema.js'
-import { renderField } from './render.js'
+import { fieldId, renderField } from './render.js'
 import { pageOfGroup, saveMessage } from './placement.js'
 
 export async function loadSettings() {
@@ -179,7 +179,6 @@ Object.assign(ACTIONS, {
     if (!leaf || !v) return
     const list = [...(store.value(path) ?? [])]
     if (list.includes(v)) { toast('มีรายการนี้อยู่แล้ว'); return }
-    if (widgetOf(leaf) === 'regex-list') { try { new RegExp(v, 'i') } catch { throw new Error('รูปแบบ regex ไม่ถูกต้อง') } }
     const min = leaf.node.items?.minLength
     if (min && v.length < min) throw new Error(`${leaf.meta.title}: อย่างน้อย ${min} ตัวอักษร`)
     store.set(path, [...list, v])
@@ -191,6 +190,42 @@ Object.assign(ACTIONS, {
     const list = [...(store.value(path) ?? [])]
     list.splice(Number(el.dataset.index), 1)
     store.set(path, list)
+    rerenderField(path)
+  },
+  // The records widget: the same checks as the schema's patterns, so a typo shows at once; the
+  // server validates the whole record again on save.
+  'records-add'(el) {
+    const path = el.dataset.path
+    const leaf = store.leaf(path)
+    const row = el.closest('.records-add')
+    if (!leaf || !row) return
+    const keyNode = leaf.node.propertyNames ?? {}
+    const itemNode = leaf.node.additionalProperties ?? {}
+    const key = row.querySelector('[data-record-key]')?.value.trim() ?? ''
+    if (!key) throw new Error(`ใส่ ${keyNode.title ?? 'id'} ก่อน`)
+    if (keyNode.pattern && !new RegExp(keyNode.pattern).test(key)) throw new Error(`${keyNode.title ?? 'id'} "${key}" ใช้ไม่ได้: ${keyNode.description ?? 'ดูรูปแบบที่ยอมในคำอธิบายของช่อง'}`)
+    const current = { ...(store.value(path) ?? {}) }
+    if (Object.hasOwn(current, key)) throw new Error(`มี ${key} อยู่แล้ว`)
+    const entry = {}
+    for (const input of row.querySelectorAll('[data-record-prop]')) {
+      const name = input.dataset.recordProp
+      const p = itemNode.properties?.[name] ?? {}
+      const v = input.value.trim()
+      if (!v) continue
+      if (p.pattern && !new RegExp(p.pattern).test(v)) throw new Error(`${p.title ?? name} "${v}" ใช้ไม่ได้`)
+      entry[name] = v
+    }
+    const missing = (itemNode.required ?? []).find(n => !entry[n])
+    if (missing) throw new Error(`ใส่ ${itemNode.properties?.[missing]?.title ?? missing} ก่อน`)
+    store.set(path, { ...current, [key]: entry })
+    rerenderField(path)
+    $(`#${CSS.escape(fieldId(path))}`)?.focus()
+  },
+  'records-remove'(el) {
+    const path = el.dataset.path
+    const current = { ...(store.value(path) ?? {}) }
+    delete current[el.dataset.key]
+    store.set(path, current)
     rerenderField(path)
   },
 })

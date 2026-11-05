@@ -1,7 +1,7 @@
 # Adoption test on safe-mode staging: given production's tunnel record and "already notified" file,
 # a freshly started app must adopt the running tunnel (same URL) and must not try to DM anyone.
 $s = Split-Path $PSCommandPath
-$prod = 'C:\Discord Project\.local'
+$prod = Join-Path (Split-Path $s) '.local'
 & "$s\staging.ps1" setup | Out-Null
 New-Item -ItemType Directory -Force "$s\staging\.local" | Out-Null
 Copy-Item "$prod\tunnel.json", "$prod\tunnel-notified.json" "$s\staging\.local\"

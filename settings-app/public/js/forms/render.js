@@ -1,4 +1,4 @@
-// Turns schema leaves into form fields. Every field shows its badges (restart, risk, scope), a
+// Turns schema leaves into form fields. Every field shows its badges (when any), a
 // reset-to-default button, a dirty marker, the error of the last save, a value the file holds
 // that failed validation and a value someone saved while the edit was open. Pure: returns
 // html`` fragments; DOM work is in save.js.
@@ -43,9 +43,27 @@ export const WIDGET_RENDER = {
 
   json: ({ id, path, value, disabled }) => html`<textarea id="${id}" data-field="${path}" data-json rows="5" spellcheck="false"${attr('disabled', disabled)}>${JSON.stringify(value ?? null, null, 2)}</textarea><span class="hint">ค่านี้ยังไม่มีช่องกรอกเฉพาะ แก้เป็น JSON ได้</span>`,
 
+  // A record of small objects (x-widget "records", e.g. director.workers): one row per key and
+  // a row of inputs to add one, columns from the JSON Schema (propertyNames, additionalProperties).
+  records: ({ id, path, value, leaf, disabled }) => {
+    const rows = Object.entries(value && typeof value === 'object' && !Array.isArray(value) ? value : {})
+    const item = leaf.node.additionalProperties ?? {}
+    const props = Object.entries(item.properties ?? {})
+    const keyTitle = leaf.node.propertyNames?.title ?? 'id'
+    const optional = name => !(item.required ?? []).includes(name)
+    return html`<div class="records">
+      ${rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${keyTitle}</th>${props.map(([, p]) => html`<th>${p.title ?? ''}</th>`)}${disabled ? '' : html`<th></th>`}</tr></thead><tbody>
+        ${rows.map(([k, v]) => html`<tr><td class="mono">${k}</td>${props.map(([name]) => html`<td>${v?.[name] ?? '—'}</td>`)}${disabled ? '' : html`<td><button type="button" class="icon-btn" data-action="records-remove" data-path="${path}" data-key="${k}" title="ลบ" aria-label="ลบ ${k}">${icon('x')}</button></td>`}</tr>`)}
+      </tbody></table></div>` : html`<span class="hint">ยังไม่มีรายการ</span>`}
+      ${disabled ? '' : html`<div class="input-row records-add">
+        <input type="text" id="${id}" data-record-key data-enter="records-add" data-path="${path}" aria-label="${keyTitle}" placeholder="${keyTitle}" autocomplete="off" spellcheck="false"${attrIf('maxlength', leaf.node.propertyNames?.maxLength)}>
+        ${props.map(([name, p]) => html`<input type="text" data-record-prop="${name}" data-enter="records-add" data-path="${path}" aria-label="${p.title ?? name}" placeholder="${p.title ?? name}${optional(name) ? ' (ไม่บังคับ)' : ''}" autocomplete="off" spellcheck="false"${attrIf('maxlength', p.maxLength)}>`)}
+        <button type="button" class="btn" data-action="records-add" data-path="${path}">${icon('plus')}เพิ่ม</button></div>`}
+    </div>`
+  },
+
   locked: ({ value, leaf }) => html`<div class="locked-value">${icon('lock')}<span class="mono grow">${show(value, leaf)}</span></div><span class="hint">ล็อกไว้: ${leaf.meta.locked}</span>`,
 }
-WIDGET_RENDER['regex-list'] = WIDGET_RENDER.list
 
 // `opts.disabled` = a Thai reason the field can't be edited right now (shown under it).
 export function renderField(store, leaf, opts = {}) {
@@ -63,9 +81,10 @@ export function renderField(store, leaf, opts = {}) {
   const err = store.errorOf(path)
   const bad = store.invalidOf(path)
   const meanwhile = store.savedMeanwhile(path)
+  const badges = badgesOf(meta)
   return html`<div class="sfield w-${kind}${dirty ? ' dirty' : ''}${locked ? ' locked' : ''}${err ? ' has-error' : ''}" data-field-wrap="${path}">
     <div class="sfield-head">${label}<span class="dirty-mark"${attr('hidden', !dirty)}>ยังไม่บันทึก</span><span class="grow"></span>${inline ? widget : ''}</div>
-    <div class="fbadges">${badgesOf(meta).map(([t, c]) => html`<span class="badge ${c}">${t}</span>`)}</div>
+    ${badges.length ? html`<div class="fbadges">${badges.map(([t, c]) => html`<span class="badge ${c}">${t}</span>`)}</div>` : ''}
     ${meta.description ? html`<p class="hint sfield-desc">${meta.description}</p>` : ''}
     ${inline ? '' : widget}
     ${opts.disabled ? html`<span class="hint field-why">${icon('info')}${opts.disabled}</span>` : ''}
@@ -90,13 +109,4 @@ export function renderGroup(store, groupId, opts = {}) {
     ${opts.note ?? ''}
     <div class="sfields">${leaves.map(l => renderField(store, l, { disabled: opts.disabled?.[l.path] }))}</div>
   </div>${opts.foot ?? ''}</div>`
-}
-
-// The invariants that stay hard-coded (GET /api/schema `locked`), shown read-only with why.
-export function renderLocked(locked = []) {
-  if (!locked.length) return ''
-  return html`<div class="card"><div class="card-head"><h2>${icon('lock')} ค่าที่ล็อกไว้ในโค้ด</h2><span class="badge owner">แก้จากแอปไม่ได้</span></div><div class="card-body">
-    <p class="hint card-lead">บอตรับข้อความจาก Discord ค่าเหล่านี้จึงตั้งไว้ในโค้ดและตรวจซ้ำทั้งในแอปและสคริปต์ ไม่มีหน้าไหนเปลี่ยนได้</p>
-    ${locked.map(l => html`<div class="row"><div class="main-text"><div class="title">${l.title}</div><div class="sub mono">${Array.isArray(l.value) ? l.value.join(' · ') : String(l.value)}</div><div class="sub">${l.reason}</div></div>${icon('lock', 'ok')}</div>`)}
-  </div></div>`
 }

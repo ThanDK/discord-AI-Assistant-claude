@@ -38,5 +38,13 @@ $rows = foreach ($name in $floors.PSObject.Properties.Name | Where-Object { $_ -
   [pscustomobject]@{ Result = $(if ([version]$v -ge [version]$floor.min) { 'PASS' } else { 'FAIL' }); Tool = $name; Installed = $v; Minimum = $floor.min; Why = $floor.why }
 }
 
+# discord-bot.ps1 and the tests launch (Get-Command bun).Source with Start-Process, which runs only a
+# real bun.exe. An npm-installed bun puts bun.ps1/bun.cmd wrappers first on PATH ("not a valid Win32
+# application"), so the version can pass while every app start fails.
+$bunCmd = Get-Command bun -ErrorAction SilentlyContinue
+if ($bunCmd -and $bunCmd.Source -notmatch '\.exe$') {
+  $rows = @($rows) + [pscustomobject]@{ Result = 'FAIL'; Tool = 'bun launcher'; Installed = $bunCmd.Source; Minimum = 'bun.exe'; Why = 'winget install Oven-sh.Bun, then npm uninstall -g bun' }
+}
+
 $rows | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
 if (@($rows | Where-Object Result -eq 'FAIL').Count) { Write-Host 'Update the FAIL rows (e.g. winget upgrade <id>), then run this again.'; exit 1 }

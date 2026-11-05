@@ -1,11 +1,10 @@
 import { $, attr, frag, html } from '../core/html.js'
 import { icon } from '../core/icons.js'
 import { api, withCutoffConfirm } from '../core/api.js'
-import { ago, confirmDialog, device, notice, toast, toggle, avatar } from '../core/ui.js'
-import { ACTIONS, CHANGES, app, reload, userOf } from '../core/state.js'
+import { ago, confirmDialog, device, notice, toast, toggle } from '../core/ui.js'
+import { ACTIONS, CHANGES, app, reload } from '../core/state.js'
 import { settingsStore as store } from '../forms/store.js'
 import { renderGroup } from '../forms/render.js'
-import { rerenderField } from '../forms/save.js'
 
 // The Cloudflare tunnel's live state (the switch itself is the remote.enabled setting below).
 export function remoteStatusCard(full) {
@@ -22,11 +21,6 @@ export function remoteStatusCard(full) {
   </div></div>`
 }
 
-// The last Funnel status this page read: while Funnel serves this app, its address is the only
-// value the public listener can answer, so the free-text field is locked (audit R-12, D-3).
-let funnel = null
-const funnelOn = () => !!(funnel?.ours && funnel?.public)
-
 function loginCard() {
   const O = app.S.oauth
   return html`<div class="card"><div class="card-head"><h2>เข้าสู่ระบบด้วย Discord</h2><span class="grow"></span>${O.clientId && O.secretSet ? html`<span class="pill on">พร้อมใช้</span>` : html`<span class="pill off">ยังไม่ได้ตั้งค่า</span>`}</div><div class="card-body stack">
@@ -39,20 +33,14 @@ function loginCard() {
   </div></div>`
 }
 
-const remoteDisabled = () => (funnelOn() ? { 'remote.oauthBaseUrl': 'Funnel เปิดอยู่: ที่อยู่นี้คือที่อยู่ของ Funnel แอปตั้งให้เอง · ปิด Funnel ก่อนถ้าจะเปลี่ยน' } : {})
-
 export function render() {
   const S = app.S
-  const ME = app.ME
-  const N = S.notifyEffective
-  const hookOff = N && !(S.hooks.notify?.on)
   return html`
   ${remoteStatusCard(true)}
-  ${renderGroup(store, 'remote', { disabled: remoteDisabled() })}
+  ${renderGroup(store, 'remote')}
   ${loginCard()}
   ${renderGroup(store, 'notify', {
-    description: 'ส่งถึง owner ทุกคน · ลิงก์เข้าสู่ระบบที่กดขอเองจะส่งเสมอ',
-    note: hookOff ? notice('warn', html`hook "แจ้ง owner" ปิดอยู่ ตอนนี้จึงไม่มี DM บอตออนไลน์/ออฟไลน์ แม้เปิดสวิตช์ไว้ · <a href="#/permissions">เปิด hook ที่หน้าสิทธิ์</a>`) : '',
+    description: 'สวิตช์ชุดนี้มีผลกับ owner ทุกคน ยังปิดเฉพาะบางคนไม่ได้ · ปิดแล้วจะไม่ส่งข้อความนั้นเลย · ลิงก์เข้าสู่ระบบที่กดขอเองส่งเสมอ',
   })}
   <div class="card"><div class="card-head"><h2>เริ่มอัตโนมัติเมื่อเปิดคอม</h2></div><div class="card-body">
     <label class="switch-row"><span><b>เปิดแอปตั้งค่าเมื่อล็อกอิน Windows</b><span class="hint">ถ้าคอมรีสตาร์ต แอปจะกลับมาเอง และส่งที่อยู่ใหม่ทาง DM ถ้าเปิด "เข้าถึงจากทุกที่" และ "แจ้งเมื่อที่อยู่สาธารณะเปลี่ยน" ไว้ · เปิดบอตพร้อมกันได้ที่หน้าบอต</span></span>${toggle({ change: 'autostart', on: S.autostart, label: 'เปิดแอปตั้งค่าเมื่อล็อกอิน Windows' })}</label>
@@ -64,10 +52,6 @@ export function render() {
       <button class="btn sm ${s.current ? '' : 'danger'}" data-action="revoke" data-id="${s.id}" data-current="${s.current ? '1' : ''}">${s.current ? 'ออกจากระบบ' : 'ถอนสิทธิ์'}</button>
     </div>`)}
   </div></div>
-  <div class="card"><div class="card-head"><h2>Owner</h2><span class="badge owner">${S.owners.length}</span></div><div class="card-body">
-    <p class="hint card-lead">owner เข้าแอปจากข้างนอกได้ด้วย "เข้าสู่ระบบด้วย Discord" (Funnel) หรือลิงก์จาก DM (Cloudflare) · ตั้งหรือถอด owner ได้ที่หน้า "ผู้ใช้" · ต้องมีอย่างน้อย 1 คน</p>
-    ${S.owners.map(id => { const u = userOf(id); return html`<div class="row">${avatar(u?.avatar, u?.name)}<div class="main-text"><div class="title">${u?.name || id}${id === ME.id ? html`<span class="badge">คุณ</span>` : ''}</div><div class="sub mono">${id}</div></div><button class="btn sm" data-action="edit-user" data-id="${id}">แก้ไข</button></div>` })}
-  </div></div>
   <div class="card"><div class="card-head"><h2>key ของคอมนี้</h2></div><div class="card-body">
     <p class="hint card-lead">ใช้ตอนเปิดแอปด้วย settings.cmd บนคอมที่รันบอตเท่านั้น ใช้ผ่านอินเทอร์เน็ตไม่ได้ ถ้าเปลี่ยน key ต้องเปิดแอปบนคอมใหม่ผ่าน settings.cmd</p>
     <button class="btn" data-action="rotate-key">${icon('key')}เปลี่ยน key</button>
@@ -78,8 +62,6 @@ export async function mount() {
   const box = $('#funnel-box')
   if (!box) return
   const f = await api('GET', '/api/funnel').catch(e => ({ error: e.message }))
-  const was = funnelOn()
-  funnel = f.error ? null : f
   const O = app.S.oauth
   if (!$('#funnel-box')) return
   $('#funnel-box').innerHTML = frag(
@@ -91,12 +73,6 @@ export async function mount() {
       <div class="actions">${f.ours && f.public
         ? html`<button class="btn sm danger" data-action="funnel" data-on="0">ปิด Funnel</button>`
         : html`<button class="btn sm primary" data-action="funnel" data-on="1" data-url="${f.url}"${attr('disabled', !O.secretSet)} title="${O.secretSet ? '' : 'ตั้ง Client Secret ก่อน'}">เปิด Funnel</button>`}</div></div>`)
-  // The address field follows the Funnel state just read.
-  if (was !== funnelOn()) {
-    const card = $('[data-group="remote"]')
-    if (card) card.dataset.disabled = JSON.stringify(remoteDisabled())
-    rerenderField('remote.oauthBaseUrl')
-  }
 }
 
 Object.assign(ACTIONS, {
@@ -108,11 +84,11 @@ Object.assign(ACTIONS, {
   // (state.me.door), and the request then carries confirmCutoff (audit D-12).
   async 'rotate-url'() {
     const cloudflare = app.ME.door === 'cloudflare'
-    const dm = app.S.notify.url ? ' · แอปจะส่งที่อยู่ใหม่พร้อมลิงก์เข้าสู่ระบบไปที่ DM ของ owner (ไม่เกิน 6 ครั้ง/ชม.)' : ' · การแจ้งที่อยู่ใหม่ทาง DM ปิดอยู่ ดูที่อยู่ใหม่ได้ในแอปบนคอมหรือทาง Funnel'
+    const dm = app.S.notify.url ? ' · แอปจะส่งที่อยู่ใหม่ไปที่ DM ของ owner โดยไม่มีลิงก์เข้าสู่ระบบในข้อความ (ไม่เกิน 6 ครั้ง/ชม.)' : ' · การแจ้งที่อยู่ใหม่ทาง DM ปิดอยู่ ดูที่อยู่ใหม่ได้ในแอปบนคอมหรือทาง Funnel'
     if (!(await confirmDialog({ title: 'ขอที่อยู่ใหม่?', text: `ที่อยู่ปัจจุบันจะใช้ไม่ได้ทันที${cloudflare ? ' และหน้านี้จะหลุด เพราะคุณกำลังเข้าผ่าน Cloudflare' : ''}${dm}`, okLabel: 'ขอที่อยู่ใหม่', danger: cloudflare }))) return
     const r = await withCutoffConfirm('POST', '/api/remote/rotate', { confirmCutoff: cloudflare }, 'ขอที่อยู่ใหม่?')
     if (!r) return
-    toast(`กำลังสร้างที่อยู่ใหม่${r.willNotify ? ' · ลิงก์จะส่งทาง DM' : ''}`, 'ok')
+    toast(`กำลังสร้างที่อยู่ใหม่${r.willNotify ? ' · ที่อยู่ใหม่จะส่งทาง DM' : ''}`, 'ok')
     setTimeout(() => reload().catch(() => {}), 7000)
   },
 

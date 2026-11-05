@@ -11,7 +11,6 @@
   "guildId": "",
   "clientId": "",
   "owners": [],
-  "triggers": { "slash": false, "bang": false, "keywords": [], "custom": [] },
-  "channelModes": {},
+  "roomAccess": {},
   "notify": { "online": true, "offline": true, "url": true }
 }

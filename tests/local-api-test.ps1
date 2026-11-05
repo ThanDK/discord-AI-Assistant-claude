@@ -1,12 +1,12 @@
 # Exercises every settings-app API endpoint on 127.0.0.1 without anything reaching Discord:
-# no bot start/stop, no tunnel changes, no /active posts, no pairing approvals, no DMs to owners.
+# no bot start/stop, no tunnel changes, no room opened, no pairing approvals, no DMs to owners.
 # Config files are snapshotted before and compared after.
 # Defaults target the safe-mode staging copy (tests\staging.ps1 start). Production only with
 # -Production: it writes real files, and an owner editing in the app meanwhile can lose changes.
 param([switch]$Production, [int]$Port = 0, [string]$Root = '', [string]$StateDir = '', [switch]$Safe)
 $tests = Split-Path $PSCommandPath
 if ($Production) {
-  if (-not $Port) { $Port = 7878 }; if (-not $Root) { $Root = 'C:\Discord Project' }; if (-not $StateDir) { $StateDir = "$env:USERPROFILE\.claude\channels\discord" }
+  if (-not $Port) { $Port = 7878 }; if (-not $Root) { $Root = Split-Path $tests }; if (-not $StateDir) { $StateDir = "$env:USERPROFILE\.claude\channels\discord" }
 } else {
   if (-not $Port) { $Port = 7979 }; if (-not $Root) { $Root = "$tests\staging" }; if (-not $StateDir) { $StateDir = "$tests\staging-state" }; $Safe = [switch]$true
 }
@@ -64,7 +64,7 @@ Expect 'auth' 'bad Host header (DNS rebinding)' (Req GET '/health' $null @{ Host
 
 # ---- reads ----
 $st = (Req GET '/api/state').Json
-Check 'read' 'state shape' ($st.owners.Count -ge 1 -and $null -ne $st.lockdown -and $null -ne $st.triggers -and $null -ne $st.remote) "owners=$($st.owners.Count) users=$($st.users.Count) channels=$($st.channels.Count)"
+Check 'read' 'state shape' ($st.owners.Count -ge 1 -and $null -ne $st.lockdown -and $null -ne $st.slash -and $null -ne $st.remote) "owners=$($st.owners.Count) users=$($st.users.Count) channels=$($st.channels.Count)"
 Expect 'read' 'status' (Req GET '/api/status') 200
 $r = Req GET '/api/logs?kind=audit&limit=5'; Check 'read' 'audit log' ($r.Status -eq 200 -and $r.Json.Count -le 5) "$($r.Status) rows=$(@($r.Json).Count)"
 $r = Req GET '/api/logs?kind=audit&limit=5&tool=reply'; Check 'read' 'audit filter' ($r.Status -eq 200 -and (@($r.Json | Where-Object { $_.tool -notmatch 'reply' }).Count -eq 0)) "$($r.Status) rows=$(@($r.Json).Count)"
@@ -85,13 +85,11 @@ Expect 'write' 'dm-policy same value' (Req PUT '/api/dm-policy' @{ dmPolicy = $s
 Expect 'write' 'dm-policy bad value' (Req PUT '/api/dm-policy' @{ dmPolicy = 'open' }) 400
 $d = $st.delivery
 Expect 'write' 'delivery same values' (Req PUT '/api/delivery' @{ ackReaction = $d.ackReaction; replyToMode = $d.replyToMode; textChunkLimit = $d.textChunkLimit; chunkMode = $d.chunkMode }) 200
-$t = $st.triggers
-Expect 'write' 'triggers same values' (Req PUT '/api/triggers' @{ slash = $t.slash; bang = $t.bang; keywords = @($t.keywords); custom = @($t.custom) }) 200
+Expect 'write' 'wake-up words cannot be set any more (no route)' (Req PUT '/api/triggers' @{ slash = $false; bang = $false; keywords = @(); custom = @() }) 404
 $presets = @{}; foreach ($p in $st.permissions.presets.PSObject.Properties) { $presets[$p.Name] = $p.Value.mode }
 $cu = $st.permissions.custom
 Expect 'write' 'permissions same values' (Req PUT '/api/permissions' @{ presets = $presets; custom = @{ allow = @($cu.allow); ask = @($cu.ask); deny = @($cu.deny) } }) 200
-$hooks = @{}; foreach ($h in $st.hooks.PSObject.Properties) { $hooks[$h.Name] = [bool]$h.Value.on }
-Expect 'write' 'hooks same values' (Req PUT '/api/hooks' $hooks) 200
+Expect 'write' 'hooks cannot be switched from the app (no route)' (Req PUT '/api/hooks' @{ notify = $false; audit = $false }) 404
 
 # ---- create / update / delete with a throwaway user on a closed channel ----
 $fake = '100000000000000007'
@@ -103,18 +101,22 @@ Expect 'crud' 'add viewer without DM' (Req PUT "/api/users/$fake" @{ role = 'vie
 Expect 'crud' 'edit to dev with custom commands' (Req PUT "/api/users/$fake" @{ role = 'dev'; dm = $true; commands = @('chat', '/status'); topics = @() }) 200
 $u = ((Req GET '/api/state').Json.users | Where-Object id -eq $fake)
 Check 'crud' 'edit persisted' ($u.role -eq 'dev' -and $u.dm -and ($u.commands -join ',') -eq 'chat,/status') "role=$($u.role) dm=$($u.dm) cmds=$($u.commands -join ',')"
-Expect 'crud' 'open closed channel for fake user only' (Req PUT "/api/channels/$closed" @{ everyone = $false; allowFrom = @($fake); mode = 'activatable'; activeDefault = 10; activeMax = 20 }) 200
-Expect 'crud' 'channel needs someone or everyone' (Req PUT "/api/channels/$closed" @{ everyone = $false; allowFrom = @(); mode = 'mention' }) 400
-Expect 'crud' 'stop listen when not listening' (Req DELETE "/api/channels/$closed/active") 404
+Expect 'crud' 'put a room on the list for fake user only' (Req PUT "/api/channels/$closed" @{ everyone = $false; allowFrom = @($fake) }) 200
+$room = ((Req GET '/api/state').Json.channels | Where-Object { $_.id -eq $closed })
+Check 'crud' 'the room is on the list with that person' ($room.enabled -and @($room.allowFrom) -contains $fake) "enabled=$($room.enabled) allowFrom=$(@($room.allowFrom) -join ',')"
+Check 'crud' 'saving who may use a room does not open it' (-not $room.openUntil) "openUntil=$($room.openUntil)"
+Expect 'crud' 'channel needs someone or everyone' (Req PUT "/api/channels/$closed" @{ everyone = $false; allowFrom = @() }) 400
+Expect 'crud' 'close a room that is not open' (Req DELETE "/api/channels/$closed/open") 404
+Expect 'crud' 'the web cannot open a room: no route to open' (Req POST "/api/channels/$closed/open" @{}) 404
+Expect 'crud' 'the web cannot open a room: the old route is gone' (Req POST "/api/channels/$closed/active" @{}) 404
 $r = Req DELETE "/api/users/$fake"
-Check 'crud' 'delete user closes channel left empty' ($r.Status -eq 200 -and @($r.Json.closedChannels) -contains $closed) "$($r.Status) closed=$(@($r.Json.closedChannels) -join ',')"
+Check 'crud' 'delete user takes a room left empty off the list' ($r.Status -eq 200 -and @($r.Json.closedChannels) -contains $closed) "$($r.Status) closed=$(@($r.Json.closedChannels) -join ',')"
 $st2 = (Req GET '/api/state').Json
-Check 'crud' 'channel mode forgotten with channel' (-not ($st2.channels | Where-Object { $_.id -eq $closed }).enabled) '-'
+Check 'crud' 'that room is off the list' (-not ($st2.channels | Where-Object { $_.id -eq $closed }).enabled) '-'
 Expect 'crud' 'delete user again' (Req DELETE "/api/users/$fake") 200
 Expect 'crud' 'approve unknown pairing code' (Req POST '/api/pairing/zz9999/approve' @{}) 404
 Expect 'crud' 'deny unknown pairing code' (Req POST '/api/pairing/zz9999/deny' @{}) 404
 Expect 'crud' 'bot action not allowed' (Req POST '/api/bot/explode' @{}) 400
-Expect 'crud' 'listen on closed channel' (Req POST "/api/channels/$closed/active" @{}) 400
 Expect 'crud' 'revoke unknown session' (Req DELETE '/api/sessions/deadbeef0000') 404
 
 # ---- autostart round trip (local shortcut only) ----

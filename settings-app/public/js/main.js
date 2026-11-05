@@ -5,22 +5,26 @@
 import { $, $$, frag, html } from './core/html.js'
 import { icon } from './core/icons.js'
 import { api, setUnauthorizedHandler } from './core/api.js'
-import { avatar, closeModal, notice, toast } from './core/ui.js'
+import { avatar, closeModal, notice, timeLeft, toast } from './core/ui.js'
 import { ACTIONS, CHANGES, NAV, app, reload, route, setRender } from './core/state.js'
 import { settingsStore as store } from './forms/store.js'
 import { loadSettings, renderSaveBar } from './forms/save.js'
 import { botButtons, doorLabel, statusPill } from './pages/common.js'
 import { showLinkConfirm, showLogin, setStopPolling } from './login.js'
+import { slashChecks } from './pages/overview-checks.js'
 import * as overview from './pages/overview.js'
 import * as bot from './pages/bot.js'
 import * as people from './pages/people.js'
 import * as channels from './pages/channels.js'
 import * as permissions from './pages/permissions.js'
 import * as access from './pages/access.js'
-import * as system from './pages/system.js'
 import * as logs from './pages/logs.js'
+import * as workspaces from './pages/workspaces.js'
+import * as usage from './pages/usage.js'
+import * as director from './pages/director.js'
+import * as workers from './pages/workers.js'
 
-const PAGES = { overview, bot, people, channels, permissions, access, system, logs }
+const PAGES = { overview, bot, workspaces, usage, people, channels, permissions, access, logs, director, workers }
 
 function renderShell() {
   const S = app.S
@@ -35,7 +39,7 @@ function renderShell() {
       <div class="brand">${avatar(S.bot?.avatar, S.bot?.name)}<div class="grow"><b>${S.bot?.name ?? 'บอต'}</b><span class="hint">แผงควบคุมของ owner</span></div></div>
       <nav aria-label="เมนูหลัก">${NAV.map(n => {
         const count = n.badge?.() ?? 0
-        return html`<a href="#/${n.id}" class="nav-item ${n.id === r ? 'active' : ''}" data-action="nav"${n.id === r ? html` aria-current="page"` : ''}>${icon(n.icon)}<span>${n.label}</span>${count ? html`<span class="count">${count}</span>` : ''}</a>`
+        return html`${n.section ? html`<div class="nav-section">${n.section}</div>` : ''}<a href="#/${n.id}" class="nav-item ${n.id === r ? 'active' : ''}" data-action="nav"${n.id === r ? html` aria-current="page"` : ''}>${icon(n.icon)}<span>${n.label}</span>${count ? html`<span class="count">${count}</span>` : ''}</a>`
       })}</nav>
       <div class="me">${avatar(ME.avatar, ME.name, 'sm')}<div class="grow"><b>${ME.name}</b><span class="hint">${doorLabel(ME)}</span></div>
         <button class="icon-btn" data-action="theme" title="สลับโหมดสี" aria-label="สลับโหมดสี">${icon(dark ? 'sun' : 'moon')}</button>
@@ -53,6 +57,7 @@ function renderShell() {
       <div class="content">
         ${S.safe ? html`<div class="banner">${icon('flask')}<span class="grow">โหมดทดสอบ: แอปตัวนี้ไม่ส่งอะไรเข้า Discord ไม่เปิด/ปิดบอต และไม่เปิด tunnel</span></div>` : ''}
         ${S.needsRestart && S.status?.running ? html`<div class="banner">${icon('info')}<span class="grow">มีการตั้งค่าที่จะมีผลหลังรีสตาร์ตบอต</span><button class="btn sm primary" data-action="bot" data-cmd="restart">รีสตาร์ตเลย</button></div>` : ''}
+        <p class="page-lead">${nav.lead}</p>
         ${store.loaded ? PAGES[r].render() : notice('warn', 'โหลดรายการตั้งค่าไม่สำเร็จ ลองรีเฟรชหน้า')}
       </div>
       <div class="savebar" id="savebar" hidden></div>
@@ -148,6 +153,7 @@ let pollTimer = null
 let lastVersion = null
 async function pollStatus() {
   if (!app.S || document.hidden) return
+  for (const el of $$('[data-until]')) el.textContent = timeLeft(Number(el.dataset.until))
   try {
     const r = await api('GET', '/api/status')
     const S = app.S
@@ -162,8 +168,12 @@ async function pollStatus() {
     }
     lastVersion = r.stateVersion ?? lastVersion
     const changed = JSON.stringify([S.status?.running, S.status?.serverUp, S.remote.status, S.remote.url]) !== JSON.stringify([r.bot?.running, r.bot?.serverUp, r.remote.status, r.remote.url])
+    // No file records the connection for commands: what the pages say about it is compared here.
+    const slashChanged = JSON.stringify(slashChecks(S.slash)) !== JSON.stringify(slashChecks(r.slash))
     S.status = r.bot
     S.remote = { ...S.remote, ...r.remote }
+    S.slash = r.slash
+    if (slashChanged && (route() === 'overview' || route() === 'channels')) renderWhenIdle()
     if (!changed) return
     for (const p of $$('[data-status-pill]')) p.outerHTML = frag(statusPill())
     for (const box of $$('[data-bot-actions]')) box.innerHTML = frag(botButtons(true))

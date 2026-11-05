@@ -1,6 +1,8 @@
 # The settings API (S1, docs/ADR-002) on the safe-mode staging copy (tests\staging.ps1 setup, then
-# start): the copy of the real config migrated to v5 with a backup and nothing lost, GET /api/schema,
-# GET /api/settings, and PATCH /api/settings (conflicts, confirmation, validation, locks, CSRF).
+# start): the copy of the real config migrated to v6 with backups and nothing lost but what v6 takes
+# away, who may use each room moved out of access.json with every room closed (docs/ADR-004),
+# GET /api/schema, GET /api/settings, and PATCH /api/settings (conflicts, confirmation, validation,
+# locks, CSRF).
 # Only the staging copy is written; every value is put back at the end.
 $tests = Split-Path $PSCommandPath
 $root = Join-Path $tests 'staging'
@@ -26,20 +28,35 @@ $results = New-Object System.Collections.Generic.List[object]
 function Check($name, $ok, $got) { $results.Add([pscustomobject]@{ Result = $(if ($ok) { 'PASS' } else { 'FAIL' }); Test = $name; Got = $got }) }
 
 # ---- the staging copy of the real config, migrated at start ----
-$prodText = [IO.File]::ReadAllText('C:\Discord Project\bot.config.json')
+# What staging.ps1 setup copied: production's config, or the example on a fresh clone.
+$prodText = [IO.File]::ReadAllText("$root\bot.config.source.json")
 $prod = $prodText | ConvertFrom-Json
 $cfg = Config
-Check 'migrated to layout v5' ($cfg.'$schemaVersion' -eq 5) "v$($cfg.'$schemaVersion')"
+Check 'migrated to layout v6' ($cfg.'$schemaVersion' -eq 6) "v$($cfg.'$schemaVersion')"
 Check 'workspace recorded from the folder in use' ($cfg.workspaces.($cfg.activeWorkspace).home -eq $prod.workspace -or ($null -eq $prod.workspace -and $cfg.workspaces.($cfg.activeWorkspace).home -eq 'bot')) "$($cfg.activeWorkspace) -> $($cfg.workspaces.($cfg.activeWorkspace).home)"
-$lost = @($prod.PSObject.Properties | Where-Object { ($cfg.($_.Name) | ConvertTo-Json -Depth 10 -Compress) -ne ($_.Value | ConvertTo-Json -Depth 10 -Compress) } | ForEach-Object Name)
-Check 'every key of the real config kept with its value' ($lost.Count -eq 0) $(if ($lost.Count) { $lost -join ',' } else { "$(@($prod.PSObject.Properties).Count) keys" })
+# v6 takes the wake-up settings, the room modes and their times away, and builds roomAccess.
+$gone = 'triggers', 'channelModes', 'listen'
+$lost = @($prod.PSObject.Properties | Where-Object { $_.Name -notin ($gone + 'roomAccess', '$schemaVersion') -and ($cfg.($_.Name) | ConvertTo-Json -Depth 10 -Compress) -ne ($_.Value | ConvertTo-Json -Depth 10 -Compress) } | ForEach-Object Name)
+Check 'every other key of the real config kept with its value' ($lost.Count -eq 0) $(if ($lost.Count) { $lost -join ',' } else { "$(@($prod.PSObject.Properties).Count) keys" })
+$left = @($gone | Where-Object { $null -ne $cfg.$_ })
+Check 'the wake-up settings and room modes are gone' ($left.Count -eq 0) ($left -join ',')
 $backups = @(Get-ChildItem "$root\.local\backups" -Filter 'bot.config.*.json' -ErrorAction SilentlyContinue)
-if ($null -eq $prod.'$schemaVersion') {
+$accessBackups = @(Get-ChildItem "$root\.local\backups" -Filter 'access.*.json' -ErrorAction SilentlyContinue)
+if ($prod.'$schemaVersion' -ne 6) {
   Check 'backup written before the migration' ($backups.Count -eq 1 -and [IO.File]::ReadAllText($backups[0].FullName) -eq $prodText) "$($backups.Count) file(s) $(if ($backups.Count) { $backups[0].Name })"
+  Check 'access.json backed up before its rooms moved' ($accessBackups.Count -eq 1) "$($accessBackups.Count) file(s)"
+  # Who may use each room, compared with what access.json held before the migration.
+  $before = [IO.File]::ReadAllText($accessBackups[0].FullName) | ConvertFrom-Json
+  $rooms = @($before.groups.PSObject.Properties)
+  $wrong = @($rooms | Where-Object { (@($cfg.roomAccess.($_.Name).allowFrom) -join ',') -ne (@($_.Value.allowFrom) -join ',') } | ForEach-Object Name)
+  Check 'who may use each room moved to roomAccess' ($wrong.Count -eq 0 -and @($cfg.roomAccess.PSObject.Properties).Count -ge $rooms.Count) $(if ($wrong.Count) { $wrong -join ',' } else { "$($rooms.Count) room(s)" })
 } else {
-  # Production is already on the current layout: a start must not migrate (or back up) again.
-  Check 'already v5: no second migration, no backup' ($backups.Count -eq 0 -and [IO.File]::ReadAllText("$root\bot.config.json") -eq $prodText) "$($backups.Count) backup(s)"
+  # The copied config is already on the current layout: a start must not migrate (or back up) again.
+  Check 'already v6: no second migration, no backup' ($backups.Count -eq 0 -and $accessBackups.Count -eq 0 -and [IO.File]::ReadAllText("$root\bot.config.json") -eq $prodText) "$($backups.Count) backup(s)"
 }
+$accessNow = [IO.File]::ReadAllText((Join-Path (Join-Path $tests 'staging-state') 'access.json')) | ConvertFrom-Json
+Check 'every room starts closed: none left in access.json' (@($accessNow.groups.PSObject.Properties).Count -eq 0) "$(@($accessNow.groups.PSObject.Properties).Count) room(s)"
+Check 'mentionPatterns removed from access.json' ($null -eq $accessNow.mentionPatterns) '-'
 
 $key = [IO.File]::ReadAllText("$root\.local\settings.key").Trim()
 $r = Send POST '/auth/key' @{ key = $key }
@@ -51,20 +68,20 @@ $r = Send GET '/api/schema'
 $js = $r.Json
 Check 'schema: JSON Schema with Thai titles and x-* metadata' ($r.Status -eq 200 -and $js.jsonSchema.properties.bot.properties.model.'x-risk' -eq 'medium' -and $js.groups.Count -ge 10) "$($r.Status) groups=$($js.groups.Count)"
 Check 'schema: ETag is the hash' ($r.Headers['ETag'] -eq "`"$($js.hash)`"") $r.Headers['ETag']
-Check 'schema: defaults and locked invariants included' ($js.defaults.bot.model -eq 'sonnet' -and $js.locked.Count -ge 5) "locked=$($js.locked.Count)"
+Check 'schema: defaults included, an internal setting marked and still with its default' ($js.defaults.bot.model -eq 'sonnet' -and $js.jsonSchema.properties.listen.properties.defaultMinutes.'x-internal' -eq $true -and $js.defaults.listen.defaultMinutes -eq 60) "minutes=$($js.defaults.listen.defaultMinutes)"
 $s = (Send GET '/api/settings').Json
-Check 'settings: values match the files' ($s.values.bot.model -eq $prod.model -and $s.values.triggers.keywords.Count -eq @($prod.triggers.keywords).Count) "model=$($s.values.bot.model)"
+Check 'settings: values match the files' ($s.values.bot.model -eq $prod.model -and $s.values.bot.effort -eq $prod.effort) "model=$($s.values.bot.model) effort=$($s.values.bot.effort)"
 Check 'settings: nothing invalid in the real config' (@($s.invalid).Count -eq 0) (($s.invalid | ForEach-Object path) -join ',')
 Check 'settings: not read-only' ($s.readOnly -eq $false) $s.readOnly
 
 # ---- writing ----
-$poll = $s.values.listen.pollSeconds
-$r = Patch @{ path = 'listen.pollSeconds'; from = $poll; to = 10 }
-Check 'patch: a live setting saves' ($r.Status -eq 200 -and (Config).listen.pollSeconds -eq 10 -and @($r.Json.restart) -contains 'live') "$($r.Status) restart=$($r.Json.restart -join ',')"
-$r = Patch @{ path = 'listen.pollSeconds'; from = $poll; to = 5 }
-Check 'patch: stale `from` answers 409 with the current value' ($r.Status -eq 409 -and $r.Json.conflicts[0].current -eq 10) "$($r.Status) current=$($r.Json.conflicts[0].current)"
-$r = Patch @{ path = 'listen.pollSeconds'; from = 10; to = 1 }
-Check 'patch: out of range answers 400 with the field' ($r.Status -eq 400 -and $r.Json.issues[0].path -eq 'listen.pollSeconds') $r.Status
+$mins = $s.values.listen.defaultMinutes
+$r = Patch @{ path = 'listen.defaultMinutes'; from = $mins; to = 90 }
+Check 'patch: a live setting saves' ($r.Status -eq 200 -and (Config).listen.defaultMinutes -eq 90 -and @($r.Json.restart) -contains 'live') "$($r.Status) restart=$($r.Json.restart -join ',')"
+$r = Patch @{ path = 'listen.defaultMinutes'; from = $mins; to = 45 }
+Check 'patch: stale `from` answers 409 with the current value' ($r.Status -eq 409 -and $r.Json.conflicts[0].current -eq 90) "$($r.Status) current=$($r.Json.conflicts[0].current)"
+$r = Patch @{ path = 'listen.defaultMinutes'; from = 90; to = 481 }
+Check 'patch: out of range answers 400 with the field' ($r.Status -eq 400 -and $r.Json.issues[0].path -eq 'listen.defaultMinutes') $r.Status
 $r = Patch @{ path = 'bot.model'; from = $s.values.bot.model; to = 'fable' }
 Check 'patch: an expensive model asks for confirmation (428)' ($r.Status -eq 428 -and $r.Json.confirm[0].path -eq 'bot.model' -and (Config).model -eq $prod.model) "$($r.Status) file=$((Config).model)"
 $r = Patch @{ path = 'bot.model'; from = $s.values.bot.model; to = 'fable' } @('bot.model')
@@ -73,10 +90,10 @@ $st = (Send GET '/api/state').Json
 Check 'old state endpoint sees the same value' ($st.config.model -eq 'fable') $st.config.model
 Check 'patch: locked setting refused (403)' ((Patch @{ path = 'system.settingsPort'; from = 7878; to = 8000 }).Status -eq 403) '-'
 Check 'patch: unknown setting refused (400)' ((Patch @{ path = 'bot.nope'; from = 1; to = 2 }).Status -eq 400) '-'
-Check 'patch: a change without `from` refused (400)' ((Send PATCH '/api/settings' @{ changes = @(@{ path = 'listen.pollSeconds'; to = 4 }) }).Status -eq 400) '-'
-Check 'patch: no app header (CSRF) refused (403)' ((Send PATCH '/api/settings' @{ changes = @(@{ path = 'listen.pollSeconds'; from = 10; to = 4 }) } -NoApp).Status -eq 403) '-'
+Check 'patch: a change without `from` refused (400)' ((Send PATCH '/api/settings' @{ changes = @(@{ path = 'listen.defaultMinutes'; to = 45 }) }).Status -eq 400) '-'
+Check 'patch: no app header (CSRF) refused (403)' ((Send PATCH '/api/settings' @{ changes = @(@{ path = 'listen.defaultMinutes'; from = 90; to = 45 }) } -NoApp).Status -eq 403) '-'
 $logs = (Send GET '/api/logs?kind=admin&limit=10').Json
-Check 'each saved setting is in the admin log' (@($logs | Where-Object { $_.detail -like 'bot.model:*' -or $_.detail -like 'listen.pollSeconds:*' }).Count -ge 2) "$(@($logs).Count) rows"
+Check 'each saved setting is in the admin log' (@($logs | Where-Object { $_.detail -like 'bot.model:*' -or $_.detail -like 'listen.defaultMinutes:*' }).Count -ge 2) "$(@($logs).Count) rows"
 
 # ---- devlog (ROADMAP 1.1): debug mode is a schema setting, confirmed, closing by itself ----
 $r = Patch @{ path = 'logs.debug'; from = $false; to = $true }
@@ -104,9 +121,9 @@ Check 'devlog: debug key removed again' ($r.Status -eq 200 -and $null -eq (Confi
 
 # ---- put everything back ----
 # Confirmed too: the real model may itself be one that needs confirmation (opus).
-$r = Patch @(@{ path = 'listen.pollSeconds'; from = 10; to = $null }, @{ path = 'bot.model'; from = 'fable'; to = $prod.model }) @('bot.model')
+$r = Patch @(@{ path = 'listen.defaultMinutes'; from = 90; to = $null }, @{ path = 'bot.model'; from = 'fable'; to = $prod.model }) @('bot.model')
 $after = Config
-Check 'restored: model back, listen key removed' ($r.Status -eq 200 -and $after.model -eq $prod.model -and $null -eq $after.listen.pollSeconds) "$($r.Status) model=$($after.model)"
+Check 'restored: model back, listen key removed' ($r.Status -eq 200 -and $after.model -eq $prod.model -and $null -eq $after.listen.defaultMinutes) "$($r.Status) model=$($after.model)"
 $saved = $script:cookie; $script:cookie = $null
 Check 'not signed in: 401' ((Send GET '/api/settings').Status -eq 401) '-'
 $script:cookie = $saved

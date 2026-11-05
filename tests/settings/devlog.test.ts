@@ -94,6 +94,9 @@ describe('redaction: secrets never reach the file', () => {
     expect(restPath('/channels/1269292306285203537/messages?after=1269292306285203537&limit=50')).toBe('/channels/:id/messages')
     expect(restPath('/users/@me')).toBe('/users/@me')
     expect(restPath('/guilds/1269292306285203537/members/300861432600330240')).toBe('/guilds/:id/members/:id')
+    // An interaction's token can answer for 15 minutes: it is never written.
+    expect(restPath('/interactions/1269292306285203537/aW50ZXJhY3Rpb246dG9rZW4/callback')).toBe('/interactions/:id/:token/callback')
+    expect(restPath('/webhooks/1269292306285203537/aW50ZXJhY3Rpb246dG9rZW4/messages/@original')).toBe('/webhooks/:id/:token/messages/@original')
   })
 
   test('console.error and console.warn are captured, redacted, and still printed', () => {

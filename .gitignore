@@ -20,7 +20,8 @@ tests/*.err
 node_modules/
 *.log
 
-# Graphify code graph (rebuilt locally, never committed)
+# Code graphs of Graphify and codegraph (rebuilt locally, never committed)
 graphify-out/
+.codegraph/
 # Project repos the bot clones (guard allows git/gh only here); never part of this repo.
 bot/repos/

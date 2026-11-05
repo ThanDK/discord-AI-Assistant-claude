@@ -64,7 +64,7 @@ export function skeleton(): Record<string, any> {
 let cachedDefaults: z.output<typeof Root> | null = null
 export const defaults = (): z.output<typeof Root> => structuredClone(cachedDefaults ??= Root.parse(skeleton()))
 
-// The setting an issue path points into, e.g. triggers.custom for ['triggers', 'custom', 3].
+// The setting an issue path points into, e.g. remote.emails for ['remote', 'emails', 3].
 export function leafFor(issuePath: readonly PropertyKey[]): Leaf | undefined {
   for (let n = issuePath.length; n > 0; n--) {
     const leaf = LEAF.get(issuePath.slice(0, n).map(String).join('.'))

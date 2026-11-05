@@ -30,7 +30,7 @@ Requirements for the director commands (next stage after v0.5):
    - The guard's tool allowlist (audit R-8, S3) must land first, so a new MCP tool is blocked until it is explicitly allowed.
 2. **Pushes documents, artifacts and memory to a separate GitHub repo named `memory`.** It is the studio's long-term knowledge, not this control-panel repo. Constraints:
    - a fine-grained token scoped to that one repo (contents write), entered by the owner through a local setup script;
-   - the token is never in the bot's environment beyond the git credential path;
+   - the token is never in the bot's environment beyond the git credential path (not true yet: since ROADMAP 2.2 it is in the bot's environment with the known ways out closed; see ROADMAP "Decisions to review" and GAPS, and the creator decides whether that is acceptable);
    - the guard allows `git push` only to that repo;
    - the memory repo gets its own secret scanning (gitleaks), like `scripts/ci/scan.ts`.
 3. **Directs the dev sessions.** It hands off work, asks for and collects reports, and relays requests between devs. Example flow:

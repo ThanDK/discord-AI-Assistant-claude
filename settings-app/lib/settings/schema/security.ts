@@ -4,21 +4,21 @@ import { z } from 'zod'
 import { m } from '../meta'
 
 const limit = (max: number, title: string, description: string) => z.int().min(1).max(max).default(max).meta(m({
-  title, description, scope: 'app', restart: 'live', risk: 'low', store: 'config', tightenOnly: true, since: '0.5.0',
+  title, description, scope: 'app', restart: 'live', risk: 'low', store: 'config', tightenOnly: true, internal: true, since: '0.5.0',
 }))
 
 export const Security = z.object({
   sessionTtlDays: z.int().min(1).max(7).default(7).meta(m({
-    title: 'อายุ session สูงสุด', description: 'หลัง login นานเท่านี้ต้อง login ใหม่ แม้ใช้งานอยู่ (ลดลงแล้วมีผลกับ session เดิมด้วย)',
-    scope: 'app', restart: 'live', risk: 'medium', store: 'config', unit: 'วัน', tightenOnly: true, since: '0.5.0',
+    title: 'อายุ session สูงสุด', description: 'หลัง login นานเท่านี้ต้อง login ใหม่ แม้ใช้งานอยู่ (ลดลงแล้วมีผลกับการเข้าสู่ระบบเดิมด้วย)',
+    scope: 'app', restart: 'live', risk: 'medium', store: 'config', unit: 'วัน', tightenOnly: true, internal: true, since: '0.5.0',
   })),
   idleTtlHours: z.int().min(1).max(72).default(72).meta(m({
-    title: 'ออกจากระบบเมื่อไม่ได้ใช้', description: 'session ที่ไม่มีการใช้งานนานเท่านี้หมดอายุ',
-    scope: 'app', restart: 'live', risk: 'medium', store: 'config', unit: 'ชั่วโมง', tightenOnly: true, since: '0.5.0',
+    title: 'ออกจากระบบเมื่อไม่ได้ใช้', description: 'การเข้าสู่ระบบที่ไม่มีการใช้งานนานเท่านี้หมดอายุ',
+    scope: 'app', restart: 'live', risk: 'medium', store: 'config', unit: 'ชั่วโมง', tightenOnly: true, internal: true, since: '0.5.0',
   })),
   loginLinkMinutes: z.int().min(5).max(15).default(15).meta(m({
     title: 'อายุลิงก์ login ทาง DM', description: 'ลิงก์ใช้ครั้งเดียวที่ส่งทาง DM ใช้ได้นานเท่านี้',
-    scope: 'app', restart: 'live', risk: 'medium', store: 'config', unit: 'นาที', tightenOnly: true, since: '0.5.0',
+    scope: 'app', restart: 'live', risk: 'medium', store: 'config', unit: 'นาที', tightenOnly: true, internal: true, since: '0.5.0',
   })),
   rateLimits: z.object({
     oauthPerIp: limit(20, 'Login with Discord ต่อ IP', 'ครั้งต่อ 10 นาที'),

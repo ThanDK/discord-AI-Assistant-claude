@@ -3,6 +3,8 @@ import { icon } from '../core/icons.js'
 import { api } from '../core/api.js'
 import { ago, empty, fullTime, loading, seg, toast } from '../core/ui.js'
 import { ACTIONS, CHANGES, app, renderApp } from '../core/state.js'
+import { settingsStore as store } from '../forms/store.js'
+import { renderField } from '../forms/render.js'
 import { toolName } from './overview.js'
 import { LEVEL_TABS, devlogView } from './devlog-view.js'
 
@@ -19,6 +21,7 @@ export function render() {
   return html`<div class="card"><div class="card-head">${seg('logs-tab', TABS, app.logsTab, { change: 'logs-tab', label: 'ชนิดของบันทึก' })}<span class="grow"></span>
     ${filters()}
     <button class="btn sm" data-action="refresh-logs">${icon('refresh')}รีเฟรช</button></div>
+    ${app.logsTab === 'devlog' ? html`<div class="card-body logs-debug"><div class="sfields">${renderField(store, store.leaf('logs.debug'))}</div></div>` : ''}
     <div class="card-body" id="logs-body">${loading()}</div></div>`
 }
 

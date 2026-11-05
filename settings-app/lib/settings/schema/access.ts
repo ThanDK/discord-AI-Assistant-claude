@@ -21,21 +21,21 @@ export const Access = z.object({
 export const Delivery = z.object({
   ackReaction: z.string().trim().max(64, { error: 'อีโมจิยาวเกินไป' }).default('').meta(m({
     title: 'อีโมจิรับทราบ', description: 'บอตกดอีโมจินี้ใต้ข้อความที่บอตรับ · ใช้อีโมจิ Unicode หรือ <:ชื่อ:id> (ถ้าผิด บอตจะไม่กดโดยไม่แจ้ง) · เว้นว่าง = ไม่ใช้',
-    scope: 'app', restart: 'live', risk: 'low', store: 'access', at: 'ackReaction', emptyUnset: true, since: '0.2.0',
+    scope: 'app', restart: 'live', risk: 'low', store: 'access', at: 'ackReaction', emptyUnset: true, internal: true, since: '0.2.0',
   })),
   replyToMode: z.enum(['first', 'all', 'off']).default('first').meta(m({
     title: 'ตอบแบบอ้างอิงข้อความเดิม', description: 'ข้อความที่บอตแบ่งส่งส่วนไหนอ้างอิงข้อความต้นทาง',
-    scope: 'app', restart: 'live', risk: 'low', store: 'access', at: 'replyToMode', since: '0.2.0',
+    scope: 'app', restart: 'live', risk: 'low', store: 'access', at: 'replyToMode', internal: true, since: '0.2.0',
     options: { first: { label: 'เฉพาะข้อความแรก' }, all: { label: 'ทุกข้อความที่แบ่งส่ง' }, off: { label: 'ไม่อ้างอิง' } },
   })),
   textChunkLimit: z.int({ error: 'ความยาวต่อข้อความต้องอยู่ระหว่าง 200-2000' }).min(200, { error: 'ความยาวต่อข้อความต้องอยู่ระหว่าง 200-2000' })
     .max(2000, { error: 'ความยาวต่อข้อความต้องอยู่ระหว่าง 200-2000' }).default(2000).meta(m({
       title: 'ความยาวต่อข้อความ', description: 'ข้อความที่ยาวกว่านี้ถูกแบ่งส่ง (Discord รับได้ไม่เกิน 2000 ตัวอักษร)',
-      scope: 'app', restart: 'live', risk: 'low', store: 'access', at: 'textChunkLimit', unit: 'ตัวอักษร', since: '0.2.0',
+      scope: 'app', restart: 'live', risk: 'low', store: 'access', at: 'textChunkLimit', unit: 'ตัวอักษร', internal: true, since: '0.2.0',
     })),
   chunkMode: z.enum(['length', 'newline']).default('length').meta(m({
     title: 'วิธีแบ่งข้อความยาว', description: 'แบ่งตามความยาวพอดี หรือพยายามแบ่งที่ย่อหน้า',
-    scope: 'app', restart: 'live', risk: 'low', store: 'access', at: 'chunkMode', since: '0.2.0',
+    scope: 'app', restart: 'live', risk: 'low', store: 'access', at: 'chunkMode', internal: true, since: '0.2.0',
     options: { length: { label: 'ตามความยาว' }, newline: { label: 'ตามย่อหน้า' } },
   })),
 })

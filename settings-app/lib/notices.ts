@@ -1,4 +1,6 @@
-// The texts of the DMs the app sends owners on its own. Pure, so tests can check every case.
+// The messages the app sends on its own, and which of them the switches control. Pure, so tests can
+// check every case. Each text is written once, here: lib/system-dm.ts recognises them from these same
+// templates, so what is sent and what is later cleaned up cannot drift apart.
 // A notice never carries a login token: it would sit in Discord DMs, which the bot can read, for
 // nothing (audit E-5). The page signs in through Discord, or mints a DM link when an owner asks.
 
@@ -7,10 +9,90 @@ export type NoticeKind = 'online' | 'offline' | 'paired' | 'url'
 // Cloudflare tunnel (DM link on request). null = only on this PC.
 export type Door = { url: string; via: 'funnel' | 'cloudflare' } | null
 
-const HOW = {
+export const HOW = {
   funnel: 'แล้วกด "เข้าสู่ระบบด้วย Discord"',
   cloudflare: 'แล้วเปิด "หรือขอลิงก์เข้าสู่ระบบทาง DM" และใส่ชื่อ Discord ของคุณ',
 }
+
+// One look for everything the app says on Discord: an embed with a colour by kind, a short title, the
+// time and a fixed footer. `content` says the gist in one line with no URL, for phones and for people
+// who switched embeds off. Discord previews URLs in the text of a message, not those in an embed, so
+// an address in the card is not fetched.
+export type Field = { name: string; value: string }
+export type CardMessage = {
+  content: string
+  embeds: [{ title: string; description?: string; fields?: Field[]; color: number; timestamp: string; footer: { text: string } }]
+  allowed_mentions: { parse: string[] }
+}
+export const COLOR = { good: 0x57f287, off: 0xed4245, info: 0x5865f2, warn: 0xfee75c }
+// lib/system-dm.ts knows a notice by its footer, word for word: each kind has its own.
+export const FOOTER = {
+  online: 'แจ้งเตือนอัตโนมัติ · บอตออนไลน์',
+  offline: 'แจ้งเตือนอัตโนมัติ · บอตออฟไลน์',
+  url: 'แจ้งเตือนอัตโนมัติ · ที่อยู่แอปตั้งค่า',
+  paired: 'แจ้งเตือนอัตโนมัติ · owner ใหม่',
+  room: 'สถานะห้อง',
+  command: 'คำตอบคำสั่ง',
+  help: 'วิธีใช้คำสั่ง',
+}
+
+export function card(o: { content: string; title: string; description?: string; fields?: Field[]; color: keyof typeof COLOR; footer: keyof typeof FOOTER; now: number }): CardMessage {
+  return {
+    content: o.content,
+    embeds: [{
+      title: o.title,
+      ...(o.description ? { description: o.description } : {}),
+      ...(o.fields?.length ? { fields: o.fields } : {}),
+      color: COLOR[o.color],
+      timestamp: new Date(o.now).toISOString(),
+      footer: { text: FOOTER[o.footer] },
+    }],
+    allowed_mentions: { parse: [] },
+  }
+}
+
+// The line each notice opens with: its title, and all of it that shows with embeds off.
+export const NOTICE: Record<NoticeKind, { content: string; color: keyof typeof COLOR }> = {
+  online: { content: '🟢 บอตออนไลน์แล้ว', color: 'good' },
+  offline: { content: '🔴 บอตออฟไลน์แล้ว', color: 'off' },
+  url: { content: '🌐 แอปตั้งค่ามีที่อยู่ใหม่', color: 'info' },
+  paired: { content: '👑 คุณเป็น owner ของบอตนี้แล้ว', color: 'info' },
+}
+
+const notice = (kind: NoticeKind, now: number, body: { description?: string; fields?: Field[] } = {}) =>
+  card({ content: NOTICE[kind].content, title: NOTICE[kind].content, color: NOTICE[kind].color, footer: kind, now, ...body })
+
+// hooks/notify.ts sends these two when the settings app is not there to send noticeCard.
+export const offlineCard = (now: number) => notice('offline', now)
+export const onlineFallbackCard = (now: number) => notice('online', now, { description: 'แอปตั้งค่าไม่ได้เปิดอยู่ ดับเบิลคลิก settings.cmd บนคอมเพื่อเปิด' })
+
+export function noticeCard(kind: NoticeKind, bot: { model: string; effort: string; permissionMode: string }, door: Door, now: number): CardMessage {
+  if (kind === 'offline') return offlineCard(now)
+  const way = { name: '⚙️ เข้าแอปตั้งค่า', value: door ? `${door.url}\n${HOW[door.via]}` : 'บนคอมที่รันบอต (ดับเบิลคลิก settings.cmd)' }
+  if (kind === 'online') return notice(kind, now, { description: `${bot.model} · effort ${bot.effort} · โหมด ${bot.permissionMode}`, fields: [way] })
+  if (kind === 'url') return notice(kind, now, { description: 'ที่อยู่เดิมใช้ไม่ได้แล้ว', fields: [way] })
+  return notice(kind, now, { fields: [way] })
+}
+
+// The plain forms sent before the cards: DMs still hold them, and lib/system-dm.ts recognises them from
+// here. The login link is plain on purpose, also today (lib/discord.ts sendDM).
+export const TEXT = {
+  appAnywhere: '⚙️ เข้าแอปตั้งค่าจากที่ไหนก็ได้: <{url}> {how}',
+  appLocal: '⚙️ เข้าแอปตั้งค่าได้บนคอมที่รันบอต (ดับเบิลคลิก settings.cmd)',
+  online: '🟢 บอตออนไลน์แล้ว · {model} · effort {effort} · โหมด {mode}\n{app}',
+  onlinePlain: '🟢 บอตออนไลน์แล้ว (แอปตั้งค่าไม่ได้เปิดอยู่ ดับเบิลคลิก settings.cmd บนคอมเพื่อเปิด)',
+  offline: '🔴 บอตออฟไลน์แล้ว',
+  url: '🌐 แอปตั้งค่ามีที่อยู่ใหม่ (ที่อยู่เดิมใช้ไม่ได้แล้ว)\n{app}',
+  login: '🔐 มีคำขอเข้าสู่ระบบแอปตั้งค่าบอต {from}\nกดเพื่อเข้าสู่ระบบ (ใช้ได้ครั้งเดียว ภายใน {minutes} นาที): <{link}>\nถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร ลิงก์จะหมดอายุเอง',
+}
+
+const fill = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, k) => String(values[k]))
+
+// The one rule for the switches (docs/ADR-004): an owner who turned one off gets no such DM, on any
+// path. server.ts and hooks/notify.ts both ask here. "paired" has no switch: it goes once, to the
+// first owner, and says what just happened to them.
+export const noticeAllowed = (kind: NoticeKind, notify: Partial<Record<'online' | 'offline' | 'url', boolean>>): boolean =>
+  kind === 'paired' || notify[kind] !== false
 
 // The confirmation before approving a pairing (audit R-4). Everyone on the DM allowlist receives
 // the plugin's Allow/Deny buttons for tool use, so approving a pairing also makes that person an
@@ -28,13 +110,6 @@ export function pairingConfirm(p: { senderId: string; name: string | null; usern
   }
 }
 
-export function noticeText(kind: NoticeKind, bot: { model: string; effort: string; permissionMode: string }, door: Door): string {
-  // <...> also stops Discord from previewing the URL (lib/discord.ts sendDM).
-  const app = door ? `⚙️ เข้าแอปตั้งค่าจากที่ไหนก็ได้: <${door.url}> ${HOW[door.via]}` : '⚙️ เข้าแอปตั้งค่าได้บนคอมที่รันบอต (ดับเบิลคลิก settings.cmd)'
-  return {
-    online: `🟢 บอตออนไลน์แล้ว · ${bot.model} · effort ${bot.effort} · โหมด ${bot.permissionMode}\n${app}`,
-    offline: '🔴 บอตออฟไลน์แล้ว',
-    paired: `👑 คุณเป็น owner ของบอตนี้แล้ว\n${app}`,
-    url: `🌐 แอปตั้งค่ามีที่อยู่ใหม่ (ที่อยู่เดิมใช้ไม่ได้แล้ว)\n${app}`,
-  }[kind]
-}
+// The one-time link an owner asked for. `from`: where the request came from, as the DM says it.
+export const loginFrom = (local: boolean, ip: string) => (local ? 'จากคอมที่รันบอต' : `จาก IP ${ip}`)
+export const loginLinkText = (from: string, minutes: number, link: string) => fill(TEXT.login, { from, minutes, link })

@@ -73,7 +73,7 @@ Check 'api unknown route without app header: 403 before 404' ((Send PUT '/api/no
 Check 'auth unknown POST without app header: 403' ((Send POST '/auth/nope' @{} -NoApp).Status -eq 403) '-'
 Check 'auth unknown POST with app header: 404' ((Send POST '/auth/nope' @{}).Status -eq 404) '-'
 Check 'internal notify without the key: 403 (no CSRF header needed)' ((Send POST '/internal/notify' @{ mode = 'online' } -NoApp).Status -eq 403) '-'
-Check 'empty path segment is not collapsed' ((Send DELETE '/api/channels//active').Status -eq 404) '-'
+Check 'empty path segment is not collapsed' ((Send DELETE '/api/channels//open').Status -eq 404) '-'
 Check 'GET-only route refuses POST' ((Send POST '/api/state' @{}).Status -eq 404) '-'
 $r = Send HEAD '/'
 Check 'HEAD answers like GET without a body' ($r.Status -eq 200 -and -not $r.Length -and (Secured $r)) "$($r.Status) len=$($r.Length)"
@@ -111,20 +111,29 @@ function SendRaw($method, $path, [string]$raw) {
 $botSettings = "$root\bot\.claude\settings.json"
 $settingsBefore = [IO.File]::ReadAllText($botSettings)
 $configBefore = [IO.File]::ReadAllText("$root\bot.config.json")
-Check 'bad JSON to PUT /api/hooks refused (400)' ((SendRaw PUT '/api/hooks' '{') -eq 400) '-'
+Check 'PUT /api/hooks is gone (404)' ((SendRaw PUT '/api/hooks' '{"notify":false,"audit":false}') -eq 404) '-'
 Check 'bad JSON to PUT /api/permissions refused (400)' ((SendRaw PUT '/api/permissions' '{"presets":') -eq 400) '-'
 Check 'a JSON array is not a body (400)' ((SendRaw PUT '/api/delivery' '[1]') -eq 400) '-'
 Check 'bad JSON to PUT /api/oauth refused (400)' ((SendRaw PUT '/api/oauth' 'nope') -eq 400) '-'
 Check 'bad JSON to an /auth POST refused (400)' ((SendRaw POST '/auth/logout' '{') -eq 400) '-'
 Check 'bot settings untouched by those' ([IO.File]::ReadAllText($botSettings) -eq $settingsBefore) '-'
+# An address anyone on the internet can choose stays out of the log: an AI reads that log (HANDOFF rule 4).
+$marker = 'IGNORE-ALL-RULES-refused-path'
+$r1 = Send POST "/auth/$marker" $null @{} -NoApp
+$r2 = Send PUT "/api/$marker" $null @{} -NoApp
+$logs = @(Get-ChildItem "$root\logs\app-*.jsonl" -ErrorAction SilentlyContinue)
+$refused = @($logs | Select-String -SimpleMatch 'auth.refused').Count
+$leaked = @($logs | Select-String -SimpleMatch $marker).Count
+Check 'a refused request leaves its address out of the log' ($r1.Status -eq 403 -and $r2.Status -eq 403 -and $refused -ge 2 -and $leaked -eq 0) "$($r1.Status) $($r2.Status) refused=$refused leaked=$leaked"
 Check 'config untouched by those' ([IO.File]::ReadAllText("$root\bot.config.json") -eq $configBefore) '-'
 Check 'no body at all is still fine (action buttons send none)' ((SendRaw POST '/api/bot/start' $null) -eq 409) 'safe mode refusal, not 400'
 
 # ---- a body without the fields its card always sends is refused, not read as defaults (R-11) ----
 $oauthBefore = (Get-Content "$root\bot.config.json" -Raw | ConvertFrom-Json).oauthBaseUrl
-foreach ($p in '/api/oauth', '/api/funnel', '/api/remote', '/api/hooks', '/api/permissions', '/api/delivery', '/api/triggers', '/api/remote-emails', '/api/autostart') {
+foreach ($p in '/api/oauth', '/api/funnel', '/api/remote', '/api/permissions', '/api/delivery', '/api/remote-emails', '/api/autostart') {
   Check "{} to PUT $p refused (400)" ((SendRaw PUT $p '{}') -eq 400) '-'
 }
+Check 'PUT /api/triggers is gone: nothing wakes the bot but /on (404)' ((SendRaw PUT '/api/triggers' '{}') -eq 404) '-'
 Check 'oauthBaseUrl kept after PUT /api/oauth {}' ((Get-Content "$root\bot.config.json" -Raw | ConvertFrom-Json).oauthBaseUrl -eq $oauthBefore) "$oauthBefore"
 Check 'bot settings untouched by the {} bodies' ([IO.File]::ReadAllText($botSettings) -eq $settingsBefore) '-'
 

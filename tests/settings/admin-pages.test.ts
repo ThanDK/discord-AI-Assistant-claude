@@ -1,0 +1,84 @@
+// ROADMAP 2.3: the director's admin pages. The Claude account answer keeps only its allowlisted
+// fields; the worker list is a setting with its own widget and page. Runs on the throwaway data
+// folder of setup.ts (safe mode).
+import './setup'
+import { beforeEach, describe, expect, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { ROOT, seed } from './setup'
+import { accountFrom } from '../../settings-app/lib/account'
+import { applyChanges, schemaInfo } from '../../settings-app/lib/settings/service'
+import { defaults } from '../../settings-app/lib/settings/leaves'
+import { Director } from '../../settings-app/lib/settings/schema'
+import { frag } from '../../settings-app/public/js/core/html.js'
+import { widgetOf } from '../../settings-app/public/js/forms/schema.js'
+import { createStore } from '../../settings-app/public/js/forms/store.js'
+import { renderField } from '../../settings-app/public/js/forms/render.js'
+import { pageOfGroup } from '../../settings-app/public/js/forms/placement.js'
+import { NAV } from '../../settings-app/public/js/core/state.js'
+
+const OWNER = '100000000000000001'
+const SECRET = 'TOP-SECRET-VALUE-123'
+
+beforeEach(() => {
+  seed({ config: { $schemaVersion: 5, owners: [OWNER], workspaces: { coordinator: { label: 'Coordinator', template: 'coordinator', home: 'bot' } }, activeWorkspace: 'coordinator' } })
+  writeFileSync(join(ROOT, 'bot', 'CLAUDE.md'), '# c\n')
+})
+
+describe('Claude account (read-only, ADR-003 #5)', () => {
+  test('only the allowlisted fields leave, never the e-mail or the organization', () => {
+    const a = accountFrom({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max', email: 'owner@example.com', orgName: SECRET, orgId: SECRET }, 1)
+    expect(a).toEqual({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max', subscription: true, checkedAt: 1 })
+    expect(JSON.stringify(a)).not.toContain('example.com')
+    expect(JSON.stringify(a)).not.toContain(SECRET)
+  })
+  test('the subscription is claude.ai only: an API key is not', () => {
+    expect(accountFrom({ installed: true, readable: true, loggedIn: true, authMethod: 'api_key' }).subscription).toBe(false)
+    expect(accountFrom({ installed: true, readable: true, loggedIn: false, authMethod: 'claude.ai' }).subscription).toBe(false)
+  })
+  test('nothing is claimed for a missing or unreadable CLI', () => {
+    expect(accountFrom({ installed: false, readable: true, loggedIn: true, authMethod: 'claude.ai' })).toMatchObject({ installed: false, readable: false, loggedIn: false, authMethod: '', subscription: false })
+    expect(accountFrom({ installed: true, readable: false, loggedIn: true, authMethod: 'claude.ai' })).toMatchObject({ readable: false, loggedIn: false, subscription: false })
+    expect(accountFrom(null)).toMatchObject({ installed: false, subscription: false })
+  })
+  test('a value that is not one short word is dropped, not shown', () => {
+    const a = accountFrom({ installed: true, readable: true, loggedIn: true, authMethod: '<b>claude.ai</b>', subscriptionType: 'max plan', apiProvider: 'x'.repeat(41) })
+    expect(a).toMatchObject({ authMethod: '', subscriptionType: '', apiProvider: '', subscription: false })
+  })
+})
+
+describe('Workers (setting director.workers, ADR-003 §7)', () => {
+  test('ids are a-z 0-9 -, a name is required, the GitHub account is optional and checked', () => {
+    const ok = Director.safeParse({ workers: { a: { label: 'Dev A', github: 'dev-a' }, b2: { label: 'Dev B' } } })
+    expect(ok.success).toBe(true)
+    for (const workers of [{ A: { label: 'x' } }, { 'a b': { label: 'x' } }, { ['a'.repeat(33)]: { label: 'x' } }, { a: { label: '' } }, { a: { label: 'x', github: '-bad' } }, { a: { label: 'x', github: 'a--b' } }]) {
+      expect(Director.safeParse({ workers }).success).toBe(false)
+    }
+    expect(defaults().director.workers).toEqual({})
+  })
+  test('saved through the normal settings path, with a Thai message on a bad id', () => {
+    const opts = { checkFrom: true, gate: true, local: true }
+    const a = { a: { label: 'Dev A', github: 'dev-a' } }
+    expect(applyChanges([{ path: 'director.workers', from: {}, to: a }], opts).map(x => x.path)).toEqual(['director.workers'])
+    expect(() => applyChanges([{ path: 'director.workers', from: a, to: { A: { label: 'x' } } }], opts)).toThrow(/a-z/)
+  })
+  test('the records widget: one row per worker, an add row, and its own page', () => {
+    const info = JSON.parse(JSON.stringify(schemaInfo()))
+    const s = createStore()
+    s.setSchema(info)
+    s.setValues({ values: { ...defaults(), director: { ...defaults().director, workers: { a: { label: 'Dev <A>', github: 'dev-a' } } } }, explicit: [], invalid: [], readOnly: false, version: 'v' })
+    const leaf = s.leaf('director.workers')!
+    expect(leaf.group).toBe('workers')
+    expect(widgetOf(leaf)).toBe('records')
+    const out = frag(renderField(s, leaf))
+    expect(out).toContain('data-action="records-remove"')
+    expect(out).toContain('data-key="a"')
+    expect(out).toContain('Dev &lt;A&gt;')
+    expect(out).toContain('data-record-key')
+    expect(out).toContain('data-record-prop="label"')
+    expect(out).toContain('data-record-prop="github"')
+    expect(pageOfGroup('workers')).toBe('workers')
+    expect(pageOfGroup('director')).toBe('director')
+    for (const id of ['director', 'workers']) expect(NAV.some((n: any) => n.id === id)).toBe(true)
+  })
+})

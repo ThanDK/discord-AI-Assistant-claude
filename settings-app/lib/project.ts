@@ -1,0 +1,40 @@
+// S3 projectors (ROADMAP 1.2, ADR-002 §2): what the bot's generated files must say, as pure
+// functions of the settings and the folders involved. lib/store.ts writes them and is their only
+// writer; tests/settings/s3.test.ts holds them to golden values.
+
+// The guard's view of one workspace (hooks/guard.ts --policy, stored at
+// .local/workspaces/<id>/guard.json): the bot's home folder, the log folder its refusals go to,
+// and the MCP tools allowed in that workspace on top of the guard's own list (none until W2 adds
+// per-workspace MCP servers). The attachment inbox is always the plugin's own. `models`: the
+// subagent models the bot may ask for, the configured bot model and cheaper ones (audit v0.5.0
+// security-4); a subagent without a model uses the session's own. `memory` (ROADMAP 2.2, only once
+// the app has set up the clone): the hash of <home>/repos/memory/.git/config as the app wrote it;
+// the guard runs git push and gh issue there only while the file still has that hash. `configDir`
+// (docs/LOCAL-RUN.md, only when set): the bot's own Claude Code folder, which holds its credentials,
+// so no workspace home may overlap it. Without a value the file is what it has always been.
+export type GuardPolicy = { v: 1; home: string; logs: string; tools: string[]; models: string[]; memory?: { config: string }; configDir?: string }
+export function guardPolicy(home: string, logs: string, tools: string[] = [], models: string[] = [], memory?: { config: string }, configDir = ''): GuardPolicy {
+  return { v: 1, home, logs, tools: [...new Set(tools)].sort(), models: [...new Set(models)].sort(), ...(memory ? { memory } : {}), ...(configDir ? { configDir } : {}) }
+}
+
+// Cheapest first, by the relative API price per token (settings schema bot.ts).
+const MODEL_COST: Record<string, number> = { haiku: 0.05, sonnet: 1, opus: 2, fable: 5 }
+// The models a subagent may use when the bot runs on `model`: that one and every cheaper one.
+export function subagentModels(model: unknown): string[] {
+  const cap = MODEL_COST[typeof model === 'string' ? model : 'sonnet'] ?? MODEL_COST.sonnet
+  return Object.keys(MODEL_COST).filter(m => MODEL_COST[m] <= cap)
+}
+
+// The hook commands Claude Code runs through its shell: quoted, forward slashes. The guard gets
+// the policy file of the workspace whose settings.json holds the command. A character that bash,
+// PowerShell or cmd would still expand inside double quotes is refused: a mangled guard.ts path
+// makes bun exit 1, which Claude Code treats as "allow" (fail open).
+const SHELL_SPECIAL = /[$`"%!\r\n]/
+export function hookCommands(hooksDir: string, policyFile: string): Record<'notify' | 'guard' | 'audit', string> {
+  for (const p of [hooksDir, policyFile]) {
+    if (SHELL_SPECIAL.test(p)) throw new Error(`hook path ${p} contains a character a shell would expand ($ \` " % !); move the folder`)
+  }
+  const fwd = (p: string) => p.replace(/\\/g, '/')
+  const run = (file: string, args = '') => `bun "${fwd(hooksDir)}/${file}"${args ? ` ${args}` : ''}`
+  return { notify: run('notify.ts', 'online'), guard: run('guard.ts', `--policy "${fwd(policyFile)}"`), audit: run('audit.ts') }
+}

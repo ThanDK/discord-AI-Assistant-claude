@@ -1,0 +1,52 @@
+// ADR-003 #5: the Claude account the bot runs on, read-only, for the overview's warning (the page
+// of its own is gone: ADR-002, owner ANKIDUN 2026-11-05). `discord-bot.ps1 auth-status` runs
+// `claude auth status` the way the bot's start check does (the bot's clean environment, the folder
+// in use) and prints only the fields below, never the e-mail or the organization. Switching
+// accounts waits until it is checked against the official docs and a real bot restart.
+import { runScript } from './script'
+import { HttpError } from './store'
+
+export type ClaudeAccount = {
+  installed: boolean // the claude command was found
+  readable: boolean // `claude auth status` answered with JSON
+  loggedIn: boolean
+  authMethod: string // 'claude.ai' = the subscription; anything else stops the bot's start
+  apiProvider: string
+  subscriptionType: string
+  subscription: boolean // what discord-bot.ps1 requires before it starts the bot
+  checkedAt: number
+}
+
+// One short word or nothing: these values are shown as they are.
+const word = (v: unknown) => (typeof v === 'string' && /^[A-Za-z0-9._-]{1,40}$/.test(v) ? v : '')
+
+export function accountFrom(raw: any, now = Date.now()): ClaudeAccount {
+  const installed = raw?.installed === true
+  const readable = installed && raw?.readable === true
+  const loggedIn = readable && raw?.loggedIn === true
+  const authMethod = readable ? word(raw?.authMethod) : ''
+  return {
+    installed, readable, loggedIn, authMethod,
+    apiProvider: readable ? word(raw?.apiProvider) : '',
+    subscriptionType: readable ? word(raw?.subscriptionType) : '',
+    subscription: loggedIn && authMethod === 'claude.ai',
+    checkedAt: now,
+  }
+}
+
+// Each check starts PowerShell and the CLI, so an answer is reused for 30 s; a failure is not.
+const TTL_MS = 30_000
+let cached: { at: number; p: Promise<ClaudeAccount> } | null = null
+
+export function claudeAccount(now = Date.now()): Promise<ClaudeAccount> {
+  if (cached && now - cached.at < TTL_MS) return cached.p
+  const p = runScript('auth-status').then(out => {
+    let raw: unknown
+    try { raw = JSON.parse(out) } catch { throw new HttpError(502, 'อ่านสถานะบัญชี Claude ไม่ได้') }
+    return accountFrom(raw)
+  })
+  const entry = { at: now, p }
+  cached = entry
+  p.catch(() => { if (cached === entry) cached = null })
+  return p
+}

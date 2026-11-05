@@ -89,7 +89,9 @@ export function redact(v: unknown, depth = 0): unknown {
 }
 
 // Discord REST paths as patterns: no ids, no query (the query of a messages poll is a cursor).
-export const restPath = (p: string): string => p.split('?')[0].replace(/\/\d{17,20}(?=\/|$)/g, '/:id')
+// An interaction's token sits in the path of its answers: it can answer for 15 minutes, so it is
+// never written either.
+export const restPath = (p: string): string => p.split('?')[0].replace(/\/\d{17,20}(?=\/|$)/g, '/:id').replace(/^(\/(?:interactions|webhooks)\/:id)\/[^/]+/, '$1/:token')
 
 // ---------- writing ----------
 
@@ -284,8 +286,8 @@ function tail(file: string, bytes: number): string {
 //   stopped = it stopped itself, with the reason (shutdown request, crash, signal).
 // Plus the tail of the stderr it left (discord-bot.ps1 rotates logs/app-stderr.log to .1 at each
 // start), if that file was written after the previous run started.
-// settings-stop kills every app process, a staging copy too (R-19), so its app.killed line counts
-// only when it names the previous run's pid.
+// An app.killed line counts only when it names the previous run's pid (before R-19 was fixed,
+// settings-stop killed every app process, staging copies too).
 export type PreviousRun = { last: 'none' | 'no-stop-event' | 'killed' | 'stopped'; at?: string; pid?: number; reason?: string; stderr?: string[] }
 export function previousRun(): PreviousRun {
   let start: Fields | null = null

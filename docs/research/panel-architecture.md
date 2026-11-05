@@ -38,9 +38,9 @@ From the Plan subagent `a46d4c148de4d1b73`. It worked read-only and its docs che
 | 1 | `discord-bot.ps1` passed `$Config.permissionMode` to `--permission-mode` unchecked, so a hand-edited `bypassPermissions` would go through | **fixed in the workspace pre-code commit** (fixed list in ps1) |
 | 2 | `Join-Path $Root $Config.workspace` / `join(CODE_ROOT, workspace)` accepted absolute paths and `..` | **fixed**: one plain-folder rule in store.ts, guard.ts and ps1; the guard fails closed |
 | 3 | The owner's `~/.claude/settings.json` (user scope) merges into the bot session, so their allow rules and hooks reach the bot | open → phase H (`--settings` + `--setting-sources`/`--restricted`) |
-| 4 | Every start reuses `-n discord-coordinator`, so `--resume <name>` is ambiguous | open → resume only by transcript path |
-| 5 | The notify hook matches `startup` only; `--continue`/`--resume` fire `resume`, so no "online" DM | open |
-| 6 | `Start-Process` joins arguments unquoted; new path arguments must be quoted by hand and paths must not contain `"` | open (W2) |
+| 4 | Every start reuses `-n discord-coordinator`, so `--resume <name>` is ambiguous | **fixed in W2 (ROADMAP 1.4):** resume only by a session file's path inside the workspace's own project folder (`lib/botctl.ts`, `Get-LaunchSpec` in `discord-bot.ps1`) |
+| 5 | The notify hook matches `startup` only; `--continue`/`--resume` fire `resume`, so no "online" DM | open; resume stays off by default (ROADMAP decisions 1.4) |
+| 6 | `Start-Process` joins arguments unquoted; new path arguments must be quoted by hand and paths must not contain `"` | **handled in W2:** the folder goes as the working directory, and the one path argument (`--resume`) is quoted by hand and refused when it holds a quote or `%` |
 | 7 | `restart.json` compares timestamps, so change-then-revert still shows "restart needed" | open → hashes vs `.local/launched.json` |
 
 **UNVERIFIED**

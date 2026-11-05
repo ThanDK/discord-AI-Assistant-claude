@@ -5,13 +5,15 @@
 // Claude's context, so nothing secret is ever printed.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LOCAL_DIR, readConfig } from '../lib/store'
+import { LOCAL_DIR, quietActive, readConfig } from '../lib/store'
 import { sendDM } from '../lib/discord'
+import { noticeAllowed, offlineCard, onlineFallbackCard } from '../lib/notices'
 
 const mode = process.argv[2] === 'offline' ? 'offline' : 'online'
 const config = readConfig()
-// The owner's on/off switches in the settings app apply to this path too.
-if (config.notify[mode] === false) process.exit(0)
+// The owner's on/off switches in the settings app apply to this path too, and so does the quiet
+// window of a workspace switch (lib/botctl.ts): checked here too, for when the app is down.
+if (!noticeAllowed(mode, config.notify) || quietActive()) process.exit(0)
 
 const keyFile = join(LOCAL_DIR, 'settings.key')
 const key = existsSync(keyFile) ? readFileSync(keyFile, 'utf8').trim() : ''
@@ -31,9 +33,9 @@ try {
   if ((e as Error).name === 'TimeoutError') process.exit(0)
 }
 
-// Fallback only when the settings app isn't reachable at all. Plain notice, no link.
-const text = mode === 'online' ? '🟢 บอตออนไลน์แล้ว (แอปตั้งค่าไม่ได้เปิดอยู่ ดับเบิลคลิก settings.cmd บนคอมเพื่อเปิด)' : '🔴 บอตออฟไลน์แล้ว'
+// Fallback only when the settings app isn't reachable at all. No link in it.
+const message = mode === 'online' ? onlineFallbackCard(Date.now()) : offlineCard(Date.now())
 for (const id of config.owners) {
-  await sendDM(id, text).catch(e => process.stderr.write(`notify ${id}: ${(e as Error).message}\n`))
+  await sendDM(id, message).catch(e => process.stderr.write(`notify ${id}: ${(e as Error).message}\n`))
 }
 process.exit(0)

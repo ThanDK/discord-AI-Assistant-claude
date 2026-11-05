@@ -57,7 +57,7 @@ export function groupsOf(info, leaves) {
 }
 
 // x-widget if the page has it, otherwise by type (docs/research/panel-architecture.md §a3).
-export const WIDGETS = ['locked', 'toggle', 'choice', 'seg', 'number', 'text', 'list', 'regex-list', 'json']
+export const WIDGETS = ['locked', 'toggle', 'choice', 'seg', 'number', 'text', 'list', 'records', 'json']
 export function widgetOf(leaf) {
   const n = leaf.node ?? {}
   const m = leaf.meta ?? {}
@@ -71,17 +71,14 @@ export function widgetOf(leaf) {
   return 'json'
 }
 
-export const SCOPE_LABEL = { app: 'ทั้งแอป', workspace: 'ต่อ workspace', user: 'ต่อผู้ใช้', channel: 'ต่อห้อง' }
-// [label, badge class]
+// A field's labels say only what the owner has to do or will be asked (owner ANKIDUN, 2026-11-05):
+// a setting that applies at once and asks nothing has none. [label, badge class]
 export const RESTART_BADGE = {
-  live: ['มีผลทันที', 'dev'],
   bot: ['มีผลหลังรีสตาร์ตบอต', 'owner'],
   app: ['มีผลหลังเปิดแอปใหม่', 'owner'],
   tunnel: ['ที่อยู่สาธารณะเปลี่ยน', 'warn'],
 }
 export const RISK_BADGE = {
-  low: ['เสี่ยงต่ำ', ''],
-  medium: ['เสี่ยงปานกลาง', ''],
   high: ['ต้องยืนยันก่อนบันทึก', 'warn'],
   critical: ['แก้ได้เฉพาะบนคอม', 'danger'],
 }
@@ -90,7 +87,6 @@ export function badgesOf(meta) {
   if (meta.locked) out.push(['ล็อกไว้', 'danger'])
   if (RESTART_BADGE[meta.restart]) out.push(RESTART_BADGE[meta.restart])
   if (RISK_BADGE[meta.risk]) out.push(RISK_BADGE[meta.risk])
-  if (SCOPE_LABEL[meta.scope]) out.push([SCOPE_LABEL[meta.scope], ''])
   return out
 }
 
@@ -101,7 +97,7 @@ export function show(v, leaf) {
   const opt = leaf?.meta?.options?.[String(v)]
   if (opt) return opt.label
   if (Array.isArray(v)) return v.length ? v.join(', ') : '(ว่าง)'
-  if (typeof v === 'object') return JSON.stringify(v)
+  if (typeof v === 'object') return Object.keys(v).length ? JSON.stringify(v) : '(ว่าง)'
   if (v === '') return '(ว่าง)'
   return `${v}${leaf?.meta?.unit ? ` ${leaf.meta.unit}` : ''}`
 }

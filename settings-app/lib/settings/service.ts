@@ -5,9 +5,9 @@ import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { z } from 'zod'
 import { ACCESS_FILE, CONFIG_FILE, HttpError, assertConfigWritable, readJson, writeJson } from '../store'
-import { GROUPS, LOCKED, Root, type Settings } from './schema'
+import { GROUPS, Root, type Settings } from './schema'
 import { LEAF, LEAVES, defaults, deleteAt, getAt, leafFor, setAt, skeleton, type Leaf } from './leaves'
-import { SCHEMA_VERSION, maxRisk, type OptionMeta, type Restart, type Store } from './meta'
+import { SCHEMA_VERSION, maxRisk, newerLayout, type OptionMeta, type Restart, type Store } from './meta'
 import { devlog } from '../devlog'
 
 z.config(z.locales.th())
@@ -124,7 +124,7 @@ function parseRepaired(raw: Record<string, any>): { values: Settings; input: Rec
 function read(stores: Stores): Read {
   const { input, explicit } = inputOf(stores)
   const r = parseRepaired(input)
-  return { ...r, explicit, readOnly: Number(stores.config.$schemaVersion) > SCHEMA_VERSION }
+  return { ...r, explicit, readOnly: newerLayout(stores.config.$schemaVersion) }
 }
 
 // Cached until either file changes on disk (the plugin writes access.json on its own).
@@ -156,8 +156,8 @@ export function readSettings() {
   return { values: r.values, explicit: r.explicit, invalid: r.invalid, readOnly: r.readOnly, degraded: r.degraded, version: hash(r.values) }
 }
 
-// Everything the page needs to render a form: JSON Schema (with the x-* metadata), defaults,
-// groups and the locked invariants. Fixed for the life of the process.
+// Everything the page needs to render a form: JSON Schema (with the x-* metadata), defaults and
+// groups. Fixed for the life of the process.
 let schemaCache: Record<string, unknown> | null = null
 export function schemaInfo(): Record<string, unknown> {
   if (schemaCache) return schemaCache
@@ -166,7 +166,6 @@ export function schemaInfo(): Record<string, unknown> {
     jsonSchema: z.toJSONSchema(Root, { io: 'input', unrepresentable: 'any' }),
     defaults: defaults(),
     groups: GROUPS,
-    locked: LOCKED,
   }
   return (schemaCache = { ...body, hash: hash(body) })
 }
@@ -238,11 +237,14 @@ function prepare(changes: Change[], seen: Set<string>, opts: ApplyOptions): { st
 
   // Validate what will be on disk. A value the files hold wrongly in a section this save touches
   // is refused too (and listed), so the owner fixes it in the same save instead of seeing a
-  // "saved" that the next read repairs away again (audit SETTINGS-3).
+  // "saved" that the next read repairs away again (audit SETTINGS-3). An internal setting has no
+  // field to fix it in: its stored value never holds up a save of another setting, the next read
+  // still repairs it, and the overview names it.
   const after = read(next)
   const sections = new Set(changes.map(c => c.path.split('.')[0]))
+  const storedInternal = (i: Invalid) => !seen.has(i.path) && !!LEAF.get(i.path)?.meta.internal && cur.invalid.some(x => x.path === i.path)
   const issues = after.invalid
-    .filter(i => !i.path || sections.has(i.path.split('.')[0]))
+    .filter(i => !i.path || (sections.has(i.path.split('.')[0]) && !storedInternal(i)))
     .sort((a, b) => Number(!seen.has(a.path)) - Number(!seen.has(b.path))) // the fields this save sets first
   if (issues.length) {
     const first = issues[0]

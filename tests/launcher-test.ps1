@@ -3,7 +3,7 @@
 # output must land in the files, and the program must not hold the launcher's pipes. The real
 # functions are taken from discord-bot.ps1 itself (by the PowerShell parser), and the child is a
 # throwaway bun script in a temp folder: nothing of the app, the bot or Discord is touched.
-$p = 'C:\Discord Project'
+$p = Split-Path (Split-Path $PSCommandPath)
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 $results = New-Object System.Collections.Generic.List[object]
 function Check($name, $ok, $got) { $results.Add([pscustomobject]@{ Result = $(if ($ok) { 'PASS' } else { 'FAIL' }); Test = $name; Got = $got }) }
@@ -27,7 +27,7 @@ $bun = (Get-Command bun).Source
 $job = Start-Job -ArgumentList (($defs -join "`n"), $p, $bun, $child, $dir, $out, $err) -ScriptBlock {
   param($code, $root, $bun, $child, $dir, $out, $err)
   $ErrorActionPreference = 'Stop'
-  $Root = $root
+  $Root = $root; $CodeRoot = $root; $Safe = $false
   Invoke-Expression $code
   $t = [Diagnostics.Stopwatch]::StartNew()
   $id = Start-Clean $bun @('"' + $child + '"') $dir 'Hidden' $out $err

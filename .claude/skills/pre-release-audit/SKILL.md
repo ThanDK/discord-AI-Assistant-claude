@@ -1,6 +1,6 @@
 ---
 name: pre-release-audit
-description: The one full audit of the Discord coordinator bot project (C:\Discord Project, repo ThanDK/discord-AI-Assistant-claude), run once per version at the release step and never during feature work. Use it when the owner says full audit, pre-release, release audit, audit ก่อน release, ตรวจก่อนออกเวอร์ชัน, or when a ROADMAP release step starts (v0.5.0 = ROADMAP 1.6). It runs the automated suites, Anthropic's bundled /code-review at level high, and the saved 8-agent workflow pre-release-audit (four project lenses, one refuting verifier each), then writes the report under docs/review/. Use together with coordinator-working-style.
+description: The one full audit of the Discord coordinator bot project (repo ThanDK/discord-AI-Assistant-claude), run once per version at the release step and never during feature work. Use it when the owner says full audit, pre-release, release audit, audit ก่อน release, ตรวจก่อนออกเวอร์ชัน, or when a ROADMAP release step starts (v0.5.0 = ROADMAP 1.6). It runs the automated suites, Anthropic's bundled /code-review at level high, and the saved 8-agent workflow pre-release-audit (four project lenses, one refuting verifier each), then writes the report under docs/review/. Use together with coordinator-working-style.
 ---
 
 # Pre-release audit (preset)

@@ -23,7 +23,7 @@ export function devlogView(r) {
   const rows = Array.isArray(r?.rows) ? r.rows : []
   const state = d.on
     ? notice('warn', html`โหมด debug เปิดอยู่ ถึง <b>${fullTime(d.until)}</b> แล้วปิดเอง · บันทึกทุก request, การเรียก Discord และสคริปต์ (ไม่บันทึก token, cookie, key หรือข้อความ Discord)`)
-    : notice('info', html`โหมด debug ปิดอยู่: บันทึกเฉพาะ info, warn, error (เริ่ม/หยุด, แอปล้ม, ผล login, การแก้ค่า) · เปิดได้ที่หน้า <b>ระบบ → บันทึกของแอป (devlog)</b> บนคอมที่รันบอตเท่านั้น ปิดเองหลัง ${d.hours ?? '?'} ชั่วโมง`)
+    : notice('info', html`โหมด debug ปิดอยู่: บันทึกเฉพาะ info, warn, error (เริ่ม/หยุด, แอปล้ม, ผล login, การแก้ค่า) · เปิดได้ด้วยสวิตช์ด้านบน บนคอมที่รันบอตเท่านั้น ปิดเองหลัง ${d.hours ?? '?'} ชั่วโมง`)
   const size = html`<p class="hint">ไฟล์วันนี้ ${f.file ?? '-'}: ${mb(f.bytes ?? 0)} จาก ${mb(f.maxBytes ?? 0)} ต่อวัน${f.capped ? ' · เต็มแล้ว (หยุดบันทึก debug/info ของวันนี้)' : ''}${f.dropped ? ` · ทิ้งไป ${Number(f.dropped).toLocaleString('th-TH')} บรรทัด` : ''}${f.writeErrors ? ` · เขียนไม่สำเร็จ ${f.writeErrors} ครั้ง` : ''} · เก็บ ${f.retentionDays ?? '?'} วัน</p>`
   if (!rows.length) return html`${state}${size}${empty('ไม่มีบรรทัดที่ตรงกับตัวกรอง')}`
   return html`${state}${size}<div class="table-wrap"><table class="table">

@@ -1,0 +1,43 @@
+# Secret scan and report size limit for the team's memory repository (copy of
+# worker-kit/memory-repo/.github/workflows/scan.yml in the control-panel repo, ADR-003 "Design" 6).
+# gitleaks is a pinned release checked against its SHA-256 (the same version and hash as the
+# control panel's toolchain.json); actions are pinned by commit SHA.
+name: scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Secrets and report size
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks scans the whole history
+          persist-credentials: false
+      - name: gitleaks (pinned, hash-checked)
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -fsSL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks git --redact --no-banner --exit-code 1 .
+      - name: Report files at most 5 MB each
+        # Keep in step with the control panel's setting director.reportImageMaxMb.
+        run: |
+          big=$(find reports -type f -size +5M 2>/dev/null || true)
+          if [ -n "$big" ]; then
+            echo "Files over 5 MB:"
+            echo "$big"
+            exit 1
+          fi

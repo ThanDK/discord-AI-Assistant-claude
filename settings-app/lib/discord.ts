@@ -1,11 +1,20 @@
-// Discord REST calls with the bot token. REST opens no gateway connection, so it never
-// competes with the running bot for events.
+// Discord REST calls with the bot token. REST opens no gateway connection, so it never competes with
+// the running bot for events. The rule against a second connection on one token is about sessions of
+// Claude, which would answer every message twice. The app's only one is lib/gateway.ts, with no
+// intents and so no messages, because a slash command can reach an app in no other way that leaves
+// the plugin's Allow and Deny buttons working (docs/ADR-004).
 import { readFileSync } from 'node:fs'
 import { ENV_FILE, HttpError, SAFE, readConfig } from './store'
 import { settings } from './settings/service'
 import { devlog, restPath } from './devlog'
+import type { CardMessage } from './notices'
 
 const API = 'https://discord.com/api/v10'
+
+// What Discord answered, for callers that treat 403 and 404 differently. To the page it is a 502.
+export class DiscordError extends HttpError {
+  constructor(public discordStatus: number, message: string) { super(502, message) }
+}
 
 export function botToken(): string | null {
   try {
@@ -48,8 +57,13 @@ export async function discord(path: string, init: RequestInit = {}, retry = true
   }
   if (r.status === 204) return null
   const body: any = await r.json().catch(() => null)
-  if (!r.ok) throw new HttpError(502, `Discord ตอบกลับ ${r.status}${body?.message ? `: ${body.message}` : ''}`)
+  if (!r.ok) throw new DiscordError(r.status, `Discord ตอบกลับ ${r.status}${body?.message ? `: ${body.message}` : ''}`)
   return body
+}
+
+export async function postToChannel(channelId: string, message: CardMessage): Promise<void> {
+  if (SAFE) { console.log(`[safe mode] post to ${channelId} not sent: ${message.content.split('\n')[0]}`); return }
+  await discord(`/channels/${channelId}/messages`, { method: 'POST', body: JSON.stringify(message) })
 }
 
 export type UserInfo = { id: string; name: string; username: string; avatar: string }
@@ -118,10 +132,15 @@ export async function botUser(): Promise<UserInfo | null> {
   return botCache?.info ?? null
 }
 
-// flags 4 = SUPPRESS_EMBEDS. Discord otherwise fetches every URL in a message to build a
-// preview, and that fetch would open one-time login links before the owner does.
-export async function sendDM(userId: string, content: string): Promise<void> {
-  if (SAFE) { console.log(`[safe mode] DM to ${userId} not sent: ${content.split('\n')[0]}`); return }
+// flags 4 = SUPPRESS_EMBEDS. Discord otherwise fetches every URL in a message's text to build a
+// preview, and that fetch would open one-time login links before the owner does. So plain text always
+// goes with it. A card goes without: the flag would hide its embed, and its text holds no URL.
+export const dmBody = (message: string | CardMessage) =>
+  typeof message === 'string' ? { content: message, flags: 4, allowed_mentions: { parse: [] } } : message
+
+export async function sendDM(userId: string, message: string | CardMessage): Promise<void> {
+  const first = (typeof message === 'string' ? message : message.content).split('\n')[0]
+  if (SAFE) { console.log(`[safe mode] DM to ${userId} not sent: ${first}`); return }
   const dm = await discord('/users/@me/channels', { method: 'POST', body: JSON.stringify({ recipient_id: userId }) })
-  await discord(`/channels/${dm.id}/messages`, { method: 'POST', body: JSON.stringify({ content, flags: 4, allowed_mentions: { parse: [] } }) })
+  await discord(`/channels/${dm.id}/messages`, { method: 'POST', body: JSON.stringify(dmBody(message)) })
 }
