@@ -191,6 +191,39 @@ describe('the app stopping and starting (R-5)', () => {
     expect(openRooms()[ROOM2]).toBeUndefined()
   })
 
+  test('a tick between stopping and the exit cannot put a room back: nothing would be left to end it', async () => {
+    openRoom(ROOM, 60, DEV, NOW)
+    expect(suspendRooms()).toBe(1)
+    await roomsTick(NOW + 1000)
+    expect(access().groups).toEqual({})
+  })
+
+  test('a /on between stopping and the exit opens nothing now, and the next start opens it', async () => {
+    suspendRooms()
+    const until = openRoom(ROOM, 60, DEV, NOW)
+    expect(access().groups).toEqual({})
+    expect(JSON.parse(readFileSync(join(LOCAL, 'rooms.json'), 'utf8')).open[ROOM].until).toBe(until)
+    loadRooms()
+    await roomsTick(NOW + 1000)
+    expect(access().groups[ROOM].requireMention).toBe(false)
+  })
+
+  test('a room that runs out between stopping and the exit stays closed, and tells the room once', async () => {
+    const logs: string[] = []
+    const realLog = console.log
+    console.log = (...a: unknown[]) => { logs.push(a.join(' ')) } // safe mode prints the post instead of sending it
+    try {
+      openRoom(ROOM, 1, DEV, NOW)
+      suspendRooms()
+      await roomsTick(NOW + 60_000)
+      expect(access().groups).toEqual({})
+      expect(openRooms()[ROOM]).toBeUndefined()
+      expect(logs.filter(l => l.includes(ROOM_EXPIRED)).length).toBe(1)
+    } finally {
+      console.log = realLog
+    }
+  })
+
   test('a damaged file: every room closed, and the app carries on', () => {
     expect(parseRoomsState(null)).toEqual({ open: {}, draining: {} })
     expect(parseRoomsState({ open: { [ROOM]: { until: 'soon' }, x: { until: 1 } }, draining: { [ROOM]: 'x' } })).toEqual({ open: {}, draining: {} })

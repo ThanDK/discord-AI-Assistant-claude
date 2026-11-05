@@ -70,7 +70,11 @@ function sameGroups(a: Access['groups'], b: Record<string, GroupPolicy>): boolea
 
 const readState = () => parseRoomsState(readCache<unknown>(ROOMS_FILE, {}))
 let state: RoomsState = readState()
+// From suspendRooms() until the process exits: nothing may write a room back into access.json.
+let stopping = false
+// Reading the file again is what a new start does.
 export function loadRooms(): RoomsState {
+  stopping = false
   state = readState()
   return state
 }
@@ -80,6 +84,7 @@ export const drainingRooms = (): Record<string, number> => ({ ...state.draining 
 // Anything else that wrote groups (the plugin's own /discord:access, a stale write) is put back, and
 // mentionPatterns goes: nothing wakes the bot but an open room.
 function project(st: RoomsState, now = Date.now()): void {
+  if (stopping) return
   const cfg = readConfig()
   const want = groupsFor(st, cfg.roomAccess, cfg.owners, discordClientId(), now)
   const a = readAccess()
@@ -169,8 +174,10 @@ export function canControl(roomId: string, userId: string, rooms: Record<string,
 }
 
 // Before the app stops (POST /internal/shutdown): nothing would be left to end an open room. The
-// times stay saved for the next start.
+// times stay saved for the next start. The process still runs for a moment after this, and a tick or
+// a /on in that moment only changes the saved times (R-5, found again by the QC of 2026-11-05).
 export function suspendRooms(): number {
+  stopping = true
   const a = readAccess()
   const n = Object.keys(a.groups).length
   a.groups = {}
