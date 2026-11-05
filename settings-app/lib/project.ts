@@ -9,10 +9,12 @@
 // subagent models the bot may ask for, the configured bot model and cheaper ones (audit v0.5.0
 // security-4); a subagent without a model uses the session's own. `memory` (ROADMAP 2.2, only once
 // the app has set up the clone): the hash of <home>/repos/memory/.git/config as the app wrote it;
-// the guard runs git push and gh issue there only while the file still has that hash.
-export type GuardPolicy = { v: 1; home: string; logs: string; tools: string[]; models: string[]; memory?: { config: string } }
-export function guardPolicy(home: string, logs: string, tools: string[] = [], models: string[] = [], memory?: { config: string }): GuardPolicy {
-  return { v: 1, home, logs, tools: [...new Set(tools)].sort(), models: [...new Set(models)].sort(), ...(memory ? { memory } : {}) }
+// the guard runs git push and gh issue there only while the file still has that hash. `configDir`
+// (docs/LOCAL-RUN.md, only when set): the bot's own Claude Code folder, which holds its credentials,
+// so no workspace home may overlap it. Without a value the file is what it has always been.
+export type GuardPolicy = { v: 1; home: string; logs: string; tools: string[]; models: string[]; memory?: { config: string }; configDir?: string }
+export function guardPolicy(home: string, logs: string, tools: string[] = [], models: string[] = [], memory?: { config: string }, configDir = ''): GuardPolicy {
+  return { v: 1, home, logs, tools: [...new Set(tools)].sort(), models: [...new Set(models)].sort(), ...(memory ? { memory } : {}), ...(configDir ? { configDir } : {}) }
 }
 
 // Cheapest first, by the relative API price per token (settings schema bot.ts).

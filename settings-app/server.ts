@@ -310,7 +310,7 @@ async function afterChange(applied: Applied[], actor = 'system'): Promise<Effect
   if (restartsOf(applied).includes('bot')) markRestartNeeded()
   if (changed('triggers')) applyTriggers()
   // The guard reads the allowed subagent models from the policy on every call: live.
-  if (changed('bot.model')) writeGuardPolicy()
+  if (changed('bot.model') || changed('bot.claudeConfigDir')) writeGuardPolicy()
   if (changed('director.memoryRepo')) reconcileMemory()
   if (changed('logs.auditRetentionDays')) pruneAudit()
   if (['logs.debug', 'logs.debugHours', 'logs.devlogMaxMb', 'logs.devlogRetentionDays'].some(changed)) syncDebug('change', actor)

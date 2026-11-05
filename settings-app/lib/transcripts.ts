@@ -4,16 +4,19 @@
 // other than A-Z, a-z and 0-9 replaced by "-">/<session id>.jsonl, one JSON object per line; each
 // assistant line carries the folder it ran in (`cwd`) and `message.usage`. Anything that does not
 // match reads as unknown, and an unknown session is never resumed. A test instance (safe mode)
-// keeps its own folder inside its data copy, like WORKSPACES_ROOT; discord-bot.ps1 ($ProjectsDir,
-// Test-ResumePath) repeats the folder rule.
+// keeps its own folder inside its data copy, like WORKSPACES_ROOT; a bot with a Claude Code folder of
+// its own (docs/LOCAL-RUN.md) keeps them there; discord-bot.ps1 ($ProjectsDir, Test-ResumePath)
+// repeats the folder rule.
 import { closeSync, fstatSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { ROOT, SAFE } from './store'
+import { ROOT, SAFE, botConfigDir } from './store'
 
-export const PROJECTS_DIR = SAFE ? join(ROOT, 'claude-projects') : join(homedir(), '.claude', 'projects')
+export const projectsDirFor = (o: { safe: boolean; root: string; configDir: string; home: string }) =>
+  (o.safe ? join(o.root, 'claude-projects') : join(o.configDir || join(o.home, '.claude'), 'projects'))
+export const projectsDir = () => projectsDirFor({ safe: SAFE, root: ROOT, configDir: botConfigDir(), home: homedir() })
 export const SESSION_FILE = /^[A-Za-z0-9-]{1,80}\.jsonl$/
-export const projectDirOf = (folder: string) => join(PROJECTS_DIR, resolve(folder).replace(/[^A-Za-z0-9]/g, '-'))
+export const projectDirOf = (folder: string) => join(projectsDir(), resolve(folder).replace(/[^A-Za-z0-9]/g, '-'))
 
 export type Transcript = { path: string; mtimeMs: number; size: number }
 

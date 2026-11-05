@@ -15,7 +15,7 @@ import {
   JOURNAL_FILE, LAUNCH_FILE, LIMIT_PER_HOUR, botctlStatus, recoverJournal, requestMove, requestSwitch, resolveInterrupted, resumeCandidate,
   timing, useExecutor, type BotState, type Executor,
 } from '../../settings-app/lib/botctl'
-import { PROJECTS_DIR, lastTurn, latestTranscript, projectDirOf } from '../../settings-app/lib/transcripts'
+import { lastTurn, latestTranscript, projectDirOf, projectsDir } from '../../settings-app/lib/transcripts'
 
 const OWNER = '100000000000000001'
 function fresh(extra: Record<string, unknown> = {}) {
@@ -317,9 +317,9 @@ describe('resume', () => {
 
   test('the folder name: every character other than A-Z a-z 0-9 becomes -', () => {
     fresh()
-    expect(PROJECTS_DIR).toBe(join(ROOT, 'claude-projects'))
-    expect(projectDirOf('C:\\Discord Project\\bot')).toBe(join(PROJECTS_DIR, 'C--Discord-Project-bot'))
-    expect(projectDirOf('C:\\Users\\a.b_c\\x')).toBe(join(PROJECTS_DIR, 'C--Users-a-b-c-x'))
+    expect(projectsDir()).toBe(join(ROOT, 'claude-projects'))
+    expect(projectDirOf('C:\\Discord Project\\bot')).toBe(join(projectsDir(), 'C--Discord-Project-bot'))
+    expect(projectDirOf('C:\\Users\\a.b_c\\x')).toBe(join(projectsDir(), 'C--Users-a-b-c-x'))
   })
 
   test('the newest session file of the folder, and its last main-thread turn', () => {

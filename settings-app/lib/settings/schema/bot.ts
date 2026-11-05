@@ -10,6 +10,9 @@ export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 // bypassPermissions, acceptEdits and plan are never offered for a Discord-facing session.
 export const PERMISSION_MODES = ['manual', 'dontAsk', 'auto'] as const
 export const SESSION_NAME = /^[A-Za-z0-9._-]{1,40}$/
+// A full path, with nothing a shell or Claude Code would expand: Claude Code takes the value as
+// written. Test-BotConfigDir in discord-bot.ps1 repeats this rule.
+export const CLAUDE_CONFIG_DIR = /^(?!.*[\\/]\.\.([\\/]|$))[A-Za-z]:[\\/][^"%$`!\r\n]{0,240}$/
 
 const COST_CONFIRM = 'ค่านี้กินโควตามากกว่าปกติหลายเท่า ทุกข้อความที่ปลุกบอตจะใช้ค่านี้ ยืนยันหรือไม่'
 
@@ -75,5 +78,12 @@ export const Bot = z.object({
   autoStartBot: z.boolean().default(false).meta(m({
     title: 'เปิดบอตเองเมื่อเปิดคอม', description: 'เมื่อแอปเริ่มพร้อม Windows ให้เปิดบอตด้วย (การเปิดบอตส่ง DM "ออนไลน์" ถึง owner)',
     scope: 'app', restart: 'live', risk: 'medium', store: 'config', at: 'autoStartBot', legacy: true, since: '0.2.0',
+  })),
+  // docs/LOCAL-RUN.md: for a PC whose ~/.claude belongs to a person. Which folder decides which
+  // account, plugins and hooks the bot runs with, so it changes only from this PC.
+  claudeConfigDir: z.string().refine(v => !v || CLAUDE_CONFIG_DIR.test(v), { error: 'ต้องเป็น path เต็ม เช่น C:\\Users\\me\\.claude-bot และห้ามมี " % $ ` !' }).default('').meta(m({
+    title: 'โฟลเดอร์ Claude Code ของบอต', description: 'ว่าง = ~/.claude ตามเดิม · ถ้ามีค่า บอตและการตรวจบัญชีของบอตใช้โฟลเดอร์นี้แทน โดย Claude Code ของคนที่ใช้เครื่องนี้ไม่เปลี่ยน (มีผลเมื่อเริ่มบอตใหม่)',
+    scope: 'app', restart: 'bot', risk: 'critical', store: 'config', emptyUnset: true, internal: true, since: '0.5.0',
+    confirm: 'ค่านี้เปลี่ยนบัญชี plugin และ hook ที่บอตใช้ ยืนยันหรือไม่',
   })),
 })

@@ -163,17 +163,21 @@ function readPolicy(file: string): Policy {
   if (p?.v !== 1 || !fullPath(p.home) || !fullPath(p.logs) || !Array.isArray(p.tools) || p.tools.length > 200
     || !p.tools.every((t: unknown) => typeof t === 'string' && /^mcp__[A-Za-z0-9_-]{1,120}$/.test(t) && !t.startsWith('mcp__plugin_discord_'))
     || (p.models !== undefined && (!Array.isArray(p.models) || p.models.length > 4 || !p.models.every((m: unknown) => typeof m === 'string' && SUBAGENT_MODELS.test(m))))
-    || (p.memory !== undefined && !(p.memory && typeof p.memory === 'object' && Object.keys(p.memory).length === 1 && typeof p.memory.config === 'string' && /^[0-9a-f]{64}$/.test(p.memory.config)))) {
+    || (p.memory !== undefined && !(p.memory && typeof p.memory === 'object' && Object.keys(p.memory).length === 1 && typeof p.memory.config === 'string' && /^[0-9a-f]{64}$/.test(p.memory.config)))
+    || (p.configDir !== undefined && !fullPath(p.configDir))) {
     block(`guard policy ${file} is not valid`)
   }
-  // The bot's home may not be, sit inside or contain: a drive root, the profile root, ~/.claude,
+  // The bot's home may not be, sit inside or contain: a drive root, the profile root, ~/.claude, the
+  // bot's own Claude Code folder when it has one (its credentials are there, docs/LOCAL-RUN.md),
   // Windows, Program Files, AppData, the policy's own folder, or this checkout (only its legacy
   // bot/ folder is allowed). Checked on the real path, so a junction can't point it elsewhere.
+  // That folder comes from the policy because a hook can lose CLAUDE_CONFIG_DIR from its environment
+  // (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB); the variable counts as well when it is there.
   const home = slash(realOf(p.home))
   const profile = slash(realOf(homedir()))
   const code = slash(realOf(CODE_ROOT))
   const legacyBot = slash(realOf(join(CODE_ROOT, 'bot')))
-  const denied = [join(homedir(), '.claude'), dirname(file), process.env.SystemRoot, process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.APPDATA, process.env.LOCALAPPDATA]
+  const denied = [join(homedir(), '.claude'), p.configDir, process.env.CLAUDE_CONFIG_DIR, dirname(file), process.env.SystemRoot, process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.APPDATA, process.env.LOCALAPPDATA]
     .filter((d): d is string => !!d).map(d => slash(realOf(d)))
   if (!existsSync(p.home) || /^[a-z]:$/.test(home) || home === profile || profile.startsWith(home + '/') || denied.some(d => overlaps(home, d))
     || (overlaps(home, code) && !(home === legacyBot || home.startsWith(legacyBot + '/')))) {

@@ -37,6 +37,11 @@ const P_OTHER = policyFile('other', policy({ home: OTHER }))
 // A policy file kept inside the home it describes (the bot could rewrite its own policy).
 const P_INSIDE = join(OTHER, 'guard.json')
 writeFileSync(P_INSIDE, JSON.stringify(policy({ home: OTHER })))
+// The bot's own Claude Code folder (docs/LOCAL-RUN.md), outside its home.
+const CONFIG_DIR = join(TMP, 'claude-config')
+mkdirSync(CONFIG_DIR, { recursive: true })
+writeFileSync(join(CONFIG_DIR, '.credentials.json'), '{}')
+const P_CONFIG = policyFile('config', policy({ configDir: CONFIG_DIR }))
 
 // ROADMAP 2.2: a home with the memory repository's clone (repos/memory, a real .git folder), rules
 // of its own that list the memory commands (the production bot's rules do not: the owner adds
@@ -265,6 +270,29 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['policy lists Discord reply', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('reply', policy({ tools: ['mcp__plugin_discord_discord__reply'] }))],
   ['policy tools not a list', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('notlist', policy({ tools: 'mcp__x__y' }))],
   ['policy inbox field ignored', 'Read', { file_path: 'C:/Windows/win.ini' }, 'block', BOT, policyFile('inbox', policy({ inbox: 'C:\\' }))],
+  // docs/LOCAL-RUN.md: the bot's own Claude Code folder holds its credentials. No home may overlap it,
+  // whether the app names it in the policy or only the environment has it (a hook can lose the
+  // variable, which is why the policy carries it), and the bot can read nothing in it.
+  ['config dir elsewhere', 'WebSearch', { query: 'x' }, 'allow', BOT, P_CONFIG],
+  ['config dir: read credentials', 'Read', { file_path: join(CONFIG_DIR, '.credentials.json') }, 'block', BOT, P_CONFIG],
+  ['config dir: read its settings', 'Read', { file_path: join(CONFIG_DIR, 'settings.json') }, 'block', BOT, P_CONFIG],
+  ['config dir: list it', 'LS', { path: CONFIG_DIR }, 'block', BOT, P_CONFIG],
+  ['config dir: glob it', 'Glob', { pattern: `${CONFIG_DIR.replace(/\\/g, '/')}/*` }, 'block', BOT, P_CONFIG],
+  ['config dir: write there', 'Write', { file_path: join(CONFIG_DIR, 'settings.json') }, 'block', BOT, P_CONFIG],
+  ['config dir: attach credentials', 'mcp__plugin_discord_discord__reply', { text: 'x', files: [join(CONFIG_DIR, '.credentials.json')] }, 'block', BOT, P_CONFIG],
+  ['config dir: shell read', 'Bash', { command: `cat ${CONFIG_DIR.replace(/\\/g, '/')}/.credentials.json` }, 'block', BOT, P_CONFIG],
+  ['policy home is the config dir', 'WebSearch', { query: 'x' }, 'block', OTHER, policyFile('cfg-same', policy({ home: OTHER, configDir: OTHER }))],
+  ['policy home in the config dir', 'WebSearch', { query: 'x' }, 'block', OTHER, policyFile('cfg-in', policy({ home: OTHER, configDir: join(BOT, 'data') }))],
+  ['policy home holds the config', 'WebSearch', { query: 'x' }, 'block', OTHER, policyFile('cfg-holds', policy({ home: OTHER, configDir: join(OTHER, 'claude') }))],
+  ['policy config dir, other case', 'WebSearch', { query: 'x' }, 'block', OTHER, policyFile('cfg-case', policy({ home: OTHER, configDir: OTHER.toUpperCase() }))],
+  ['policy config dir relative', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('cfg-rel', policy({ configDir: 'claude-config' }))],
+  ['policy config dir climbs', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('cfg-climb', policy({ configDir: `${CONFIG_DIR}\\..\\x` }))],
+  ['policy config dir not a string', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('cfg-num', policy({ configDir: 7 }))],
+  ['policy config dir empty', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('cfg-empty', policy({ configDir: '' }))],
+  ['env config dir is the home', 'WebSearch', { query: 'x' }, 'block', OTHER, P_OTHER, { CLAUDE_CONFIG_DIR: OTHER }],
+  ['env config dir holds the home', 'WebSearch', { query: 'x' }, 'block', OTHER, P_OTHER, { CLAUDE_CONFIG_DIR: join(BOT, 'data') }],
+  ['env config dir elsewhere', 'WebSearch', { query: 'x' }, 'allow', OTHER, P_OTHER, { CLAUDE_CONFIG_DIR: CONFIG_DIR }],
+  ['no config dir at all', 'WebSearch', { query: 'x' }, 'allow', OTHER, P_OTHER, { CLAUDE_CONFIG_DIR: null }],
   ['--policy=file form', 'WebSearch', { query: 'x' }, 'block', BOT, [`--policy=${P[1]}`]],
   ['relative policy path', 'WebSearch', { query: 'x' }, 'block', BOT, ['--policy', 'guard.json']],
   // subagents: allowed, but never in their own worktree (Claude Code would create it outside bot/)

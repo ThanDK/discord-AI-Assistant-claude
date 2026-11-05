@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { LEAVES, defaults } from './settings/leaves'
 import { SCHEMA_VERSION, newerLayout } from './settings/meta'
 import { Listen } from './settings/schema'
+import { CLAUDE_CONFIG_DIR } from './settings/schema/bot'
 import { EMAIL_RE } from './settings/schema/remote'
 import { badPattern } from './settings/schema/triggers'
 import { WORKSPACE_ID } from './settings/schema/workspace'
@@ -228,6 +229,13 @@ export function assertConfigWritable(raw: { $schemaVersion?: unknown }): void {
   }
 }
 export const writeConfig = (c: Config) => { assertConfigWritable(c); writeJson(CONFIG_FILE, c) }
+
+// The bot's own Claude Code folder (docs/LOCAL-RUN.md). '' means ~/.claude, as always. A value that
+// fails the rule counts as '' here, and discord-bot.ps1 refuses to start the bot on it.
+export function botConfigDir(): string {
+  const v = (readConfig().bot as { claudeConfigDir?: unknown } | undefined)?.claudeConfigDir
+  return typeof v === 'string' && CLAUDE_CONFIG_DIR.test(v) ? v : ''
+}
 
 // Both sides lowercase before filtering (discord-bot.ps1 does the same), so the list the
 // tunnel was started with always compares equal to this one; a mismatch restarts the tunnel.
@@ -480,7 +488,7 @@ export function writeGuardPolicy(id?: string, home: string = botDir()): void {
   mkdirSync(LOG_DIR, { recursive: true })
   const rec = readJson<{ config?: unknown } | null>(memoryRecordFile(id), null)
   const memory = typeof rec?.config === 'string' && /^[0-9a-f]{64}$/.test(rec.config) ? { config: rec.config } : undefined
-  writeJson(guardPolicyFile(id), guardPolicy(home, LOG_DIR, [], subagentModels(readConfig().model), memory))
+  writeJson(guardPolicyFile(id), guardPolicy(home, LOG_DIR, [], subagentModels(readConfig().model), memory, botConfigDir()))
 }
 // Our hook entries for one workspace's settings.json.
 export function hookEntries(id?: string): Record<string, any[]> {

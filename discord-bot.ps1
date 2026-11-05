@@ -82,8 +82,13 @@ $WorkspaceIdRule = '^[a-z0-9][a-z0-9-]{0,31}\z'
 $PidFile    = Join-Path $Root '.local\bot.pid'
 # Written by the settings app right before it starts the bot (lib/botctl.ts), read and removed here.
 $LaunchJson = Join-Path $Root '.local\launch.json'
-# Where Claude Code keeps each folder's sessions (settings-app/lib/transcripts.ts, same rule).
-$ProjectsDir = $(if ($Safe) { Join-Path $Root 'claude-projects' } else { Join-Path $env:USERPROFILE '.claude\projects' })
+# docs/LOCAL-RUN.md: a Claude Code folder of the bot's own, for a PC whose ~/.claude belongs to a
+# person. Empty, the default, changes nothing. It goes to the bot and the checks of its account only
+# (Get-BotEnv), never to the machine or this shell: the person's own Claude Code keeps its folder.
+$BotConfigDir = "$($Config.bot.claudeConfigDir)"
+# Where Claude Code keeps each folder's sessions (settings-app/lib/transcripts.ts, same rule). A plain
+# join: Join-Path would fail on a wrong drive, and only a start may refuse over this value.
+$ProjectsDir = $(if ($Safe) { Join-Path $Root 'claude-projects' } elseif ($BotConfigDir) { $BotConfigDir.TrimEnd('\', '/') + '\projects' } else { Join-Path $env:USERPROFILE '.claude\projects' })
 # The Discord application id (W2: this script no longer writes bot.config.json, which the app owns).
 $DiscordAppFile = Join-Path $Root '.local\discord-app.json'
 # ROADMAP 2.2 (ADR-003): the director's fine-grained token for the memory repository (memory-token).
@@ -220,9 +225,20 @@ function New-CleanStartInfo([string]$Exe, [string]$Arguments, [string]$Dir, [has
   $psi
 }
 
+# What the bot and the checks of its account get on top of the clean set. The same rule as the
+# setting (settings-app/lib/settings/schema/bot.ts). A wrong value never falls back to ~/.claude:
+# that would load a person's own persona, plugins and hooks into the bot.
+function Get-BotEnv {
+  if (-not $BotConfigDir) { return @{} }
+  if ($BotConfigDir -cnotmatch '^(?!.*[\\/]\.\.([\\/]|$))[A-Za-z]:[\\/][^"%$`!\r\n]{0,240}\z') {
+    throw 'bot.config.json: bot.claudeConfigDir must be a full path, with no .. and none of these: " % $ ` !'
+  }
+  @{ CLAUDE_CONFIG_DIR = $BotConfigDir }
+}
+
 # Runs a console program with the clean environment and returns its standard output.
-function Invoke-Clean([string]$Exe, [string]$Arguments, [string]$Dir = '') {
-  $psi = New-CleanStartInfo $Exe $Arguments $Dir
+function Invoke-Clean([string]$Exe, [string]$Arguments, [string]$Dir = '', [hashtable]$Extra = @{}) {
+  $psi = New-CleanStartInfo $Exe $Arguments $Dir $Extra
   $psi.RedirectStandardOutput = $true
   $psi.CreateNoWindow = $true
   $p = [Diagnostics.Process]::Start($psi)
@@ -299,7 +315,7 @@ function Test-CleanEnv {
   $unexpected = @(@($names) + @($redirected) | Where-Object { $allowed -cnotcontains $_ } | Select-Object -Unique)
   $missing = @($fixed | Where-Object { ($names -cnotcontains $_) -or ($redirected -cnotcontains $_) })
   $claude = Get-Command claude -ErrorAction SilentlyContinue
-  $auth = $(if ($claude) { (Invoke-Clean $claude.Source 'auth status') | ConvertFrom-Json } else { $null })
+  $auth = $(if ($claude) { (Invoke-Clean $claude.Source 'auth status' '' (Get-BotEnv)) | ConvertFrom-Json } else { $null })
   ConvertTo-Json -Compress -InputObject @{ names = $names; redirectedNames = $redirected.Count; unexpected = $unexpected; missing = $missing; claudeLoggedIn = [bool]$auth.loggedIn; authMethod = "$($auth.authMethod)" }
   if ($unexpected.Count -or $missing.Count) { exit 1 }
 }
@@ -313,7 +329,7 @@ function Get-AuthStatus {
   $ws = Get-ActiveHome
   $dir = $(if ($ws.Valid -and $ws.Dir -and (Test-Path -LiteralPath $ws.Dir -PathType Container)) { $ws.Dir } else { '' })
   $auth = $null
-  try { $auth = (Invoke-Clean $claude.Source 'auth status' $dir) | ConvertFrom-Json } catch { $auth = $null }
+  try { $auth = (Invoke-Clean $claude.Source 'auth status' $dir (Get-BotEnv)) | ConvertFrom-Json } catch { $auth = $null }
   if (-not $auth) { ConvertTo-Json -Compress -InputObject @{ installed = $true; readable = $false }; return }
   ConvertTo-Json -Compress -InputObject @{ installed = $true; readable = $true; loggedIn = [bool]$auth.loggedIn; authMethod = "$($auth.authMethod)"; apiProvider = "$($auth.apiProvider)"; subscriptionType = "$($auth.subscriptionType)" }
 }
@@ -567,14 +583,16 @@ function Start-BotLocked([switch]$Foreground) {
 
   # Checked with the same clean environment the bot gets, in the folder it runs in, so the answer
   # is the bot's (audit v0.5.0 cost-truth-4).
-  $auth = (Invoke-Clean $claude 'auth status' $dir) | ConvertFrom-Json
+  $botEnv = Get-BotEnv
+  $auth = (Invoke-Clean $claude 'auth status' $dir $botEnv) | ConvertFrom-Json
   if (-not $auth.loggedIn) {
     # The settings app runs this hidden, where an interactive login would hang.
     if ($env:DISCORD_BOT_NONINTERACTIVE) { throw 'Claude Code CLI is not logged in. Run start-bot.cmd once to log in.' }
     Write-Host 'Claude Code CLI is not logged in; starting login (a browser window will open).' -ForegroundColor Yellow
-    & $claude auth login
+    # A bot with a folder of its own logs in there, in this console. Otherwise as it always was.
+    if ($botEnv.Count) { $login = [Diagnostics.Process]::Start((New-CleanStartInfo $claude 'auth login' $dir $botEnv)); $login.WaitForExit() } else { & $claude auth login }
     # Checked again: the login may have been with an API key (audit v0.5.0 ops-1).
-    $auth = (Invoke-Clean $claude 'auth status' $dir) | ConvertFrom-Json
+    $auth = (Invoke-Clean $claude 'auth status' $dir $botEnv) | ConvertFrom-Json
     if (-not $auth.loggedIn) { throw 'Claude Code CLI is still not logged in; the bot was not started.' }
   }
   if ("$($auth.authMethod)" -cne 'claude.ai') {
@@ -594,7 +612,7 @@ function Start-BotLocked([switch]$Foreground) {
   if (-not $env:DISCORD_BOT_NONINTERACTIVE) { Start-SettingsApp }
   # ROADMAP 2.2: the director's memory token, to the bot only (never the settings app or a probe):
   # gh reads GH_TOKEN, and the memory clone's credential helper hands it to git.
-  $extra = @{}
+  $extra = $botEnv
   $memoryToken = Get-MemoryToken
   if ($memoryToken) { $extra['GH_TOKEN'] = $memoryToken }
   if ($Foreground) {
@@ -619,6 +637,7 @@ function Start-BotLocked([switch]$Foreground) {
 # folder (never a name or a bare id: --resume <id> searches every project on this PC). Anything
 # else starts a fresh session, with a warning. -Consume removes the file: one request, one start.
 function Get-LaunchSpec([string]$File = $LaunchJson, [switch]$Consume) {
+  $null = Get-BotEnv
   $ws = Get-ActiveHome
   if (-not $ws.Valid) { throw "bot.config.json: workspace '$($Config.workspace)' must be bot or bot/<folder>" }
   if (-not (Test-Path -LiteralPath $ws.Dir -PathType Container)) { throw "The folder of workspace '$($ws.Id)' does not exist: $($ws.Dir)" }
@@ -681,7 +700,7 @@ function Show-LaunchArgs {
     $file = $LaunchFile
   }
   $s = Get-LaunchSpec $file
-  ConvertTo-Json -Compress -InputObject ([ordered]@{ workspace = $s.Workspace; cwd = $s.Dir; args = @($s.Args); resume = $s.Resume; warnings = @($s.Warnings) })
+  ConvertTo-Json -Compress -InputObject ([ordered]@{ workspace = $s.Workspace; cwd = $s.Dir; args = @($s.Args); resume = $s.Resume; warnings = @($s.Warnings); configDir = $BotConfigDir })
 }
 
 function Enter-BotLock([int]$WaitMs) {

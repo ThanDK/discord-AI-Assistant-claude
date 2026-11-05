@@ -67,7 +67,7 @@ test('defaults are exactly the values the app used before settings existed', () 
     // apply once an owner picks 'auto'.
     bot: {
       model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'discord-coordinator',
-      resumePolicy: 'fresh', resumeMaxAgeHours: 24, resumeMaxContextTokens: 60_000, autoStartBot: false,
+      resumePolicy: 'fresh', resumeMaxAgeHours: 24, resumeMaxContextTokens: 60_000, autoStartBot: false, claudeConfigDir: '',
     },
     access: { dmPolicy: 'pairing' },
     delivery: { ackReaction: '', replyToMode: 'first', textChunkLimit: 2000, chunkMode: 'length' },
