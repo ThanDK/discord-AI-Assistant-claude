@@ -29,7 +29,7 @@
    - เมื่อ `LANG` หรือ `LC_ALL` เป็น `th_TH.TIS-620` หรือ `en_US.ISO-8859-1` bash แยกคำที่ byte 0xA0 ของตัวอักษร UTF-8 เช่น U+00E0 · `git log --format=%H<U+00E0>--output=out.txt` ผ่าน guard และเขียนไฟล์จริง (ทดลองใน repo ชั่วคราวแล้ว)
    - บอตที่เริ่มด้วย `discord-bot.ps1` ไม่โดน: `lib/child-env.json` ไม่ส่งตัวแปรภาษาเข้าบอต และเครื่องผู้สร้างไม่ได้ตั้งค่าเหล่านี้
    - ถ้าจะปิดถาวร: ตรึง `LC_ALL=C.UTF-8` ใน `Get-CleanEnv` หรือปฏิเสธตัวอักษร non-ASCII ใน `checkShell` ซึ่งต้องดูผลกับ commit และ Issue ภาษาไทยของ repo memory ก่อน
-9. **[รอ owner] แอปเปิดเองตอนล็อกอิน:** shortcut ใน Startup รัน `discord-bot.ps1 boot` จากโฟลเดอร์นี้ · ตอนนี้จึงเปิดแอปรุ่นใหม่ (บอตไม่เปิด เพราะ `autoStartBot` ปิด) ซึ่ง `server.ts` เรียก `startSlash` และ `startDmSweep` ตอนเริ่ม · ปิดได้ด้วย `discord-bot.ps1 autostart-off`
+9. **แอปเปิดเองตอนล็อกอิน (ผู้สร้างเลือกเปิดไว้ 2026-11-05):** shortcut ใน Startup รัน `discord-bot.ps1 boot` จากโฟลเดอร์นี้ · ตอนนี้จึงเปิดแอปรุ่นใหม่ (บอตไม่เปิด เพราะ `autoStartBot` ปิด) ซึ่ง `server.ts` เรียก `startSlash` และ `startDmSweep` ตอนเริ่ม · ปิดได้ด้วย `discord-bot.ps1 autostart-off`
 
 ## ความปลอดภัย
 
