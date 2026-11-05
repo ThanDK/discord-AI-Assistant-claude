@@ -94,7 +94,7 @@ Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser
 
 แล้วเปิดแอปใหม่ให้ PATH มีผล รัน `gh auth login` และยืนยันตัวตน context7 ผ่าน `/mcp` · ถ้าไม่มี `graphify` ใน PATH hook ของมันจะแจ้ง error แบบไม่บล็อกงานทุกครั้ง
 
-**บอตไม่โหลดชุดนี้:** `.claude/settings.json` ถูกอ่านจากโฟลเดอร์ที่เริ่ม session และบอตเริ่มที่ `bot/` · ห้ามใช้ plugin scope user เพราะบอตจะได้ด้วย และ guard ไม่บล็อก tool ที่ไม่มี argument แบบ path · ห้ามรัน `graphify claude install` เพราะมันเขียน `CLAUDE.md` ซึ่งบอตจะโหลดเป็นคำสั่ง จึงใส่เฉพาะส่วน hook เอง
+**บอตไม่โหลดชุดนี้:** `.claude/settings.json` ถูกอ่านจากโฟลเดอร์ที่เริ่ม session และบอตเริ่มที่โฟลเดอร์ workspace ของมัน (`bot/` หรือใต้ `%USERPROFILE%\DiscordBotWorkspaces`) · ห้ามใช้ plugin scope user เพราะบอตจะโหลดด้วย ส่วน guard ปฏิเสธ tool ที่ไม่รู้จักแล้ว (R-8) ซึ่งเป็นชั้นกันอีกชั้น ไม่ใช่เหตุผลให้เปิด · ห้ามรัน `graphify claude install` เพราะมันเขียน `CLAUDE.md` ซึ่งบอตจะโหลดเป็นคำสั่ง จึงใส่เฉพาะส่วน hook เอง
 
 **เหตุผลที่ override `minimatch` เป็น 11.0.4:** GHSA-g3hv-75wg-m249 กระทบ 10.2.6 ที่ ESLint ดึงมา รุ่นแก้ทั้งหมดอายุยังไม่ถึง 14 วัน จึงเข้าข้อยกเว้น security fix · ESLint รันผ่านแล้ว · เอาออกได้เมื่อ ESLint ใช้รุ่นที่แก้แล้วเอง
 
