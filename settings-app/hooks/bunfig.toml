@@ -1,0 +1,3 @@
+# Empty on purpose. Claude Code starts the bot's hooks in the bot's folder, and Bun reads bunfig.toml
+# from the folder it starts in: a preload named there would run before guard.ts, exit 0 and so allow
+# every tool. Each hook command names this file instead (lib/project.ts hookCommands).

@@ -7,12 +7,12 @@
 | ทำอะไร | ไฟล์ | รันที่ไหน / เมื่อไร | ค่าใช้จ่าย |
 |---|---|---|---|
 | เวอร์ชันเครื่องมือทั้งหมด **แหล่งเดียว** | `toolchain.json` | ทุกอย่างด้านล่างอ่านจากไฟล์นี้ | — |
-| ชุดตรวจที่ปลอดภัย: guard test, unit test ของ settings, build ทุก entry point, parse ทุก `.ps1`, launcher `.cmd` ทุกตัวเรียก PowerShell ด้วย path เต็ม (R-21), parse ทุก `.json` (+ `bun install --frozen-lockfile` ใน CI) | `scripts/ci/checks.ps1` | CI (Windows, PowerShell 5.1) **และ** hook `pre-push` บนคอมนี้ ใช้สคริปต์เดียวกัน | ฟรี |
+| ชุดตรวจที่ปลอดภัย: guard test, unit test ของ settings, เทสต์ hook ของ Claude Code (รวม `hook-failure.test.ts` ที่ใช้ `claude` ตัวจริงกับ API จำลอง ไม่กินโควตา และข้ามถ้าไม่มี `claude` เช่นบน CI), build ทุก entry point, parse ทุก `.ps1`, launcher `.cmd` ทุกตัวเรียก PowerShell ด้วย path เต็ม (R-21), parse ทุก `.json` (+ `bun install --frozen-lockfile` ใน CI) | `scripts/ci/checks.ps1` | CI (Windows, PowerShell 5.1) **และ** hook `pre-push` บนคอมนี้ ใช้สคริปต์เดียวกัน | ฟรี |
 | สแกนช่องโหว่ (OSV) ของทุก lockfile + สแกนความลับ (gitleaks) ทั้งประวัติ git | `scripts/ci/scan.ts` | CI (Linux) เมื่อ push ขึ้น `main`, เปิด PR เข้า `main`, กดรันเอง (workflow_dispatch) และ **ทุกสัปดาห์** (จันทร์ 03:17 UTC) · push ขึ้น branch อื่น (เช่น `claude/ankidun-v0.5`) **ไม่ถูกสแกน** และ hook `pre-push` ไม่มี gitleaks (ดู `docs/GAPS.md`) · รันมือได้ด้วย `bun scripts/ci/scan.ts` | ฟรี |
 | CI | `.github/workflows/ci.yml` | GitHub Actions หลัง push ขึ้น `main` หรือเปิด PR | ใช้นาทีฟรีของแผน Free (ดูด้านล่าง) |
 | อัปเดต dependency และ action อัตโนมัติ (เป็น PR ให้รีวิว) | `.github/dependabot.yml` | GitHub ทุกสัปดาห์ รอ 14 วันหลังออกรุ่น ส่วน security update ไม่ต้องรอ | ฟรี |
 | ตรวจ push ก่อนออกจากเครื่อง | `.githooks/pre-push` | ทุก `git push` บนคอมนี้ **หลัง owner เปิดเองหนึ่งครั้ง**: `git config core.hooksPath .githooks` (Claude ตั้งให้ไม่ได้ เพราะ auto mode ถือว่าเป็นการติดตั้งสิ่งที่รันอัตโนมัติ) | — |
-| เครื่องมือบนคอมต่ำกว่าขั้นต่ำด้านความปลอดภัยหรือไม่ และ `bun` ใน PATH เป็น `bun.exe` จริงหรือไม่ (wrapper ของ npm ทำให้แอปเปิดไม่ขึ้น) | `scripts/check-toolchain.ps1` | รันมือ (แนะนำเดือนละครั้งและหลังมี advisory) | — |
+| เครื่องมือบนคอมต่ำกว่าขั้นต่ำด้านความปลอดภัยหรือไม่ และ `bun` ใน PATH เป็น `bun.exe` จริงหรือไม่ (wrapper ของ npm ทำให้แอปเปิดไม่ขึ้น) | `scripts/check-toolchain.ps1` | รันมือ (แนะนำเดือนละครั้งและหลังมี advisory) · ขั้นต่ำของ `claude` บังคับตอนเปิดบอตด้วย (`discord-bot.ps1 guard-check`) เพราะ `onFailure` ของ hook ต้องใช้รุ่นนั้น | — |
 
 ## หลักที่ใช้
 

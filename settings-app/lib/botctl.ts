@@ -209,8 +209,22 @@ function generate(): string {
   syncHooks()
   syncOwners()
   const missing = Object.entries(lockdownState()).filter(([, ok]) => !ok).map(([k]) => k)
-  if (missing.length) throw new Error(`lockdown ไม่ครบ: ${missing.join(', ')}`)
+  if (missing.length) throw new HttpError(409, `lockdown ไม่ครบ: ${missing.join(', ')}`)
   return 'lockdown ครบ'
+}
+
+// The check a start makes (discord-bot.ps1 guard-check), asked before anything stops and with the
+// reason in hand: the start itself runs with its output ignored (lib/script.ts).
+async function guardCheck(): Promise<string> {
+  try {
+    await runScript('guard-check')
+    return 'ด่านตรวจพร้อม'
+  } catch (e) {
+    if ((e as HttpError).status !== 500) throw e
+    let why = (e as Error).message
+    try { why = (JSON.parse(why).problems as string[]).join(' · ') } catch { /* the script stopped before it could answer: its own message */ }
+    throw new HttpError(409, `ด่านตรวจไม่พร้อม บอตจึงยังไม่ถูกหยุดหรือเปิด: ${why}`)
+  }
 }
 
 // The session to resume in a folder: its newest session file, when the policy allows it, it is at
@@ -444,6 +458,12 @@ export async function manual(action: 'start' | 'stop' | 'restart', actor: string
   try {
     // The grace a switch leaves does not cover the owner's own start/stop.
     quietOff()
+    // Before the stop: a lockdown that cannot be completed, or a guard that is not ready, leaves a
+    // running bot as it is.
+    if (action !== 'stop') {
+      await step(op, 'generate', generate, n => n)
+      await step(op, 'guard-check', guardCheck, n => n)
+    }
     if (action !== 'start') await step(op, 'stop', () => realExecutor.stop(false))
     if (action !== 'stop') {
       await step(op, 'launch', () => writeLaunch(active, op.resume), n => n)

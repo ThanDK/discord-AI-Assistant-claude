@@ -33,7 +33,7 @@
 |---|---|---|---|
 | ✅ | guard แบบ allowlist ครอบคลุม path, shell, git/gh, WebFetch ไปช่วง private (รวมชื่อ LAN เช่น `.lan`, `.home.arpa`), รูปแบบ `files`, กฎ workspace และ subagent (ต้องปิดงานเบื้องหลัง, เฉพาะ agent ในตัว, โมเดลไม่เกินของบอต, ห้าม `effort`/`mode`) | 327 เทสต์ (`10b250e` + audit 1.6 `3f618d8`, `7416866` + ROADMAP 2.2 + โฟลเดอร์ของบอต `92c15d6`, `f9fdfa4` + บอตอ่าน log ไม่ได้ `bc87c7e`) | ดูบนบอตจริงว่า subagent รันแบบรอจนจบ (check list 1.6) |
 | 🟡 | ให้คนนอกลองเจาะ guard แบบอิสระ | ยังไม่ได้ทำ เพราะ classifier หยุด agent ที่ใช้โจมตี | owner สั่ง `/code-review ultra` (1.7) |
-| ✅ | allowlist ของเครื่องมือ (R-8), policy ของ guard ต่อ workspace, `disableAllHooks: false` | 1.2 `10b250e` (ตัวตรวจ 1 ตัวบน diff ของ guard: 5 ข้อ แก้ครบ) · R-35 `onFailure` ไม่มีในเอกสารทางการ จึงไม่ได้ใส่ | รีสตาร์ตบอต 1 ครั้งบน production + ตรวจ R-36 (ROADMAP production check list) |
+| ✅ | allowlist ของเครื่องมือ (R-8), policy ของ guard ต่อ workspace, `disableAllHooks: false` | 1.2 `10b250e` (ตัวตรวจ 1 ตัวบน diff ของ guard: 5 ข้อ แก้ครบ) · R-35 `onFailure: "block"` ใส่แล้ว 2026-11-05 พร้อม `discord-bot.ps1 guard-check` ทุกครั้งที่เปิดบอต ([ผลทดลอง](research/hook-failure-2026-11-05.md)) | ตรวจ R-36 ส่วนที่เหลือ: subagent รันแบบรอจนจบจริงหรือไม่ (PRODUCTION-CHECK E4) |
 | ✅ | env ของบอตมาจาก allowlist; `env-check` ตรวจแบบเข้ม | R-2, OPS-1 | — |
 | ✅ | launcher เรียก PowerShell ด้วย path เต็ม | R-21 + ตรวจใน CI | — |
 | ✅ | audit log ของเครื่องมือที่บอตใช้ เก็บ 90 วัน | ADR-002 | — |

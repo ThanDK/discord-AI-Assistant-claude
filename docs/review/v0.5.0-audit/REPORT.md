@@ -34,7 +34,7 @@
 | security-5 | low | `settings-app/hooks/guard.ts:212` | WebFetch ไปชื่อในวง LAN ได้ (.lan, .home.arpa, .home, .localdomain, .corp, .intranet) | UNVERIFIED | แก้ในรอบนี้ |
 | contracts-3 | low | `settings-app/server.ts:267` | syncDebug เขียนไฟล์นอก try ใน setInterval เขียนไม่ได้ = แอปล้ม | UNVERIFIED | แก้ในรอบนี้ |
 | contracts-4 | low | `settings-app/lib/settings/schema/bot.ts` | resumePolicy `auto` และเพดาน context ไม่ต้องยืนยัน ทั้งที่เพิ่มโควตาทุกข้อความ | UNVERIFIED | แก้ในรอบนี้ |
-| CR-6 / cost-truth-6 | low | `toolchain.json:39` | เหตุผลของ claude ขั้นต่ำอ้าง `onFailure: block` ซึ่งไม่มีจริง | - | แก้ในรอบนี้ |
+| CR-6 / cost-truth-6 | low | `toolchain.json:39` | เหตุผลของ claude ขั้นต่ำอ้าง `onFailure: block` ซึ่งไม่มีจริง **(ข้อนี้ผิด: มี field นี้จริง ทดลองแล้ว 2026-11-05 ดู [ผลทดลอง](../../research/hook-failure-2026-11-05.md))** | - | แก้ในรอบนี้ |
 | cost-truth-5 | low | `.github/workflows/ci.yml:8` | DEVOPS.md บอกว่าสแกนทุก push/PR แต่ CI สแกนเฉพาะ main, PR, dispatch และรายสัปดาห์ | UNVERIFIED | แก้ข้อความใน docs |
 | cost-truth-7 | low | `docs/FEATURES.md:58` | ตัวเลขเทสต์และจำนวน setting ในเอกสารขัดกันเอง | UNVERIFIED | แก้ตัวเลขตามที่วัดได้ |
 | CR-4 | low | `settings-app/lib/usage.ts:108` | รายการคำตอบต่อไฟล์ไม่ถูกตัด จำได้ทั้งหมดตลอดอายุแอป | ตรวจใน session | แก้ในรอบนี้ |
@@ -71,7 +71,7 @@
 | contracts-3 | `syncDebug`: เขียน `.local/devlog.json` ใน try (ตอนเริ่มแอปและใน timer โยน error = แอปล้ม) | — |
 | contracts-4 | `resumePolicy` = `auto` ต้องยืนยัน (risk high) เปลี่ยนกลับเป็น `fresh` ไม่ต้อง · เพดาน context เป็น risk medium | service.test.ts +1 |
 | contracts-6 | กฎเดียว `newerLayout()` ใน `meta.ts` ใช้ทั้งตัวอ่าน ตัวเขียน และ migration (`"6"` แบบ string ก็นับว่าใหม่กว่า ไม่ถูก migrate) | migrations.test.ts +1 |
-| CR-6 / cost-truth-6 | `toolchain.json` บอกเหตุผลของขั้นต่ำ claude ตามจริง (ไม่มี `onFailure`, guard ที่รันไม่ได้ยังปล่อยผ่าน) · แถว 1.2 ใน ROADMAP บอกว่า R-35 ไม่ได้ใส่ | — |
+| CR-6 / cost-truth-6 | `toolchain.json` บอกเหตุผลของขั้นต่ำ claude ตามจริง (ไม่มี `onFailure`, guard ที่รันไม่ได้ยังปล่อยผ่าน) · แถว 1.2 ใน ROADMAP บอกว่า R-35 ไม่ได้ใส่ **(การแก้นี้ทำให้เอกสารผิดไปด้วย: แก้กลับและใส่ `onFailure` แล้ว 2026-11-05)** | — |
 | cost-truth-5 | `DEVOPS.md` บอก trigger ของ CI ตามจริง · branch งานไม่ถูกสแกน → GAPS (การทดสอบ 6) **[รอ owner]** | — |
 | cost-truth-7 | ตัวเลขเทสต์และจำนวน setting (49 ตัว 11 กลุ่ม) ใน FEATURES/HANDOFF/PROGRESS ตามที่วัดในรอบนี้ | — |
 

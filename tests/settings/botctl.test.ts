@@ -8,11 +8,11 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFile
 import { join } from 'node:path'
 import { LOCAL, ROOT, seed } from './setup'
 import {
-  HttpError, QUIET_FILE, WORKSPACES_ROOT, botDir, discordClientId, guardPolicyFile, quietActive, readConfig, workspaceProfiles, writeJson,
+  HttpError, QUIET_FILE, WORKSPACES_ROOT, botDir, discordClientId, guardPolicyFile, lockdownState, quietActive, readConfig, workspaceProfiles, writeJson,
 } from '../../settings-app/lib/store'
 import { createWorkspace } from '../../settings-app/lib/workspaces'
 import {
-  JOURNAL_FILE, LAUNCH_FILE, LIMIT_PER_HOUR, botctlStatus, recoverJournal, requestMove, requestSwitch, resolveInterrupted, resumeCandidate,
+  JOURNAL_FILE, LAUNCH_FILE, LIMIT_PER_HOUR, botctlStatus, manual, recoverJournal, requestMove, requestSwitch, resolveInterrupted, resumeCandidate,
   timing, useExecutor, type BotState, type Executor,
 } from '../../settings-app/lib/botctl'
 import { lastTurn, latestTranscript, projectDirOf, projectsDir } from '../../settings-app/lib/transcripts'
@@ -228,6 +228,37 @@ describe('switch', () => {
     expect(err?.extra).toMatchObject({ busy: true })
     await requestSwitch('art', { force: true }, OWNER)
     expect((await settled()).state).toBe('done')
+  })
+})
+
+// Safe mode refuses the real scripts (lib/script.ts), so nothing is started here and each operation
+// ends at the first one. The script's own check is in tests/tools/guard-check.test.ts.
+describe("the owner's own start, stop and restart", () => {
+  test('a start writes the bot\'s files first: a guard hook taken out of settings.json comes back', async () => {
+    fresh()
+    expect(lockdownState().guardHook).toBe(false)
+    expect(await status(manual('start', 'owner'))).toBe(409)
+    expect(lockdownState().guardHook).toBe(true)
+    expect(stepsOf(botctlStatus().recent[0]!)).toEqual(['generate', 'guard-check'])
+  })
+  test('a restart writes them and asks the guard check before it stops the bot', async () => {
+    fresh()
+    expect(await status(manual('restart', 'owner'))).toBe(409)
+    expect(lockdownState().guardHook).toBe(true)
+    expect(stepsOf(botctlStatus().recent[0]!)).toEqual(['generate', 'guard-check'])
+  })
+  test('a lockdown that cannot be completed never reaches the stop', async () => {
+    fresh()
+    // A folder where settings.local.json should be: the lockdown cannot be written.
+    mkdirSync(join(ROOT, 'bot', '.claude', 'settings.local.json'), { recursive: true })
+    await manual('restart', 'owner').then(() => { throw new Error('the restart went through') }, () => {})
+    expect(stepsOf(botctlStatus().recent[0]!)).toEqual(['generate'])
+  })
+  test('a stop writes nothing', async () => {
+    fresh()
+    expect(await status(manual('stop', 'owner'))).toBe(409)
+    expect(lockdownState().guardHook).toBe(false)
+    expect(stepsOf(botctlStatus().recent[0]!)).toEqual(['stop'])
   })
 })
 

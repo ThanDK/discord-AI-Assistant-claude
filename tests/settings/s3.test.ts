@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { LOCAL, ROOT, seed } from './setup'
 import { guardPolicy, hookCommands, subagentModels } from '../../settings-app/lib/project'
 import {
-  HOOKS, LOG_DIR, ensureLockdown, guardPolicyFile, hookCommand, lockdownState,
+  HOOKS, LOG_DIR, ensureLockdown, guardPolicyFile, hookCommand, hookEntries, lockdownState,
   readBotSettings, syncHooks, writeJson,
 } from '../../settings-app/lib/store'
 
@@ -41,10 +41,16 @@ describe('projectors (lib/project.ts)', () => {
 
   test('hook commands: quoted, forward slashes, the guard names its policy (golden)', () => {
     expect(hookCommands('C:\\Discord Project\\settings-app\\hooks', 'C:\\Discord Project\\.local\\workspaces\\coordinator\\guard.json')).toEqual({
-      notify: 'bun "C:/Discord Project/settings-app/hooks/notify.ts" online',
-      guard: 'bun "C:/Discord Project/settings-app/hooks/guard.ts" --policy "C:/Discord Project/.local/workspaces/coordinator/guard.json"',
-      audit: 'bun "C:/Discord Project/settings-app/hooks/audit.ts"',
+      notify: 'bun --config="C:/Discord Project/settings-app/hooks/bunfig.toml" --no-env-file "C:/Discord Project/settings-app/hooks/notify.ts" online',
+      guard: 'bun --config="C:/Discord Project/settings-app/hooks/bunfig.toml" --no-env-file "C:/Discord Project/settings-app/hooks/guard.ts" --policy "C:/Discord Project/.local/workspaces/coordinator/guard.json"',
+      audit: 'bun --config="C:/Discord Project/settings-app/hooks/bunfig.toml" --no-env-file "C:/Discord Project/settings-app/hooks/audit.ts"',
     })
+  })
+
+  // What a Bun config in the bot's folder does to a hook is measured in tests/tools/hook-failure.test.ts.
+  test('the config the hooks name is there and sets nothing', () => {
+    const text = readFileSync(join(import.meta.dir, '..', '..', 'settings-app', 'hooks', 'bunfig.toml'), 'utf8')
+    expect(text.split(/\r?\n/).filter(line => line.trim() && !line.startsWith('#'))).toEqual([])
   })
 })
 
@@ -60,9 +66,28 @@ describe('the bot settings the app writes', () => {
     const s = readBotSettings()
     expect(s.disableAllHooks).toBe(false)
     const guard = s.hooks.PreToolUse.find((e: any) => e.matcher === HOOKS.guard.matcher)
-    expect(guard.hooks).toEqual([{ type: 'command', command: hookCommand('guard') }])
+    expect(guard.hooks).toEqual([{ type: 'command', command: hookCommand('guard'), onFailure: 'block' }])
     expect(hookCommand('guard')).toContain(`--policy "${guardPolicyFile().replace(/\\/g, '/')}"`)
     expect(lockdownState()).toMatchObject({ guardHook: true, hooksOn: true, readsConfined: true, tokenDenied: true })
+  })
+
+  // What Claude Code does with the setting is measured in tests/tools/hook-failure.test.ts.
+  test('a guard that cannot answer stops the tool; the notify and audit hooks never hold the bot up', () => {
+    seed({ config: { owners: ['100000000000000001'] } })
+    const only = (event: string) => hookEntries()[event]![0].hooks[0]
+    expect(only('PreToolUse')).toEqual({ type: 'command', command: hookCommand('guard'), onFailure: 'block' })
+    expect(only('SessionStart')).toEqual({ type: 'command', command: hookCommand('notify') })
+    expect(only('PostToolUse')).toEqual({ type: 'command', command: hookCommand('audit') })
+  })
+
+  test('a guard entry without onFailure is not the lockdown, and syncing puts it back', () => {
+    seed({ config: { owners: ['100000000000000001'] } })
+    ensureLockdown()
+    writeJson(BOT_SETTINGS, { disableAllHooks: false, hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: hookCommand('guard') }] }] } })
+    expect(lockdownState().guardHook).toBe(false)
+    syncHooks()
+    expect(lockdownState().guardHook).toBe(true)
+    expect(ours(readBotSettings())).toEqual({ notify: 1, guard: 1, audit: 1 })
   })
 
   test('a user-level disableAllHooks: true in the project file is put back to false', () => {
@@ -71,6 +96,17 @@ describe('the bot settings the app writes', () => {
     expect(lockdownState().hooksOn).toBe(false)
     ensureLockdown()
     expect(readBotSettings().disableAllHooks).toBe(false)
+    expect(lockdownState().hooksOn).toBe(true)
+  })
+
+  test('a disableAllHooks in settings.local.json, which outranks the project file, is taken out and everything else kept', () => {
+    seed({ config: { owners: ['100000000000000001'] } })
+    const local = join(ROOT, 'bot', '.claude', 'settings.local.json')
+    writeJson(local, { disableAllHooks: true, keep: 'me' })
+    writeJson(BOT_SETTINGS, { disableAllHooks: false })
+    expect(lockdownState().hooksOn).toBe(false)
+    ensureLockdown()
+    expect(JSON.parse(readFileSync(local, 'utf8'))).toEqual({ keep: 'me', syncClaudeAiPlugins: false, syncClaudeAiSkills: false })
     expect(lockdownState().hooksOn).toBe(true)
   })
 
@@ -83,7 +119,7 @@ describe('the bot settings the app writes', () => {
     syncHooks()
     const pre = readBotSettings().hooks.PreToolUse
     expect(pre).toContainEqual(other)
-    expect(pre.filter((e: any) => (e.hooks ?? []).some((x: any) => String(x.command).includes('guard.ts')))).toEqual([{ matcher: '*', hooks: [{ type: 'command', command: hookCommand('guard') }] }])
+    expect(pre.filter((e: any) => (e.hooks ?? []).some((x: any) => String(x.command).includes('guard.ts')))).toEqual([{ matcher: '*', hooks: [{ type: 'command', command: hookCommand('guard'), onFailure: 'block' }] }])
     expect(lockdownState().guardHook).toBe(true)
   })
 

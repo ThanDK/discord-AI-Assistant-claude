@@ -11,7 +11,7 @@
 | ส่วน | ตรวจแล้วบนเครื่อง dev | ยังไม่เคยรันจริง | ข้อ |
 |---|---|---|---|
 | deploy, rollback, supervisor | `release-test` 31/31 ในโหมด safe บน checkout ชั่วคราว | deploy จากแอปรุ่นเก่าที่รันอยู่บน production · `tests\restart-check.ps1` ฉบับใหม่ | C1-C2, H3 |
-| guard | `guard-test` 327/327 ด้วย input ที่สร้างขึ้นเอง | Claude Code และ plugin Discord จริง · การโจมตีแบบอิสระ | A4, E2-E4 |
+| guard | `guard-test` 327/327 ด้วย input ที่สร้างขึ้นเอง · **guard ที่รันไม่ได้ต้องหยุดเครื่องมือ:** ทดลองกับ Claude Code ตัวจริงด้วย API จำลอง (`tests/tools/hook-failure.test.ts`) | plugin Discord จริง · การล้มเหลวของ guard บนบอตตัวจริง (ไม่ทำให้พังโดยตั้งใจ) · การโจมตีแบบอิสระ | A4, E2-E4 |
 | สลับ workspace, ย้ายออกจาก repo | `switch-test` 47/47 ด้วยบอตจำลอง | `realExecutor` ใน `lib/botctl.ts`, การ trust โฟลเดอร์ | F1-F2 |
 | Login with Discord | `oauth-test` 11/11 (ไม่ถึง token endpoint ของ Discord), `funnel-test` 18/18 บน staging | login จริงผ่าน HTTPS หลังแอปย้ายไปรันจาก release copy | D1 |
 | `/on`, `/off`, `/clear`, `/help`, การ์ด, การเชื่อมต่อคำสั่ง, ห้องที่ปิดจริง, การลบ DM ระบบ ([ADR-004](ADR-004-slash-commands-and-system-dms.md)) | unit test ด้วย Discord ปลอมและ gateway ปลอม | **Discord จริงทั้งหมด** · การเชื่อมต่อ intents 0 คู่กับ plugin, ปุ่ม Allow/Deny, สถานะออนไลน์, การ์ดบนคอมและมือถือ, ลิงก์ login หลังส่งจริง | [LOCAL-RUN.md](LOCAL-RUN.md), E3, I6-I9 |
@@ -110,7 +110,7 @@ Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุม�
 
 | ข้อ | ตรวจผ่าน | ทำอะไร | ต้องได้ผล |
 |---|---|---|---|
-| E1 | หน้าเว็บ, Discord | รีสตาร์ตจากปุ่มบอตในแอป | owner ได้ DM ปกติ ลิงก์ใน DM ใช้ได้ ป้ายรีสตาร์ตหาย · `.\discord-bot.ps1 env-check` มี `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` |
+| E1 | หน้าเว็บ, Discord | รีสตาร์ตจากปุ่มบอตในแอป | owner ได้ DM ปกติ ลิงก์ใน DM ใช้ได้ ป้ายรีสตาร์ตหาย · `.\discord-bot.ps1 env-check` มี `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` · `.\discord-bot.ps1 guard-check` ตอบ `"ok":true` (ถ้าไม่ผ่าน การเปิดบอตจะถูกปฏิเสธพร้อมเหตุผล) |
 | E2 | Discord, บันทึก | **ทำทันที:** ให้บอตตอบ, แก้ข้อความ, react, อ่านข้อความย้อนหลัง, โหลดไฟล์แนบ, และใช้เครื่องมือที่ต้องขออนุมัติทาง DM | ทำได้ครบ และ audit log ไม่มี `BLOCKED: tool ... is not covered by the guard` · ถ้าเครื่องมือที่จำเป็นถูกกัน ให้เพิ่มใน `SAFE_TOOLS` ของ guard พร้อม test case · ถ้าบอตตอบไม่ได้เลยให้ไปหัวข้อ 6 |
 | E3 | Discord | ในห้องส่วนตัว: `/on` และ `/on minutes:5`, `/off`, @mention ตอนห้องปิด, `/clear` และ `/clear all:True`, `/help` · รายละเอียดทุกข้อและสิ่งที่ต้องเห็น: [LOCAL-RUN.md](LOCAL-RUN.md) ขั้นที่ 5 · การลบ DM (ข้อ 4 ของเอกสารนั้น) อยู่ใน I9 | ห้องเปิดและปิดตามคำสั่ง · ห้องปิด @mention ไม่ปลุก · ปุ่ม Allow/Deny ยังใช้ได้คู่กับคำสั่ง · สถานะออนไลน์ของบอตไม่เพี้ยน · ถ้าการเชื่อมต่อคำสั่งล่ม หน้าภาพรวมเตือน และปุ่ม "ปิดตอนนี้" ยังใช้ได้ |
 | E4 | Discord, บันทึก | ให้บอตใช้ subagent 3 แบบ: แบบปกติ, อ่านไฟล์นอกโฟลเดอร์, ระบุโมเดลแพงกว่าหรือ `effort: max` | แบบปกติรันจนจบใน turn ไม่มีข้อความว่ารันเบื้องหลัง · อีกสองแบบ audit log ขึ้น `BLOCKED` · ถ้า subagent ยังรันเบื้องหลังหรืออ่านนอกโฟลเดอร์ได้ ให้แก้ guard ให้ปฏิเสธ `Task` และ `Agent` ทั้งหมด (ROADMAP decision 1.6) · คำสั่ง Bash แบบเบื้องหลังก็ปิดไปด้วย |
@@ -154,7 +154,10 @@ Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุม�
 | deploy ครั้งถัดไปไม่ขึ้นใน 30 วินาที | ระบบถอยกลับไป copy ก่อนหน้าเอง และ deploy แจ้ง error |
 | ถอยไป commit หลัง `f1c4594` | `git checkout <commit>` แล้ว `.\discord-bot.ps1 deploy` (deploy ส่ง HEAD ของ checkout และ hook ของบอตใช้ไฟล์ใน checkout) |
 | ถอยไปก่อน PR | ไม่มีคำสั่งสำเร็จรูป และ `deploy` ใช้กับ commit ก่อน `f1c4594` ไม่ได้ เพราะสคริปต์เก่าไม่มีคำสั่ง `supervise` ทำตามนี้: (1) หยุดบอต (2) `.\discord-bot.ps1 slash-remove` เพราะแอปเก่าตอบคำสั่งไม่ได้ (3) `.\discord-bot.ps1 settings-stop` ด้วยสคริปต์ปัจจุบัน (4) `git checkout <commit จาก B1>` (5) คืนไฟล์จาก B1 **ต้องคืน `bot.config.json` และ `access.json` เสมอ:** `$schemaVersion` เป็น 6 แล้ว แอปเก่าเปิดไฟล์นี้ได้แบบอ่านอย่างเดียว และห้องหายจาก `access.json` (6) เปิดแอปด้วย `settings.cmd` แล้วรีสตาร์ตบอต |
-| บอตถูกกันทุกเครื่องมือ | อ่านเหตุผลใน audit log บรรทัด `BLOCKED: guard policy ...` · รีสตาร์ตแอปเพื่อให้เขียน policy ใหม่ ถ้ายังไม่หายให้หยุดบอตแล้วถอยตามแถวด้านบน |
+| บอตเงียบ หรือถูกกันทุกเครื่องมือ | รัน `.\discord-bot.ps1 guard-check` ก่อน (อ่านอย่างเดียว ไม่ส่งอะไร) · guard ที่รันไม่ได้หยุดทุกเครื่องมือรวมถึง `reply` และไม่ลง audit log เพราะโค้ด guard ไม่ได้ทำงาน ดูข้อความ `blocking because onFailure is "block"` ในหน้าต่างบอต · ถ้า log มี `BLOCKED: guard policy ...` ให้รีสตาร์ตแอปเพื่อเขียน policy ใหม่ ถ้ายังไม่หายให้หยุดบอตแล้วถอยตามแถวด้านบน |
+| deploy ถอยกลับไปรุ่นก่อน 2026-11-05 (เองหรือด้วยมือ) | แอปรุ่นเก่าเขียน hook แบบเก่าทับตอนเริ่ม บอตที่เปิดอยู่จึงเสีย `onFailure` และ flag ของ Bun ทันที โดยไม่มีข้อความเตือน · `start-bot.cmd` จาก checkout ปัจจุบันจะปฏิเสธการเปิดด้วยเหตุผลของ `guard-check` ปุ่มบนหน้าเว็บของแอปรุ่นเก่าเปิดได้ · แก้ด้วยการ deploy รุ่นปัจจุบันอีกครั้ง |
+| `git checkout` ไป commit ก่อน 2026-11-05 | `settings-app/hooks/bunfig.toml` หายไป hook ที่แอปรุ่นใหม่เขียนไว้จะ exit 1 และทุกเครื่องมือหยุดจนกว่าจะ deploy จาก commit นั้น ซึ่งเขียน hook ใหม่ · ทำตอนบอตปิด |
+| ต้องปิดการหยุดเครื่องมือเมื่อ guard ล้มเป็นการชั่วคราว | เอา `onFailure` ออกจาก `HOOKS` ใน `settings-app/lib/store.ts` แล้ว deploy · ทำให้ guard ที่รันไม่ได้ปล่อยเครื่องมือผ่านเหมือนก่อน 2026-11-05 จึงไม่แนะนำ และ `guard-check` กับการเปิดบอตจะไม่ผ่านจนกว่าจะแก้ตามด้วย |
 
 ## 7. สิ่งที่แก้เพื่อให้รันบนเครื่อง dev ได้
 

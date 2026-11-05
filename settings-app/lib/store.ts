@@ -389,11 +389,13 @@ export const PRESET_DEFAULTS: Record<string, string> = { git: 'allow', gh: 'ask'
 
 export const OUR_HOOK = '/settings-app/hooks/'
 // Always all on (owner ANKIDUN, 2026-11-05): the DMs are controlled by the notify switches alone.
-export const HOOKS: Record<'notify' | 'guard' | 'audit', { event: string; matcher: string }> = {
+export const HOOKS: Record<'notify' | 'guard' | 'audit', { event: string; matcher: string; onFailure?: 'block' }> = {
   notify: { event: 'SessionStart', matcher: 'startup' },
   // Every tool, so a tool the guard doesn't model (PowerShell, a new built-in) is refused by
   // its default branch instead of never being checked; known-safe tools exit at once.
-  guard: { event: 'PreToolUse', matcher: '*' },
+  // onFailure: a guard that cannot answer (file missing or broken, bun missing, a crash, a hang)
+  // stops the tool. Without it Claude Code runs the tool (docs/research/hook-failure-2026-11-05.md).
+  guard: { event: 'PreToolUse', matcher: '*', onFailure: 'block' },
   audit: { event: 'PostToolUse', matcher: '*' },
 }
 
@@ -418,7 +420,8 @@ export function writeGuardPolicy(id?: string, home: string = botDir()): void {
 export function hookEntries(id?: string): Record<string, any[]> {
   const hooks: Record<string, any[]> = {}
   for (const [k, h] of Object.entries(HOOKS)) {
-    ;(hooks[h.event] ??= []).push({ matcher: h.matcher, hooks: [{ type: 'command', command: hookCommand(k as keyof typeof HOOKS, id) }] })
+    const hook = { type: 'command', command: hookCommand(k as keyof typeof HOOKS, id), ...(h.onFailure ? { onFailure: h.onFailure } : {}) }
+    ;(hooks[h.event] ??= []).push({ matcher: h.matcher, hooks: [hook] })
   }
   return hooks
 }
@@ -432,7 +435,9 @@ const DENIED_SERVERS = ['claude-in-chrome']
 export function applyLockdown(s: any): any {
   s.disableClaudeAiConnectors = true
   // A project setting overrides the user's own settings file, so a disableAllHooks: true there
-  // cannot switch the guard off for this folder (R-35; managed policy is the only higher level).
+  // cannot switch the guard off for this folder (R-35). settings.local.json outranks this file, so
+  // ensureLockdown removes the key there; managed policy and --settings are higher still, and the
+  // bot's start uses neither.
   s.disableAllHooks = false
   const denied: any[] = s.deniedMcpServers ?? []
   for (const name of DENIED_SERVERS) if (!denied.some(d => d.serverName === name)) denied.push({ serverName: name })
@@ -455,6 +460,7 @@ export function ensureLockdown(): void {
   writeBotSettings(readBotSettings())
   // syncClaudeAi* are only honored from settings.local.json, never the project file.
   const local = readJson<any>(botLocalSettingsFile(), {})
+  delete local.disableAllHooks
   writeJson(botLocalSettingsFile(), { ...local, syncClaudeAiPlugins: false, syncClaudeAiSkills: false })
 }
 
@@ -468,8 +474,8 @@ export function lockdownState() {
     syncedSkillsBlocked: local.syncClaudeAiSkills === false,
     readsConfined: s.permissions?.blockReadsOutsideWorkingDirectories === true,
     tokenDenied: ALWAYS_DENY.every(r => (s.permissions?.deny ?? []).includes(r)),
-    guardHook: (s.hooks?.PreToolUse ?? []).some((e: any) => e.matcher === HOOKS.guard.matcher && (e.hooks ?? []).some((x: any) => x.command === hookCommand('guard'))),
-    hooksOn: s.disableAllHooks === false,
+    guardHook: (s.hooks?.PreToolUse ?? []).some((e: any) => e.matcher === HOOKS.guard.matcher && (e.hooks ?? []).some((x: any) => x.command === hookCommand('guard') && x.onFailure === HOOKS.guard.onFailure)),
+    hooksOn: s.disableAllHooks === false && local.disableAllHooks !== true,
   }
 }
 
@@ -520,8 +526,9 @@ export function savePermissions(presets: Record<string, string>, custom: { allow
 }
 
 // Rewrites our hook entries from the current definitions, at every app start and before every bot
-// start: all of them on, so one taken out of the file comes back and a matcher changed in a new
-// version reaches settings.json without anyone saving anything.
+// start the app makes (lib/botctl.ts generate): all of them on, so one taken out of the file comes
+// back and a matcher changed in a new version reaches settings.json without anyone saving anything.
+// A running bot picks the file up within seconds (docs/research/hook-failure-2026-11-05.md).
 export function syncHooks(): void {
   writeGuardPolicy()
   const s = readBotSettings()

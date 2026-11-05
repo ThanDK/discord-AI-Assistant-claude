@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  HttpError, WORKSPACES_ROOT, applyLockdown, guardPolicyFile, hookCommand, hookEntries, permissionsFor, readBotSettings,
+  HttpError, WORKSPACES_ROOT, applyLockdown, guardPolicyFile, hookEntries, permissionsFor, readBotSettings,
   readConfig, readJson, rolesFile, validWorkspaceDir, validWorkspaceHome, workspaceHomePath, workspaceProfiles, writeConfig,
   writeFileAtomic, writeGuardPolicy, writeJson,
 } from './store'
@@ -152,7 +152,13 @@ export function preflight(id: string): { id: string; ready: boolean; checks: Che
   const settingsFile = join(w.path, '.claude', 'settings.json')
   const s = existsSync(settingsFile) ? readJson<any>(settingsFile, {}) : null
   const policy = existsSync(guardPolicyFile(id)) ? readJson<any>(guardPolicyFile(id), {}) : null
-  const guardOn = (s?.hooks?.PreToolUse ?? []).some((e: any) => (e.hooks ?? []).some((x: any) => x.command === hookCommand('guard', id)))
+  // That it names this workspace's policy, not the whole command: a workspace last written by an older
+  // version keeps its older command until a switch makes it the one in use, which rewrites it (generate).
+  const policyArg = ` --policy "${guardPolicyFile(id).replace(/\\/g, '/')}"`
+  const guardOn = (s?.hooks?.PreToolUse ?? []).some((e: any) => (e.hooks ?? []).some((x: any) => {
+    const command = String(x.command ?? '')
+    return command.includes('/guard.ts"') && command.endsWith(policyArg)
+  }))
   const checks: Check[] = [
     { id: 'home', ok: w.valid, text: w.valid ? 'โฟลเดอร์ถูกต้อง' : 'โฟลเดอร์ไม่ถูกต้อง (ต้องเป็น bot/ ของ repo หรือโฟลเดอร์ที่แอปสร้างใน ' + WORKSPACES_ROOT + ')' },
     { id: 'exists', ok: w.exists, text: w.exists ? 'มีโฟลเดอร์อยู่' : 'ไม่พบโฟลเดอร์' },

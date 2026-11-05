@@ -28,13 +28,16 @@ export function subagentModels(model: unknown): string[] {
 // The hook commands Claude Code runs through its shell: quoted, forward slashes. The guard gets
 // the policy file of the workspace whose settings.json holds the command. A character that bash,
 // PowerShell or cmd would still expand inside double quotes is refused: a mangled guard.ts path
-// makes bun exit 1, which Claude Code treats as "allow" (fail open).
+// makes bun exit 1, and with onFailure: "block" (lib/store.ts HOOKS) that stops every tool.
+// --config and --no-env-file: the hooks start in the bot's folder, where the bot can write, and Bun
+// reads bunfig.toml (whose preload runs first) and .env from the folder it starts in. Both flags are
+// needed (measured, docs/research/hook-failure-2026-11-05.md), and a missing config file makes bun exit 1.
 const SHELL_SPECIAL = /[$`"%!\r\n]/
 export function hookCommands(hooksDir: string, policyFile: string): Record<'notify' | 'guard' | 'audit', string> {
   for (const p of [hooksDir, policyFile]) {
     if (SHELL_SPECIAL.test(p)) throw new Error(`hook path ${p} contains a character a shell would expand ($ \` " % !); move the folder`)
   }
   const fwd = (p: string) => p.replace(/\\/g, '/')
-  const run = (file: string, args = '') => `bun "${fwd(hooksDir)}/${file}"${args ? ` ${args}` : ''}`
+  const run = (file: string, args = '') => `bun --config="${fwd(hooksDir)}/bunfig.toml" --no-env-file "${fwd(hooksDir)}/${file}"${args ? ` ${args}` : ''}`
   return { notify: run('notify.ts', 'online'), guard: run('guard.ts', `--policy "${fwd(policyFile)}"`), audit: run('audit.ts') }
 }

@@ -13,7 +13,7 @@ const KIND_TEXT = { switch: 'สลับ workspace', move: 'ย้าย worksp
 const STATE_TEXT = { running: 'กำลังทำ', done: 'สำเร็จ', 'rolled-back': 'ไม่สำเร็จ จึงย้อนกลับแล้ว', failed: 'ไม่สำเร็จ และย้อนกลับไม่ได้: ตรวจบนคอม', interrupted: 'ค้างอยู่ (แอปหยุดระหว่างทำ)' }
 const STATE_KIND = { running: 'info', done: 'ok', 'rolled-back': 'warn', failed: 'danger', interrupted: 'warn' }
 const STEP_TEXT = {
-  stop: 'หยุดบอต (ไม่แจ้ง owner)', flip: 'เปลี่ยน workspace ที่ใช้', generate: 'สร้างไฟล์ของบอตและตรวจ lockdown', launch: 'เตรียมการเปิด',
+  stop: 'หยุดบอต (ไม่แจ้ง owner)', flip: 'เปลี่ยน workspace ที่ใช้', generate: 'สร้างไฟล์ของบอตและตรวจ lockdown', 'guard-check': 'ตรวจว่าด่านตรวจทำงาน', launch: 'เตรียมการเปิด',
   start: 'เปิดบอต', verify: 'รอ Discord server ของบอตขึ้น', copy: 'คัดลอกโฟลเดอร์', check: 'ตรวจโฟลเดอร์ใหม่', 'remove-copy': 'ลบสำเนาที่คัดลอกไว้',
 }
 const stepText = s => (s.startsWith('rollback-') ? `ย้อนกลับ: ${STEP_TEXT[s.slice(9)] ?? s.slice(9)}` : STEP_TEXT[s] ?? s)

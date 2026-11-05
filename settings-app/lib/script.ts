@@ -64,7 +64,7 @@ async function run(command: string, capture: boolean, info: { exit: number | nul
   info.exit = proc.exitCode
   if (timedOut) throw new HttpError(504, `${command} ใช้เวลานานเกินไป`)
   if (!capture) {
-    if (proc.exitCode !== 0) throw new HttpError(500, `คำสั่ง ${command} ไม่สำเร็จ (code ${proc.exitCode}) · ดูสาเหตุด้วย status-bot.cmd หรือ start-bot.cmd บนคอม`)
+    if (proc.exitCode !== 0) throw new HttpError(500, `คำสั่ง ${command} ไม่สำเร็จ (code ${proc.exitCode}) · ดูสาเหตุในแท็บบันทึก หรือด้วย discord-bot.ps1 logs หรือ start-bot.cmd บนคอม`)
     return ''
   }
   const [out, err] = await Promise.all([new Response(proc.stdout as ReadableStream).text(), new Response(proc.stderr as ReadableStream).text()])

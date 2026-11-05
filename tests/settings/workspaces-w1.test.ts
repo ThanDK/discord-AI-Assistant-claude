@@ -173,4 +173,17 @@ describe('preflight (read-only)', () => {
     expect(p.ready).toBe(false)
     expect(p.checks.filter(c => c.ok === false).map(c => c.id).sort()).toEqual(['guard', 'lockdown'])
   })
+
+  test('a workspace last written by an older version is still ready, and a guard naming another policy is not', () => {
+    fresh()
+    createWorkspace({ id: 'art', template: 'blank' })
+    const file = join(WORKSPACES_ROOT, 'art', '.claude', 'settings.json')
+    const s = JSON.parse(readFileSync(file, 'utf8'))
+    const guard = s.hooks.PreToolUse[0].hooks[0]
+    const write = (command: string) => { s.hooks.PreToolUse[0].hooks[0] = { type: 'command', command }; writeJson(file, s) }
+    write(`bun "C:/old/settings-app/hooks/guard.ts" --policy "${guardPolicyFile('art').replace(/\\/g, '/')}"`)
+    expect(preflight('art').checks.find(c => c.id === 'guard')?.ok).toBe(true)
+    write(guard.command.replace(/--policy "[^"]+"/, '--policy "C:/other/guard.json"'))
+    expect(preflight('art').checks.find(c => c.id === 'guard')?.ok).toBe(false)
+  })
 })

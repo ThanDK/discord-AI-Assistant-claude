@@ -11,6 +11,7 @@
              the folder of the workspace in use (resuming a session only when the settings app
              asked for it in .local\launch.json right before).
     launch-args  Print, as JSON, what `start` would run (folder, arguments, resume); starts nothing.
+    guard-check  Print, as JSON, whether the guard is ready for a start: the check `start` runs. Exit 1 when it is not.
     stop     Stop the bot session and its Bun MCP server. -Quiet: no offline notice (a switch).
     restart  stop + start.
     status   Show whether the bot is running and the current access policy.
@@ -33,7 +34,7 @@
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check', 'auth-status', 'dm-clean', 'slash-remove')]
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'guard-check', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check', 'auth-status', 'dm-clean', 'slash-remove')]
   [string]$Command = 'status',
   # stop: no offline notice (the settings app's workspace switch, lib/botctl.ts).
   [switch]$Quiet,
@@ -578,6 +579,113 @@ function Start-Bot([switch]$Foreground) {
   if ($script:ForegroundBot) { $script:ForegroundBot.WaitForExit() }
 }
 
+# ---------- the guard has to work before a bot starts ----------
+# Discord senders can steer the bot, and hooks\guard.ts is what limits it. Measured on the installed
+# Claude Code (docs/research/hook-failure-2026-11-05.md): a hook that fails lets the tool run unless
+# its entry says onFailure: "block", which needs the floor in toolchain.json, and a guard file that
+# was emptied exits 0, which no setting can catch. So a start checks all of it on the real files:
+# the version, the entry in the folder's settings.json, and the guard's own answers.
+# One answer of the guard to a made-up call, as Claude Code would ask it: with the hook's own
+# arguments, the bot's environment and UTF-8 on stdin (.NET would use the console's code page). The
+# guard only answers; nothing is written. GUARD_NO_LOG keeps a refusal out of the audit log. Returns
+# the exit code (-1: no answer in time) and what it wrote to stderr.
+function Invoke-GuardProbe([string]$Bun, [string]$HookArgs, [string]$Dir, [hashtable]$Call) {
+  $extra = Get-BotEnv
+  $extra['GUARD_NO_LOG'] = '1'
+  $psi = New-CleanStartInfo $Bun $HookArgs $Dir $extra
+  $psi.RedirectStandardInput = $true
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.CreateNoWindow = $true
+  $p = [Diagnostics.Process]::Start($psi)
+  $null = $p.StandardOutput.ReadToEndAsync()
+  $err = $p.StandardError.ReadToEndAsync()
+  $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -Compress -InputObject ($Call + @{ cwd = $Dir })))
+  # A bun that has already exited closed the pipe; its exit code is the answer.
+  try {
+    $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+    $p.StandardInput.Close()
+  } catch [IO.IOException] {}
+  if (-not $p.WaitForExit(30000)) {
+    try { $p.Kill() } catch {}
+    return [pscustomobject]@{ Exit = -1; Why = 'no answer in 30 seconds' }
+  }
+  $why = ("$($err.Result)" -replace '\s+', ' ').Trim()
+  [pscustomobject]@{ Exit = $p.ExitCode; Why = $why.Substring(0, [Math]::Min(200, $why.Length)) }
+}
+
+# What is wrong with the guard of the folder $Dir, one text each; nothing when it is ready.
+function Get-GuardProblems([string]$Dir) {
+  $problems = @()
+  $floor = ([IO.File]::ReadAllText((Join-Path $CodeRoot 'toolchain.json')) | ConvertFrom-Json).local.claude.min
+  $claude = Get-Command claude -ErrorAction SilentlyContinue
+  $found = $(if ($claude) { [regex]::Match("$(Invoke-Clean $claude.Source '--version' $Dir)", '\d+\.\d+\.\d+').Value })
+  if (-not $found) { $problems += 'the Claude Code version cannot be read' }
+  elseif ([version]$found -lt [version]$floor) { $problems += "Claude Code $found is older than $floor, so a guard that fails would let every tool run" }
+
+  $settings = $null
+  $text = ''
+  try {
+    $text = [IO.File]::ReadAllText((Join-Path $Dir '.claude\settings.json'))
+    $settings = $text | ConvertFrom-Json
+  } catch {}
+  if (-not $settings) { return $problems + '.claude\settings.json is missing or not JSON' }
+  # settings.local.json outranks settings.json (measured, the report above). The file's text as well
+  # as its values: PowerShell finds a key under any case and converts types, Claude Code does neither.
+  $local = $null
+  try { $local = [IO.File]::ReadAllText((Join-Path $Dir '.claude\settings.local.json')) | ConvertFrom-Json } catch {}
+  if ($text -cnotmatch '"disableAllHooks"\s*:\s*false\b' -or $settings.disableAllHooks -ne $false -or $local.disableAllHooks -eq $true) { $problems += 'disableAllHooks switches the hooks off' }
+  $guards = @(@($settings.hooks.PreToolUse) | Where-Object { $_ -and $_.matcher -ceq '*' } | ForEach-Object { @($_.hooks) } | Where-Object { $_ -and "$($_.command)" -cmatch '/settings-app/hooks/guard\.ts"' })
+  if (-not $guards.Count -or $text -cnotmatch '"hooks"\s*:\s*\{' -or $text -cnotmatch '"PreToolUse"\s*:\s*\[') { return $problems + 'settings.json has no guard hook for every tool' }
+  # Exactly what lib/store.ts writes: async or if beside these would leave a guard that stops nothing.
+  $wrong = @($guards | Where-Object { (@($_.PSObject.Properties.Name) -join ',') -cne 'type,command,onFailure' -or $_.type -cne 'command' -or $_.onFailure -isnot [string] -or $_.onFailure -cne 'block' })
+  if ($wrong.Count) { $problems += 'the guard hook in settings.json is not the entry the settings app writes, with onFailure: block' }
+  # The form lib/project.ts writes: Bun's config sits next to the guard, .env is not read, and the
+  # guard is told its policy.
+  $named = [regex]::Match("$($guards[0].command)", '\Abun (--config="([^"]+)/bunfig\.toml" --no-env-file "\2/guard\.ts" --policy "[^"]+")\z')
+  if (-not $named.Success) { return $problems + 'the guard hook in settings.json is not the command the settings app writes' }
+
+  $bun = Get-Command bun -ErrorAction SilentlyContinue
+  if (-not $bun) { return $problems + 'bun is not installed' }
+  # Its real rules, so a policy for another folder shows too. A tool it does not know must be refused
+  # as well: an emptied guard.ts exits 0 to everything.
+  $write = { param($Folder) @{ tool_name = 'Write'; tool_input = @{ file_path = (Join-Path $Folder 'guard-check-probe.txt'); content = '' } } }
+  $asks = @(
+    @{ Text = 'a write inside its folder'; Want = 0; Call = (& $write $Dir) },
+    @{ Text = 'a write outside its folder'; Want = 2; Call = (& $write (Split-Path $Dir)) },
+    @{ Text = 'a tool it does not know'; Want = 2; Call = @{ tool_name = 'GuardCheckUnknownTool'; tool_input = @{} } }
+  )
+  foreach ($ask in $asks) {
+    $got = Invoke-GuardProbe $bun.Source $named.Groups[1].Value $Dir $ask.Call
+    if ($got.Exit -ne $ask.Want) { $problems += "the guard answers $($ask.Text) with exit $($got.Exit), not $($ask.Want)$(if ($got.Why) { ": $($got.Why)" })" }
+  }
+  $problems
+}
+
+# Refuses when the guard is not ready, before anything has been stopped or taken. The app comes up
+# first: it writes the hook entries when it starts (lib/store.ts syncHooks), and the SessionStart hook
+# DMs the owner a link to it. Not when the app itself asked for this start: it is up (it called us),
+# and a slow /health answer would otherwise make Start-SettingsApp stop it (audit v0.5.0 ops-4).
+function Assert-GuardReady {
+  Update-SessionPath
+  if (-not $env:DISCORD_BOT_NONINTERACTIVE) { Start-SettingsApp }
+  $problems = @(Get-GuardProblems (Get-LaunchSpec).Dir)
+  if (-not $problems.Count) { return }
+  # The app ignores this script's output when it starts the bot, so its log carries the reason too.
+  Write-AppLogLine 'error' 'bot.start-refused' @{ reason = ($problems -join '; ') }
+  throw "The bot was not started because the guard is not ready: $($problems -join '; '). Details: docs/HANDOFF.md section 9."
+}
+
+function Show-GuardCheck {
+  # JSON only. Starts nothing, sends nothing, leaves nothing in the audit log. A safe-mode test keeps
+  # the PATH it was given: on CI bun is on that one only.
+  if (-not $Safe) { Update-SessionPath }
+  $dir = (Get-LaunchSpec).Dir
+  $problems = @(Get-GuardProblems $dir)
+  ConvertTo-Json -Compress -InputObject ([ordered]@{ ok = $problems.Count -eq 0; cwd = $dir; problems = $problems })
+  if ($problems.Count) { exit 1 }
+}
+
 function Start-BotLocked([switch]$Foreground) {
   $procs = Get-BotProcesses
   if ($procs.Roots.Count) { Write-Host "Bot is already running (PID $($procs.Roots.ProcessId -join ', '))."; return }
@@ -611,16 +719,14 @@ function Start-BotLocked([switch]$Foreground) {
     throw "Claude Code is signed in with '$($auth.authMethod)', not a claude.ai subscription. The bot only runs on the subscription."
   }
 
+  Assert-GuardReady
+
   # Discord senders can steer this session, so it never gets the user's Chrome, and
   # every tool call outside the allowlist waits for an owner's approval (manual mode).
   # -Consume takes the app's launch request: one request, one start.
   $spec = Get-LaunchSpec -Consume
   foreach ($w in $spec.Warnings) { Write-Warning $w }
 
-  # The SessionStart hook DMs the owner a link to the settings app, so bring it up first. Not
-  # when the app itself asked for this start: it is up (it called us), and a slow /health answer
-  # would otherwise make Start-SettingsApp stop it (audit v0.5.0 ops-4).
-  if (-not $env:DISCORD_BOT_NONINTERACTIVE) { Start-SettingsApp }
   # ROADMAP 2.2: the director's memory token, to the bot only (never the settings app or a probe):
   # gh reads GH_TOKEN, and the memory clone's credential helper hands it to git.
   $extra = $botEnv
@@ -749,7 +855,8 @@ function Stop-BotLocked {
   # can't cut it off halfway and trigger a second, fallback DM).
   if ($notify) {
     Update-SessionPath
-    Start-Process -FilePath (Get-Command bun).Source -ArgumentList ('"' + $NotifyHook + '"'), 'offline' -WindowStyle Hidden
+    # The same flags as the bot's hooks (settings-app/lib/project.ts): this script may be running in the bot's folder.
+    Start-Process -FilePath (Get-Command bun).Source -ArgumentList ('--config="' + (Join-Path (Split-Path $NotifyHook) 'bunfig.toml') + '"'), '--no-env-file', ('"' + $NotifyHook + '"'), 'offline' -WindowStyle Hidden
   }
 }
 
@@ -1427,11 +1534,12 @@ switch ($Command) {
   'start'   { Start-Bot }
   'run'     { Start-Bot -Foreground }
   'stop'    { Stop-Bot }
-  'restart' { Stop-Bot; Start-Sleep -Seconds 2; Start-Bot }
+  'restart' { Assert-GuardReady; Stop-Bot; Start-Sleep -Seconds 2; Start-Bot } # refused while the bot still runs, not after it was stopped
   'status'  { Show-Status }
   'logs'    { Show-Logs }
   'state'   { Get-BotState }
   'launch-args' { Show-LaunchArgs } # JSON only: what start would run (W2); allowed in safe mode
+  'guard-check' { Show-GuardCheck } # JSON only: what start checks about the guard; allowed in safe mode
   'settings'      { Open-SettingsApp }
   'settings-start' { Start-SettingsApp } # app only: never starts the bot, opens no browser
   'oauth-setup'    { Set-OAuthSecret }

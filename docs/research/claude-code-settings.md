@@ -24,8 +24,7 @@ Restart: **Live** = reloads during the session · **Launch** = needs a new proce
 1. **Hook `onFailure: "block"` (v2.1.295+).**
    - A command hook that fails can block instead of being a non-blocking error.
    - This may close GAPS security #5 (if bun is missing or crashes, the guard fails open).
-   - **Verify the key on the installed version before adding it.** An unknown key could stop the hooks from loading.
-   - Then add it to the guard entry in `HOOKS` (store.ts), so `syncHooks` keeps it.
+   - **Verified and added on 2026-11-05:** measured on the installed 2.1.302, [hook-failure-2026-11-05.md](hook-failure-2026-11-05.md). It is on the guard entry in `HOOKS` (store.ts), so `syncHooks` keeps it.
 2. **Workspace trust.** In P/L, allow rules, `additionalDirectories`, `.mcp.json` servers, env, `apiKeyHelper`, **hooks** and statusLine apply only after the folder is trusted (interactive, once). deny/ask apply immediately.
    - A new workspace folder must be trusted once, or the guard hook in its P settings won't run, and the bot may sit waiting on the trust prompt.
    - The switch flow must check trust first, or put the hooks in `--settings` (CLI scope). UNVERIFIED: whether `--settings` hooks need trust.
@@ -266,7 +265,7 @@ Not supported on native Windows (macOS, Linux and WSL2 only). The sandbox doesn'
 12. `UserPromptSubmit` for channel messages.
 13. Telemetry and feature-flag switches vs channels.
 14. Types and defaults of the remaining keys in the docs' misc list.
-15. **New:** whether `onFailure: "block"` exists in v2.1.302 (grep the binary for `onFailure`).
+15. ~~**New:** whether `onFailure: "block"` exists in v2.1.302 (grep the binary for `onFailure`).~~ It does: [hook-failure-2026-11-05.md](hook-failure-2026-11-05.md).
 16. **New:** whether hooks given via `--settings` need folder trust.
 
 ## Sources

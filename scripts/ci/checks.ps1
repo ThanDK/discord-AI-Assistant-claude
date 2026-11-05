@@ -2,8 +2,12 @@
   The safe check suite, shared by CI (.github/workflows/ci.yml) and the local pre-push hook
   (.githooks/pre-push), so both always run the same thing.
 
-  It only reads the repo and writes to a temp folder. It never starts the settings app or the bot,
+  It only reads the repo and writes to a temp folder, plus short-lived .hook-failure-test-* and
+  .guard-check-test-* folders in the profile, because the guard refuses a home under AppData (a run
+  that is killed can leave them; they are safe to delete). It never starts the settings app or the bot,
   never contacts Discord and never reads .local/, logs/ or the plugin's .env (docs/DEVOPS.md).
+  tests/tools/hook-failure.test.ts does run the installed claude, with a throwaway config folder and
+  a local stand-in for the model API: no account, no quota. It adds about 36 seconds.
   Suites that need a running app (tests\staging*.ps1, oauth/funnel/http/settings-api tests) or
   production (restart-check, public-test, adopt-test, dm-peek) are deliberately not here.
 
