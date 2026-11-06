@@ -1,0 +1,89 @@
+@let state = s();
+<app-remote-card [full]="true"><app-settings-group group="remote" [bare]="true" /></app-remote-card>
+
+<section class="card">
+  <div class="card-head">
+    <h2>{{ t.loginTitle }}</h2>
+    <app-help #h />
+    <span class="grow"></span>
+    <span class="pill" [class]="ready() ? 'on' : 'off'">{{ ready() ? t.ready : t.notReady }}</span>
+  </div>
+  @if (h.open()) { <p class="help-text">{{ t.loginLead }}</p> }
+  @if (!state.oauth.secretSet) { <div class="notice warn">{{ t.secretMissing }}</div> }
+  <details>
+    <summary class="hint">{{ t.redirects }}</summary>
+    @for (u of state.oauth.redirectUris; track u) {
+      <div class="url-box">
+        <span class="mono grow">{{ u }}</span>
+        <button type="button" class="icon-action" [title]="c.copy" [attr.aria-label]="c.copy" (click)="notify.copy(u)"><app-icon name="copy" /></button>
+      </div>
+    }
+  </details>
+  <h3>{{ t.funnelTitle }}</h3>
+  @if (state.oauth.publicError; as e) { <div class="notice danger">{{ t.publicError(e) }}</div> }
+  @if (funnelError(); as e) {
+    <div class="notice warn">{{ t.funnelError(e) }}</div>
+  } @else if (funnel(); as f) {
+    @if (f.error) {
+      <div class="notice warn">{{ t.funnelError(f.error) }}</div>
+    } @else if (!f.installed) {
+      <div class="notice">{{ t.noTailscale }}</div>
+    } @else if (f.backend !== 'Running') {
+      <div class="notice warn">{{ t.tailscaleDown(f.backend ?? '') }}</div>
+    } @else if (f.proxy && !f.ours) {
+      <div class="notice warn">{{ t.port443(f.dnsName ?? '', f.proxy) }}</div>
+    } @else {
+      <div class="row">
+        <div class="main-text">
+          <div class="title mono">{{ f.url }}</div>
+          <div class="sub">{{ funnelOpen() ? t.funnelOn : t.funnelOff }}{{ state.oauth.baseUrl && state.oauth.baseUrl !== f.url ? t.mismatch(state.oauth.baseUrl) : '' }}</div>
+        </div>
+        @if (funnelOpen()) {
+          <button matButton class="danger" type="button" (click)="setFunnel(false)">{{ t.closeFunnel }}</button>
+        } @else {
+          <button matButton="filled" type="button" [disabled]="!state.oauth.secretSet" [title]="state.oauth.secretSet ? '' : t.secretFirst" (click)="setFunnel(true)">{{ t.openFunnel }}</button>
+        }
+      </div>
+    }
+  } @else {
+    <span class="hint">{{ t.checking }}</span>
+  }
+</section>
+
+<app-settings-group group="notify" [description]="t.notifyLead" />
+
+<section class="card">
+  <div class="field-line">
+    <div class="field-text">
+      <div class="field-head"><b>{{ t.autostart }}</b><app-help #a /></div>
+    </div>
+    <mat-slide-toggle [checked]="!!state.autostart" [aria-label]="t.autostart" (change)="setAutostart($event.checked)" />
+  </div>
+  @if (a.open()) { <p class="help-text">{{ t.autostartHelp }}</p> }
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>{{ t.devices }}</h2><span class="badge">{{ sessions().length }}</span><span class="grow"></span>
+    @if (sessions().length > 1) { <button matButton class="danger" type="button" (click)="revokeOthers()">{{ t.revokeOthers }}</button> }
+  </div>
+  @for (x of sessions(); track x.id) {
+    <div class="row">
+      <div class="main-text">
+        <div class="title">{{ x.name }} @if (x.current) { <span class="badge dev">{{ t.thisDevice }}</span> }</div>
+        <div class="sub">{{ x.line }}</div>
+      </div>
+      <button matButton type="button" [class.danger]="!x.current" (click)="revoke(x.id, x.current)">{{ x.current ? t.signOut : t.revoke }}</button>
+    </div>
+  }
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>{{ t.keyTitle }}</h2>
+    <app-help #k />
+    <span class="grow"></span>
+    <button matButton="outlined" type="button" (click)="rotateKey()">{{ t.changeKey }}</button>
+  </div>
+  @if (k.open()) { <p class="help-text">{{ t.keyLead }}</p> }
+</section>

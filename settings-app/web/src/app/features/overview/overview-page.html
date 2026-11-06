@@ -1,0 +1,76 @@
+@let state = s();
+<section class="card hero">
+  <app-avatar [large]="true" [url]="state.bot?.avatar" [name]="state.bot?.name" />
+  <div class="who">
+    <b>{{ state.bot?.name ?? botFallback }}</b>
+    <span class="hint">{{ state.status.since ? t.since(ago(state.status.since)) : t.notStarted }}</span>
+  </div>
+  <div class="tags">
+    <span class="badge">{{ state.config.model }}</span>
+    <span class="badge">{{ t.effort(state.config.effort) }}</span>
+    <span class="badge">{{ mode() }}</span>
+  </div>
+</section>
+
+<div class="grid cols-4">
+  @for (tile of tiles(); track tile.label) {
+    <a class="card tile" [routerLink]="tile.to"><span class="label">{{ tile.label }}</span><span class="value">{{ tile.value }}</span></a>
+  }
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <h2>{{ t.checks }}</h2>
+    @if (urgent().length) { <span class="badge warn">{{ urgent().length }}</span> }
+  </div>
+  <div class="checks">
+    @for (c of urgent(); track c.text) {
+      <div class="notice" [class]="c.kind">
+        <div class="grow">
+          <div class="text-row">{{ c.text }}<app-help #h [hidden]="!c.more" /></div>
+          @if (h.open()) { <span class="hint">{{ c.more }}</span> }
+        </div>
+        @if (c.action; as a) { <button matButton="outlined" type="button" (click)="act(a)">{{ a.label }}</button> }
+      </div>
+    } @empty {
+      @if (answered()) { <div class="notice ok">{{ t.allGood }}</div> } @else { <span class="hint">{{ loading }}</span> }
+    }
+  </div>
+  @if (others().length) {
+    <details>
+      <summary class="hint">{{ t.alsoKnow(others().length) }}</summary>
+      <div class="checks">
+        @for (c of others(); track c.text) {
+          <div class="notice">
+            <div class="grow">
+              <div class="text-row">{{ c.text }}<app-help #h [hidden]="!c.more" /></div>
+              @if (h.open()) { <span class="hint">{{ c.more }}</span> }
+            </div>
+            @if (c.action; as a) { <button matButton="outlined" type="button" (click)="act(a)">{{ a.label }}</button> }
+          </div>
+        }
+      </div>
+    </details>
+  }
+</section>
+
+<app-remote-card />
+
+<div class="grid cols-2">
+  <section class="card">
+    <div class="card-head"><h2>{{ t.recentAdmin }}</h2><span class="grow"></span><a matButton routerLink="/logs" [queryParams]="{ tab: 'admin' }">{{ t.all }}</a></div>
+    @for (r of admin(); track $index) {
+      <div class="row"><div class="main-text"><div class="title">{{ r.action }}</div><div class="sub">{{ r.actorName }} · {{ ago(r.ts) }}</div></div></div>
+    } @empty {
+      @if (admin()) { <div class="empty">{{ t.noAdmin }}</div> }
+    }
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>{{ t.recentAudit }}</h2><span class="grow"></span><a matButton routerLink="/logs" [queryParams]="{ tab: 'audit' }">{{ t.all }}</a></div>
+    @for (r of audit(); track $index) {
+      <div class="row"><div class="main-text"><div class="title">{{ toolName(r.tool) }}</div><div class="sub">{{ ago(r.ts) }}</div></div></div>
+    } @empty {
+      @if (audit()) { <div class="empty">{{ t.noAudit }}</div> }
+    }
+  </section>
+</div>

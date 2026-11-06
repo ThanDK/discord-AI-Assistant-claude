@@ -1,0 +1,112 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { API, AUTH, AppState, Me, Ok, StatusAnswer } from '../../../../../lib/contract/app';
+import { ApiClient } from '../api/api-client';
+import { SHELL } from '../i18n/text';
+import { SettingsStore } from '../settings/settings.store';
+import { Dialogs } from '../ui/dialogs';
+import { Notify } from '../ui/notify';
+import { pendingKey } from './address';
+
+export type BotClass = 'on' | 'mid' | 'off';
+export type BotCommand = 'start' | 'stop' | 'restart';
+
+// What every page reads: the last GET /api/state, kept fresh by a poll. A file changing on disk (a
+// pairing request, another owner's save) changes stateVersion, and then everything is read again.
+@Injectable({ providedIn: 'root' })
+export class AppStore {
+  private readonly api = inject(ApiClient);
+  private readonly settings = inject(SettingsStore);
+  private readonly notify = inject(Notify);
+  private readonly dialogs = inject(Dialogs);
+
+  readonly state = signal<AppState | null>(null);
+  // Read this for anything that counts down: it moves with the poll.
+  readonly now = signal(Date.now());
+  readonly botClass = computed<BotClass>(() => {
+    const st = this.state()?.status;
+    return st?.running && st?.serverUp ? 'on' : st?.running ? 'mid' : 'off';
+  });
+  readonly botText = computed(() => ({ on: SHELL.online, mid: SHELL.starting, off: SHELL.offline })[this.botClass()]);
+
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private version: string | null = null;
+
+  async signInFromAddress(): Promise<void> {
+    const key = pendingKey();
+    if (key) await this.api.send('POST', AUTH.key, Ok, { key }).catch(e => this.notify.error(e));
+  }
+
+  async signedIn(): Promise<boolean> {
+    return this.api.send('GET', API.me, Me).then(() => true, () => false);
+  }
+
+  async load(): Promise<void> {
+    await this.settings.load();
+    await this.reload();
+  }
+
+  async reload(): Promise<void> {
+    this.state.set(await this.api.send('GET', API.state, AppState));
+  }
+
+  startPolling(): void {
+    this.stopPolling();
+    this.timer = setInterval(() => void this.poll(), 15_000);
+  }
+
+  stopPolling(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  async poll(): Promise<void> {
+    if (!this.state() || document.hidden) return;
+    this.now.set(Date.now());
+    try {
+      const r = await this.api.send('GET', API.status, StatusAnswer);
+      const next = r.stateVersion ?? null;
+      if (this.version && next && next !== this.version) {
+        this.version = next;
+        await this.reload();
+        await this.settings.load().catch(() => undefined);
+        return;
+      }
+      this.version = next ?? this.version;
+      this.state.update(s => (s ? { ...s, status: r.bot, remote: { ...s.remote, ...r.remote }, slash: r.slash } : s));
+    } catch {
+      // The next poll tries again, and a real problem shows on the next thing the owner does.
+    }
+  }
+
+  // Start and restart need a few seconds to reach Discord, so the poll looks again sooner.
+  async bot(cmd: BotCommand): Promise<void> {
+    if (cmd === 'stop' && !(await this.dialogs.ask({ title: SHELL.stopTitle, text: SHELL.stopText, okLabel: SHELL.stop, danger: true }))) return;
+    this.notify.ok(SHELL.doing[cmd]);
+    try {
+      const r = await this.api.send('POST', API.bot(cmd), StatusAnswer.pick({ bot: true }), {});
+      this.state.update(s => (s ? { ...s, status: r.bot, needsRestart: false } : s));
+      this.notify.ok(cmd === 'stop' ? SHELL.stopped : SHELL.started);
+      if (cmd !== 'stop') {
+        setTimeout(() => void this.poll(), 9_000);
+        setTimeout(() => void this.poll(), 18_000);
+      }
+    } catch (e) {
+      this.notify.error(e);
+    }
+  }
+
+  async logout(): Promise<void> {
+    await this.api.send('POST', AUTH.logout, Ok, {});
+    this.stopPolling();
+    this.state.set(null);
+  }
+
+  nameOf(id: string): string {
+    const s = this.state();
+    return s?.users.find(u => u.id === id)?.name || s?.pending.find(p => p.senderId === id)?.name || id;
+  }
+
+  channelName(id: string): string {
+    return this.state()?.channels.find(c => c.id === id)?.name ?? id;
+  }
+}

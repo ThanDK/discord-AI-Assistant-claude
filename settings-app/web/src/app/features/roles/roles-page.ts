@@ -3,8 +3,6 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatExpansionModule } from '@angular/material/expansion';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 import { MatListModule } from '@angular/material/list';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
@@ -12,6 +10,8 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import type { GroupId } from '../../../../../hooks/guard-rules';
 import type { RoleDef } from '../../../../../lib/settings/schema/roles';
 import { TH } from '../../core/i18n/th';
+import { Dialogs } from '../../core/ui/dialogs';
+import { Help } from '../../core/ui/pieces';
 import { holdersOf, linesOf, rolesFor, toggled } from './role-draft';
 import { RolesStore } from './roles.store';
 
@@ -20,13 +20,14 @@ type Rule = RoleDef['rules'][number];
 
 @Component({
   selector: 'app-roles-page',
-  imports: [MatButtonModule, MatCardModule, MatCheckboxModule, MatExpansionModule, MatFormFieldModule, MatInputModule, MatListModule, MatProgressBarModule, MatSelectModule, MatSlideToggleModule],
+  imports: [Help, MatButtonModule, MatCardModule, MatCheckboxModule, MatExpansionModule, MatListModule, MatProgressBarModule, MatSelectModule, MatSlideToggleModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './roles-page.html',
   styleUrl: './roles-page.css',
 })
 export class RolesPage implements OnInit {
   protected readonly store = inject(RolesStore);
+  private readonly dialogs = inject(Dialogs);
   protected readonly t = TH.roles;
   protected readonly groupText = TH.groups;
   protected readonly riskText = TH.risk;
@@ -93,6 +94,6 @@ export class RolesPage implements OnInit {
 
   protected async remove(): Promise<void> {
     const d = this.store.draft();
-    if (d && window.confirm(this.t.removeConfirm(d.def.label))) await this.store.remove();
+    if (d && (await this.dialogs.ask({ title: this.t.removeConfirm(d.def.label), okLabel: this.t.remove, danger: true }))) await this.store.remove();
   }
 }

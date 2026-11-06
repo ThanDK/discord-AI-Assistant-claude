@@ -10,7 +10,7 @@ import { TH } from '../i18n/th';
   imports: [MatDialogModule, MatButtonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ t.title }}</h2>
+    <h2 mat-dialog-title>{{ items.length === 1 ? t.titleOf(items[0].title) : t.title }}</h2>
     <mat-dialog-content>
       @for (item of items; track item.path) {
         <p><b>{{ item.title }}</b><br />{{ item.text }}</p>
@@ -18,7 +18,7 @@ import { TH } from '../i18n/th';
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button matButton [mat-dialog-close]="false">{{ t.cancel }}</button>
-      <button matButton="filled" [mat-dialog-close]="true">{{ t.ok }}</button>
+      <button matButton="filled" class="danger" [mat-dialog-close]="true">{{ t.ok }}</button>
     </mat-dialog-actions>
   `,
 })

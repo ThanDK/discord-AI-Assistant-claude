@@ -1,0 +1,137 @@
+@if (v(); as v) {
+  <div class="field" [class.dirty]="v.dirty">
+    <div class="field-line">
+      <div class="field-text">
+        <div class="field-head">
+          @if (v.kind === 'text' || v.kind === 'number' || v.kind === 'json') {
+            <label class="field-title" [for]="v.id">{{ v.m.title }}</label>
+          } @else {
+            <span class="field-title">{{ v.m.title }}</span>
+          }
+          <app-help #h [hidden]="!v.m.description" />
+          @if (v.dirty) {
+            <span class="dirty-mark">{{ t.unsaved }}</span>
+            @for (b of v.notes; track b.text) { <span class="badge" [class]="b.kind">{{ b.text }}</span> }
+          }
+          @if (!v.disabled && v.kind !== 'locked') {
+            @if (v.dirty) {
+              <button type="button" class="icon-action" [title]="t.discardOne" [attr.aria-label]="t.discardOne" (click)="discard()"><app-icon name="undo" /></button>
+            } @else if (v.canReset) {
+              <button type="button" class="icon-action" [title]="t.reset(v.defaultText)" [attr.aria-label]="t.reset(v.defaultText)" (click)="reset()"><app-icon name="refresh" /></button>
+            }
+          }
+        </div>
+        @if (v.picked?.help; as help) { <span class="hint">{{ help }}</span> }
+      </div>
+
+      @switch (v.kind) {
+        @case ('toggle') {
+          <div class="field-control"><mat-slide-toggle [checked]="!!v.value" [disabled]="v.disabled" [aria-label]="v.m.title" (change)="set($event.checked)" /></div>
+        }
+        @case ('choice') {
+          <div class="field-control">
+            <mat-select class="plain-select" panelClass="option-panel" panelWidth="" hideSingleSelectionIndicator [value]="v.value" [disabled]="v.disabled" [aria-label]="v.m.title" (selectionChange)="set($event.value)">
+              <mat-select-trigger>{{ v.picked?.label ?? v.value }}</mat-select-trigger>
+              @for (c of v.options; track c.id) {
+                <mat-option [value]="c.id">
+                  <b>{{ c.label }}</b>
+                  @if (c.cost !== undefined) { <span class="badge">{{ t.quota(costLabel(c.cost)) }}</span> }
+                  @if (c.help) { <span class="hint">{{ c.help }}</span> }
+                </mat-option>
+              }
+            </mat-select>
+          </div>
+        }
+        @case ('seg') {
+          <div class="field-control">
+            <mat-button-toggle-group hideSingleSelectionIndicator [value]="v.value" [disabled]="v.disabled" [aria-label]="v.m.title" (change)="set($event.value)">
+              @for (c of v.options; track c.id) { <mat-button-toggle [value]="c.id">{{ c.label }}</mat-button-toggle> }
+            </mat-button-toggle-group>
+          </div>
+        }
+        @case ('number') {
+          <div class="field-control">
+            <input class="plain-input narrow" type="number" inputmode="numeric" [id]="v.id" [appLive]="v.text" [attr.step]="v.n.type === 'integer' ? 1 : 'any'" [attr.min]="v.min" [attr.max]="v.max" [title]="v.range" [disabled]="v.disabled" (input)="typedNumber($event)" />
+            @if (v.m.unit) { <span class="hint">{{ v.m.unit }}</span> }
+          </div>
+        }
+        @case ('text') {
+          <div class="field-control">
+            <input class="plain-input" type="text" autocomplete="off" spellcheck="false" [id]="v.id" [appLive]="v.text" [attr.maxlength]="v.n.maxLength" [disabled]="v.disabled" (input)="typed($event)" />
+          </div>
+        }
+        @case ('locked') {
+          <div class="field-control locked-value" [title]="t.locked(v.m.locked ?? '')"><app-icon name="lock" /><span class="mono">{{ v.shown }}</span></div>
+        }
+      }
+    </div>
+
+    @if (h.open()) {
+      <p class="help-text">{{ v.m.description }}@if (v.kind === 'number' && v.range) { {{ ' · ' + v.range }} }@if (v.kind === 'locked') { {{ ' · ' + t.locked(v.m.locked ?? '') }} }</p>
+    }
+
+    @switch (v.kind) {
+      @case ('list') {
+        @for (item of v.items; track $index) {
+          <div class="list-item">
+            <span class="mono grow">{{ item }}</span>
+            @if (!v.disabled) { <button type="button" class="icon-action" [attr.aria-label]="t.remove + ' ' + item" (click)="removeItem($index)"><app-icon name="x" /></button> }
+          </div>
+        }
+        @if (!v.disabled) {
+          <div class="input-row">
+            <input #box class="plain-input" type="text" autocomplete="off" spellcheck="false" [id]="v.id" [attr.aria-label]="v.m.title" [attr.maxlength]="v.n.items?.maxLength" [disabled]="v.full" [placeholder]="v.full ? t.listFull(v.n.maxItems ?? 0) : t.listAdd" (keydown.enter)="addItem(box)" />
+            <button matButton="outlined" type="button" [disabled]="v.full" (click)="addItem(box)">{{ t.add }}</button>
+          </div>
+        }
+        @if (v.n.maxItems !== undefined) {
+          <span class="hint">{{ t.listCount(v.items.length, v.n.maxItems) }}{{ (v.n.items?.minLength ?? 0) > 1 ? t.listMin(v.n.items?.minLength ?? 0) : '' }}</span>
+        }
+      }
+      @case ('records') {
+        @if (v.rows.length) {
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>{{ v.keyTitle }}</th>
+                  @for (c of v.columns; track c.name) { <th>{{ c.title }}</th> }
+                  @if (!v.disabled) { <th></th> }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of v.rows; track row[0]) {
+                  <tr>
+                    <td class="mono">{{ row[0] }}</td>
+                    @for (c of v.columns; track c.name) { <td>{{ cell(row[1], c.name) }}</td> }
+                    @if (!v.disabled) { <td><button type="button" class="icon-action" [attr.aria-label]="t.remove + ' ' + row[0]" (click)="removeRow(row[0])"><app-icon name="x" /></button></td> }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <span class="hint">{{ t.noRecords }}</span>
+        }
+        @if (!v.disabled) {
+          <div #row class="input-row">
+            <input #key class="plain-input" type="text" autocomplete="off" spellcheck="false" [id]="v.id" [attr.aria-label]="v.keyTitle" [placeholder]="v.keyTitle" [attr.maxlength]="v.n.propertyNames?.maxLength" (keydown.enter)="addRow(key, row)" />
+            @for (c of v.columns; track c.name) {
+              <input class="plain-input" type="text" autocomplete="off" spellcheck="false" [attr.data-prop]="c.name" [attr.aria-label]="c.title" [placeholder]="c.title + (c.optional ? t.optional : '')" [attr.maxlength]="c.maxLength" (keydown.enter)="addRow(key, row)" />
+            }
+            <button matButton="outlined" type="button" (click)="addRow(key, row)">{{ t.add }}</button>
+          </div>
+        }
+      }
+      @case ('json') {
+        <textarea class="plain-input mono" rows="5" spellcheck="false" [id]="v.id" [appLive]="v.text" [disabled]="v.disabled" (input)="typedJson($event, false)" (change)="typedJson($event, true)"></textarea>
+        <span class="hint">{{ t.jsonHint }}</span>
+      }
+    }
+
+    @if (why(); as reason) { <span class="hint">{{ reason }}</span> }
+    @if (v.error) { <div class="field-error" role="alert">{{ v.error }}</div> }
+    @if (v.bad) { <div class="notice warn">{{ t.badFile(v.bad) }}</div> }
+    @if (v.meanwhile) { <div class="notice warn">{{ t.meanwhile(v.saved) }}</div> }
+  </div>
+}

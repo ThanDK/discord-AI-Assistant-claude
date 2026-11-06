@@ -17,12 +17,14 @@
             "tsConfig": "tsconfig.app.json",
             "outputPath": "dist",
             "baseHref": "/app/",
-            "styles": ["node_modules/@angular/material/prebuilt-themes/azure-blue.css", "src/styles.css"]
+            "styles": ["src/styles.scss"],
+            "assets": [{ "glob": "**/*", "input": "public" }]
           },
           "configurations": {
             "production": {
               "outputHashing": "all",
-              "budgets": [{ "type": "initial", "maximumWarning": "1MB", "maximumError": "2MB" }]
+              "optimization": { "scripts": true, "styles": { "minify": true, "inlineCritical": false }, "fonts": { "inline": false } },
+              "budgets": [{ "type": "initial", "maximumWarning": "1.2MB", "maximumError": "2MB" }]
             },
             "development": { "optimization": false, "extractLicenses": false, "sourceMap": true }
           },

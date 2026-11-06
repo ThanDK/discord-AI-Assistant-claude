@@ -1,0 +1,115 @@
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { Router } from '@angular/router';
+import { API, Funnel, KeyRotated, Ok, Revoked } from '../../../../../lib/contract/app';
+import { ApiClient } from '../../core/api/api-client';
+import { ACCESS, SHELL, ago, device } from '../../core/i18n/text';
+import { SettingsGroup } from '../../core/settings/settings-group';
+import { AppStore } from '../../core/state/app.store';
+import { Dialogs } from '../../core/ui/dialogs';
+import { Notify } from '../../core/ui/notify';
+import { Help, Icon } from '../../core/ui/pieces';
+import { RemoteCard } from './remote-card';
+
+@Component({
+  selector: 'app-access-page',
+  imports: [Help, Icon, MatButtonModule, MatSlideToggleModule, RemoteCard, SettingsGroup],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './access-page.html',
+})
+export class AccessPage implements OnInit {
+  private readonly app = inject(AppStore);
+  private readonly api = inject(ApiClient);
+  private readonly dialogs = inject(Dialogs);
+  private readonly router = inject(Router);
+  protected readonly notify = inject(Notify);
+  protected readonly t = ACCESS;
+  protected readonly c = SHELL;
+  protected readonly s = computed(() => this.app.state()!);
+  protected readonly funnel = signal<Funnel | null>(null);
+  protected readonly funnelError = signal<string | null>(null);
+  protected readonly ready = computed(() => {
+    const o = this.s().oauth;
+    return !!(o.clientId && o.secretSet);
+  });
+  protected readonly funnelOpen = computed(() => {
+    const f = this.funnel();
+    return !!(f?.ours && f.public);
+  });
+  protected readonly sessions = computed(() => this.s().sessions.map(s => ({
+    ...s, line: `${device(s.ua ?? '')} · ${s.via === 'local' ? ACCESS.onPc : ACCESS.ip(s.ip ?? '')} · ${ACCESS.lastUsed(s.lastSeen ? ago(s.lastSeen) : '')}`,
+  })));
+
+  ngOnInit(): void {
+    void this.loadFunnel();
+  }
+
+  private async loadFunnel(): Promise<void> {
+    try {
+      this.funnel.set(await this.api.send('GET', API.funnel, Funnel));
+    } catch (e) {
+      this.funnelError.set(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  protected setFunnel(enabled: boolean): Promise<void> {
+    return this.notify.run('funnel', async () => {
+      if (enabled && !(await this.dialogs.ask({ title: ACCESS.funnelTitleOn, text: ACCESS.funnelText(this.funnel()?.url ?? ''), okLabel: ACCESS.funnelOkOn }))) return;
+      const r = await this.api.withCutoffConfirm('PUT', API.funnel, Ok, { enabled }, enabled ? ACCESS.funnelCutOn : ACCESS.funnelCutOff, ACCESS.goOn);
+      if (!r) return;
+      this.notify.ok(enabled ? ACCESS.funnelDoneOn : ACCESS.funnelDoneOff);
+      await this.app.reload();
+      await this.loadFunnel();
+    });
+  }
+
+  protected setAutostart(enabled: boolean): Promise<void> {
+    return this.notify.run('autostart', async () => {
+      try {
+        await this.api.send('PUT', API.autostart, Ok, { enabled });
+        this.notify.ok(enabled ? ACCESS.autostartOn : ACCESS.autostartOff);
+      } finally {
+        // A failed switch shows what the server really has, not what was clicked.
+        await this.app.reload();
+      }
+    });
+  }
+
+  protected revoke(id: string, current: boolean | undefined): Promise<void> {
+    return this.notify.run('revoke', async () => {
+      if (current) {
+        await this.app.logout();
+        await this.router.navigate(['/login'], { queryParams: { login: 'out' } });
+        return;
+      }
+      if (!(await this.dialogs.ask({ title: ACCESS.revokeTitle, text: ACCESS.revokeText, okLabel: ACCESS.revoke, danger: true }))) return;
+      await this.api.send('DELETE', API.session(id), Revoked);
+      this.notify.ok(ACCESS.revoked);
+      await this.app.reload();
+    });
+  }
+
+  protected revokeOthers(): Promise<void> {
+    return this.notify.run('revoke-others', async () => {
+      if (!(await this.dialogs.ask({ title: ACCESS.othersTitle, text: ACCESS.othersText, okLabel: ACCESS.othersOk, danger: true }))) return;
+      const r = await this.api.send('DELETE', API.sessions, Revoked);
+      this.notify.ok(ACCESS.othersDone(r.revoked));
+      await this.app.reload();
+    });
+  }
+
+  protected rotateKey(): Promise<void> {
+    return this.notify.run('rotate-key', async () => {
+      if (!(await this.dialogs.ask({ title: ACCESS.keyTitleAsk, text: ACCESS.keyText, okLabel: ACCESS.changeKey }))) return;
+      const r = await this.api.send('POST', API.keyRotate, KeyRotated, {});
+      if (r.signedOut) {
+        this.app.stopPolling();
+        this.app.state.set(null);
+        await this.router.navigate(['/login'], { queryParams: { login: 'key' } });
+        return;
+      }
+      this.notify.ok(ACCESS.keyDone);
+    });
+  }
+}

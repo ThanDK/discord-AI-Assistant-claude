@@ -42,10 +42,6 @@ if ($Install) {
 
 Step 'guard tests' { bun tests/guard-test.ts }
 
-Step 'settings unit tests' { bun test ./tests/settings/ }
-
-Step 'Claude Code project hook tests' { bun test ./tests/tools/ }
-
 # The Angular pages: this build is what checks their strict templates and the contract with the server.
 Step 'web pages build' {
   Push-Location settings-app/web
@@ -57,6 +53,10 @@ Step 'web pages build' {
     node node_modules/@angular/cli/bin/ng.js build
   } finally { Pop-Location }
 }
+
+Step 'settings unit tests' { bun test ./tests/settings/ }
+
+Step 'Claude Code project hook tests' { bun test ./tests/tools/ }
 
 # Every entry point the app or the bot runs, so a syntax or import error fails here and not at
 # the next restart. Found by pattern, not listed by hand.

@@ -1,0 +1,75 @@
+<section class="card">
+  <div class="card-head"><h2>{{ t.title }}</h2><app-help #h /></div>
+  @if (h.open() && list(); as w) { <p class="help-text">{{ t.lead(w.root) }}</p> }
+  @if (op(); as o) {
+    <div class="notice" [class]="o.kind">
+      <div class="grow">{{ o.head }}@if (o.error) { <div class="hint">{{ o.error }}</div> }</div>
+      @if (o.interrupted) {
+        @if (o.canContinue) { <button matButton="filled" type="button" (click)="resolve('continue')">{{ o.continueLabel }}</button> }
+        <button matButton="outlined" type="button" (click)="resolve('rollback')">{{ o.backLabel }}</button>
+        <button matButton type="button" (click)="resolve('dismiss')">{{ t.dismiss }}</button>
+      }
+    </div>
+    @if (o.steps.length) {
+      <details [open]="o.running">
+        <summary class="hint">{{ t.stepsTitle(o.steps.length) }}</summary>
+        @for (s of o.steps; track $index) {
+          <div class="row">
+            <span class="badge" [class]="s.ok ? 'dev' : 'danger'">{{ s.ok ? t.checkOk : t.checkBad }}</span>
+            <div class="main-text">{{ s.text }}@if (s.note) { <div class="sub mono">{{ s.note }}</div> }</div>
+            <span class="sub">{{ s.at }}</span>
+          </div>
+        }
+      </details>
+    }
+    @if (o.limit) { <p class="hint">{{ o.limit }}</p> }
+  }
+  @if (list()) {
+    @for (x of rows(); track x.id) {
+      <div class="row">
+        <div class="main-text">
+          <div class="title">{{ x.label }}</div>
+          <div class="sub mono">{{ x.line }}</div>
+        </div>
+        <div class="tags">
+          @if (x.problem) {
+            <span class="badge danger">{{ x.problem }}</span>
+          } @else {
+            @if (x.active) { <span class="badge dev">{{ t.active }}</span> }
+            @if (x.legacy) { <span class="badge">{{ t.inRepo }}</span> }
+          }
+        </div>
+        <div class="btn-row">
+          @if (x.canSwitch) { <button matButton="filled" type="button" [disabled]="busy()" (click)="switchTo(x)">{{ t.switch }}</button> }
+          <button type="button" class="icon-action" [title]="t.more" [attr.aria-label]="t.more + ' ' + x.label" [matMenuTriggerFor]="menu"><app-icon name="more" /></button>
+          <mat-menu #menu="matMenu">
+            <button mat-menu-item type="button" (click)="claude(x)">CLAUDE.md</button>
+            <button mat-menu-item type="button" (click)="preflight(x)">{{ t.preflight }}</button>
+            <button mat-menu-item type="button" (click)="rename(x)">{{ t.rename }}</button>
+            @if (x.canMove) { <button mat-menu-item type="button" [disabled]="busy()" (click)="move(x)">{{ t.moveOut }}</button> }
+            @if (x.canRemove) { <button mat-menu-item type="button" (click)="remove(x)">{{ t.remove }}</button> }
+          </mat-menu>
+        </div>
+      </div>
+    }
+  } @else if (failed()) {
+    <div class="empty">{{ t.readFailed }}</div>
+  }
+</section>
+
+<section class="card">
+  <details>
+    <summary><b>{{ t.createTitle }}</b></summary>
+    <p class="hint">{{ t.createLead }}</p>
+    <div class="grid cols-3">
+      <label class="stack-label">{{ t.id }}<input #id class="plain-input" type="text" maxlength="32" autocomplete="off" [placeholder]="t.idExample" /></label>
+      <label class="stack-label">{{ t.label }}<input #label class="plain-input" type="text" maxlength="40" [placeholder]="t.labelExample" /></label>
+      <label class="stack-label">{{ t.template }}
+        <select class="plain-input" [value]="template()" (change)="template.set($any($event.target).value)">
+          @for (x of t.templates; track x.id) { <option [value]="x.id">{{ x.label }}</option> }
+        </select>
+      </label>
+    </div>
+    <div class="btn-row"><span class="grow"></span><button matButton="filled" type="button" (click)="create(id, label)">{{ t.create }}</button></div>
+  </details>
+</section>

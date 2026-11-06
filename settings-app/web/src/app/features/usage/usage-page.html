@@ -1,0 +1,104 @@
+<section class="card">
+  <div class="card-head">
+    <h2>{{ t.title }}</h2>
+    <app-help #h />
+    <span class="grow"></span>
+    <mat-button-toggle-group hideSingleSelectionIndicator [value]="days()" (change)="pick($event.value)">
+      @for (r of t.ranges; track r.days) { <mat-button-toggle [value]="r.days">{{ r.label }}</mat-button-toggle> }
+    </mat-button-toggle-group>
+  </div>
+
+  @if (loading()) {
+    <span class="hint">{{ s.loading }}</span>
+  } @else if (u(); as u) {
+    @if (h.open()) { <p class="help-text">{{ t.note(u.priceSource ?? '') }}</p> }
+    @if (!u.parser.ok) { <div class="notice warn">{{ t.parser(u.parser.unreadable ?? 0) }}</div> }
+    @if (u.totals.unpriced) { <div class="notice">{{ t.unpriced(n0(u.totals.unpriced)) }}</div> }
+    @if (hasAny()) {
+      <div class="grid cols-4">
+        <div class="card tile"><span class="label">{{ t.replies }}</span><span class="value">{{ n0(u.totals.turns) }}</span>@if (u.totals.subagentTurns) { <span class="hint">{{ t.plusSub(n0(u.totals.subagentTurns)) }}</span> }</div>
+        <div class="card tile"><span class="label">{{ t.sessions }}</span><span class="value">{{ n0(u.totals.sessions) }}</span></div>
+        <div class="card tile" [title]="t.tokenParts(compact(u.totals.input + u.totals.cacheWrite), compact(u.totals.cacheRead), compact(u.totals.output))"><span class="label">{{ t.tokens }}</span><span class="value">{{ compact(tokensOf(u.totals)) }}</span></div>
+        <div class="card tile" [title]="t.range(u.from, u.to)"><span class="label">{{ t.cost }}</span><span class="value">{{ usd(u.totals.usd) }}</span></div>
+      </div>
+
+      @if (chart(); as c) {
+        <h3>{{ t.perDayChart }}</h3>
+        <div class="chart-wrap">
+          <svg class="usage-chart" role="img" [attr.viewBox]="c.viewBox" [attr.aria-label]="c.aria">
+            @for (tick of c.ticks; track tick.y) {
+              <line [attr.x1]="c.left" [attr.x2]="c.right" [attr.y1]="tick.y" [attr.y2]="tick.y"></line>
+              <text text-anchor="end" [attr.x]="c.left - 6" [attr.y]="tick.textY">{{ tick.label }}</text>
+            }
+            @for (b of c.bars; track b.day) {
+              <g class="bar">
+                <title>{{ b.tip }}</title>
+                <rect fill="transparent" [attr.x]="b.column" [attr.y]="c.top" [attr.width]="c.slot" [attr.height]="c.plotHeight"></rect>
+                @if (b.path) { <path [attr.d]="b.path"></path> }
+              </g>
+            }
+            @for (l of c.labels; track l.x) { <text [attr.x]="l.x" [attr.y]="c.labelY" [attr.text-anchor]="l.anchor">{{ l.text }}</text> }
+          </svg>
+        </div>
+      }
+
+      <div class="grid cols-2">
+        <div>
+          <h3>{{ t.byWorkspace }}</h3>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr>@for (h of t.head('workspace'); track h) { <th>{{ h }}</th> }</tr></thead>
+              <tbody>
+                @for (w of u.byWorkspace; track w.label) { <tr><td>{{ w.label }}</td><td>{{ n0(w.turns + w.subagentTurns) }}</td><td>{{ compact(tokensOf(w)) }}</td><td>{{ usd(w.usd) }}</td></tr> }
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <h3>{{ t.byModel }}</h3>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr>@for (h of t.head(t.modelHead); track h) { <th>{{ h }}</th> }</tr></thead>
+              <tbody>
+                @for (m of u.byModel; track m.model) { <tr><td class="mono">{{ m.model }}</td><td>{{ n0(m.turns + m.subagentTurns) }}</td><td>{{ compact(tokensOf(m)) }}</td><td>{{ m.priced ? usd(m.usd) : t.noPrice }}</td></tr> }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <details>
+        <summary class="hint">{{ t.daily }}</summary>
+        <p class="hint">{{ t.cacheHelp }}</p>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr>@for (h of t.dailyHead; track h) { <th>{{ h }}</th> }</tr></thead>
+            <tbody>
+              @for (d of newestFirst(); track d.day) {
+                <tr><td>{{ dayLabel(d.day) }}</td><td>{{ n0(d.turns) }}</td><td>{{ n0(d.subagentTurns) }}</td><td>{{ compact(d.input) }}</td><td>{{ compact(d.cacheRead) }}</td><td>{{ compact(d.cacheWrite) }}</td><td>{{ compact(d.output) }}</td><td>{{ usd(d.usd) }}</td><td>{{ n0(d.tools) }}</td><td>{{ n0(d.blocked) }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </details>
+
+      @if (u.topTools.length) {
+        <details>
+          <summary class="hint">{{ t.topTools }}</summary>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr>@for (h of t.toolHead; track h) { <th>{{ h }}</th> }</tr></thead>
+              <tbody>
+                @for (x of u.topTools; track x.tool) { <tr><td class="mono">{{ x.tool }}</td><td>{{ n0(x.calls) }}</td></tr> }
+              </tbody>
+            </table>
+          </div>
+        </details>
+      }
+    } @else {
+      <div class="empty">{{ t.none(u.days) }}</div>
+    }
+  } @else {
+    <div class="empty">{{ t.failed }}</div>
+  }
+</section>

@@ -1,0 +1,65 @@
+@if (s(); as s) {
+  <div class="shell">
+    <aside class="sidebar" [class.open]="navOpen()">
+      <div class="brand">
+        <app-avatar [url]="s.bot?.avatar" [name]="s.bot?.name" />
+        <div class="grow"><b>{{ s.bot?.name ?? t.botFallback }}</b><span class="hint">{{ t.panel }}</span></div>
+      </div>
+      <nav [attr.aria-label]="t.menu">
+        @for (n of nav; track n.id) {
+          @if (n.section) { <div class="nav-section">{{ n.section }}</div> }
+          <a class="nav-item" [routerLink]="['/', n.id]" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="navOpen.set(false)">
+            <app-icon [name]="n.icon" />
+            <span>{{ n.label }}</span>
+            @if (badge(n.id); as count) { <b class="badge warn">{{ count }}</b> }
+          </a>
+        }
+      </nav>
+      <div class="me">
+        <app-avatar [url]="s.me.avatar" [name]="s.me.name" />
+        <div class="grow"><b>{{ s.me.name }}</b><span class="hint">{{ t.door(s.me) }}</span></div>
+      </div>
+      <div class="actions">
+        <button type="button" class="icon-action" [attr.aria-label]="t.theme" [title]="t.theme" (click)="toggleTheme()"><app-icon [name]="dark() ? 'sun' : 'moon'" /></button>
+        <button type="button" class="icon-action" [attr.aria-label]="t.logout" [title]="t.logout" (click)="logout()"><app-icon name="logout" /></button>
+        <span class="grow"></span>
+        <a class="hint" [href]="oldPages">{{ t.oldPages }}</a>
+      </div>
+    </aside>
+    @if (navOpen()) { <div class="scrim" (click)="navOpen.set(false)"></div> }
+    <div class="main">
+      <header class="topbar">
+        <button matIconButton class="menu-button" type="button" [attr.aria-label]="t.menu" [attr.aria-expanded]="navOpen()" (click)="navOpen.set(!navOpen())"><app-icon name="menu" /></button>
+        <h1>{{ page().label }}</h1>
+        <app-help #h />
+        <span class="page-short">{{ page().short }}</span>
+        <span class="grow"></span>
+        <span class="pill" [class]="app.botClass()">{{ app.botText() }}</span>
+        @if (!s.status.running) {
+          <button matButton="filled" type="button" (click)="app.bot('start')">{{ t.start }}</button>
+        } @else {
+          <button matButton="outlined" type="button" (click)="app.bot('restart')">{{ t.restart }}</button>
+          <button matButton class="danger" type="button" (click)="app.bot('stop')">{{ t.stop }}</button>
+        }
+      </header>
+      <div class="content page">
+        @if (h.open()) { <p class="help-text">{{ page().lead }}</p> }
+        @if (s.safe) { <div class="notice warn">{{ t.safe }}</div> }
+        @if (s.needsRestart && s.status.running) {
+          <div class="notice"><span class="grow">{{ t.needsRestart }}</span><button matButton="filled" type="button" (click)="app.bot('restart')">{{ t.restartNow }}</button></div>
+        }
+        <router-outlet />
+        <app-save-bar />
+      </div>
+    </div>
+  </div>
+} @else if (failed(); as message) {
+  <div class="login">
+    <section class="card login-card">
+      <div class="notice danger">{{ t.loadFailed(message) }}</div>
+      <div class="btn-row"><button matButton="outlined" type="button" (click)="retry()">{{ t.retry }}</button></div>
+    </section>
+  </div>
+} @else {
+  <div class="login"><span class="hint">{{ t.loading }}</span></div>
+}

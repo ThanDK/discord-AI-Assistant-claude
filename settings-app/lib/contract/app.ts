@@ -1,0 +1,167 @@
+// Every path the pages call and the shape of what comes back, apart from the role service's
+// (contract/roles.ts). Shapes list what the pages read and let the rest through, so the server can add a
+// field without breaking an open page, and a field that goes missing is caught when the answer arrives.
+import { z } from 'zod'
+
+export const API_PREFIX = '/api/'
+const id = encodeURIComponent
+
+export const AUTH = {
+  methods: '/auth/methods', discordStart: '/auth/discord/start', dm: '/auth/dm', link: '/auth/link', key: '/auth/key', logout: '/auth/logout',
+} as const
+
+export const API = {
+  me: '/api/me', state: '/api/state', status: '/api/status', schema: '/api/schema', settings: '/api/settings',
+  logs: (kind: 'admin' | 'audit', limit: number, tool = '') => `/api/logs?kind=${kind}&limit=${limit}${tool ? `&tool=${id(tool)}` : ''}`,
+  devlog: (limit: number, level: string, q = '') => `/api/devlog?limit=${limit}&level=${id(level)}${q ? `&q=${id(q)}` : ''}`,
+  usage: (days: number) => `/api/usage?days=${days}`,
+  claudeAccount: '/api/claude-account',
+  bot: (cmd: 'start' | 'stop' | 'restart') => `/api/bot/${cmd}`,
+  user: (u: string) => `/api/users/${id(u)}`,
+  lookup: (u: string) => `/api/lookup/${id(u)}`,
+  approve: (code: string) => `/api/pairing/${id(code)}/approve`,
+  deny: (code: string) => `/api/pairing/${id(code)}/deny`,
+  channel: (c: string) => `/api/channels/${id(c)}`,
+  channelOpen: (c: string) => `/api/channels/${id(c)}/open`,
+  permissions: '/api/permissions', funnel: '/api/funnel', remoteRotate: '/api/remote/rotate', autostart: '/api/autostart',
+  session: (s: string) => `/api/sessions/${id(s)}`, sessions: '/api/sessions', keyRotate: '/api/key/rotate',
+  workspaces: '/api/workspaces',
+  workspace: (w: string) => `/api/workspaces/${id(w)}`,
+  claudeMd: (w: string) => `/api/workspaces/${id(w)}/claude-md`,
+  preflight: (w: string) => `/api/workspaces/${id(w)}/preflight`,
+  activate: (w: string) => `/api/workspaces/${id(w)}/activate`,
+  move: (w: string) => `/api/workspaces/${id(w)}/move`,
+  botctl: '/api/botctl', botctlResolve: '/api/botctl/resolve', memory: '/api/memory', memorySetup: '/api/memory/setup',
+} as const
+
+const text = z.string().nullable().optional()
+const time = z.union([z.number(), z.string()]).nullable().optional()
+
+export const Ok = z.looseObject({})
+
+const BotRun = z.looseObject({ running: z.boolean().optional(), serverUp: z.boolean().optional(), since: time })
+const Slash = z.looseObject({
+  gateway: z.looseObject({ state: z.string().optional(), reason: text, since: z.number().optional() }).nullable().optional(),
+  commands: z.looseObject({ registered: z.boolean().nullable().optional(), error: text }).nullable().optional(),
+}).nullable().optional()
+const Remote = z.looseObject({ enabled: z.boolean(), status: z.string().optional(), url: text, error: text, installed: z.boolean().optional() })
+
+export const Me = z.looseObject({ id: z.string(), name: z.string(), avatar: text, local: z.boolean(), door: z.string().optional() })
+export const AppState = z.looseObject({
+  me: Me,
+  bot: z.looseObject({ name: text, avatar: text }).nullable().optional(),
+  status: BotRun,
+  needsRestart: z.boolean().optional(),
+  config: z.looseObject({ model: z.string(), effort: z.string(), permissionMode: z.string() }),
+  owners: z.array(z.string()),
+  dmPolicy: z.string(),
+  users: z.array(z.looseObject({
+    id: z.string(), name: text, username: text, avatar: text, owner: z.boolean(), dm: z.boolean(), role: z.string(), unset: z.boolean().optional(),
+    commands: z.array(z.string()).nullable().optional(), topics: z.array(z.string()), channels: z.array(z.string()),
+  })),
+  pending: z.array(z.looseObject({
+    code: z.string(), senderId: z.string(), name: text, avatar: text, ageMin: z.number(),
+    confirm: z.looseObject({ title: z.string(), text: z.string(), danger: z.boolean().optional() }).optional(),
+  })),
+  channels: z.array(z.looseObject({
+    id: z.string(), name: z.string(), category: text, missing: z.boolean().optional(), enabled: z.boolean(), allowFrom: z.array(z.string()),
+    openUntil: z.number().nullable().optional(), openBy: text, draining: z.boolean().optional(),
+  })),
+  channelError: text,
+  slash: Slash,
+  permissions: z.looseObject({
+    presets: z.record(z.string(), z.looseObject({ label: z.string(), rules: z.array(z.string()), mode: z.string() })),
+    custom: z.looseObject({ allow: z.array(z.string()), ask: z.array(z.string()), deny: z.array(z.string()) }),
+    broad: z.array(z.looseObject({ list: z.string(), rule: z.string() })).optional(),
+  }),
+  lockdown: z.record(z.string(), z.boolean()),
+  remote: Remote,
+  oauth: z.looseObject({ clientId: z.unknown().optional(), secretSet: z.boolean().optional(), baseUrl: text, redirectUris: z.array(z.string()), publicError: text }),
+  notify: z.looseObject({ url: z.boolean().optional() }),
+  workspaces: z.looseObject({ active: z.string(), profiles: z.record(z.string(), z.looseObject({ valid: z.boolean().optional() })) }),
+  safe: z.boolean().optional(),
+  autostart: z.boolean().optional(),
+  sessions: z.array(z.looseObject({ id: z.string(), name: z.string(), via: text, ip: text, ua: text, lastSeen: time, current: z.boolean().optional() })),
+})
+export type AppState = z.output<typeof AppState>
+export type AppUser = AppState['users'][number]
+export type AppChannel = AppState['channels'][number]
+
+export const StatusAnswer = z.looseObject({ bot: BotRun, remote: Remote, slash: Slash, stateVersion: z.string().optional() })
+
+export const SchemaInfo = z.looseObject({
+  jsonSchema: z.unknown(), defaults: z.unknown(), hash: z.string().optional(),
+  groups: z.array(z.looseObject({ id: z.string(), title: z.string(), description: z.string().optional() })),
+})
+export type SchemaInfo = z.output<typeof SchemaInfo>
+const Invalid = z.looseObject({ path: z.string().optional(), message: z.string() })
+export const SettingsValues = z.looseObject({
+  values: z.unknown(), explicit: z.array(z.string()).optional(), invalid: z.array(Invalid).optional(), readOnly: z.boolean().optional(), degraded: z.boolean().optional(), version: z.string().nullable().optional(),
+  applied: z.array(z.looseObject({ path: z.string() })).optional(), restart: z.array(z.string()).optional(),
+  effects: z.looseObject({ tunnel: z.string().nullable().optional(), willNotify: z.boolean().optional() }).optional(),
+})
+export type SettingsValues = z.output<typeof SettingsValues>
+export const Conflicts = z.looseObject({ conflicts: z.array(z.looseObject({ path: z.string(), current: z.unknown() })) })
+export const Issues = z.looseObject({ issues: z.array(z.looseObject({ path: z.string(), message: z.string() })) })
+
+export const AuthMethods = z.looseObject({ discord: z.boolean().optional(), dm: z.boolean().optional() })
+export const ClaudeAccount = z.looseObject({ installed: z.boolean().optional(), readable: z.boolean().optional(), loggedIn: z.boolean().optional(), subscription: z.boolean().optional(), authMethod: text })
+export type ClaudeAccount = z.output<typeof ClaudeAccount>
+
+export const AdminRows = z.array(z.looseObject({ ts: z.union([z.number(), z.string()]), actorName: text, action: z.string(), detail: text }))
+export const AuditRows = z.array(z.looseObject({ ts: z.union([z.number(), z.string()]), tool: z.unknown(), input: z.unknown().optional(), resultChars: z.number().nullable().optional() }))
+export type AdminRows = z.output<typeof AdminRows>
+export type AuditRows = z.output<typeof AuditRows>
+export const Devlog = z.looseObject({
+  debug: z.looseObject({ on: z.boolean().optional(), until: time, hours: z.number().optional() }).optional(),
+  file: z.looseObject({ file: text, bytes: z.number().optional(), maxBytes: z.number().optional(), capped: z.boolean().optional(), dropped: z.number().optional(), writeErrors: z.number().optional(), retentionDays: z.number().optional() }).optional(),
+  rows: z.array(z.record(z.string(), z.unknown())).optional(),
+})
+export type Devlog = z.output<typeof Devlog>
+
+const Counts = z.looseObject({ input: z.number(), output: z.number(), cacheRead: z.number(), cacheWrite: z.number(), usd: z.number(), turns: z.number(), subagentTurns: z.number() })
+export const Usage = z.looseObject({
+  days: z.number(), from: z.string(), to: z.string(), priceSource: text,
+  parser: z.looseObject({ ok: z.boolean(), unreadable: z.number().optional() }),
+  totals: z.looseObject({ ...Counts.shape, sessions: z.number(), unpriced: z.number().optional() }),
+  perDay: z.array(z.looseObject({ ...Counts.shape, day: z.string(), tools: z.number(), blocked: z.number() })),
+  byWorkspace: z.array(z.looseObject({ ...Counts.shape, label: z.string() })),
+  byModel: z.array(z.looseObject({ ...Counts.shape, model: z.string(), priced: z.boolean().optional() })),
+  topTools: z.array(z.looseObject({ tool: z.string(), calls: z.number() })),
+})
+export type Usage = z.output<typeof Usage>
+
+export const Lookup = z.looseObject({ name: text, username: text, avatar: text })
+export const Approved = z.looseObject({ owner: z.boolean().optional() })
+export const UserDeleted = z.looseObject({ closedChannels: z.array(z.string()).optional(), signedOut: z.boolean().optional() })
+export const RoomClosed = z.looseObject({ posted: z.boolean().optional() })
+export const PermissionsSaved = z.looseObject({ restart: z.boolean().optional() })
+export const Funnel = z.looseObject({ error: text, installed: z.boolean().optional(), backend: text, proxy: text, ours: z.boolean().optional(), public: z.boolean().optional(), dnsName: text, url: text })
+export type Funnel = z.output<typeof Funnel>
+export const Rotated = z.looseObject({ willNotify: z.boolean().optional() })
+export const Revoked = z.looseObject({ revoked: z.number().optional(), signedOut: z.boolean().optional() })
+export const KeyRotated = z.looseObject({ signedOut: z.boolean().optional() })
+
+export const Workspaces = z.looseObject({
+  root: z.string(), switchable: z.boolean().optional(),
+  workspaces: z.array(z.looseObject({ id: z.string(), label: z.string(), path: z.string(), template: text, legacy: z.boolean().optional(), valid: z.boolean().optional(), exists: z.boolean().optional(), active: z.boolean().optional() })),
+})
+export type Workspaces = z.output<typeof Workspaces>
+export const Botctl = z.looseObject({
+  busy: z.boolean().optional(),
+  limit: z.looseObject({ max: z.number(), used: z.number() }).optional(),
+  current: z.looseObject({
+    kind: z.string(), state: z.string(), from: text, to: text, error: text, updatedAt: z.number(),
+    steps: z.array(z.looseObject({ step: z.string(), ok: z.boolean().optional(), note: text, at: z.number() })),
+  }).nullable().optional(),
+})
+export type Botctl = z.output<typeof Botctl>
+export const WorkspaceCreated = z.looseObject({ workspace: z.looseObject({ id: z.string() }) })
+export const WorkspaceRemoved = z.looseObject({ path: z.string().optional() })
+export const ClaudeMd = z.looseObject({ text: z.string(), hash: z.string().optional(), editable: z.boolean().optional(), max: z.number().optional() })
+export const ClaudeMdSaved = z.looseObject({ hash: z.string().optional() })
+export const Preflight = z.looseObject({ ready: z.boolean().optional(), checks: z.array(z.looseObject({ ok: z.boolean().nullable().optional(), text: z.string() })) })
+export const Memory = z.looseObject({
+  ready: z.boolean().optional(), cloned: z.boolean().optional(), safe: z.boolean().optional(), token: z.boolean().nullable().optional(), repo: text, dir: text, workspace: text,
+})
+export type Memory = z.output<typeof Memory>

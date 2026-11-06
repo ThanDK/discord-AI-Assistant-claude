@@ -40,7 +40,7 @@ function renderShell() {
       <nav aria-label="เมนูหลัก">${NAV.map(n => {
         const count = n.badge?.() ?? 0
         return html`${n.section ? html`<div class="nav-section">${n.section}</div>` : ''}<a href="#/${n.id}" class="nav-item ${n.id === r ? 'active' : ''}" data-action="nav"${n.id === r ? html` aria-current="page"` : ''}>${icon(n.icon)}<span>${n.label}</span>${count ? html`<span class="count">${count}</span>` : ''}</a>`
-      })}<a href="/app/roles" class="nav-item">Roles</a></nav>
+      })}<a href="/app/" class="nav-item">หน้าใหม่</a></nav>
       <div class="me">${avatar(ME.avatar, ME.name, 'sm')}<div class="grow"><b>${ME.name}</b><span class="hint">${doorLabel(ME)}</span></div>
         <button class="icon-btn" data-action="theme" title="สลับโหมดสี" aria-label="สลับโหมดสี">${icon(dark ? 'sun' : 'moon')}</button>
         <button class="icon-btn" data-action="logout" title="ออกจากระบบ" aria-label="ออกจากระบบ">${icon('logout')}</button></div>
