@@ -194,7 +194,7 @@ const REF_PREFIX = /^(refs|heads|tags|remotes|origin)\//i
 // a filter, a pager), and git obeys it on read commands too. A list of bad keys is never complete.
 const PLAIN_GIT_CONFIG: Record<string, RegExp> = {
   core: /^(repositoryformatversion|filemode|bare|logallrefupdates|symlinks|ignorecase|precomposeunicode|longpaths|autocrlf|eol)$/,
-  remote: /^(url|pushurl|fetch|prune|gh-resolved)$/,
+  remote: /^(url|pushurl|fetch|prune|tagopt|gh-resolved)$/,
   branch: /^(remote|merge|rebase|pushremote|description|(vscode|github|gh)-[a-z0-9-]*)$/,
   user: /^(name|email)$/,
   pull: /^(rebase|ff)$/,
@@ -818,6 +818,8 @@ function repoRunsItsOwn(dir: string): string | null {
     // Names only in the message: a value can hold a secret, and the message reaches the model.
     const key = /^[a-z][a-z0-9-]*(?=\s*(=|$))/i.exec(line)?.[0].toLowerCase()
     if (!key || !Object.hasOwn(PLAIN_GIT_CONFIG, section) || !PLAIN_GIT_CONFIG[section].test(key)) return `its .git/config sets ${section}.${key ?? '?'}, which the guard does not know`
+    // A remote that is a folder runs git's server side in that folder, under that folder's own config.
+    if (section === 'remote' && (key === 'url' || key === 'pushurl') && !/=\s*"?(https:\/\/|ssh:\/\/|git@)/i.test(line)) return 'its .git/config has a remote that is not an https or ssh address'
   }
   try {
     const hook = readdirSync(join(dir, '.git', 'hooks')).find(f => !f.endsWith('.sample'))

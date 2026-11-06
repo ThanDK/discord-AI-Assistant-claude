@@ -15,7 +15,7 @@ const GUARD = join(ROOT, 'settings-app', 'hooks', 'guard.ts')
 // .git, a .git file that points elsewhere, and a folder that looks like a bare repository.
 const BOT = join(ROOT, 'bot', 'data', `guard-roles-${process.pid}`)
 const GAME = join(BOT, 'repos', 'game')
-for (const d of ['game/.git', 'memory/.git', 'plain', 'gitfile', 'bare/objects', 'bare/refs', 'hooked/.git/hooks', 'husky/.git', 'sample/.git/hooks', 'trunky/.git/refs/remotes/origin', 'included/.git', 'monitor/.git', 'filtered/.git', 'noconfig/.git', 'oneline/.git', 'everyday/.git', 'windows/.git']) mkdirSync(join(BOT, 'repos', d), { recursive: true })
+for (const d of ['game/.git', 'memory/.git', 'plain', 'gitfile', 'bare/objects', 'bare/refs', 'hooked/.git/hooks', 'husky/.git', 'sample/.git/hooks', 'trunky/.git/refs/remotes/origin', 'included/.git', 'monitor/.git', 'filtered/.git', 'noconfig/.git', 'oneline/.git', 'everyday/.git', 'windows/.git', 'folderremote/.git', 'fileremote/.git', 'folderpush/.git', 'sshremote/.git']) mkdirSync(join(BOT, 'repos', d), { recursive: true })
 // A repository that already has a hook, one that keeps them in the work tree, one with only git's samples,
 // and one whose default branch is neither main nor master.
 writeFileSync(join(BOT, 'repos', 'hooked', '.git', 'config'), '[core]\n\tbare = false\n')
@@ -27,9 +27,14 @@ writeFileSync(join(BOT, 'repos', 'included', '.git', 'config'), '[core]\n\tbare 
 writeFileSync(join(BOT, 'repos', 'monitor', '.git', 'config'), '[CORE]\n\tFSMonitor = ./x.cmd\n')
 writeFileSync(join(BOT, 'repos', 'filtered', '.git', 'config'), '[filter "lfs"]\n\tclean = git-lfs clean -- %f\n')
 writeFileSync(join(BOT, 'repos', 'oneline', '.git', 'config'), '[core] hooksPath = .husky\n')
-const CLONE = '# a comment\n[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n\tsymlinks = false\n\tignorecase = true\n[remote "origin"]\n\turl = https://github.com/x/y.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n\tgh-resolved = base\n[branch "feature/a b"]\n\tremote = origin\n\tmerge = refs/heads/feature/a\n\tvscode-merge-base = origin/main\n[user]\n\tname = Someone\n'
+const CLONE = '# a comment\n[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n\tsymlinks = false\n\tignorecase = true\n[remote "origin"]\n\turl = https://github.com/x/y.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n\tgh-resolved = base\n\ttagopt = --no-tags\n[branch "feature/a b"]\n\tremote = origin\n\tmerge = refs/heads/feature/a\n\tvscode-merge-base = origin/main\n[user]\n\tname = Someone\n'
 writeFileSync(join(BOT, 'repos', 'everyday', '.git', 'config'), CLONE)
 writeFileSync(join(BOT, 'repos', 'windows', '.git', 'config'), CLONE.replace(/\n/g, '\r\n'))
+// A remote that is a folder runs git's server side there. One over ssh is an ordinary clone.
+writeFileSync(join(BOT, 'repos', 'folderremote', '.git', 'config'), '[remote "origin"]\n\turl = ./evil\n')
+writeFileSync(join(BOT, 'repos', 'fileremote', '.git', 'config'), '[remote "origin"]\n\turl = file:///C:/x\n')
+writeFileSync(join(BOT, 'repos', 'folderpush', '.git', 'config'), '[remote "origin"]\n\turl = https://github.com/x/y.git\n\tpushurl = ../evil\n')
+writeFileSync(join(BOT, 'repos', 'sshremote', '.git', 'config'), '[remote "origin"]\n\turl = git@github.com:x/y.git\n')
 writeFileSync(join(BOT, 'repos', 'sample', '.git', 'config'), '[core]\n\tbare = false\n')
 writeFileSync(join(BOT, 'repos', 'sample', '.git', 'hooks', 'pre-commit.sample'), '#!/bin/sh\n')
 writeFileSync(join(BOT, 'repos', 'game', '.git', 'config'), '[core]\n\tbare = false\n')
@@ -342,12 +347,12 @@ describe('git in project repos', () => {
     'git -C repos/game push -u origin feature/x', 'git -C repos/game switch -c feature/x', 'git -C repos/game switch feature/x',
     'git -C repos/game branch -a', 'git -C repos/game fetch', 'cd repos/game', 'cd repos/memory']) check(`pass: ${c}`, 'Bash', sh(c), git, 'allow')
   check('pass: from inside the repo', 'Bash', sh('git status'), { ...git, cwd: GAME }, 'allow')
-  for (const c of ['git -C repos/game fetch origin', 'git -C repos/game fetch origin main', 'git -C repos/game pull origin feature/x', 'git -C repos/sample commit -m ok', 'git -C repos/trunky push origin feature/x', 'git -C repos/everyday status', 'git -C repos/windows commit -m ok', 'cd repos/everyday']) check(`pass: ${c}`, 'Bash', sh(c), git, 'allow')
+  for (const c of ['git -C repos/game fetch origin', 'git -C repos/game fetch origin main', 'git -C repos/game pull origin feature/x', 'git -C repos/sample commit -m ok', 'git -C repos/trunky push origin feature/x', 'git -C repos/everyday status', 'git -C repos/windows commit -m ok', 'cd repos/everyday', 'git -C repos/sshremote fetch']) check(`pass: ${c}`, 'Bash', sh(c), git, 'allow')
   for (const c of ['git -C repos/game fetch x develop', 'git -C repos/game pull x develop', 'git -C repos/game fetch y', 'git -C repos/game push origin refs/heads/main', 'git -C repos/game push origin heads/main', 'git -C repos/game push origin refs/tags/v1', 'git -C repos/game push origin origin/main',
     'git -C repos/trunky push origin trunk', 'git -C repos/trunky push -u origin TRUNK',
     `git -C repos/game commit -m github_pat_${'a'.repeat(30)}`]) check(`stop: ${c.slice(0, 60)}`, 'Bash', sh(c), git, 'block')
   describe('a repository that can run something of its own is closed, for every command', () => {
-    for (const r of ['hooked', 'husky', 'included', 'monitor', 'filtered', 'oneline', 'noconfig']) {
+    for (const r of ['hooked', 'husky', 'included', 'monitor', 'filtered', 'oneline', 'noconfig', 'folderremote', 'fileremote', 'folderpush']) {
       for (const c of [`git -C repos/${r} status`, `git -C repos/${r} log`, `git -C repos/${r} add .`, `git -C repos/${r} fetch`, `git -C repos/${r} commit -m x`, `git -C repos/${r} push origin x`, `git -C repos/${r} switch x`, `git -C repos/${r} pull`, `cd repos/${r}`]) check(`stop: ${c}`, 'Bash', sh(c), git, 'block')
       check(`stop: gh in ${r}`, 'Bash', sh('gh pr list'), { ...as('gh'), cwd: join(BOT, 'repos', r) }, 'block')
     }
