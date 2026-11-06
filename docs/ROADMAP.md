@@ -41,7 +41,7 @@ The owner's `/code-review ultra` stays at 1.7 (when the version closes), after t
 
 ## Roles and the Angular pages (the creator, 2026-11-06, ahead of Stage 3)
 
-Decisions and phases are in [ADR-005](ADR-005-roles-and-angular-web.md). R0 to R4 are done on `develop`, not pushed. The app was deployed on 2026-11-06 (`29df694`). R5 is done: the old pages are removed, at the creator's word, before anyone tried the new ones on real data. **Next: the creator tries it on the real bot (steps in HANDOFF).** How one bot manages two machines is left to ANKIDUN (HANDOFF).
+Decisions and phases are in [ADR-005](ADR-005-roles-and-angular-web.md). R0 to R4 are done on `develop`, not pushed. The app was deployed on 2026-11-06 (`e7032a0`). R5 is done: the old pages are removed, at the creator's word, before anyone tried the new ones on real data. **Next: the creator tries it on the real bot (steps in HANDOFF).** How one bot manages two machines is left to ANKIDUN (HANDOFF).
 
 ## Stage 3: director commands (version not chosen)
 
