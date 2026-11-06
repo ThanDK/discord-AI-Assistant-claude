@@ -69,8 +69,9 @@ describe('reading the schema', () => {
     expect(changeNotes({ title: '', description: '', risk: 'critical' }, false).map(n => n.text)).toEqual(['แก้ได้เฉพาะบนคอม'])
   })
   test('a choice carries its label and help, and falls back to its id', () => {
-    expect(optionsOf(leaf('bot.model'))).toEqual([{ id: 'a', label: 'เอ', help: 'ช่วย', cost: undefined }, { id: 'b', label: 'บี', help: undefined, cost: undefined }])
+    expect(optionsOf(leaf('bot.model'))).toEqual([{ id: 'a', label: 'เอ', help: 'ช่วย', cost: undefined, risky: false }, { id: 'b', label: 'บี', help: undefined, cost: undefined, risky: false }])
     expect(optionsOf({ node: { enum: ['z'] }, meta: { title: '', description: '' } })[0].label).toBe('z')
+    expect(optionsOf({ node: { enum: ['z'] }, meta: { title: '', description: '', options: { z: { risk: 'high' } } } })[0].risky).toBe(true)
   })
   test('a number states its limits', () => {
     expect(rangeText(1, 9, leaf('plain').meta)).toBe('1–9 นาที')

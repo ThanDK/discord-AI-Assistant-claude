@@ -18,8 +18,8 @@
       <div class="grid cols-4">
         <div class="card tile"><span class="label">{{ t.replies }}</span><span class="value">{{ n0(u.totals.turns) }}</span>@if (u.totals.subagentTurns) { <span class="hint">{{ t.plusSub(n0(u.totals.subagentTurns)) }}</span> }</div>
         <div class="card tile"><span class="label">{{ t.sessions }}</span><span class="value">{{ n0(u.totals.sessions) }}</span></div>
-        <div class="card tile" [title]="t.tokenParts(compact(u.totals.input + u.totals.cacheWrite), compact(u.totals.cacheRead), compact(u.totals.output))"><span class="label">{{ t.tokens }}</span><span class="value">{{ compact(tokensOf(u.totals)) }}</span></div>
-        <div class="card tile" [title]="t.range(u.from, u.to)"><span class="label">{{ t.cost }}</span><span class="value">{{ usd(u.totals.usd) }}</span></div>
+        <div class="card tile"><span class="label">{{ t.tokens }}</span><span class="value">{{ compact(tokensOf(u.totals)) }}</span><span class="hint">{{ t.tokenParts(compact(u.totals.input + u.totals.cacheWrite), compact(u.totals.cacheRead), compact(u.totals.output)) }}</span></div>
+        <div class="card tile"><span class="label">{{ t.cost }}</span><span class="value">{{ usd(u.totals.usd) }}</span><span class="hint">{{ t.range(u.from, u.to) }}</span></div>
       </div>
 
       @if (chart(); as c) {

@@ -60,7 +60,7 @@
   <section class="card">
     <div class="card-head"><h2>{{ t.recentAdmin }}</h2><span class="grow"></span><a matButton routerLink="/logs" [queryParams]="{ tab: 'admin' }">{{ t.all }}</a></div>
     @for (r of admin(); track $index) {
-      <div class="row"><div class="main-text"><div class="title">{{ r.action }}</div><div class="sub">{{ r.actorName }} · {{ ago(r.ts) }}</div></div></div>
+      <div class="row"><div class="main-text"><div class="title">{{ r.action }}</div><div class="sub">{{ r.actorName }} · {{ ago(r.ts) }}</div>@if (r.detail) { <div class="sub mono one-line" [title]="r.detail">{{ r.detail }}</div> }</div></div>
     } @empty {
       @if (admin()) { <div class="empty">{{ t.noAdmin }}</div> }
     }
@@ -68,7 +68,7 @@
   <section class="card">
     <div class="card-head"><h2>{{ t.recentAudit }}</h2><span class="grow"></span><a matButton routerLink="/logs" [queryParams]="{ tab: 'audit' }">{{ t.all }}</a></div>
     @for (r of audit(); track $index) {
-      <div class="row"><div class="main-text"><div class="title">{{ toolName(r.tool) }}</div><div class="sub">{{ ago(r.ts) }}</div></div></div>
+      <div class="row"><div class="main-text"><div class="title">{{ toolName(r.tool) }}</div><div class="sub">{{ ago(r.ts) }}</div><div class="sub mono one-line">{{ ('' + r.input).slice(0, 120) }}</div></div></div>
     } @empty {
       @if (audit()) { <div class="empty">{{ t.noAudit }}</div> }
     }

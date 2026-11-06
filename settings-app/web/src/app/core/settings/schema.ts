@@ -99,7 +99,7 @@ export function changeNotes(meta: LeafMeta, local: boolean): { text: string; kin
 // The choices of a setting, as the page shows them.
 export const optionsOf = (leaf: Pick<Leaf, 'node' | 'meta'>) => (leaf.node.enum ?? []).map(id => {
   const o = leaf.meta.options?.[id] ?? {};
-  return { id, label: o.label ?? id, help: o.help, cost: o.cost };
+  return { id, label: o.label ?? id, help: o.help, cost: o.cost, risky: o.risk === 'high' || o.risk === 'critical' };
 });
 
 // A number's limits with its unit, or nothing when it has none.

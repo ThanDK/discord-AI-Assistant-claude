@@ -4,9 +4,12 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { GROUP_IDS } from '../../settings-app/hooks/guard-rules'
-import { NAV } from '../../settings-app/web/src/app/core/i18n/text'
+import * as Text from '../../settings-app/web/src/app/core/i18n/text'
 import { TH } from '../../settings-app/web/src/app/core/i18n/th'
+import { API, AUTH } from '../../settings-app/lib/contract/app'
 import { RolesView } from '../../settings-app/lib/contract/roles'
+
+const { NAV } = Text
 
 const WEB = resolve(import.meta.dir, '..', '..', 'settings-app', 'web')
 const SRC = join(WEB, 'src')
@@ -64,6 +67,38 @@ describe('text for what the guard knows', () => {
   })
   test('the contract accepts a real group list', () => {
     expect(RolesView.shape.groups.safeParse(GROUP_IDS.map(id => ({ id, risk: 'high', rules: [] }))).success).toBe(true)
+  })
+})
+
+// The owner's question on 2026-11-06: is everything still there? A word no page reads means something
+// left the screen, and a server call only the old pages make means a button did not move.
+describe('nothing lost in the move from the old pages', () => {
+  const code = files.filter(f => /\.(ts|html)$/.test(f.path) && f.path.startsWith('app/'))
+  const sibling = (f: { path: string }) => files.find(x => x.path === f.path.replace(/\.html$/, '.ts'))?.text ?? ''
+  for (const [name, words] of Object.entries(Text)) {
+    if (!words || typeof words !== 'object' || Array.isArray(words)) continue
+    test(`every word of ${name} is read somewhere`, () => {
+      const unread = Object.keys(words).filter(key => !code.some(f => {
+        const names = [name, ...[...sibling(f).matchAll(new RegExp(`(\\w+)\\s*=\\s*${name}\\b`, 'g'))].map(m => m[1])]
+        return names.some(a => new RegExp(`\\b${a}\\??\\.${key}\\b`).test(f.text))
+      }))
+      expect(unread).toEqual([])
+    })
+  }
+  test('every server call of the old pages is made by the new ones', () => {
+    const made = new Set<string>()
+    for (const f of code) {
+      for (const m of f.text.matchAll(/'(GET|PUT|POST|PATCH|DELETE)',\s*(API|AUTH)\.(\w+)/g)) {
+        const entry = (m[2] === 'API' ? API : AUTH)[m[3] as never] as string | ((...a: string[]) => string)
+        const url = typeof entry === 'function' ? entry('x', 'x', 'x') : entry
+        made.add(`${m[1]} ${url.split('?')[0].replace(/\/x(?=\/|$)/g, '/:x')}`)
+      }
+    }
+    const old = [...new Bun.Glob('**/*.js').scanSync(join(WEB, '..', 'public', 'js'))].flatMap(f =>
+      [...readFileSync(join(WEB, '..', 'public', 'js', f), 'utf8').matchAll(/(?:api|withConfirm|withCutoffConfirm)\('(\w+)',\s*[`'"](\/(?:api|auth)\/[^`'"]*)/g)]
+        .map(m => `${m[1]} ${m[2].replace(/\$\{[^}]*\}/g, ':x').split('?')[0]}`))
+    expect(old.length).toBeGreaterThan(30)
+    expect([...new Set(old)].filter(call => !made.has(call))).toEqual([])
   })
 })
 

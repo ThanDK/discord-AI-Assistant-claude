@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatSlideToggleChange, MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { Router } from '@angular/router';
 import { API, Funnel, KeyRotated, Ok, Revoked } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
@@ -29,6 +29,7 @@ export class AccessPage implements OnInit {
   protected readonly s = computed(() => this.app.state()!);
   protected readonly funnel = signal<Funnel | null>(null);
   protected readonly funnelError = signal<string | null>(null);
+  protected readonly autostartBusy = signal(false);
   protected readonly ready = computed(() => {
     const o = this.s().oauth;
     return !!(o.clientId && o.secretSet);
@@ -64,14 +65,20 @@ export class AccessPage implements OnInit {
     });
   }
 
-  protected setAutostart(enabled: boolean): Promise<void> {
+  protected setAutostart(e: MatSlideToggleChange): Promise<void> {
     return this.notify.run('autostart', async () => {
+      this.autostartBusy.set(true);
       try {
-        await this.api.send('PUT', API.autostart, Ok, { enabled });
-        this.notify.ok(enabled ? ACCESS.autostartOn : ACCESS.autostartOff);
-      } finally {
-        // A failed switch shows what the server really has, not what was clicked.
+        await this.api.send('PUT', API.autostart, Ok, { enabled: e.checked });
+        this.notify.ok(e.checked ? ACCESS.autostartOn : ACCESS.autostartOff);
         await this.app.reload();
+      } catch (err) {
+        // A failed switch shows what the server really has, not what was clicked. The binding alone
+        // would not: its value did not change.
+        e.source.checked = !e.checked;
+        throw err;
+      } finally {
+        this.autostartBusy.set(false);
       }
     });
   }

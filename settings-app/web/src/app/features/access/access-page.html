@@ -8,8 +8,8 @@
     <span class="grow"></span>
     <span class="pill" [class]="ready() ? 'on' : 'off'">{{ ready() ? t.ready : t.notReady }}</span>
   </div>
-  @if (h.open()) { <p class="help-text">{{ t.loginLead }}</p> }
-  @if (!state.oauth.secretSet) { <div class="notice warn">{{ t.secretMissing }}</div> }
+  @if (h.open()) { <p class="help-text">{{ t.loginLead }}{{ state.oauth.secretSet ? ' · ' + t.secretOk : '' }}</p> }
+  @if (!state.oauth.secretSet) { <div class="notice warn">{{ t.secretMissing }}</div> } @else if (!ready()) { <div class="notice">{{ t.secretOk }}</div> }
   <details>
     <summary class="hint">{{ t.redirects }}</summary>
     @for (u of state.oauth.redirectUris; track u) {
@@ -57,7 +57,7 @@
     <div class="field-text">
       <div class="field-head"><b>{{ t.autostart }}</b><app-help #a /></div>
     </div>
-    <mat-slide-toggle [checked]="!!state.autostart" [aria-label]="t.autostart" (change)="setAutostart($event.checked)" />
+    <mat-slide-toggle [checked]="!!state.autostart" [disabled]="autostartBusy()" [aria-label]="t.autostart" (change)="setAutostart($event)" />
   </div>
   @if (a.open()) { <p class="help-text">{{ t.autostartHelp }}</p> }
 </section>

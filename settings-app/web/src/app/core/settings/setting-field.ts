@@ -52,6 +52,7 @@ export class SettingField {
       error: d.errorOf(path), bad: d.invalidOf(path), meanwhile: d.savedMeanwhile(path), saved: show(d.saved(path), leaf),
       defaultText: show(d.defaultOf(path), leaf), shown: show(value, leaf), notes: changeNotes(leaf.meta, !!this.app.state()?.me.local),
       options, picked: options.find(o => o.id === value), min, max, range: rangeText(min, max, leaf.meta),
+      helpText: [leaf.meta.description, kind === 'number' ? rangeText(min, max, leaf.meta) : '', kind === 'locked' ? FIELD_TEXT.locked(leaf.meta.locked ?? '') : ''].filter(Boolean).join(' · '),
       items, full: n.maxItems !== undefined && items.length >= n.maxItems,
       rows: kind === 'records' ? recordRows(value) : [], columns: kind === 'records' ? recordColumns(leaf) : [], keyTitle: recordKeyTitle(leaf),
     };

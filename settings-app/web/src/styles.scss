@@ -88,9 +88,10 @@ app-remote-card, app-settings-group, app-setting-field { display: block; min-wid
 
 .row { display: flex; align-items: center; gap: var(--app-gap-small) var(--app-gap); padding: 10px 0; border-bottom: 1px solid var(--app-line); flex-wrap: wrap; }
 .row:last-child { border-bottom: 0; }
-.row .main-text { flex: 1; min-width: 180px; }
+.row .main-text { flex: 1 1 180px; min-width: 0; }
 .row .title { font-weight: 500; }
 .row .sub { color: var(--app-muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.row .sub.one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .actions, .btn-row, .tags { display: flex; gap: var(--app-gap-small); flex-wrap: wrap; align-items: center; }
 .actions { gap: 2px; }
 .tags { gap: 4px; }

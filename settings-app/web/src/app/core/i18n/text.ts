@@ -1,7 +1,7 @@
 // The Thai words of the moved pages. The role page's are in th.ts.
 
 export const FIELD_TEXT = {
-  badgeLocked: 'ล็อกไว้', badgeBot: 'มีผลหลังรีสตาร์ตบอต', badgeApp: 'มีผลหลังเปิดแอปใหม่', badgeTunnel: 'ที่อยู่สาธารณะเปลี่ยน',
+  badgeBot: 'มีผลหลังรีสตาร์ตบอต', badgeApp: 'มีผลหลังเปิดแอปใหม่', badgeTunnel: 'ที่อยู่สาธารณะเปลี่ยน',
   badgeHigh: 'ต้องยืนยันก่อนบันทึก', badgeCritical: 'แก้ได้เฉพาะบนคอม',
   notSet: '(ไม่ได้ตั้ง)', on: 'เปิด', off: 'ปิด', empty: '(ว่าง)',
   unsaved: 'ยังไม่บันทึก', discardOne: 'ยกเลิกการแก้', reset: (v: string) => `คืนค่าเริ่มต้น (${v})`,
@@ -123,7 +123,7 @@ export const LOGIN = {
 } as const;
 
 export const OVERVIEW = {
-  dmPeople: 'คุยกับบอตทาง DM ได้', owners: 'Owner', openRooms: 'ห้องที่เปิดอยู่', pairing: 'คำขอจับคู่', botStatus: 'สถานะบอต',
+  dmPeople: 'คุยกับบอตทาง DM ได้', owners: 'Owner', openRooms: 'ห้องที่เปิดอยู่', pairing: 'คำขอจับคู่',
   since: (t: string) => `เปิดเมื่อ ${t}`, notStarted: 'ยังไม่ได้เปิด', effort: (e: string) => `effort ${e}`,
   modes: { manual: 'ถามก่อนทุกครั้ง', dontAsk: 'ทำเฉพาะที่อนุญาต', auto: 'ให้ AI ตัดสินเอง' } as Record<string, string>,
   checks: 'สิ่งที่ควรตรวจ', alsoKnow: (n: number) => `เรื่องที่ควรรู้อีก ${n} ข้อ`, allGood: 'ทุกอย่างเรียบร้อย ไม่มีอะไรต้องแก้', recentAdmin: 'การแก้ไขล่าสุด', recentAudit: 'บอตใช้เครื่องมือล่าสุด', all: 'ดูทั้งหมด',
@@ -185,7 +185,7 @@ export const PEOPLE = {
   pendingTitle: 'คำขอจับคู่รออนุมัติ', noName: 'ไม่พบชื่อ',
   pendingLead: 'ใครก็สร้างคำขอได้แค่ส่ง DM หาบอต · ให้เจ้าตัวบอกรหัสที่บอตตอบเขาทางช่องทางอื่น แล้วตรวจว่าตรงกับรหัสและ ID ที่นี่ (ชื่อที่แสดงตั้งซ้ำกับคนอื่นได้) · คำขอหมดอายุใน 1 ชม.',
   codeLine: (id: string, code: string, age: number) => `${id} · รหัส ${code} · ${age} นาทีที่แล้ว`, deny: 'ปฏิเสธ', approve: 'อนุมัติ',
-  users: 'ผู้ใช้', add: 'เพิ่มผู้ใช้', you: 'คุณ', unset: 'ยังไม่ตั้งบทบาท', canApprove: 'กดอนุมัติได้', dmOn: 'DM ได้', dmOff: 'ปิด DM', rooms: (n: number) => `${n} ห้อง`, topics: (n: number) => `${n} หัวข้อ`,
+  users: 'ผู้ใช้', add: 'เพิ่มผู้ใช้', you: 'คุณ', unset: 'ยังไม่ตั้งบทบาท', canApprove: 'กดอนุมัติได้', dmOff: 'ปิด DM', rooms: (n: number) => `${n} ห้อง`, topics: (n: number) => `${n} หัวข้อ`,
   edit: 'แก้ไข', remove: 'ลบ', none: 'ยังไม่มีผู้ใช้ กด "เพิ่มผู้ใช้" หรือให้คนนั้น DM หาบอตเพื่อขอจับคู่',
   addTitle: 'เพิ่มผู้ใช้', editTitle: (n: string) => `แก้ไข ${n}`, idLabel: 'Discord User ID', idPlaceholder: 'ตัวเลข 17-20 หลัก', lookup: 'ตรวจ', found: 'พบผู้ใช้',
   idHelp: 'เปิด Developer Mode ใน Discord (User Settings → Advanced) แล้วคลิกขวาที่ชื่อ → Copy User ID',
@@ -234,12 +234,12 @@ export const ROOMS = {
 } as const;
 
 export const PERMISSIONS = {
-  presets: 'ชุดสิทธิ์สำเร็จรูป', afterRestart: 'มีผลหลังรีสตาร์ต', lists: [{ id: 'allow', label: 'อนุญาต', help: 'ทำได้ทันทีโดยไม่ถาม' }, { id: 'ask', label: 'ถามก่อน', help: '' }, { id: 'deny', label: 'ห้าม', help: 'ปฏิเสธเสมอ' }],
+  presets: 'ชุดสิทธิ์สำเร็จรูป', afterRestart: 'มีผลหลังรีสตาร์ต', lists: [{ id: 'allow', label: 'อนุญาต' }, { id: 'ask', label: 'ถามก่อน' }, { id: 'deny', label: 'ห้าม' }],
   askManual: 'ส่งปุ่มอนุมัติไปที่ DM ของทุกคนที่คุย DM ได้ (กดครั้งเดียว = ทำได้เหมือน "อนุญาต")', askDontAsk: 'โหมด "ทำเฉพาะที่อนุญาต" อยู่: กฎนี้ถูกปฏิเสธเหมือน "ห้าม"',
-  presetsLead: (ask: string) => `อนุญาต: บอตทำได้ทันทีโดยไม่ถาม · ถามก่อน: ${ask} · ห้าม: บอตทำไม่ได้เลย`, rules: 'ดูกฎที่ใช้',
+  presetsLead: (ask: string) => `อนุญาต: บอตทำได้ทันทีโดยไม่ถาม · ถามก่อน: ${ask} · ห้าม: บอตทำไม่ได้เลย`,
   custom: 'กฎเพิ่มเติม', customLead: 'รูปแบบเดียวกับ permission ของ Claude Code เช่น Bash(npm test:*) · Read(./docs/**) · WebFetch(domain:github.com) · กฎ "ห้าม" ชนะทุกกฎ · กฎที่ให้รันโค้ดอะไรก็ได้ (เช่น Bash(npm:*)) แอปจะถามก่อนบันทึก',
-  addRule: 'เพิ่มกฎ', add: 'เพิ่ม', duplicate: 'มีรายการนี้อยู่แล้ว', tooBroad: 'กว้างเกินไป', save: 'บันทึกสิทธิ์',
-  lockTitle: 'การล็อกความปลอดภัย', lockBadge: 'ล็อกถาวร', lockLead: 'บอตรับข้อความจาก Discord จึงถูกล็อกเหล่านี้ไว้เสมอ แอปใส่ค่าซ้ำทุกครั้งที่บันทึก แก้จากหน้านี้ไม่ได้โดยตั้งใจ', locked: 'ล็อกแล้ว', notLocked: 'ยังไม่ล็อก', lockAll: (n: number) => `ล็อกครบ ${n} ข้อ`, lockMissing: (n: number) => `ยังไม่ล็อก ${n} ข้อ`,
+  addRule: 'เพิ่มกฎ', duplicate: 'มีรายการนี้อยู่แล้ว', tooBroad: 'กว้างเกินไป', save: 'บันทึกสิทธิ์',
+  lockTitle: 'การล็อกความปลอดภัย', lockLead: 'บอตรับข้อความจาก Discord จึงถูกล็อกเหล่านี้ไว้เสมอ แอปใส่ค่าซ้ำทุกครั้งที่บันทึก แก้จากหน้านี้ไม่ได้โดยตั้งใจ', locked: 'ล็อกแล้ว', notLocked: 'ยังไม่ล็อก', lockAll: (n: number) => `ล็อกครบ ${n} ข้อ`, lockMissing: (n: number) => `ยังไม่ล็อก ${n} ข้อ`,
   lockItems: [
     { id: 'chromeBlocked', label: 'บอตเข้าถึง Chrome ที่คุณล็อกอินบัญชีไว้ไม่ได้' }, { id: 'connectorsBlocked', label: 'ไม่มี connector จาก claude.ai (เช่น Claude Docs)' },
     { id: 'syncedPluginsBlocked', label: 'ไม่มีปลั๊กอินที่ sync จาก claude.ai (Gmail, Calendar, Slack, Notion …)' }, { id: 'syncedSkillsBlocked', label: 'ไม่มี skills ที่ sync จาก claude.ai' },
@@ -251,7 +251,7 @@ export const PERMISSIONS = {
 
 export const ACCESS = {
   remoteTitle: 'เข้าถึงจากทุกที่ (Cloudflare)', notClosed: 'ยังปิดไม่สำเร็จ', off: 'ปิดอยู่', works: 'ใช้งานได้', opening: 'กำลังเปิด…', problem: 'มีปัญหา',
-  remoteLead: 'ผ่าน Cloudflare Tunnel (HTTPS) ไม่ต้องเปิดพอร์ตเราเตอร์ เข้าสู่ระบบด้วยลิงก์ใช้ครั้งเดียวจาก DM Discord', remoteLeadShort: ' · เปิด/ปิดได้ที่หน้า', accessLink: 'การเข้าถึง',
+  remoteLead: 'ผ่าน Cloudflare Tunnel (HTTPS) ไม่ต้องเปิดพอร์ตเราเตอร์ เข้าสู่ระบบด้วยลิงก์ใช้ครั้งเดียวจาก DM Discord', accessLink: 'การเข้าถึง',
   openFailed: 'เปิดไม่สำเร็จ', noCloudflared: 'ยังไม่ได้ติดตั้ง cloudflared (winget install Cloudflare.cloudflared)', stable: 'ที่อยู่นี้คงเดิมแม้แอปตั้งค่ารีสตาร์ต · Quick Tunnel ฟรีและไม่ต้องมีบัญชี แต่ Cloudflare ไม่รับประกันว่าจะใช้ได้ตลอด', newUrl: 'ขอที่อยู่ใหม่',
   loginTitle: 'เข้าสู่ระบบด้วย Discord', ready: 'พร้อมใช้', notReady: 'ยังไม่ได้ตั้งค่า',
   loginLead: 'ปุ่ม "เข้าสู่ระบบด้วย Discord" ใช้ OAuth2 ของ Discord (PKCE) แทนการพิมพ์ชื่อแล้วรอลิงก์ทาง DM · ต้องลงทะเบียนที่อยู่ด้านล่างใน Discord Developer Portal → แอป → OAuth2 → Redirects ให้ตรงทุกตัวอักษร',
@@ -261,7 +261,7 @@ export const ACCESS = {
   port443: (dns: string, proxy: string) => `พอร์ต 443 ของ ${dns} ใช้กับ ${proxy} อยู่แล้ว แอปจะไม่แก้ทับ`, funnelOn: 'เปิดอยู่ · เข้าจากข้างนอกได้ด้วย "เข้าสู่ระบบด้วย Discord" เท่านั้น', funnelOff: 'ปิดอยู่', mismatch: (u: string) => ` · ที่อยู่ที่บันทึกไว้ (${u}) ไม่ตรงกับเครื่องนี้`,
   closeFunnel: 'ปิด Funnel', openFunnel: 'เปิด Funnel', secretFirst: 'ตั้ง Client Secret ก่อน',
   notifyLead: 'สวิตช์ชุดนี้มีผลกับ owner ทุกคน ยังปิดเฉพาะบางคนไม่ได้ · ปิดแล้วจะไม่ส่งข้อความนั้นเลย · ลิงก์เข้าสู่ระบบที่กดขอเองส่งเสมอ',
-  autostartTitle: 'เริ่มอัตโนมัติเมื่อเปิดคอม', autostart: 'เปิดแอปตั้งค่าเมื่อล็อกอิน Windows', autostartHelp: 'ถ้าคอมรีสตาร์ต แอปจะกลับมาเอง และส่งที่อยู่ใหม่ทาง DM ถ้าเปิด "เข้าถึงจากทุกที่" และ "แจ้งเมื่อที่อยู่สาธารณะเปลี่ยน" ไว้ · เปิดบอตพร้อมกันได้ที่หน้าบอต', autostartOn: 'แอปจะเปิดเองเมื่อล็อกอิน Windows', autostartOff: 'ปิดการเริ่มอัตโนมัติแล้ว',
+  autostart: 'เปิดแอปตั้งค่าเมื่อล็อกอิน Windows', autostartHelp: 'ถ้าคอมรีสตาร์ต แอปจะกลับมาเอง และส่งที่อยู่ใหม่ทาง DM ถ้าเปิด "เข้าถึงจากทุกที่" และ "แจ้งเมื่อที่อยู่สาธารณะเปลี่ยน" ไว้ · เปิดบอตพร้อมกันได้ที่หน้าบอต', autostartOn: 'แอปจะเปิดเองเมื่อล็อกอิน Windows', autostartOff: 'ปิดการเริ่มอัตโนมัติแล้ว',
   devices: 'อุปกรณ์ที่เข้าสู่ระบบ', revokeOthers: 'ออกจากทุกอุปกรณ์อื่น', thisDevice: 'อุปกรณ์นี้', onPc: 'บนคอมที่รันบอต', ip: (i: string) => `IP ${i}`, lastUsed: (t: string) => `ใช้ล่าสุด ${t}`, signOut: 'ออกจากระบบ', revoke: 'ถอนสิทธิ์',
   keyTitle: 'key ของคอมนี้', keyLead: 'ใช้ตอนเปิดแอปด้วย settings.cmd บนคอมที่รันบอตเท่านั้น ใช้ผ่านอินเทอร์เน็ตไม่ได้ ถ้าเปลี่ยน key ต้องเปิดแอปบนคอมใหม่ผ่าน settings.cmd', changeKey: 'เปลี่ยน key',
   rotateTitle: 'ขอที่อยู่ใหม่?', rotateText: (cloudflare: boolean, notify: boolean) => `ที่อยู่ปัจจุบันจะใช้ไม่ได้ทันที${cloudflare ? ' และหน้านี้จะหลุด เพราะคุณกำลังเข้าผ่าน Cloudflare' : ''}${notify ? ' · แอปจะส่งที่อยู่ใหม่ไปที่ DM ของ owner โดยไม่มีลิงก์เข้าสู่ระบบในข้อความ (ไม่เกิน 6 ครั้ง/ชม.)' : ' · การแจ้งที่อยู่ใหม่ทาง DM ปิดอยู่ ดูที่อยู่ใหม่ได้ในแอปบนคอมหรือทาง Funnel'}`,

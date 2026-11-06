@@ -8,7 +8,7 @@
           } @else {
             <span class="field-title">{{ v.m.title }}</span>
           }
-          <app-help #h [hidden]="!v.m.description" />
+          <app-help #h [hidden]="!v.helpText" />
           @if (v.dirty) {
             <span class="dirty-mark">{{ t.unsaved }}</span>
             @for (b of v.notes; track b.text) { <span class="badge" [class]="b.kind">{{ b.text }}</span> }
@@ -36,6 +36,7 @@
                 <mat-option [value]="c.id">
                   <b>{{ c.label }}</b>
                   @if (c.cost !== undefined) { <span class="badge">{{ t.quota(costLabel(c.cost)) }}</span> }
+                  @if (c.risky) { <span class="badge warn">{{ t.needsConfirm }}</span> }
                   @if (c.help) { <span class="hint">{{ c.help }}</span> }
                 </mat-option>
               }
@@ -67,7 +68,7 @@
     </div>
 
     @if (h.open()) {
-      <p class="help-text">{{ v.m.description }}@if (v.kind === 'number' && v.range) { {{ ' · ' + v.range }} }@if (v.kind === 'locked') { {{ ' · ' + t.locked(v.m.locked ?? '') }} }</p>
+      <p class="help-text">{{ v.helpText }}</p>
     }
 
     @switch (v.kind) {

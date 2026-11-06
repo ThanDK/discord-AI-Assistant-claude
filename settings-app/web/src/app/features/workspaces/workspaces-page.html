@@ -28,7 +28,7 @@
     @for (x of rows(); track x.id) {
       <div class="row">
         <div class="main-text">
-          <div class="title">{{ x.label }}</div>
+          <div class="title">{{ x.label }} <span class="sub mono">{{ x.id }}</span></div>
           <div class="sub mono">{{ x.line }}</div>
         </div>
         <div class="tags">

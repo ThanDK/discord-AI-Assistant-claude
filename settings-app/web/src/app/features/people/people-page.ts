@@ -52,6 +52,8 @@ import { UserDialog, removeUser } from './user-dialog';
             @if (u.unset) { <span class="badge warn">{{ t.unset }}</span> } @else { <span class="badge" [class]="u.role">{{ t.roles[u.role] ?? u.role }}</span> }
             @if (u.dm && !u.owner) { <span class="badge warn">{{ t.canApprove }}</span> }
             @if (!u.dm) { <span class="badge danger">{{ t.dmOff }}</span> }
+            @if (u.channels.length) { <span class="badge">{{ t.rooms(u.channels.length) }}</span> }
+            @if (u.topics.length) { <span class="badge">{{ t.topics(u.topics.length) }}</span> }
           </div>
           <div class="actions">
             <button type="button" class="icon-action" [title]="t.edit" [attr.aria-label]="t.edit + ' ' + (u.name || u.id)" (click)="open(u)"><app-icon name="edit" /></button>

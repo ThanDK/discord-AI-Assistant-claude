@@ -22,7 +22,7 @@ import { Avatar } from '../../core/ui/pieces';
     <mat-dialog-content>
       <h3>{{ t.whoLabel }}</h3>
       <mat-button-toggle-group hideSingleSelectionIndicator [value]="everyone() ? 'everyone' : 'some'" [attr.aria-label]="t.whoLabel" (change)="everyone.set($event.value === 'everyone')">
-        <mat-button-toggle value="some">{{ t.some }}</mat-button-toggle>
+        <mat-button-toggle value="some">{{ t.some }} ({{ t.recommended }})</mat-button-toggle>
         <mat-button-toggle value="everyone">{{ t.everyone }}</mat-button-toggle>
       </mat-button-toggle-group>
       <p class="hint">{{ everyone() ? t.everyoneHelp : t.someHelp }}</p>
