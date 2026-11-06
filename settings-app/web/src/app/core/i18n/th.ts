@@ -31,8 +31,6 @@ const STATUS: Record<number, string> = {
 };
 
 export const TH = {
-  appTitle: 'ตั้งค่าบอต',
-  oldPages: 'หน้าตั้งค่าอื่น',
   groups: GROUPS,
   risk: RISK,
   errors: {

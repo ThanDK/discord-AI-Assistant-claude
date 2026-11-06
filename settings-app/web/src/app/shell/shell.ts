@@ -27,7 +27,6 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly navOpen = signal(false);
   protected readonly failed = signal<string | null>(null);
   protected readonly dark = signal(readTheme() === 'dark');
-  protected readonly oldPages = '/';
 
   private readonly url = toSignal(this.router.events.pipe(filter(e => e instanceof NavigationEnd), map(() => this.router.url), startWith(this.router.url)), { requireSync: true });
   protected readonly page = computed(() => {

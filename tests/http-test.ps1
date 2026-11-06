@@ -37,7 +37,7 @@ Check 'login to staging' ($r.Status -eq 200) $r.Status
 
 # ---- security headers on every kind of response ----
 foreach ($case in @(
-    @{ name = 'page'; method = 'GET'; path = '/'; status = 200 },
+    @{ name = 'page'; method = 'GET'; path = '/app/'; status = 200 },
     @{ name = 'static js'; method = 'GET'; path = '/app.js'; status = 200 },
     @{ name = 'health'; method = 'GET'; path = '/health'; status = 200 },
     @{ name = 'api json'; method = 'GET'; path = '/api/me'; status = 200 },
@@ -75,7 +75,7 @@ Check 'auth unknown POST with app header: 404' ((Send POST '/auth/nope' @{}).Sta
 Check 'internal notify without the key: 403 (no CSRF header needed)' ((Send POST '/internal/notify' @{ mode = 'online' } -NoApp).Status -eq 403) '-'
 Check 'empty path segment is not collapsed' ((Send DELETE '/api/channels//open').Status -eq 404) '-'
 Check 'GET-only route refuses POST' ((Send POST '/api/state' @{}).Status -eq 404) '-'
-$r = Send HEAD '/'
+$r = Send HEAD '/app/'
 Check 'HEAD answers like GET without a body' ($r.Status -eq 200 -and -not $r.Length -and (Secured $r)) "$($r.Status) len=$($r.Length)"
 
 # ---- body limit: Hono answers over 64 KiB with JSON; Bun is the hard ceiling at 128 KiB ----

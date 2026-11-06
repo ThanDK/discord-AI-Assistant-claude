@@ -22,8 +22,6 @@
       <div class="actions">
         <button type="button" class="icon-action" [attr.aria-label]="t.theme" [title]="t.theme" (click)="toggleTheme()"><app-icon [name]="dark() ? 'sun' : 'moon'" /></button>
         <button type="button" class="icon-action" [attr.aria-label]="t.logout" [title]="t.logout" (click)="logout()"><app-icon name="logout" /></button>
-        <span class="grow"></span>
-        <a class="hint" [href]="oldPages">{{ t.oldPages }}</a>
       </div>
     </aside>
     @if (navOpen()) { <div class="scrim" (click)="navOpen.set(false)"></div> }

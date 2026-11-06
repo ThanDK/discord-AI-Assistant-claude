@@ -102,7 +102,7 @@ export const SHELL = {
   door: (m: { local: boolean; door?: string }) => (m.local ? 'บนคอมที่รันบอต' : m.door === 'funnel' ? 'ผ่าน Funnel' : 'ผ่าน Cloudflare'),
   loadFailed: (m: string) => `โหลดข้อมูลไม่สำเร็จ: ${m}`, retry: 'ลองใหม่', loading: 'กำลังโหลด…', copyOk: 'คัดลอกแล้ว', copyFail: 'คัดลอกไม่ได้ ให้เลือกข้อความแล้วคัดลอกเอง',
   confirm: 'ยืนยัน', cancel: 'ยกเลิก', close: 'ปิด', copy: 'คัดลอก', open: 'เปิด',
-  refresh: 'รีเฟรช', oldPages: 'หน้าเดิม', help: 'คำอธิบาย',
+  refresh: 'รีเฟรช', help: 'คำอธิบาย',
 } as const;
 
 export const LOGIN = {

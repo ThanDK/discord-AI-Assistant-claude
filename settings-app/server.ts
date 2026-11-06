@@ -85,7 +85,7 @@ const LOCAL_HOSTS = [`127.0.0.1:${PORT}`, `localhost:${PORT}`]
 const LOCAL_ORIGIN = `http://127.0.0.1:${PORT}`
 const PUBLIC_DIR = join(APP_DIR, 'public')
 const STATIC: Record<string, string> = {
-  '/': 'index.html', '/index.html': 'index.html', '/auth/link': 'index.html',
+  '/old': 'index.html',
   '/app.js': 'app.js', '/app.css': 'app.css', '/favicon.svg': 'favicon.svg',
 }
 // The page's ES modules (public/js, no build step): listed once at start, so only files that
@@ -676,6 +676,12 @@ app.use('*', bodyLimit({ maxSize: MAX_BODY, onError: () => json({ error: 'คำ
 
 app.all('/health', c => c.text('ok'))
 for (const [path, name] of Object.entries(STATIC)) app.get(path, () => serveStatic(name))
+// The pages live at /app/. A bookmark, an old shortcut (its #k= stays with the redirect) and a login link
+// from a DM all end up there. The old pages stay at /old until the owner has used these on real data, and
+// a checkout where these were never built still answers with the old ones.
+app.get('/', c => (WEB_FILES.size ? c.redirect('/app/') : serveStatic('index.html')))
+app.get('/index.html', c => (WEB_FILES.size ? c.redirect('/app/') : serveStatic('index.html')))
+app.get('/auth/link', c => (WEB_FILES.size ? c.redirect(`/app/link${new URL(c.req.url).search}`) : serveStatic('index.html')))
 app.get('/app', c => c.redirect('/app/'))
 app.get('/app/*', c => {
   const path = new URL(c.req.url).pathname
@@ -685,6 +691,8 @@ app.get('/app/*', c => {
 })
 
 // ---- Login with Discord (OAuth2 + PKCE, lib/oauth.ts) ----
+// Back to the Angular pages, or the old ones on a checkout where they were never built.
+const loginPage = (why: string) => (WEB_FILES.size ? `/app/login?login=${why}` : `/?login=${why}`)
 // Only where the redirect is registered: this PC as http://localhost:<port>, or the stable
 // public address. GETs by design (browser redirects); CSRF is covered by state + the tx cookie.
 const oauthRedirectBase = (ctx: Ctx) =>
@@ -696,8 +704,8 @@ app.get('/auth/methods', c => json({ discord: oauthReady() && !!oauthRedirectBas
 app.get('/auth/discord/start', async c => {
   const ctx = c.var.ctx
   const base = oauthRedirectBase(ctx)
-  if (!auth.allow(`oauth-ip:${ctx.ip}`, limits().oauthPerIp, TEN_MIN)) { authEvent(ctx, 'auth.login', 'oauth start', 'rate-limited'); return redirectTo('/?login=slow') }
-  if (!base) { authEvent(ctx, 'auth.login', 'oauth start', 'no redirect for this address'); return redirectTo('/?login=failed') }
+  if (!auth.allow(`oauth-ip:${ctx.ip}`, limits().oauthPerIp, TEN_MIN)) { authEvent(ctx, 'auth.login', 'oauth start', 'rate-limited'); return redirectTo(loginPage('slow')) }
+  if (!base) { authEvent(ctx, 'auth.login', 'oauth start', 'no redirect for this address'); return redirectTo(loginPage('failed')) }
   // The tx cookie must be set on the same host Discord sends the browser back to.
   if (ctx.local && ctx.req.headers.get('host') !== `localhost:${PORT}`) return redirectTo(`http://localhost:${PORT}/auth/discord/start`)
   try {
@@ -707,7 +715,7 @@ app.get('/auth/discord/start', async c => {
   } catch (e) {
     authEvent(ctx, 'auth.login', 'oauth start', 'error', { error: (e as Error).message })
     console.error(`oauth start: ${(e as Error).message}`)
-    return redirectTo('/?login=failed')
+    return redirectTo(loginPage('failed'))
   }
 })
 
@@ -715,25 +723,25 @@ app.get('/auth/discord/callback', async c => {
   const ctx = c.var.ctx
   const base = oauthRedirectBase(ctx)
   const clearTx = `${TX_COOKIE}=; Path=/auth/discord; HttpOnly; SameSite=Lax; Max-Age=0`
-  if (!auth.allow(`oauth-ip:${ctx.ip}`, limits().oauthPerIp, TEN_MIN)) { authEvent(ctx, 'auth.login', 'oauth', 'rate-limited'); return redirectTo('/?login=slow', { 'Set-Cookie': clearTx }) }
-  if (!base) { authEvent(ctx, 'auth.login', 'oauth', 'no redirect for this address'); return redirectTo('/?login=failed', { 'Set-Cookie': clearTx }) }
+  if (!auth.allow(`oauth-ip:${ctx.ip}`, limits().oauthPerIp, TEN_MIN)) { authEvent(ctx, 'auth.login', 'oauth', 'rate-limited'); return redirectTo(loginPage('slow'), { 'Set-Cookie': clearTx }) }
+  if (!base) { authEvent(ctx, 'auth.login', 'oauth', 'no redirect for this address'); return redirectTo(loginPage('failed'), { 'Set-Cookie': clearTx }) }
   let userId: string
   try {
     userId = await finishLogin(auth.readCookie(ctx.req.headers.get('cookie'), TX_COOKIE), ctx.url)
   } catch (e) {
     authEvent(ctx, 'auth.login', 'oauth', 'failed', { error: (e as Error).message })
     console.error(`oauth callback: ${(e as Error).message}`)
-    return redirectTo('/?login=failed', { 'Set-Cookie': clearTx })
+    return redirectTo(loginPage('failed'), { 'Set-Cookie': clearTx })
   }
   if (!readConfig().owners.includes(userId)) {
     adminLog(userId, 'เข้าสู่ระบบด้วย Discord ไม่สำเร็จ (ไม่ใช่ owner)', `IP ${ctx.ip}`)
     authEvent(ctx, 'auth.login', 'oauth', 'not an owner', { actor: userId })
-    return redirectTo('/?login=denied', { 'Set-Cookie': clearTx })
+    return redirectTo(loginPage('denied'), { 'Set-Cookie': clearTx })
   }
   const token = auth.createSession(userId, 'discord-oauth', ctx.ip, ctx.req.headers.get('user-agent') ?? '')
   adminLog(userId, 'เข้าสู่ระบบ', `Discord OAuth · ${ctx.local ? 'บนคอมนี้' : 'ผ่านอินเทอร์เน็ต'} · IP ${ctx.ip}`)
   authEvent(ctx, 'auth.login', 'oauth', 'ok', { actor: userId })
-  const headers = new Headers({ Location: '/' })
+  const headers = new Headers({ Location: WEB_FILES.size ? '/app/' : '/' })
   headers.append('Set-Cookie', auth.sessionCookie(token, base.startsWith('https:')))
   headers.append('Set-Cookie', clearTx)
   return new Response(null, { status: 302, headers })

@@ -32,7 +32,7 @@ function Check($name, $want, $r, $note = '') {
 }
 
 $r = Req GET '/health';                      Check 'health over HTTPS' { param($x) $x.Status -eq 200 -and $x.Body -eq 'ok' } $r
-$r = Req GET '/';                            Check 'app page served' { param($x) $x.Status -eq 200 -and $x.Body -match '/app.js' } $r
+$r = Req GET '/';                            Check 'app page served' { param($x) $x.Status -eq 200 -and $x.Body -match 'app-root' } $r
 $h = $r.Headers
 Check 'CSP blocks inline/foreign scripts' { param($x) $h['Content-Security-Policy'] -match "script-src 'self'" -and $h['Content-Security-Policy'] -match "frame-ancestors 'none'" } $r
 Check 'clickjacking + sniffing headers' { param($x) $h['X-Frame-Options'] -eq 'DENY' -and $h['X-Content-Type-Options'] -eq 'nosniff' -and $h['Referrer-Policy'] -eq 'no-referrer' } $r

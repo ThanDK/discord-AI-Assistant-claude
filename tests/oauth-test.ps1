@@ -36,14 +36,14 @@ Check 'tx cookie HttpOnly, SameSite=Lax, scoped, short' ($tx -match 'HttpOnly' -
 $txCookie = ($tx -split ';')[0]
 
 $r = Get "$base/auth/discord/callback?code=x&state=wrong&iss=https%3A%2F%2Fdiscord.com" $txCookie
-Check 'wrong state refused, no session' ($r.Status -eq 302 -and $r.Location -eq '/?login=failed' -and -not ($r.Cookies -match '^sid=')) $r.Location
+Check 'wrong state refused, no session' ($r.Status -eq 302 -and $r.Location -like '*login=failed' -and -not ($r.Cookies -match '^sid=')) $r.Location
 $r = Get "$base/auth/discord/callback?code=x&state=$($q['state'])&iss=https%3A%2F%2Fdiscord.com" $txCookie
-Check 'transaction is single use (replay refused)' ($r.Status -eq 302 -and $r.Location -eq '/?login=failed' -and -not ($r.Cookies -match '^sid=')) $r.Location
+Check 'transaction is single use (replay refused)' ($r.Status -eq 302 -and $r.Location -like '*login=failed' -and -not ($r.Cookies -match '^sid=')) $r.Location
 $r = Get "$base/auth/discord/callback?code=x&state=y"
-Check 'callback without tx cookie refused' ($r.Status -eq 302 -and $r.Location -eq '/?login=failed') $r.Location
+Check 'callback without tx cookie refused' ($r.Status -eq 302 -and $r.Location -like '*login=failed') $r.Location
 $r2 = Get "$base/auth/discord/start"; $q2 = [Web.HttpUtility]::ParseQueryString(([Uri]$r2.Location).Query); $tx2 = (($r2.Cookies | Where-Object { $_ -like 'oauth_tx=*' }) -split ';')[0]
 $r = Get "$base/auth/discord/callback?code=x&state=$($q2['state'])&iss=https%3A%2F%2Fevil.example" $tx2
-Check 'wrong issuer (mix-up) refused before any token request' ($r.Status -eq 302 -and $r.Location -eq '/?login=failed') $r.Location
+Check 'wrong issuer (mix-up) refused before any token request' ($r.Status -eq 302 -and $r.Location -like '*login=failed') $r.Location
 
 Remove-Item "$root\.local\discord-oauth-secret" -ErrorAction SilentlyContinue
 $results | Format-Table -AutoSize | Out-String -Width 200

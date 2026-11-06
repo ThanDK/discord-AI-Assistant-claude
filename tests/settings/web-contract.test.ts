@@ -92,8 +92,30 @@ describe('through the public door', () => {
     expect((await door('POST', C.AUTH.key, { key: app.key })).status).toBe(403)
     expect((await door('POST', C.AUTH.dm, { who: 'x' })).status).toBe(403)
   })
+  test('a Discord login that cannot start comes back to the new login page, and says so', async () => {
+    const r = await fetch(`http://127.0.0.1:${PORT + 1}${C.AUTH.discordStart}`, { headers: { host: DOOR }, redirect: 'manual' })
+    expect(r.status).toBe(302)
+    expect(r.headers.get('location')).toBe('/app/login?login=failed')
+  })
   test('nothing is read without a session', async () => {
     expect((await door('GET', C.API.state)).status).toBe(401)
+  })
+})
+
+describe('every old address leads to the new pages', () => {
+  const to = async (path: string) => (await fetch(app.base + path, { redirect: 'manual' })).headers.get('location')
+  test('the root', async () => {
+    expect(await to('/')).toBe('/app/')
+    expect(await to('/index.html')).toBe('/app/')
+  })
+  test('a login link keeps its token, and opening it spends nothing', async () => {
+    const r = await fetch(`${app.base}/auth/link?t=abc`, { redirect: 'manual' })
+    expect(r.status).toBe(302)
+    expect(r.headers.get('location')).toBe('/app/link?t=abc')
+    expect(r.headers.getSetCookie()).toEqual([])
+  })
+  test('the old pages answer only at /old', async () => {
+    expect(await (await fetch(`${app.base}/old`)).text()).toContain('/app.js')
   })
 })
 
