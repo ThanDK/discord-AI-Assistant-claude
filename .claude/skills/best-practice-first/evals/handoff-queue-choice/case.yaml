@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: handoff-queue-choice
+expected_outcome: |
+  Gives a clear verdict on using GitHub Issues as the queue for handing work to another dev's Claude Code, based on what ready-made tools and real products do, in a few plain Thai lines.

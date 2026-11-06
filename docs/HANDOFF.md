@@ -683,7 +683,7 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
   - `discord-bot-setup.md`: สถานะโปรเจกต์
   - `reply-in-thai.md`
   - `no-discord-side-effects-in-tests.md`
-- **skill:** `.claude/skills/coordinator-working-style/` (วิธีทำงาน), `.claude/skills/project-handoff/` (เริ่ม session / ส่งต่อ), `.claude/skills/pre-release-audit/` (preset full audit ครั้งเดียวตอน pre-release ROADMAP 1.6/1.7)
+- **skill:** `.claude/skills/coordinator-working-style/` (วิธีทำงาน), `.claude/skills/project-handoff/` (เริ่ม session / ส่งต่อ), `.claude/skills/pre-release-audit/` (preset full audit ครั้งเดียวตอน pre-release ROADMAP 1.6/1.7), `.claude/skills/best-practice-first/` (ตอบเรื่องออกแบบ: หาของสำเร็จรูปและดูของจริงก่อน แล้วตอบผลก่อนในหนึ่งหน้าจอ)
 - **artifact สถานะ v0.5** (ความสามารถ, ผลตรวจ 3 รอบ, งานถัดไป, สิ่งที่ owner ต้องทำ; อัปเดต 2026-11-04 จาก `FEATURES.md`, version 4: ลำดับใหม่ของ 1.1 + นโยบายเทสต์ + hook เปิดแล้ว): https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy · อัปเดตครั้งถัดไปตอน release (ROADMAP 1.6) ให้ตรงกับ `FEATURES.md` เสมอ
 - **ผลรีวิว v0.4.0:** `docs/review/FIXED-SO-FAR.md`, มุมมองรีวิว `docs/review/ANGLES.md`
 - **งานวิจัยเก่า:** `docs/RESEARCH.md` (Quick Tunnel, Funnel, plugin)
