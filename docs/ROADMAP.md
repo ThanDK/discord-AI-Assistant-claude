@@ -39,6 +39,10 @@ The owner's `/code-review ultra` stays at 1.7 (when the version closes), after t
 | 2.4 | Cost controls | C2/C3: caps, budgets, idle reset. Build now with `budgets.enabled = false` (ADR-002 #2); the numbers are tuned after about a week of C1 data |
 | 2.5 | Adopt OpenClaw's ideas inside our stack ([research/openclaw.md](research/openclaw.md), owner: "หลักของเราคล้าย openclaw") | **Scope of this item (owner 2026-11-04):** scheduled reports (built off; when on, they post to one owner-chosen channel, never DMs) and long-term memory in `ThanDK/memory`. Not in this item: other chat apps, multi-agent routing. Never OpenClaw itself or a skills marketplace |
 
+## Roles and the Angular pages (the creator, 2026-11-06, ahead of Stage 3)
+
+Decisions and phases are in [ADR-005](ADR-005-roles-and-angular-web.md). R0 to R4 are done on `develop`, not pushed and not deployed. **Next: the creator deploys and tries it on the real bot (steps in HANDOFF), then R5:** point `/` and `/auth/link` at the new pages, remove the old pages and their tests. How one bot manages two machines is left to ANKIDUN (HANDOFF).
+
 ## Stage 3: director commands (version not chosen)
 
 `/progress-record`, `/progress-next`, `/conflicts`. Handoff and reports. Dispatch a dev's request to the right worker (Blender or code), get the results and images back to Discord and `memory`. The "Director activity" page (built in 2.3, it left the menu on 2026-11-05 by ANKIDUN's decision and comes back here; `git show 6e6f044` has the code).

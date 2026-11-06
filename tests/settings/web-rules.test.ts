@@ -37,6 +37,17 @@ describe('hard-coded values in the pages', () => {
   test('no browser dialog: they cannot show the server\'s reasons', () => expect(offenders(/window\.(confirm|alert|prompt)\(/)).toEqual([]))
 })
 
+// A deploy builds from what is committed. A folder named logs/ matched the repo's rule for real logs, so
+// the page was never committed: every test here passed on this PC, and the deploy could not build.
+describe('what git will carry', () => {
+  test('no source file of the pages is ignored', () => {
+    const paths = ['src', 'public'].flatMap(dir => [...new Bun.Glob('**/*').scanSync(join(WEB, dir))].map(p => join(dir, p)))
+    expect(paths.length).toBeGreaterThan(20)
+    const r = Bun.spawnSync(['git', 'check-ignore', '--stdin'], { cwd: WEB, stdin: Buffer.from(paths.join('\n')) })
+    expect(r.stdout.toString().trim()).toBe('')
+  })
+})
+
 describe('the settings that make those checks mean something', () => {
   const json = (name: string) => JSON.parse(readFileSync(join(WEB, name), 'utf8'))
   test('strict TypeScript and strict templates stay on', () => {

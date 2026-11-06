@@ -28,7 +28,7 @@ const routes: Routes = [
       { path: 'channels', loadComponent: () => import('./features/channels/channels-page').then(m => m.ChannelsPage) },
       { path: 'permissions', loadComponent: () => import('./features/permissions/permissions-page').then(m => m.PermissionsPage) },
       { path: 'access', loadComponent: () => import('./features/access/access-page').then(m => m.AccessPage) },
-      { path: 'logs', loadComponent: () => import('./features/logs/logs-page').then(m => m.LogsPage) },
+      { path: 'logs', loadComponent: () => import('./features/log-pages/logs-page').then(m => m.LogsPage) },
       { path: 'director', loadComponent: () => import('./features/director/director-page').then(m => m.DirectorPage) },
       { path: 'workers', loadComponent: () => import('./features/director/workers-page').then(m => m.WorkersPage) },
       { path: '**', redirectTo: 'overview' },

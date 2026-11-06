@@ -10,6 +10,7 @@ Rules for changing anything under `settings-app/web`. `tests/settings/web-rules.
 - **Design values:** colours and sizes only in `src/styles.scss`, as CSS variables. Pages use those and Material's `--mat-sys-*` tokens.
 - **Nothing from outside the app at run time.** The app's CSP blocks it: no web fonts, no icon fonts, no CDN. Icons are in `public/icons.svg`.
 - **Nothing inline.** The same CSP blocks inline scripts, and that includes the `onload` of Angular's critical CSS, so `inlineCritical` stays off.
+- **No folder named `logs`, `data` or anything else `.gitignore` names.** Git skips it without a word, every test passes here, and the deploy, which builds from what is committed, cannot build. `web-rules.test.ts` checks this.
 - **An `effect()` never reads the signal it sets.** Read it inside `untracked()`, or it runs for ever and hangs the tab.
 - **Dependencies:** exact versions, and `bunfig.toml` enforces the 14-day rule. Vet anything new as the `coordinator-working-style` skill says.
 

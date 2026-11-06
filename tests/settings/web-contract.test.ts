@@ -10,7 +10,9 @@ import { PAGE_OF_GROUP, leavesOf } from '../../settings-app/web/src/app/core/set
 import { startFixture } from '../web-fixture'
 
 const FEATURES = resolve(import.meta.dir, '..', '..', 'settings-app', 'web', 'src', 'app', 'features')
-const app = startFixture(7000 + (process.pid % 900), 'ignore')
+const PORT = 7000 + (process.pid % 900)
+const DOOR = 'door.example.ts.net'
+const app = startFixture(PORT, 'ignore', { oauthBaseUrl: `https://${DOOR}` })
 let cookie = ''
 
 async function call(method: string, path: string, body?: unknown): Promise<Response> {
@@ -66,6 +68,35 @@ describe('what the pages get back from a change', () => {
   test('the permissions page', () => fits(C.API.permissions, C.PermissionsSaved, 'PUT', { presets: { git: 'ask', gh: 'ask', web: 'ask', edit: 'ask' }, custom: { allow: [], ask: [], deny: [] } }), 30_000)
 })
 
+// What a phone reaches through Tailscale Funnel: the pages, and from there only "Login with Discord".
+describe('through the public door', () => {
+  const door = (method: string, path: string, body?: unknown) => fetch(`http://127.0.0.1:${PORT + 1}${path}`, {
+    method,
+    headers: { host: DOOR, origin: `https://${DOOR}`, 'x-requested-with': 'settings-app', 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  test('the pages load, with the same rules', async () => {
+    const r = await door('GET', '/app/')
+    expect(r.status).toBe(200)
+    expect(await r.text()).toContain('app-root')
+    expect(r.headers.get('content-security-policy')).toContain("script-src 'self'")
+    expect((await door('GET', '/app/icons.svg')).status).toBe(200)
+  })
+  test('a link inside the pages loads the page, so a reload works', async () => {
+    expect(await (await door('GET', '/app/people')).text()).toContain('app-root')
+  })
+  test('the login page offers no DM link here', async () => {
+    expect(C.AuthMethods.parse(await (await door('GET', C.AUTH.methods)).json()).dm).toBe(false)
+  })
+  test('the key and the DM link do not work from here', async () => {
+    expect((await door('POST', C.AUTH.key, { key: app.key })).status).toBe(403)
+    expect((await door('POST', C.AUTH.dm, { who: 'x' })).status).toBe(403)
+  })
+  test('nothing is read without a session', async () => {
+    expect((await door('GET', C.API.state)).status).toBe(401)
+  })
+})
+
 describe('every setting has a place', () => {
   test('a group with a field names its page, and that page shows it', async () => {
     const info = C.SchemaInfo.parse(await (await call('GET', C.API.schema)).json())
@@ -75,7 +106,7 @@ describe('every setting has a place', () => {
     for (const g of groups) {
       const page = PAGE_OF_GROUP[g]
       expect(`${g}: ${page}`).not.toBe(`${g}: undefined`)
-      const folder = join(FEATURES, page === 'workers' ? 'director' : page)
+      const folder = join(FEATURES, { workers: 'director', logs: 'log-pages' }[page] ?? page)
       const code = [...new Bun.Glob('**/*.{ts,html}').scanSync(folder)].map(f => readFileSync(join(folder, f), 'utf8')).join('\n')
       const shown = code.includes(`group="${g}"`) || visible.filter(l => l.group === g).every(l => code.includes(`path="${l.path}"`))
       expect(`${g}: ${shown}`).toBe(`${g}: true`)

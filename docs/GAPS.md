@@ -10,6 +10,17 @@
 - Login with Discord + Funnel: ใช้ได้จริงแล้ว (secret ตั้งแล้ว, Funnel เปิด) และ Cloudflare ปิดอยู่ (`remoteAccess: false`)
 - router/secure headers ย้ายไป Hono แล้ว (P2) · ค่าเริ่มต้นและการตรวจค่าของ setting ส่วนใหญ่อยู่ใน schema เดียวแล้ว (S1)
 
+## ระบบ role และหน้าเว็บ Angular ([ADR-005](ADR-005-roles-and-angular-web.md), 2026-11-06)
+
+- **ยังไม่เคยลองของจริง:** การ์ดอ่านผู้ส่งจากบอตจริง, login ด้วย Discord ในหน้าใหม่, แถวของห้องจริง และการส่งไฟล์แนบให้บอตอ่าน (โหมด `-p` อ่านโฟลเดอร์ inbox ไม่ได้ ถ้าบอตจริงเป็นเหมือนกันแปลว่าเป็นปัญหาตั้งแต่ก่อนงานนี้)
+- **repo ที่มี hook หรือ config นอกรายการ ใช้กับ `git.projects` ไม่ได้ทั้ง repo:** รวม Git LFS, clone แบบ `--sparse` หรือ `--filter` และ `git maintenance` · ตั้งใจ เพราะ git รันสิ่งที่บอตเขียนได้ · ถ้าโปรเจกต์เกมต้องใช้ LFS ต้องออกแบบเพิ่ม
+- **กฎ deny ชื่อไฟล์ลับกระทบไฟล์ธรรมดา:** `.env.example` และไฟล์แนบชื่อ `.key`, `.pem`, `.p12` อ่านไม่ได้ทุก role
+- **ไม่รู้ `core.hooksPath` ระดับเครื่อง:** การ์ดดูแค่ `.git/config` ของ repo
+- **ยังไม่ได้แยก route ออกจาก `server.ts`** และ backend ยังเป็น Hono (NestJS ยังไม่ตัดสิน)
+- **หน้าเก่าอยู่ถึงขั้น R5:** จนกว่าจะลบ มีสองชุดให้ดูแล และ login ด้วย Discord กลับมาที่หน้าเก่าเสมอ
+- **Deploy ต้องมี Node:** เครื่องที่ไม่มีจะ deploy ไม่ผ่าน แต่รุ่นเดิมยังทำงานต่อ
+- **ข้อยกเว้นอายุแพ็กเกจ:** `@angular/build` กับ `@angular/cli` ใน `web/bunfig.toml` เอาออกได้ตั้งแต่ 2026-11-11
+
 ## พบตอนรวมงานลง develop (2026-11-05)
 
 ตรวจบน merge `6fbf7b2` (`main` + PR #1 + PR #2) · `scripts/ci/checks.ps1` ผ่าน 7/7 · ยังไม่ได้รัน staging และยังไม่ได้ทดสอบกับ Discord จริง

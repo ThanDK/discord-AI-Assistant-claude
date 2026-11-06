@@ -6,7 +6,7 @@ import { ago, saveMessage, timeLeft, toolName } from '../../settings-app/web/src
 import { SettingsDraft } from '../../settings-app/web/src/app/core/settings/draft'
 import { addListItem, addRecord, changeNotes, getAt, leavesOf, optionsOf, rangeText, recordRows, setAt, show, widgetOf } from '../../settings-app/web/src/app/core/settings/schema'
 import type { Leaf } from '../../settings-app/web/src/app/core/settings/schema'
-import { details, devlogRow } from '../../settings-app/web/src/app/features/logs/devlog'
+import { details, devlogRow } from '../../settings-app/web/src/app/features/log-pages/devlog'
 import { baseRole, dmAfterRole, isCustomRole, sortUsers, userBody, validUserId } from '../../settings-app/web/src/app/features/people/people-draft'
 import { draftOf, sameDraft, withRule, withoutRule } from '../../settings-app/web/src/app/features/permissions/permission-draft'
 import { chartModel, compact, niceTop, usd } from '../../settings-app/web/src/app/features/usage/usage-chart'

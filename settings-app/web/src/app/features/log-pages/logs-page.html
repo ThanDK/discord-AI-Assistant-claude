@@ -1,0 +1,88 @@
+<section class="card">
+  <div class="card-head">
+    <mat-button-toggle-group hideSingleSelectionIndicator [value]="active()" (change)="pick($event.value)">
+      @for (x of t.tabs; track x.id) { <mat-button-toggle [value]="x.id">{{ x.label }}</mat-button-toggle> }
+    </mat-button-toggle-group>
+    <span class="grow"></span>
+    @if (active() === 'audit') {
+      <input #box class="plain-input filter" type="text" [placeholder]="t.filterTool" [attr.aria-label]="t.filterTool" [value]="toolFilter()" (keydown.enter)="filterTool(box.value)" />
+    }
+    @if (active() === 'devlog') {
+      <mat-button-toggle-group hideSingleSelectionIndicator [value]="level()" (change)="pickLevel($event.value)">
+        @for (x of t.levels; track x.id) { <mat-button-toggle [value]="x.id">{{ x.label }}</mat-button-toggle> }
+      </mat-button-toggle-group>
+      <input #box class="plain-input filter" type="text" [placeholder]="t.filterDev" [attr.aria-label]="t.filterDev" [value]="devFilter()" (keydown.enter)="filterDev(box.value)" />
+    }
+    <button matButton="outlined" type="button" (click)="load()">{{ s.refresh }}</button>
+  </div>
+
+  @switch (active()) {
+    @case ('admin') {
+      @if (admin().length) {
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr>@for (h of t.headAdmin; track h) { <th>{{ h }}</th> }</tr></thead>
+            <tbody>
+              @for (r of admin(); track $index) {
+                <tr><td class="when" [title]="fullTime(r.ts)">{{ ago(r.ts) }}</td><td>{{ r.actorName }}</td><td>{{ r.action }}</td><td class="mono">{{ r.detail }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (!loading()) {
+        <div class="empty">{{ t.none }}</div>
+      }
+    }
+    @case ('devlog') {
+      <app-setting-field path="logs.debug" />
+      @if (dev()) {
+        @if (debugOn()) { <div class="notice warn">{{ debugLine() }}</div> }
+        <details>
+          <summary class="hint">{{ t.about }}</summary>
+          @if (!debugOn()) { <p class="hint">{{ debugLine() }}</p> }
+          <p class="hint">{{ fileLine() }}</p>
+        </details>
+        @if (devRows().length) {
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr>@for (h of t.headDev; track h) { <th>{{ h }}</th> }</tr></thead>
+              <tbody>
+                @for (x of devRows(); track $index) {
+                  <tr>
+                    <td class="when" [title]="fullTime(x.time)">{{ ago(x.time) }}</td>
+                    <td><span class="badge" [class]="x.levelClass">{{ x.level }}</span></td>
+                    <td class="mono">{{ x.event }}</td>
+                    <td class="mono">{{ x.result }}</td>
+                    <td>{{ x.actor }} <span class="hint">{{ x.door }}</span></td>
+                    <td class="when">{{ x.ms }}</td>
+                    <td class="mono">{{ x.details }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="empty">{{ t.noneDev }}</div>
+        }
+      } @else if (!loading()) {
+        <div class="empty">{{ t.failedDev }}</div>
+      }
+    }
+    @default {
+      @if (audit().length) {
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr>@for (h of t.headAudit; track h) { <th>{{ h }}</th> }</tr></thead>
+            <tbody>
+              @for (r of audit(); track $index) {
+                <tr><td class="when" [title]="fullTime(r.ts)">{{ ago(r.ts) }}</td><td>{{ toolName(r.tool) }}</td><td class="mono">{{ r.input }}</td><td class="when">{{ chars(r.resultChars) }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (!loading()) {
+        <div class="empty">{{ t.none }}</div>
+      }
+    }
+  }
+</section>

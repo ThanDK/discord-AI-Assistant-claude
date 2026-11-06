@@ -12,7 +12,7 @@ const FRIEND = '100000000000000002'
 const NEWBIE = '100000000000000003'
 const STRANGER = '100000000000000004'
 
-export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inherit') {
+export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inherit', config: Record<string, unknown> = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'web-preview-'))
   const root = join(tmp, 'root')
   const state = join(tmp, 'state')
@@ -21,7 +21,7 @@ export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inher
   writeFileSync(join(root, 'bot.config.json'), JSON.stringify({
     $schemaVersion: 6, owners: [OWNER], model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'preview', settingsPort: port,
     remoteAccess: false, autoStartBot: false, workspace: 'bot', clientId: '42', roomAccess: {}, notify: { online: true, offline: true, url: true },
-    workspaces: { coordinator: { label: 'Coordinator', home: 'bot' } }, activeWorkspace: 'coordinator',
+    workspaces: { coordinator: { label: 'Coordinator', home: 'bot' } }, activeWorkspace: 'coordinator', ...config,
   }))
   writeFileSync(join(root, 'bot', 'roles.json'), JSON.stringify({ users: { [OWNER]: { role: 'owner', commands: null, topics: [] }, [FRIEND]: { role: 'dev', commands: null, topics: ['art'] } } }))
   writeFileSync(join(root, 'bot', 'CLAUDE.md'), '# Made-up instructions for the preview\n')

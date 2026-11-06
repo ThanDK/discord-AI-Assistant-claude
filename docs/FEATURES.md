@@ -33,6 +33,7 @@
 |---|---|---|---|
 | ✅ | guard แบบ allowlist ครอบคลุม path, shell, git/gh, WebFetch ไปช่วง private (รวมชื่อ LAN เช่น `.lan`, `.home.arpa`), รูปแบบ `files`, กฎ workspace และ subagent (ต้องปิดงานเบื้องหลัง, เฉพาะ agent ในตัว, โมเดลไม่เกินของบอต, ห้าม `effort`/`mode`) | 327 เทสต์ (`10b250e` + audit 1.6 `3f618d8`, `7416866` + ROADMAP 2.2 + โฟลเดอร์ของบอต `92c15d6`, `f9fdfa4` + บอตอ่าน log ไม่ได้ `bc87c7e`) | ดูบนบอตจริงว่า subagent รันแบบรอจนจบ (check list 1.6) |
 | 🟡 | ให้คนนอกลองเจาะ guard แบบอิสระ | ยังไม่ได้ทำ เพราะ classifier หยุด agent ที่ใช้โจมตี | owner สั่ง `/code-review ultra` (1.7) |
+| 🟡 | role ปลดการ์ดเป็นหมวดตาม Discord id ของคนสั่ง (`guard-rules.ts`, `lib/roles/`) · ไม่มี role การ์ดล็อกครบ · Admin ปลดทุกหมวด แต่ไฟล์ลับและ token ในข้อความยังห้าม | `guard-test` 355 ข้อ, `guard-roles.test` · ตัวตรวจแยก 3 รอบ รอบสามไม่พบทางทะลุ ([ADR-005](ADR-005-roles-and-angular-web.md)) · **ยังไม่เคยลองกับบอตจริง** | ผู้สร้าง deploy แล้วลองใน DM (HANDOFF) |
 | ✅ | allowlist ของเครื่องมือ (R-8), policy ของ guard ต่อ workspace, `disableAllHooks: false` | 1.2 `10b250e` (ตัวตรวจ 1 ตัวบน diff ของ guard: 5 ข้อ แก้ครบ) · R-35 `onFailure: "block"` ใส่แล้ว 2026-11-05 พร้อม `discord-bot.ps1 guard-check` ทุกครั้งที่เปิดบอต ([ผลทดลอง](research/hook-failure-2026-11-05.md)) | ตรวจ R-36 ส่วนที่เหลือ: subagent รันแบบรอจนจบจริงหรือไม่ (PRODUCTION-CHECK E4) |
 | ✅ | env ของบอตมาจาก allowlist; `env-check` ตรวจแบบเข้ม | R-2, OPS-1 | — |
 | ✅ | launcher เรียก PowerShell ด้วย path เต็ม | R-21 + ตรวจใน CI | — |
@@ -46,6 +47,7 @@
 
 | | ความสามารถ | สถานะ / หลักฐาน | ต่อไป |
 |---|---|---|---|
+| 🟡 | หน้าเว็บใหม่ด้วย Angular ครบทุกหน้าที่ `/app/` รวมหน้า Roles · หน้าเก่าที่ `/` ยังใช้ได้ | ลองกดบนแอปจริงในโหมดทดสอบ · เทสต์เทียบข้อมูลกับแอปจริง และเทียบคำสั่งกับหน้าเก่าครบ 43 แบบ · **ยังไม่ deploy** ยังไม่เคยเห็น login Discord จริงกับแถวของห้องจริง | ผู้สร้างลองบนเครื่องจริง แล้วลบหน้าเก่า (ADR-005 R5) |
 | ✅ | Login with Discord (OAuth2 + PKCE) | P1 · ใช้งานจริงแล้ว | — |
 | ✅ | ที่อยู่ Funnel คงที่ และทางนี้เข้าได้ด้วย Discord เท่านั้น | P3 · ปิด Cloudflare แล้ว | — |
 | ✅ | หน้าตั้งค่าสร้างจาก schema: setting ทั้งหมด 46 ตัว ใน 12 กลุ่ม | S1/S2 + devlog + W2 (resume) + 2.2-2.3 (director, workers) · ADR-004 เอา `triggers` และ `listen` เดิมออก เพิ่ม `listen.defaultMinutes` และ `bot.claudeConfigDir` | — |
