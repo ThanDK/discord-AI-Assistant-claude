@@ -83,16 +83,9 @@ if (JSON.stringify(readBotSettings()) !== settingsBefore) writeJson(join(LOCAL_D
 const PORT = Number(process.env.SETTINGS_PORT ?? readConfig().settingsPort ?? 7878)
 const LOCAL_HOSTS = [`127.0.0.1:${PORT}`, `localhost:${PORT}`]
 const LOCAL_ORIGIN = `http://127.0.0.1:${PORT}`
-const PUBLIC_DIR = join(APP_DIR, 'public')
-const STATIC: Record<string, string> = {
-  '/old': 'index.html',
-  '/app.js': 'app.js', '/app.css': 'app.css', '/favicon.svg': 'favicon.svg',
-}
-// The page's ES modules (public/js, no build step): listed once at start, so only files that
-// exist then are served and a request path is never joined onto the folder.
-for (const f of new Bun.Glob('js/**/*.js').scanSync(PUBLIC_DIR)) STATIC[`/${f.replace(/\\/g, '/')}`] = f
-// The Angular pages (settings-app/web, built at deploy, docs/ADR-005). The same rule as above: only
-// files that exist at start are served. Any other path under /app/ is a page of the app itself.
+// The pages (settings-app/web, built at deploy, docs/ADR-005). Listed once at start, so only files that
+// exist then are served and a request path is never joined onto the folder. Any other path under /app/ is
+// a page of the app itself.
 const WEB_DIR = join(APP_DIR, 'web', 'dist', 'browser')
 const WEB_FILES = new Map<string, string>()
 if (existsSync(WEB_DIR)) for (const f of new Bun.Glob('**/*').scanSync(WEB_DIR)) WEB_FILES.set(`/app/${f.replace(/\\/g, '/')}`, join(WEB_DIR, f))
@@ -593,11 +586,6 @@ function savePermissionsBody(body: any): void {
 
 // ---------- HTTP (Hono) ----------
 
-async function serveStatic(name: string): Promise<Response> {
-  const ext = name.split('.').pop()!
-  return new Response(Bun.file(join(PUBLIC_DIR, name)), { headers: { 'Content-Type': TYPES[ext] } })
-}
-
 // No body at all (the page's action buttons send none) is {}. A body that is there but is not a
 // JSON object, e.g. bad JSON or an upload cut off on a phone, is refused before any handler runs:
 // handlers read a missing field as "back to the default", so {} would reset settings.
@@ -675,24 +663,21 @@ app.use('*', async (c, next) => {
 app.use('*', bodyLimit({ maxSize: MAX_BODY, onError: () => json({ error: 'คำขอใหญ่เกินไป' }, 413) }))
 
 app.all('/health', c => c.text('ok'))
-for (const [path, name] of Object.entries(STATIC)) app.get(path, () => serveStatic(name))
 // The pages live at /app/. A bookmark, an old shortcut (its #k= stays with the redirect) and a login link
-// from a DM all end up there. The old pages stay at /old until the owner has used these on real data, and
-// a checkout where these were never built still answers with the old ones.
-app.get('/', c => (WEB_FILES.size ? c.redirect('/app/') : serveStatic('index.html')))
-app.get('/index.html', c => (WEB_FILES.size ? c.redirect('/app/') : serveStatic('index.html')))
-app.get('/auth/link', c => (WEB_FILES.size ? c.redirect(`/app/link${new URL(c.req.url).search}`) : serveStatic('index.html')))
+// from a DM all end up there.
+app.get('/', c => c.redirect('/app/'))
+app.get('/index.html', c => c.redirect('/app/'))
+app.get('/auth/link', c => c.redirect(`/app/link${new URL(c.req.url).search}`))
 app.get('/app', c => c.redirect('/app/'))
 app.get('/app/*', c => {
   const path = new URL(c.req.url).pathname
   const file = WEB_FILES.get(path) ?? (/\.[A-Za-z0-9]+$/.test(path) ? undefined : WEB_FILES.get('/app/index.html'))
-  if (!file) return c.text(WEB_FILES.size ? 'not found' : 'the web pages are not built yet', 404)
+  if (!file) return c.text(WEB_FILES.size ? 'not found' : 'the web pages are not built yet: deploy, or run "node node_modules/@angular/cli/bin/ng.js build" in settings-app/web, then restart the app', 404)
   return new Response(Bun.file(file), { headers: { 'Content-Type': TYPES[file.split('.').pop()!] ?? 'application/octet-stream' } })
 })
 
 // ---- Login with Discord (OAuth2 + PKCE, lib/oauth.ts) ----
-// Back to the Angular pages, or the old ones on a checkout where they were never built.
-const loginPage = (why: string) => (WEB_FILES.size ? `/app/login?login=${why}` : `/?login=${why}`)
+const loginPage = (why: string) => `/app/login?login=${why}`
 // Only where the redirect is registered: this PC as http://localhost:<port>, or the stable
 // public address. GETs by design (browser redirects); CSRF is covered by state + the tx cookie.
 const oauthRedirectBase = (ctx: Ctx) =>
@@ -741,7 +726,7 @@ app.get('/auth/discord/callback', async c => {
   const token = auth.createSession(userId, 'discord-oauth', ctx.ip, ctx.req.headers.get('user-agent') ?? '')
   adminLog(userId, 'เข้าสู่ระบบ', `Discord OAuth · ${ctx.local ? 'บนคอมนี้' : 'ผ่านอินเทอร์เน็ต'} · IP ${ctx.ip}`)
   authEvent(ctx, 'auth.login', 'oauth', 'ok', { actor: userId })
-  const headers = new Headers({ Location: WEB_FILES.size ? '/app/' : '/' })
+  const headers = new Headers({ Location: '/app/' })
   headers.append('Set-Cookie', auth.sessionCookie(token, base.startsWith('https:')))
   headers.append('Set-Cookie', clearTx)
   return new Response(null, { status: 302, headers })

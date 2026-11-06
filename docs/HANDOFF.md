@@ -20,7 +20,7 @@
 | การ์ดอ่านผู้ส่งและปลดตาม role | `settings-app/hooks/guard.ts` | `guard-test` 355 ข้อ และ `guard-roles.test` · ตรวจแยก 3 รอบ เจอและแก้ช่องโหว่แล้ว รวมข้อที่มีมาก่อนงานนี้ รอบสามไม่พบทางทะลุ ดูหัวข้อ "ผลตรวจจาก verifier" ใน ADR |
 | role service | `settings-app/lib/roles/` | route บาง service ไม่รู้จัก Hono |
 | สัญญาข้อมูล server กับหน้าเว็บ | `settings-app/lib/contract/` | |
-| หน้าเว็บใหม่ | `settings-app/web/` เสิร์ฟที่ `/app/` | ย้ายครบทุกหน้าแล้ว ทุกทางเข้าไปที่ `/app/` หน้าเก่าเหลือที่ `/old` จนกว่าผู้สร้างจะยืนยัน · login กับ Discord จริงและแถวของห้องจริงยังไม่เคยเห็น · กฎเรื่องหน้าตาอยู่ใน `settings-app/web/CLAUDE.md` |
+| หน้าเว็บใหม่ | `settings-app/web/` เสิร์ฟที่ `/app/` | ย้ายครบทุกหน้าแล้ว ทุกทางเข้าไปที่ `/app/` และ**ลบหน้าเก่าแล้ว** (2026-11-06 ผู้สร้างสั่ง มีผลเมื่อ deploy รอบถัดไป) ของเก่าอยู่ใน git · login กับ Discord จริงและแถวของห้องจริงยังไม่เคยเห็น · กฎเรื่องหน้าตาอยู่ใน `settings-app/web/CLAUDE.md` |
 
 **กับดักที่เจอแล้ว:** โฟลเดอร์ชื่อ `logs/` ถูก `.gitignore` ข้ามโดยไม่เตือน เทสต์บนเครื่องผ่านหมด แต่ deploy build ไม่ได้เพราะใช้เฉพาะของที่ commit ตอนนี้มีเทสต์จับแล้ว · ผลที่อ่านจากไฟล์เก่าเคยทำให้รายงานผิด ถ้าเทสต์รันพื้นหลังให้ใช้ไฟล์ผลใหม่ทุกรอบ
 
@@ -114,7 +114,7 @@
 | 12 | [VERSIONS.md](VERSIONS.md) | ประวัติเวอร์ชัน (อ่านเฉพาะเมื่อต้องการ) |
 
 **ประหยัด context:**
-- อย่าอ่าน `server.ts` (~1,220 บรรทัด) หรือ `discord-bot.ps1` (~1,300 บรรทัด) ทั้งไฟล์ · หน้าเว็บแยกเป็นโมดูลใน `public/js/` แล้ว (S2)
+- อย่าอ่าน `server.ts` (~1,220 บรรทัด) หรือ `discord-bot.ps1` (~1,300 บรรทัด) ทั้งไฟล์ · หน้าเว็บอยู่ใน `settings-app/web/src/app/`
 - ใช้ Grep หาชื่อฟังก์ชัน/route แล้ว Read เฉพาะช่วง
 - ถ้าต้องการภาพรวมการเรียกกัน ใช้ Graphify (ข้อ 8)
 
@@ -164,7 +164,7 @@ ANKIDUN กำลังส่งงานคืนให้ผู้สร้า
 | รายการ | เปลี่ยนอะไร | ทำไม / ใครตัดสินใจ | commit หรือไฟล์หลัก | ตรวจแล้วด้วย | ผู้สร้างต้องทำต่อ |
 |---|---|---|---|---|---|
 | เทสต์รันได้จากทุก clone | สคริปต์เทสต์ไม่ฝัง path ของเครื่องเดิม, staging เริ่มจาก example, `check-toolchain` ตรวจว่า `bun` เป็น `bun.exe` | ให้เครื่อง dev ตรวจงานได้ · ANKIDUN | `1e68821`, `tests\staging.ps1` | ทุกชุดใน §7 รันบนเครื่อง dev ได้เลขเท่า production ตอนนั้น | ไม่มี |
-| ลดหน้าเว็บและค่าบนเว็บ | 15 หน้าเหลือ 11 (ตัดหน้า system, กิจกรรม director, คลัง MCP, บัญชี Claude), 49 ช่องเหลือ 14, ป้าย 148 เหลือ 8, ค่า `internal` 32 ตัวยังทำงานเหมือนเดิมแต่ไม่มีช่อง, hook ทั้ง 3 เปิดเสมอ | เว็บไม่ควรกลายเป็นทุกอย่างจนคนสับสน · **ANKIDUN ริเริ่มและตัดสินใจ** รายการละเอียดมาจากข้อเสนอของ coordinator AI ที่เขาอนุมัติ · ผู้สร้างยังไม่ได้ตรวจ | `ce31915` ถึง `81b8631`, `fb7c0d8`, [ADR-002](ADR-002-settings-schema-and-workspaces.md) หัวข้อสุดท้าย | `renderer.test.ts` ตรึงรายการหน้าและช่อง · ดูบน staging ครบ 11 หน้า ธีมสว่าง มืด และ 375px | อ่าน ADR-002 (A5) · ดูกับข้อมูลจริงและค่าที่ production เคยตั้งไว้ (D2, H2, I1-I2) |
+| ลดหน้าเว็บและค่าบนเว็บ | 15 หน้าเหลือ 11 (ตัดหน้า system, กิจกรรม director, คลัง MCP, บัญชี Claude), 49 ช่องเหลือ 14, ป้าย 148 เหลือ 8, ค่า `internal` 32 ตัวยังทำงานเหมือนเดิมแต่ไม่มีช่อง, hook ทั้ง 3 เปิดเสมอ | เว็บไม่ควรกลายเป็นทุกอย่างจนคนสับสน · **ANKIDUN ริเริ่มและตัดสินใจ** รายการละเอียดมาจากข้อเสนอของ coordinator AI ที่เขาอนุมัติ · ผู้สร้างยังไม่ได้ตรวจ | `ce31915` ถึง `81b8631`, `fb7c0d8`, [ADR-002](ADR-002-settings-schema-and-workspaces.md) หัวข้อสุดท้าย | `settings-fields.test.ts` ตรึงรายการช่อง และ `web-rules.test.ts` ตรึงรายการหน้า · ดูบน staging ครบ 11 หน้า ธีมสว่าง มืด และ 375px | อ่าน ADR-002 (A5) · ดูกับข้อมูลจริงและค่าที่ production เคยตั้งไว้ (D2, H2, I1-I2) |
 | โหมด safe ไม่หยิบ token จริง | ถ้าไม่ระบุโฟลเดอร์ state โหมด safe ใช้ `.local\safe-state` แทนโฟลเดอร์จริง · `env-check` รันในโหมด safe ได้ | เครื่อง dev มี token จริงแล้ว และโหมด safe กันเฉพาะการเขียน · คำสั่งจาก ANKIDUN วิธีแก้เป็นของ session ผู้ทำ | `46d5185`, `6f9ce88`, `lib/store.ts` `stateDirFor`, `$StateDir` | `cli-safe.test.ts` ตรวจ path เท่านั้น ไม่รันคำสั่งของสคริปต์ | ไม่มี · อย่าวาง token ใน `tests\staging-state` (GAPS) |
 | รายงาน audit v0.5.0 ขั้น 0-5 | รายงาน 30 ข้อ (high 0) แก้ 19 ข้อ gap 11 ข้อ | แผน ROADMAP 1.6 | `93f477f`, [REPORT](review/v0.5.0-audit/REPORT.md) | ตัวรายงานเสร็จ · การแก้ดูกลุ่ม 2 | ขั้น 6-7 และ `/code-review ultra` เป็นของ owner |
 
@@ -365,7 +365,7 @@ ANKIDUN กำลังส่งงานคืนให้ผู้สร้า
 | `lib/devlog.ts` | ~360 | **devlog** (ROADMAP 1.1): JSON lines `logs/app-YYYY-MM-DD.jsonl`, ระดับ debug/info/warn/error, `redact()`/`scrub()`, เพดานต่อวัน, retention, หน้าต่าง debug ที่ปิดเอง, `previousRun()`, process hooks, จับ `console.error/warn` · เทสต์ `tests/settings/devlog.test.ts` |
 | `hooks/guard.ts` | 371 | allowlist ทุกเครื่องมือของบอต (ไม่พึ่งไฟล์อื่น) |
 | `hooks/audit.ts`, `notify.ts` | 22, 39 | log, DM online/offline |
-| `public/js/` | ~2,020 | **S2** ES modules ไม่ต้อง build (`app.js` = entry 6 บรรทัด): `core/` (html, api, state, ui, icons), `forms/` (schema, render, store, save, placement = การ์ดที่สร้างจาก `GET /api/schema`), `pages/*.js` (การ์ดที่เขียนมือ) |
+| `web/src/app/` | Angular ต้อง build (deploy ทำให้) | `core/` (api, i18n, settings = ฟอร์มที่สร้างจาก `GET /api/schema`, state, ui), `features/` (หน้าละโฟลเดอร์), `shell/` · กฎอยู่ใน `settings-app/web/CLAUDE.md` |
 | `discord-bot.ps1` | ~1,300 | ทุกคำสั่งจัดการ (ดู `ValidateSet`) รวม `funnel-*`, `env-check` · env ของ child มาจาก allowlist `lib/child-env.json` (R-2) |
 | `scripts/ci/`, `.github/workflows/ci.yml`, `.githooks/pre-push`, `toolchain.json` | — | DevOps (`f92a7bf`) ดู [DEVOPS.md](DEVOPS.md) |
 
@@ -527,9 +527,9 @@ ANKIDUN กำลังส่งงานคืนให้ผู้สร้า
 
 เพิ่ม 1 entry ใน `lib/settings/schema/<กลุ่ม>.ts` = zod type + `.default()` + `.meta(m({...}))` **เป็นตัวสุดท้ายเสมอ** (ไม่อย่างนั้น `leaves.ts` throw ตอนโหลด) → `bun test ./tests/settings/` (schema-lint บังคับชื่อไทย, risk, restart, store, ป้ายของทุก enum, ข้อความยืนยันของค่า high) → ค่าใหม่ในไฟล์ไม่ต้องมี migration (ค่าที่ไม่อยู่ในไฟล์ = default) · ถ้าเปลี่ยนโครงสร้างไฟล์ เพิ่มขั้นใน `migrations.ts` + เพิ่ม `SCHEMA_VERSION` + fixture
 - `legacy: true` = ps1 อ่าน key นี้ ห้ามลบออกจากไฟล์ · `emptyUnset` = `''` แปลว่าลบ key · `tightenOnly` = max คือค่าเดิม · `locked` = แสดงอย่างเดียว · `internal` = ไม่มีช่องบนเว็บ แต่ทำงานเหมือนค่าอื่นทุกอย่าง
-- **ช่องบนเว็บเป็นการตัดสินใจที่ตั้งใจ (ANKIDUN 2026-11-05, ADR-002 "เกณฑ์ของช่องใหม่"):** owner ต้องตัดสินใจเองในการใช้งานปกติหรือไม่ · ไม่ = ใส่ `internal: true` · ใช่ = เพิ่มชื่อใน `FIELDS` ของ `tests/settings/renderer.test.ts` และให้หน้าที่รับแสดงช่อง (`PAGE_OF_GROUP` + `renderGroup`) ไม่อย่างนั้นเทสต์ fail
+- **ช่องบนเว็บเป็นการตัดสินใจที่ตั้งใจ (ANKIDUN 2026-11-05, ADR-002 "เกณฑ์ของช่องใหม่"):** owner ต้องตัดสินใจเองในการใช้งานปกติหรือไม่ · ไม่ = ใส่ `internal: true` · ใช่ = เพิ่มชื่อใน `FIELDS` ของ `tests/settings/settings-fields.test.ts` และให้หน้าที่รับแสดงช่อง (`PAGE_OF_GROUP` + `renderGroup`) ไม่อย่างนั้นเทสต์ fail
 - ผลข้างเคียงของการบันทึก (tunnel, policy ของ guard, ป้ายรีสตาร์ต) อยู่ใน `afterChange()` ของ server.ts เพราะ service ห้าม import tunnel (วน)
-- หน้าเว็บสร้างการ์ดเองจาก schema (S2) การ์ดที่มี logic เฉพาะ (users, channels, pairing, tunnel, funnel, permissions, sessions) ยังเขียนมืออยู่ใน `public/js/pages/`
+- หน้าเว็บสร้างการ์ดเองจาก schema (S2) การ์ดที่มี logic เฉพาะ (users, channels, pairing, tunnel, funnel, permissions, sessions) เขียนมืออยู่ใน `web/src/app/features/`
 
 ### Workspace (W1/W2 = ROADMAP 1.3/1.4)
 
@@ -590,7 +590,7 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 - **deploy production ครั้งเดียวตอนจบงาน** จากสถานะที่เทสต์แล้ว · ระหว่างทำงานใช้ staging เท่านั้น
 - `discord-bot.ps1 settings-stop` หยุดเฉพาะแอปของโฟลเดอร์นั้นแล้ว (R-19 แก้ใน 1.1) ไม่ทำให้ staging ดับอีก · แต่ยังห้ามหยุดหรือรีสตาร์ต production ระหว่างทำงาน (กฎข้อ 5)
 - **`tests\release-test.ps1`** (1.1, 31/31, ~3 นาที): release copy, rollback เมื่อ build ล้มหรือค้าง, `settings-stop` แบบระบุตัว, supervisor · รันบน checkout ชั่วคราวใน `%TEMP%` (safe mode, พอร์ต 7989/7990, โฟลเดอร์ release ชั่วคราว) ต้องมี staging ขึ้นอยู่ (ตรวจว่า staging ไม่ดับ) · ไม่แตะ production หรือ `%USERPROFILE%\DiscordBotReleases`
-- **build check:** `bun build settings-app/server.ts --target bun --outdir <scratchpad>` และ `bun build settings-app/public/app.js --outdir <scratchpad>` (อยู่ใน `checks.ps1` แล้ว)
+- **build check:** `bun build settings-app/server.ts --target bun --outdir <scratchpad>` และ `node node_modules/@angular/cli/bin/ng.js build` ใน `settings-app/web` (อยู่ใน `checks.ps1` แล้ว)
 - **parse check ps1:** `[void][scriptblock]::Create((Get-Content discord-bot.ps1 -Raw))`
 - **ห้ามรัน `local-api-test.ps1 -Production`** ตอนที่ owner ใช้แอปอยู่ เพราะการเขียนค่าเดิมซ้ำอาจทับการแก้ที่เกิดพร้อมกัน
 - **`public-test.ps1`** ไม่ส่ง DM (ใช้ชื่อที่ไม่ใช่ owner) แต่ยังเขียนไว้สำหรับ URL ของ tunnel ต้องปรับก่อนใช้กับ Funnel
@@ -615,7 +615,7 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
   - **ไม่อ่าน `.ps1`:** `discord-bot.ps1` และ `tests\*.ps1` ต้องใช้ Graphify หรือ Grep
   - ใช้แค่ `init` ห้ามรัน installer ของมัน เพราะเขียน `CLAUDE.md` และ config ของ agent (§2)
   - ตรวจ 2026-11-05: ออกเมื่อ 2026-10-03, repo `colbymchenry/codegraph`, OSV ไม่พบรายการ · ไม่ใช่ของทางการ เครื่องอื่นต้องผ่านกฎ §2 ข้อ 7 ก่อนติดตั้ง
-- **Grep ก่อน Read:** เช่น `case 'PUT ` ใน server.ts, `^  async '` ใน app.js (ACTIONS), `function ` ใน ps1
+- **Grep ก่อน Read:** เช่น `case 'PUT ` ใน server.ts, `function ` ใน ps1
 - **subagent สำหรับงานอ่านกว้าง**
   - สั่งให้ "เขียนผลลงไฟล์ `docs/research/<ชื่อ>.md`" แทนการส่งกลับมาใน context อย่างเดียว
   - ถ้า context เต็ม ผลยังอยู่

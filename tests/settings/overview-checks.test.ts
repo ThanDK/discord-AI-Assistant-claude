@@ -1,54 +1,49 @@
-// The overview's checks (pages/overview-checks.js). An internal setting has no field, so this is
-// the only place that says it differs from its default or is invalid; the Claude account has no
-// page either, so a problem with it shows here, and only a known-good answer stays quiet.
+// The overview's checks (core/i18n/checks.ts). An internal setting has no field, so this is the only place
+// that says it differs from its default or is invalid; the Claude account has no page either, so a problem
+// with it shows here, and only a known-good answer stays quiet. Runs on the real schema.
 import './setup'
 import { describe, expect, test } from 'bun:test'
 import { accountFrom } from '../../settings-app/lib/account'
 import { schemaInfo } from '../../settings-app/lib/settings/service'
 import { defaults } from '../../settings-app/lib/settings/leaves'
-import { frag } from '../../settings-app/public/js/core/html.js'
-import { createStore } from '../../settings-app/public/js/forms/store.js'
-import { accountWarning, settingsChecks } from '../../settings-app/public/js/pages/overview-checks.js'
+import { SettingsDraft } from '../../settings-app/web/src/app/core/settings/draft'
+import { accountWarning, settingsChecks, type Check } from '../../settings-app/web/src/app/core/i18n/checks'
 
 type Values = ReturnType<typeof defaults>
 function checks(change: (v: Values) => void = () => {}, invalid: { path: string; message: string }[] = []) {
-  const s = createStore()
-  s.setSchema(JSON.parse(JSON.stringify(schemaInfo())))
+  const d = new SettingsDraft()
+  d.setSchema(JSON.parse(JSON.stringify(schemaInfo())))
   const values = defaults()
   change(values)
-  s.setValues({ values, explicit: [], invalid, readOnly: false, version: 'v' })
-  return settingsChecks(s).map(([kind, text, action]: [string, string, unknown]) => ({ kind, text, action: frag(action) }))
+  d.setValues({ values, explicit: [], invalid, readOnly: false, version: 'v' })
+  return settingsChecks(d)
 }
+const said = (c: Check | null | undefined) => `${c?.text} ${c?.more ?? ''}`
 
 describe('the Claude account', () => {
   const answer = (raw: unknown) => accountWarning(accountFrom(raw))
-  const text = (w: any) => frag(w[1])
   const OK = { installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'max', apiProvider: 'firstParty' }
 
   test('logged in on the subscription: nothing to say', () => expect(answer(OK)).toBeNull())
 
   test('each problem has its own notice', () => {
-    expect(answer({ installed: false })![0]).toBe('warn')
-    expect(text(answer({ installed: false }))).toContain('ไม่พบคำสั่ง claude')
-    expect(text(answer({ installed: true, readable: false }))).toContain('claude auth status')
-    expect(text(answer({ ...OK, loggedIn: false }))).toContain('ยังไม่ได้ login')
+    expect(answer({ installed: false })!.kind).toBe('warn')
+    expect(said(answer({ installed: false }))).toContain('ไม่พบ Claude Code')
+    expect(said(answer({ installed: true, readable: false }))).toContain('claude auth status')
+    expect(said(answer({ ...OK, loggedIn: false }))).toContain('ยังไม่ได้ login')
     const key = answer({ ...OK, authMethod: 'api_key' })!
-    expect(key[0]).toBe('danger')
-    expect(text(key)).toContain('api_key')
-    expect(text(key)).toContain('ไม่ใช่ subscription')
+    expect(key.kind).toBe('danger')
+    expect(said(key)).toContain('api_key')
+    expect(said(key)).toContain('ไม่ใช่ subscription')
   })
 
   test('a check that could not be made is said, never read as fine', () => {
     const w = accountWarning(null, 'อ่านสถานะบัญชี Claude ไม่ได้')!
-    expect(w[0]).toBe('warn')
-    expect(text(w)).toContain('ตรวจบัญชี Claude ของบอตไม่ได้')
-    expect(text(w)).toContain('อ่านสถานะบัญชี Claude ไม่ได้')
-    expect(accountWarning(undefined)).not.toBeNull()
-    expect(accountWarning({})).not.toBeNull()
-  })
-
-  test('the method comes from the machine, so it is escaped', () => {
-    expect(text(accountWarning({ installed: true, readable: true, loggedIn: true, subscription: false, authMethod: '<b>x</b>' }))).not.toContain('<b>')
+    expect(w.kind).toBe('warn')
+    expect(said(w)).toContain('ตรวจบัญชี Claude ของบอตไม่ได้')
+    expect(said(w)).toContain('อ่านสถานะบัญชี Claude ไม่ได้')
+    expect(accountWarning(undefined as never)).not.toBeNull()
+    expect(accountWarning({} as never)).not.toBeNull()
   })
 })
 
@@ -59,20 +54,20 @@ describe('internal settings that differ from their default', () => {
     const [c, ...rest] = checks(v => { v.security.sessionTtlDays = 3; v.listen.defaultMinutes = 30 })
     expect(rest).toEqual([])
     expect(c.kind).toBe('info')
-    expect(c.text).toContain('2 ค่า')
-    expect(c.text).toContain('อายุ session สูงสุด (security.sessionTtlDays)')
-    expect(c.text).toContain('เวลาเปิดห้องเริ่มต้น (listen.defaultMinutes)')
-    expect(c.text).toContain('ยังมีผล')
-    expect(c.text).toContain('bot.config.json')
-    expect(c.text).not.toContain('access.json')
+    expect(said(c)).toContain('2 ค่า')
+    expect(said(c)).toContain('อายุ session สูงสุด (security.sessionTtlDays)')
+    expect(said(c)).toContain('เวลาเปิดห้องเริ่มต้น (listen.defaultMinutes)')
+    expect(said(c)).toContain('ยังมีผล')
+    expect(said(c)).toContain('bot.config.json')
+    expect(said(c)).not.toContain('access.json')
   })
 
   test('the name is the key in the file, and a setting of the plugin\'s file says that file', () => {
-    expect(checks(v => { v.bot.sessionName = 'other' })[0].text).toContain('(sessionName)')
+    expect(said(checks(v => { v.bot.sessionName = 'other' })[0])).toContain('(sessionName)')
     const [c] = checks(v => { v.delivery.textChunkLimit = 1500 })
-    expect(c.text).toContain('ความยาวต่อข้อความ (textChunkLimit)')
-    expect(c.text).toContain('access.json ของ plugin')
-    expect(c.text).not.toContain('bot.config.json')
+    expect(said(c)).toContain('ความยาวต่อข้อความ (textChunkLimit)')
+    expect(said(c)).toContain('access.json ของ plugin')
+    expect(said(c)).not.toContain('bot.config.json')
   })
 
   test('a locked setting is not counted', () => {
@@ -87,8 +82,8 @@ describe('internal settings that differ from their default', () => {
     expect(checks(v => { v.remote.oauthBaseUrl = 'https://pc.tail1.ts.net' })).toEqual([])
     const [c, ...rest] = checks(v => { v.remote.oauthBaseUrl = 'https://pc.tail1.ts.net'; v.bot.sessionName = 'other' })
     expect(rest).toEqual([])
-    expect(c.text).toContain('1 ค่า')
-    expect(c.text).not.toContain('oauthBaseUrl')
+    expect(said(c)).toContain('1 ค่า')
+    expect(said(c)).not.toContain('oauthBaseUrl')
   })
 })
 
@@ -97,31 +92,31 @@ describe('values in the file that fail validation', () => {
     const [c, ...rest] = checks(() => {}, [{ path: '', message: 'อ่านค่าตั้งไม่ได้ ใช้ค่าเริ่มต้นทั้งหมด' }])
     expect(rest).toEqual([])
     expect(c.kind).toBe('danger')
-    expect(c.text).toContain('อ่านค่าตั้งไม่ได้ ใช้ค่าเริ่มต้นทั้งหมด')
+    expect(said(c)).toContain('อ่านค่าตั้งไม่ได้ ใช้ค่าเริ่มต้นทั้งหมด')
   })
 
   test('an internal one: named with the file to edit, no link to a page that has no field', () => {
     const [c, ...rest] = checks(() => {}, [{ path: 'listen.defaultMinutes', message: 'ผิด' }])
     expect(rest).toEqual([])
     expect(c.kind).toBe('warn')
-    expect(c.text).toContain('เวลาเปิดห้องเริ่มต้น (listen.defaultMinutes)')
-    expect(c.text).toContain('bot.config.json')
-    expect(c.action).toBe('')
+    expect(said(c)).toContain('เวลาเปิดห้องเริ่มต้น (listen.defaultMinutes)')
+    expect(said(c)).toContain('bot.config.json')
+    expect(c.action).toBeUndefined()
   })
 
   test('a wrong Funnel address in the file still warns, like any other internal value', () => {
     const [c, ...rest] = checks(() => {}, [{ path: 'remote.oauthBaseUrl', message: 'ผิด' }])
     expect(rest).toEqual([])
     expect(c.kind).toBe('warn')
-    expect(c.text).toContain('(oauthBaseUrl)')
-    expect(c.text).toContain('bot.config.json')
+    expect(said(c)).toContain('(oauthBaseUrl)')
+    expect(said(c)).toContain('bot.config.json')
   })
 
   test('one with a field: a link to the page that shows it', () => {
     const [c] = checks(() => {}, [{ path: 'bot.model', message: 'ผิด' }])
     expect(c.kind).toBe('warn')
-    expect(c.text).toContain('โมเดล')
-    expect(c.action).toContain('href="#/bot"')
+    expect(said(c)).toContain('โมเดล')
+    expect(c.action).toMatchObject({ type: 'route', to: 'bot' })
   })
 
   test('a repaired tighten-only value is reported as invalid, not also as changed', () => {

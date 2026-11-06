@@ -1,20 +1,18 @@
 import { CONFIG, seed } from './setup'
-// The settings store keeps, with each unsaved edit, the value the page showed when the edit
-// began (v0.5-delta FRONTEND-1). A refresh of the store (the 15 s poll after another owner
-// saves, or the PATCH answer of a save of other fields) must not move that `from`, or the
-// next save quietly overwrites the other owner's change instead of answering 409.
+// The page's draft keeps, with each unsaved edit, the value the page showed when the edit began
+// (v0.5-delta FRONTEND-1). A refresh (the poll after another owner saves, or the PATCH answer of a save of
+// other fields) must not move that `from`, or the next save quietly overwrites the other owner's change
+// instead of answering 409. Runs the real server service against the real draft.
 // Also SETTINGS-3, page side: a value the file holds that failed validation can be reset.
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { schemaInfo, applyChanges, readSettings } from '../../settings-app/lib/settings/service'
 import { defaults } from '../../settings-app/lib/settings/leaves'
-import { frag } from '../../settings-app/public/js/core/html.js'
-import { createStore } from '../../settings-app/public/js/forms/store.js'
-import { renderField } from '../../settings-app/public/js/forms/render.js'
+import { SettingsDraft } from '../../settings-app/web/src/app/core/settings/draft'
 
 const OWNER = '300861432600330240'
 const info = () => JSON.parse(JSON.stringify(schemaInfo())) // what the page receives
-const page = () => { const s = createStore(); s.setSchema(info()); s.setValues(readSettings()); return s }
+const page = () => { const d = new SettingsDraft(); d.setSchema(info()); d.setValues(readSettings()); return d }
 const save = (changes: unknown[]) => applyChanges(changes as any, { checkFrom: true, gate: true, local: true })
 const status = (fn: () => unknown) => { try { fn(); return null } catch (e) { return (e as any).status ?? 'threw' } }
 const onDisk = () => JSON.parse(readFileSync(CONFIG, 'utf8'))
@@ -55,7 +53,7 @@ describe('an unsaved edit keeps the value it was made against (FRONTEND-1)', () 
     a.set(POLL, 10)
     a.set('notify.offline', false)
     save([{ path: POLL, from: shown, to: 20 }]) // B
-    // A saves only notify.offline (a quick fix or a subset): the PATCH answer refreshes the store.
+    // A saves only notify.offline (a quick fix or a subset): the PATCH answer refreshes the draft.
     const [only] = a.changes(['notify.offline'])
     save([only])
     a.discard('notify.offline')
@@ -82,38 +80,32 @@ describe('an unsaved edit keeps the value it was made against (FRONTEND-1)', () 
     expect(status(() => save(a.changes()))).toBe(409)
     save([{ path: POLL, from: 9, to: null }]) // B resets it as well
     a.setValues(readSettings())
-    expect(a.dirtyCount()).toBe(0)
+    expect(a.dirtyPaths()).toEqual([])
   })
 
   test('the field says when the saved value changed under the edit', () => {
     const a = page()
     a.set(POLL, 10)
     expect(a.savedMeanwhile(POLL)).toBe(false)
-    expect(frag(renderField(a, a.leaf(POLL)!))).not.toContain('data-stale')
     save([{ path: POLL, from: shown, to: 20 }])
     a.setValues(readSettings())
     expect(a.savedMeanwhile(POLL)).toBe(true)
-    expect(frag(renderField(a, a.leaf(POLL)!))).toContain('data-stale')
     a.resolveConflicts([{ path: POLL, current: 20 }], new Set([POLL]))
     expect(a.savedMeanwhile(POLL)).toBe(false)
   })
 })
 
 describe('a stored value that failed validation can be reset (SETTINGS-3, page side)', () => {
-  const resetButton = (out: string) => out.match(/<button[^>]*data-action="field-reset"[^>]*>/)?.[0] ?? ''
-  test('the reset button shows even though the value shown is the default', () => {
+  test('the reset shows even though the value shown is the default', () => {
     seed({ config: { owners: [OWNER], model: 'gpt-5' }, access: { dmPolicy: 'allowlist', allowFrom: [], groups: {}, pending: {} } })
-    const s = page()
-    expect(s.invalidOf('bot.model')).toBeTruthy()
-    expect(s.value('bot.model')).toBe(defaults().bot.model)
-    const btn = resetButton(frag(renderField(s, s.leaf('bot.model')!)))
-    expect(btn).not.toBe('')
-    expect(btn).not.toMatch(/\shidden/)
-    s.reset('bot.model')
-    expect(s.changes()).toEqual([{ path: 'bot.model', from: defaults().bot.model, to: null }])
+    const d = page()
+    expect(d.invalidOf('bot.model')).toBeTruthy()
+    expect(d.value('bot.model')).toBe(defaults().bot.model)
+    expect(d.canReset('bot.model')).toBe(true)
+    d.reset('bot.model')
+    expect(d.changes()).toEqual([{ path: 'bot.model', from: defaults().bot.model, to: null }])
   })
   test('a valid value at its default still hides it', () => {
-    const s = page()
-    expect(resetButton(frag(renderField(s, s.leaf('bot.model')!)))).toMatch(/\shidden/)
+    expect(page().canReset('bot.model')).toBe(false)
   })
 })

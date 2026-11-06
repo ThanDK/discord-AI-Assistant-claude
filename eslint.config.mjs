@@ -14,6 +14,5 @@ export default defineConfig(
       '@typescript-eslint/no-explicit-any': 'off',
     },
   },
-  { files: ['settings-app/public/**/*.js'], languageOptions: { globals: globals.browser } },
   { files: ['**/*.mjs', 'scripts/**/*.{js,mjs}'], languageOptions: { globals: globals.node } },
 );

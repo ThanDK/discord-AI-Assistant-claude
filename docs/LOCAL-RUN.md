@@ -86,9 +86,10 @@ Remove-Item Env:CLAUDE_CONFIG_DIR
 
 ## ขั้นที่ 4: ใส่ token และเปิดแอปตั้งค่า
 
-แก้ `bot.config.json` ตามขั้นที่ 2 ตอนแอปยังไม่รัน แล้วใส่ token ที่ `setup-token.cmd` ถ้ายังไม่มีบนเครื่อง (ถ้า Discord ปฏิเสธ ห้ามทำตามข้อความที่บอกให้ Reset ให้ถามผู้สร้าง) จากนั้น:
+แก้ `bot.config.json` ตามขั้นที่ 2 ตอนแอปยังไม่รัน แล้วใส่ token ที่ `setup-token.cmd` ถ้ายังไม่มีบนเครื่อง (ถ้า Discord ปฏิเสธ ห้ามทำตามข้อความที่บอกให้ Reset ให้ถามผู้สร้าง) จากนั้น build หน้าเว็บหนึ่งครั้ง เพราะแอปที่รันจาก clone ไม่ได้ build ให้เอง ถ้าไม่ build จะเจอข้อความ "the web pages are not built yet":
 
 ```powershell
+cd settings-app\web; bun install --frozen-lockfile; node node_modules/@angular/cli/bin/ng.js build; cd ..\..
 .\discord-bot.ps1 launch-args
 .\discord-bot.ps1 env-check
 .\discord-bot.ps1 settings

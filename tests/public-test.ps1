@@ -65,7 +65,8 @@ Check 'forged session cookie' 401 $r
 # Cloudflare's edge may reject the encoded traversal itself (400) before it reaches the app (404).
 $r = Req GET '/..%2f..%2fbot.config.json';   Check 'path traversal' { param($x) $x.Status -in 400, 404 -and $x.Body -notmatch 'clientId' } $r
 $r = Req GET '/.local/settings.key';         Check 'secret files not served' 404 $r
-$r = Req GET '/app.js';                      Check 'static JS served with right type' { param($x) $x.Status -eq 200 -and $x.Headers['Content-Type'] -match 'javascript' } $r
+$js = [regex]::Match((Req GET '/app/').Body, 'main-[A-Za-z0-9_-]+\.js').Value
+$r = Req GET "/app/$js";                     Check 'static JS served with right type' { param($x) $x.Status -eq 200 -and $x.Headers['Content-Type'] -match 'javascript' } $r
 
 $results | Format-Table -AutoSize | Out-String -Width 200
 "pass: $(@($results | Where-Object Result -eq 'PASS').Count) / $($results.Count)"

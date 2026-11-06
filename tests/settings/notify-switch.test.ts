@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { noticeAllowed } from '../../settings-app/lib/notices'
+import { ACCESS } from '../../settings-app/web/src/app/core/i18n/text'
 
 const APP = resolve(import.meta.dir, '..', '..', 'settings-app')
 const read = (file: string) => readFileSync(join(APP, file), 'utf8')
@@ -30,7 +31,7 @@ describe('the one rule', () => {
 
 describe('every path that sends asks it', () => {
   const walk = (dir: string): string[] => readdirSync(dir).flatMap(n => {
-    if (n === 'node_modules' || n === 'public') return []
+    if (n === 'node_modules' || n === 'web') return []
     const p = join(dir, n)
     return statSync(p).isDirectory() ? walk(p) : p.endsWith('.ts') ? [p] : []
   })
@@ -95,12 +96,11 @@ describe('hooks/notify.ts, really run', () => {
 })
 
 describe('what the page says', () => {
-  const group = /renderGroup\(store, 'notify', \{\s*description: '([^']+)'/.exec(read('public/js/pages/access.js'))?.[1] ?? ''
   const offline = /title: 'แจ้งเมื่อบอตออฟไลน์', description: '([^']+)'/.exec(read('lib/settings/schema/notify.ts'))?.[1] ?? ''
 
   test('the switches: off means never sent, and they apply to every owner', () => {
-    expect(group).toContain('owner ทุกคน')
-    expect(group).toContain('ปิดแล้วจะไม่ส่ง')
+    expect(ACCESS.notifyLead).toContain('owner ทุกคน')
+    expect(ACCESS.notifyLead).toContain('ปิดแล้วจะไม่ส่ง')
   })
 
   test('"offline" off: a bot that goes down sends no DM, and it does not promise one when on', () => {
@@ -110,7 +110,7 @@ describe('what the page says', () => {
   })
 
   test('a new address does not claim to carry a login link: notices hold no token', () => {
-    const src = read('public/js/pages/access.js')
+    const src = read('web/src/app/core/i18n/text.ts')
     expect(src).not.toContain('พร้อมลิงก์เข้าสู่ระบบ')
     expect(src).toContain('ไม่มีลิงก์เข้าสู่ระบบ')
   })

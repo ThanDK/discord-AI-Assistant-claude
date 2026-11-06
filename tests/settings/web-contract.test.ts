@@ -114,8 +114,13 @@ describe('every old address leads to the new pages', () => {
     expect(r.headers.get('location')).toBe('/app/link?t=abc')
     expect(r.headers.getSetCookie()).toEqual([])
   })
-  test('the old pages answer only at /old', async () => {
-    expect(await (await fetch(`${app.base}/old`)).text()).toContain('/app.js')
+  test('the old pages are gone', async () => {
+    for (const path of ['/old', '/app.js', '/app.css', '/favicon.svg', '/js/main.js']) expect([path, (await fetch(app.base + path)).status]).toEqual([path, 404])
+  })
+  test('the icon of the tab moved with the pages', async () => {
+    const r = await fetch(`${app.base}/app/favicon.svg`)
+    expect(r.status).toBe(200)
+    expect(r.headers.get('content-type')).toContain('image/svg+xml')
   })
 })
 

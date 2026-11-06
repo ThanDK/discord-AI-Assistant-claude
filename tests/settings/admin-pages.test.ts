@@ -10,12 +10,9 @@ import { accountFrom } from '../../settings-app/lib/account'
 import { applyChanges, schemaInfo } from '../../settings-app/lib/settings/service'
 import { defaults } from '../../settings-app/lib/settings/leaves'
 import { Director } from '../../settings-app/lib/settings/schema'
-import { frag } from '../../settings-app/public/js/core/html.js'
-import { widgetOf } from '../../settings-app/public/js/forms/schema.js'
-import { createStore } from '../../settings-app/public/js/forms/store.js'
-import { renderField } from '../../settings-app/public/js/forms/render.js'
-import { pageOfGroup } from '../../settings-app/public/js/forms/placement.js'
-import { NAV } from '../../settings-app/public/js/core/state.js'
+import { NAV } from '../../settings-app/web/src/app/core/i18n/text'
+import { SettingsDraft } from '../../settings-app/web/src/app/core/settings/draft'
+import { PAGE_OF_GROUP, recordRows, widgetOf } from '../../settings-app/web/src/app/core/settings/schema'
 
 const OWNER = '100000000000000001'
 const SECRET = 'TOP-SECRET-VALUE-123'
@@ -62,23 +59,16 @@ describe('Workers (setting director.workers, ADR-003 §7)', () => {
     expect(applyChanges([{ path: 'director.workers', from: {}, to: a }], opts).map(x => x.path)).toEqual(['director.workers'])
     expect(() => applyChanges([{ path: 'director.workers', from: a, to: { A: { label: 'x' } } }], opts)).toThrow(/a-z/)
   })
-  test('the records widget: one row per worker, an add row, and its own page', () => {
-    const info = JSON.parse(JSON.stringify(schemaInfo()))
-    const s = createStore()
-    s.setSchema(info)
-    s.setValues({ values: { ...defaults(), director: { ...defaults().director, workers: { a: { label: 'Dev <A>', github: 'dev-a' } } } }, explicit: [], invalid: [], readOnly: false, version: 'v' })
-    const leaf = s.leaf('director.workers')!
+  test('the records widget: one row per worker, and its own page', () => {
+    const d = new SettingsDraft()
+    d.setSchema(JSON.parse(JSON.stringify(schemaInfo())))
+    d.setValues({ values: { ...defaults(), director: { ...defaults().director, workers: { a: { label: 'Dev <A>', github: 'dev-a' } } } }, explicit: [], invalid: [], readOnly: false, version: 'v' })
+    const leaf = d.leaf('director.workers')!
     expect(leaf.group).toBe('workers')
     expect(widgetOf(leaf)).toBe('records')
-    const out = frag(renderField(s, leaf))
-    expect(out).toContain('data-action="records-remove"')
-    expect(out).toContain('data-key="a"')
-    expect(out).toContain('Dev &lt;A&gt;')
-    expect(out).toContain('data-record-key')
-    expect(out).toContain('data-record-prop="label"')
-    expect(out).toContain('data-record-prop="github"')
-    expect(pageOfGroup('workers')).toBe('workers')
-    expect(pageOfGroup('director')).toBe('director')
-    for (const id of ['director', 'workers']) expect(NAV.some((n: any) => n.id === id)).toBe(true)
+    expect(recordRows(d.value('director.workers'))).toEqual([['a', { label: 'Dev <A>', github: 'dev-a' }]])
+    expect(PAGE_OF_GROUP['workers']).toBe('workers')
+    expect(PAGE_OF_GROUP['director']).toBe('director')
+    for (const id of ['director', 'workers']) expect(NAV.some(n => n.id === id)).toBe(true)
   })
 })

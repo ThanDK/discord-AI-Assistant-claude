@@ -11,8 +11,6 @@ import {
   previousRun, pruneDevlog, pruneDevlogPerSettings, readDevlog, redact, releaseConsole, resetDevlog, restPath, scrub,
 } from '../../settings-app/lib/devlog'
 import { applyChanges, settings } from '../../settings-app/lib/settings/service'
-import { frag } from '../../settings-app/public/js/core/html.js'
-import { details, devlogView } from '../../settings-app/public/js/pages/devlog-view.js'
 
 const LOGS = join(ROOT, 'logs')
 const NOW = Date.parse('2026-11-04T10:00:00Z')
@@ -260,23 +258,6 @@ describe('reader behind the devlog tab', () => {
     expect(readDevlog({ level: 'warn' }).map(r => r.event)).toEqual(['d.error', 'c.warn'])
     expect(readDevlog({ q: 'API/SETTINGS' }).map(r => r.event)).toEqual(['d.error', 'b.info'])
     expect(readDevlog({ limit: 1 }).map(r => r.event)).toEqual(['d.error'])
-  })
-})
-
-describe('the devlog tab', () => {
-  const evil = '<img src=x onerror=alert(1)>'
-  const page = (rows: object[], debug = { on: false, hours: 4 }) => frag(devlogView({ debug, file: { file: 'app-2026-11-04.jsonl', bytes: 1024, maxBytes: 20 * 1024 * 1024 }, rows }))
-
-  test('every value is escaped, in every column', () => {
-    const out = page([{ time: new Date(NOW).toISOString(), level: 'warn', event: evil, result: evil, actor: evil, door: evil, ms: 3, route: evil, nested: { x: evil } }])
-    expect(out).not.toContain('<img')
-    expect(out).toContain('&lt;img src=x onerror=alert(1)&gt;')
-  })
-
-  test('the debug state is shown, and the extra fields as key=value', () => {
-    expect(page([], { on: true, until: NOW + 3_600_000, hours: 4 } as any)).toContain('โหมด debug เปิดอยู่')
-    expect(page([])).toContain('โหมด debug ปิดอยู่')
-    expect(details({ time: 't', level: 'info', event: 'e', route: '/api/x', paths: ['a.b'] })).toBe('route=/api/x · paths=["a.b"]')
   })
 })
 

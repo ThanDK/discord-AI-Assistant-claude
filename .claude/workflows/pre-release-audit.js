@@ -44,7 +44,7 @@ const LENSES = [
   {
     key: 'contracts',
     title: 'Cross-file contracts and settings',
-    files: 'settings-app/lib/settings/* (schema, meta, migrations, service), settings-app/server.ts API <-> settings-app/public/js/**, settings-app/lib/store.ts <-> the plugin access.json, hooks <-> /internal/* routes, settings-app/lib/devlog.ts',
+    files: 'settings-app/lib/settings/* (schema, meta, migrations, service), settings-app/server.ts API <-> settings-app/lib/contract <-> settings-app/web/src/app/**, settings-app/lib/store.ts <-> the plugin access.json, hooks <-> /internal/* routes, settings-app/lib/devlog.ts',
     look: 'field names or JSON shapes that differ between producer and consumer, migrations that lose or misread a value, writes that are not atomic while the plugin reads, the UI showing a state that is not what was saved (409 / 428 paths, reload), devlog redaction gaps, unhandled rejections, missing timeouts.',
   },
   {

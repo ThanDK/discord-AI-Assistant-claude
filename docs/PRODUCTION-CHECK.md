@@ -64,7 +64,7 @@ Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุม�
 | `settings-app/lib/discord.ts` `sendDM`, `dmBody` | **ลิงก์ login ต้องเป็นข้อความธรรมดาพร้อม flags 4** · การ์ดไม่มี flags 4 เพราะจะซ่อน embed |
 | `discord-bot.ps1` `Show-Logs`, `Format-BlockedLine` | จาก audit ต้องไม่มีข้อความจาก Discord ออกมา · บรรทัดใน log ปลอมเป็นหัวข้อไม่ได้ |
 | `bot.claudeConfigDir` ใน `discord-bot.ps1` และ `hooks/guard.ts` | ค่าว่างต้องไม่เปลี่ยนอะไร · ตัวตรวจตามกฎข้อ 13 รอบแรกพบ 7 ข้อ แก้ครบใน `92c15d6` · รอบที่สองพบอีก 4 ข้อระดับต่ำ แก้ 2 ข้อ ที่เหลือมีเหตุผลใน ADR-004 · **การแก้รอบที่สองไม่ได้ผ่านตัวตรวจรอบที่สาม** · กฎเดียวกันอยู่สองภาษา เทสต์ตรึงให้ตอบเหมือนกัน |
-| `lib/account.ts`, `public/js/pages/*` (ข้อ 2.3 และการลดหน้าเว็บ) | ยังไม่ผ่าน audit หรือ verifier |
+| `lib/account.ts`, `web/src/app/features/*` (ข้อ 2.3 และการลดหน้าเว็บ) | ยังไม่ผ่าน audit หรือ verifier |
 | `syncHooks` ใน `lib/store.ts`, `prepare` ใน `lib/settings/service.ts` | hook เปิดเสมอ · ค่า internal ที่ผิดในไฟล์ไม่กันการบันทึกค่าอื่น (ROADMAP decision 2026-11-05) · ยังไม่ผ่าน audit หรือ verifier |
 
 ## 4. ขั้นตอนบนเครื่อง production

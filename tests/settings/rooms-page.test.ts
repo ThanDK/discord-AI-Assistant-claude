@@ -1,33 +1,20 @@
-// The rooms page and what the overview says about rooms and the connection for commands. The page
-// keeps who may use a room and can close one; it never opens one: that is /on in the room.
+// The rooms page and what the overview says about rooms and the connection for commands. The page keeps
+// who may use a room and can close one; it never opens one: that is /on in the room.
 import './setup'
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { schemaInfo } from '../../settings-app/lib/settings/service'
-import { defaults } from '../../settings-app/lib/settings/leaves'
-import { frag } from '../../settings-app/public/js/core/html.js'
-import { timeLeft } from '../../settings-app/public/js/core/ui.js'
-import { NAV, app } from '../../settings-app/public/js/core/state.js'
-import { settingsStore } from '../../settings-app/public/js/forms/store.js'
-import { roomChecks, slashChecks } from '../../settings-app/public/js/pages/overview-checks.js'
-import { render } from '../../settings-app/public/js/pages/channels.js'
+import { roomChecks, slashChecks, type Check } from '../../settings-app/web/src/app/core/i18n/checks'
+import { NAV, ROOMS, timeLeft } from '../../settings-app/web/src/app/core/i18n/text'
+import { listedRooms, otherRooms, roomRow } from '../../settings-app/web/src/app/features/channels/room-view'
 
 const MIN = 60_000
 const NOW = 1_800_000_000_000
 const OWNER = '100000000000000001'
-const room = (id: string, o: Record<string, unknown> = {}) => ({ id, name: `room-${id}`, category: 'งาน', type: 0, missing: false, enabled: false, allowFrom: [], openUntil: null, openBy: null, draining: false, ...o })
+const room = (id: string, o: Record<string, unknown> = {}) => ({ id, name: `room-${id}`, category: 'งาน', type: 0, missing: false, enabled: false, allowFrom: [], openUntil: null, openBy: null, draining: false, ...o }) as never
 const ready = { gateway: { state: 'ready', reason: null, since: NOW - 5 * MIN, identifies: 1, ceiling: 100 }, commands: { registered: true, error: null } }
-
-beforeAll(() => {
-  settingsStore.setSchema(JSON.parse(JSON.stringify(schemaInfo())))
-  settingsStore.setValues({ values: defaults(), explicit: [], invalid: [], readOnly: false, version: 'v' })
-})
-
-function page(channels: unknown[], slash: unknown = ready) {
-  app.S = { channels, slash, users: [{ id: OWNER, name: 'เจ้าของ' }], pending: [], owners: [OWNER], channelError: null, dmPolicy: 'allowlist' }
-  return frag(render())
-}
+const said = (c: Check) => `${c.text} ${c.more ?? ''}`
+const nameOf = (id: string) => (id === OWNER ? 'เจ้าของ' : id)
 
 describe('time left', () => {
   test('in words a person reads, never zero while still open', () => {
@@ -41,7 +28,7 @@ describe('time left', () => {
 })
 
 describe('the connection for commands', () => {
-  const texts = (s: unknown, now = NOW) => slashChecks(s, now)
+  const texts = (s: unknown, now = NOW) => slashChecks(s as never, now)
 
   test('connected and registered: nothing to say', () => expect(texts(ready)).toEqual([]))
 
@@ -50,24 +37,24 @@ describe('the connection for commands', () => {
     expect(texts(at(MIN - 1))).toEqual([])
     const [w, ...rest] = texts(at(MIN + 1))
     expect(rest).toEqual([])
-    expect(w[0]).toBe('warn')
-    expect(w[1]).toContain('การเชื่อมต่อคำสั่งล่ม')
-    expect(w[1]).toContain('ปิดตอนนี้')
-    expect(w[1]).toContain('ปิดเองเมื่อครบเวลา')
+    expect(w.kind).toBe('warn')
+    expect(said(w)).toContain('การเชื่อมต่อคำสั่งล่ม')
+    expect(said(w)).toContain('ปิดตอนนี้')
+    expect(said(w)).toContain('ปิดเองเมื่อครบเวลา')
   })
 
   test('stopped at the ceiling: danger, with the reason', () => {
     const [w] = texts({ ...ready, gateway: { ...ready.gateway, state: 'stopped', reason: 'เชื่อมต่อใหม่ครบเพดาน 100 ครั้งใน 24 ชั่วโมงแล้ว' } })
-    expect(w[0]).toBe('danger')
-    expect(w[1]).toContain('ครบเพดาน')
+    expect(w.kind).toBe('danger')
+    expect(said(w)).toContain('ครบเพดาน')
   })
 
   test('commands not registered: warned, with why', () => {
     const [w, ...rest] = texts({ ...ready, commands: { registered: false, error: 'ยังไม่มี clientId ของแอปใน Discord' } })
     expect(rest).toEqual([])
-    expect(w[0]).toBe('warn')
-    expect(w[1]).toContain('ยังไม่ถูกลงทะเบียน')
-    expect(w[1]).toContain('clientId')
+    expect(w.kind).toBe('warn')
+    expect(said(w)).toContain('ยังไม่ถูกลงทะเบียน')
+    expect(said(w)).toContain('clientId')
   })
 
   test('registering right after connecting is not a problem', () => {
@@ -76,16 +63,16 @@ describe('the connection for commands', () => {
 
   test('no token, safe mode, and a state nobody knows: each said, never read as fine', () => {
     const state = (s: string) => ({ gateway: { state: s, reason: null, since: NOW, identifies: 0, ceiling: 100 }, commands: { registered: null, error: null } })
-    expect(texts(state('no-token'))[0][1]).toContain('setup-token.cmd')
-    expect(texts(state('safe'))[0][0]).toBe('info')
-    expect(texts(state('safe'))[0][1]).toContain('โหมดทดสอบ')
-    expect(texts(state('something-new'))[0][0]).toBe('warn')
-    expect(texts(undefined)[0][0]).toBe('warn')
+    expect(said(texts(state('no-token'))[0])).toContain('setup-token.cmd')
+    expect(texts(state('safe'))[0].kind).toBe('info')
+    expect(said(texts(state('safe'))[0])).toContain('โหมดทดสอบ')
+    expect(texts(state('something-new'))[0].kind).toBe('warn')
+    expect(texts(undefined)[0].kind).toBe('warn')
   })
 })
 
 describe('what the overview says about rooms', () => {
-  const list = (channels: unknown[]) => roomChecks(channels, NOW).map(([kind, text, action]: [string, string, unknown]) => ({ kind, text, action: frag(action) }))
+  const list = (channels: never[]) => roomChecks(channels, NOW)
 
   test('a closed room with a list of people, or one not on the list: nothing to say', () => {
     expect(list([room('1', { enabled: true, allowFrom: [OWNER] }), room('2')])).toEqual([])
@@ -97,8 +84,7 @@ describe('what the overview says about rooms', () => {
     expect(w.kind).toBe('info')
     expect(w.text).toContain('room-1')
     expect(w.text).toContain('เหลือ 45 นาที')
-    expect(w.action).toContain('data-action="close-room"')
-    expect(w.action).toContain('data-id="1"')
+    expect(w.action).toMatchObject({ type: 'close-room', id: '1' })
   })
 
   test('open to everyone: danger', () => {
@@ -106,136 +92,140 @@ describe('what the overview says about rooms', () => {
     expect(rest).toEqual([])
     expect(w.kind).toBe('danger')
     expect(w.text).toContain('ทุกคน')
-    expect(w.action).toContain('close-room')
+    expect(w.action?.type).toBe('close-room')
   })
 
   test('set for everyone but closed: a warning, with no button that closes', () => {
     const [w] = list([room('1', { enabled: true })])
     expect(w.kind).toBe('warn')
-    expect(w.action).toContain('edit-channel')
-    expect(w.action).not.toContain('close-room')
+    expect(w.action).toMatchObject({ type: 'route', to: 'channels', query: { edit: '1' } })
   })
 
   test('a time that has passed is not open', () => {
     expect(list([room('1', { enabled: true, allowFrom: [OWNER], openUntil: NOW - 1 })])).toEqual([])
   })
 
-  test('a room gone from Discord: said, with the button to take it off', () => {
+  test('a room gone from Discord: said, with the way to the page that takes it off', () => {
     const [w] = list([room('1', { enabled: true, allowFrom: [OWNER], missing: true })])
     expect(w.kind).toBe('warn')
-    expect(w.action).toContain('delete-channel')
+    expect(w.action).toMatchObject({ type: 'route', to: 'channels' })
   })
 })
 
 describe('the rooms page', () => {
-  const inAnHour = () => Date.now() + 60 * MIN
+  const row = (o: Record<string, unknown>) => roomRow(room('1', { enabled: true, ...o }), NOW, nameOf)
 
-  test('an open room: who, time left, who opened it, and "ปิดตอนนี้"', () => {
-    const until = inAnHour()
-    const out = page([room('1', { enabled: true, allowFrom: [OWNER], openUntil: until, openBy: OWNER })])
-    expect(out).toContain('room-1')
-    expect(out).toContain('ใช้ได้: เจ้าของ')
-    expect(out).toContain('เปิดโดย เจ้าของ')
-    expect(out).toContain(`data-until="${until}"`)
-    expect(out).toContain('data-action="close-room"')
-    expect(out).toContain('ปิดตอนนี้')
+  test('an open room: who, time left and who opened it', () => {
+    const r = row({ allowFrom: [OWNER], openUntil: NOW + 60 * MIN, openBy: OWNER })
+    expect(r.open).toBe(true)
+    expect(ROOMS.who(r.who)).toBe('ใช้ได้: เจ้าของ')
+    expect(r.left).toBe('เหลือ 1 ชม.')
+    expect(r.state).toContain('เปิดโดย เจ้าของ')
   })
 
-  test('a closed room says how it opens, and has no button that closes', () => {
-    const out = page([room('1', { enabled: true, allowFrom: [OWNER] })])
-    expect(out).toContain('ปิดอยู่')
-    expect(out).toContain('สั่ง /on ในห้องเพื่อเปิด')
-    expect(out).not.toContain('data-action="close-room"')
-    expect(out).not.toContain('data-until')
+  test('a closed room says how it opens', () => {
+    const r = row({ allowFrom: [OWNER] })
+    expect(r.open).toBe(false)
+    expect(r.left).toBe('')
+    expect(r.state).toBe('สั่ง /on ในห้องเพื่อเปิด')
   })
 
   test('a room that has just closed says a job in progress can still answer', () => {
-    const out = page([room('1', { enabled: true, allowFrom: [OWNER], draining: true })])
-    expect(out).toContain('กำลังปิด')
-    expect(out).toContain('งานที่ค้าง')
-    expect(out).not.toContain('data-action="close-room"')
+    const r = row({ allowFrom: [OWNER], draining: true })
+    expect(r.open).toBe(false)
+    expect(r.state).toContain('งานที่ค้าง')
+    expect(ROOMS.closing).toBe('กำลังปิด')
   })
 
   test('a time that has passed shows as closed', () => {
-    const out = page([room('1', { enabled: true, allowFrom: [OWNER], openUntil: Date.now() - 1 })])
-    expect(out).not.toContain('data-action="close-room"')
+    expect(row({ allowFrom: [OWNER], openUntil: NOW - 1 }).open).toBe(false)
   })
 
   test('a room open to everyone says so', () => {
-    expect(page([room('1', { enabled: true, openUntil: inAnHour() })])).toContain('ใช้ได้: ทุกคนในห้อง')
+    expect(ROOMS.who(row({ openUntil: NOW + 60 * MIN }).who)).toBe('ใช้ได้: ทุกคนในห้อง')
   })
 
   test('a room not on the list can be added, not opened', () => {
-    const out = page([room('2')])
-    expect(out).toContain('เพิ่มห้องนี้')
-    expect(out).toContain('ยังไม่มีห้องในรายการ')
-    expect(out).not.toContain('data-action="close-room"')
+    const channels = [room('2')]
+    expect(listedRooms(channels, NOW, nameOf)).toEqual([])
+    expect(otherRooms(channels)).toEqual([{ category: 'งาน', rooms: channels }])
+    expect(otherRooms([room('3', { category: null })])[0].category).toBe(ROOMS.noCategory)
+    expect(ROOMS.addRoom).toBe('เพิ่มห้องนี้')
+    expect(ROOMS.none).toContain('ยังไม่มีห้องในรายการ')
   })
 
-  test('a room gone from Discord can only be taken off', () => {
-    const out = page([room('3', { enabled: true, allowFrom: [OWNER], missing: true })])
-    expect(out).toContain('ไม่มีใน Discord แล้ว')
-    expect(out).toContain('data-action="delete-channel"')
+  test('a room gone from Discord says so', () => {
+    expect(row({ allowFrom: [OWNER], missing: true }).state).toContain('ไม่มีใน Discord แล้ว')
   })
 
   test('the card explains all four commands, with the default time from the settings', () => {
-    const out = page([])
-    for (const name of ['/on', '/off', '/clear', '/help']) expect(out).toContain(`<b class="mono">${name}</b>`)
-    expect(out).toContain(`ปกติ ${settingsStore.value('listen.defaultMinutes')} นาที`)
+    const commands = ROOMS.commands(45)
+    expect(commands.map(c => c.name)).toEqual(['/on', '/off', '/clear', '/help'])
+    const out = [...commands.map(c => c.what), ...ROOMS.commandsNotes].join(' ')
+    expect(out).toContain('ปกติ 45 นาที')
     expect(out).toContain('1-480')
     expect(out).toContain('ไม่แตะข้อความที่ pin')
     expect(out).toContain('บอตไม่ลืม')
     expect(out).toContain('@mention ก็เรียกไม่ได้')
   })
 
-  test('the connection for commands being down shows here too', () => {
-    const out = page([], { ...ready, gateway: { ...ready.gateway, state: 'stopped', reason: 'ครบเพดาน' } })
-    expect(out).toContain('การเชื่อมต่อคำสั่งหยุดอยู่')
-    expect(out).toContain('ครบเพดาน')
-  })
-
-  test('the lead says how rooms open, and the page\'s text is escaped', () => {
+  test('the lead says how rooms open', () => {
     expect(NAV.find(n => n.id === 'channels')!.lead).toContain('/on')
-    expect(page([room('1', { name: '<b>x</b>', enabled: true, allowFrom: [OWNER] })])).not.toContain('<b>x</b>')
   })
 })
 
 describe('the page closes rooms and never opens one', () => {
   const SRC = resolve(import.meta.dir, '..', '..', 'settings-app')
-  const pageSrc = readFileSync(join(SRC, 'public', 'js', 'pages', 'channels.js'), 'utf8')
+  const CHANNELS = join(SRC, 'web', 'src', 'app', 'features', 'channels')
+  const pageSrc = readFileSync(join(CHANNELS, 'channels-page.ts'), 'utf8')
+  const dialogSrc = readFileSync(join(CHANNELS, 'room-dialog.ts'), 'utf8')
   const server = readFileSync(join(SRC, 'server.ts'), 'utf8')
 
-  test('"ปิดตอนนี้" calls the route that closes, and the status carries the connection', () => {
-    expect(pageSrc).toContain("api('DELETE', `/api/channels/${el.dataset.id}/open`)")
+  test('"ปิดตอนนี้" shows only on an open room, and calls the route that closes', () => {
+    expect(pageSrc).toMatch(/@if \(r\.open\) \{ <button[^>]*\(click\)="close\(r\.c\.id\)">\{\{ t\.closeNow \}\}/)
+    expect(pageSrc).toContain("this.api.send('DELETE', API.channelOpen(id)")
     expect(server).toContain("api('DELETE', 'channels/:id/open'")
     expect(server).toMatch(/api\('GET', 'status'.*slash: slashStatus\(\)/)
   })
 
+  test('a room gone from Discord can only be taken off', () => {
+    expect(pageSrc).toMatch(/@if \(r\.c\.missing\) \{\s*<button[^>]*\(click\)="remove\(r\.c\.id\)"/)
+  })
+
+  test('the connection for commands being down shows here too', () => {
+    expect(pageSrc).toContain('slashChecks(this.s().slash')
+  })
+
   test('nothing on the page or the server opens a room from the web', () => {
-    expect(pageSrc).not.toContain("api('POST'")
-    expect(pageSrc).not.toContain('start-listen')
+    for (const src of [pageSrc, dialogSrc]) {
+      expect(src).not.toContain("send('POST'")
+      expect(src).not.toContain('start-listen')
+    }
     expect(server).not.toMatch(/api\('POST', 'channels\//)
     expect(server).not.toContain('openRoom(')
   })
 
   test('what the old way left behind is gone from the page', () => {
-    for (const gone of ['c-mode', 'sim-', 'renderGroup', 'triggers', 'USE_CASES', '/active', '/quiet', 'ฟังทุกข้อความ']) expect(pageSrc).not.toContain(gone)
+    for (const gone of ['c-mode', 'sim-', 'triggers', 'USE_CASES', '/active', '/quiet', 'ฟังทุกข้อความ']) {
+      expect(pageSrc).not.toContain(gone)
+      expect(dialogSrc).not.toContain(gone)
+    }
   })
 
   test('saving a room sends who may use it, and nothing else', () => {
-    expect(pageSrc).toContain("api('PUT', `/api/channels/${el.dataset.id}`, { everyone, allowFrom })")
+    expect(dialogSrc).toContain("this.api.send('PUT', API.channel(this.room.id), Ok, { everyone, allowFrom })")
   })
 })
 
 describe('old commands in what people read', () => {
   const walk = (dir: string): string[] => readdirSync(dir).flatMap(n => {
     const p = join(dir, n)
-    return statSync(p).isDirectory() ? walk(p) : /\.(js|html)$/.test(n) ? [p] : []
+    return statSync(p).isDirectory() ? walk(p) : /\.(ts|html)$/.test(n) ? [p] : []
   })
-  const PUBLIC = resolve(import.meta.dir, '..', '..', 'settings-app', 'public')
+  const PAGES = resolve(import.meta.dir, '..', '..', 'settings-app', 'web', 'src')
 
   test('no page names /active, /quiet, the listen mode or wake-up words', () => {
-    for (const file of walk(PUBLIC)) {
+    for (const file of walk(PAGES)) {
       const text = readFileSync(file, 'utf8')
       for (const gone of ['/active', '/quiet', 'โหมดฟัง', 'คำเรียกบอต', 'ฟังทุกข้อความ', 'mentionPatterns']) {
         if (text.includes(gone)) throw new Error(`${file} still says ${gone}`)

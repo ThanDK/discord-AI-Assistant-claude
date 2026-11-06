@@ -61,7 +61,7 @@ Step 'Claude Code project hook tests' { bun test ./tests/tools/ }
 # Every entry point the app or the bot runs, so a syntax or import error fails here and not at
 # the next restart. Found by pattern, not listed by hand.
 Step 'build every entry point' {
-  $entries = @('settings-app/server.ts') + @(Get-ChildItem settings-app/hooks/*.ts, settings-app/cli/*.ts, settings-app/public/*.js -File | ForEach-Object { $_.FullName })
+  $entries = @('settings-app/server.ts') + @(Get-ChildItem settings-app/hooks/*.ts, settings-app/cli/*.ts -File | ForEach-Object { $_.FullName })
   foreach ($e in $entries) {
     bun build $e --target bun --outdir $Out --entry-naming '[name]-[hash].[ext]' | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "build failed: $e" }

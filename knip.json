@@ -7,7 +7,7 @@
       "ignore": ["tests/staging/**", "tests/staging-state/**"]
     },
     "settings-app": {
-      "entry": ["server.ts", "hooks/*.ts", "cli/*.ts", "public/app.js"],
+      "entry": ["server.ts", "hooks/*.ts", "cli/*.ts"],
       "project": ["**/*.{ts,js}"],
       "ignore": ["web/**"]
     }

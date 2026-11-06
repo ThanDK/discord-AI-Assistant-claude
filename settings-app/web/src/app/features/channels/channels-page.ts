@@ -6,13 +6,14 @@ import { API, RoomClosed } from '../../../../../lib/contract/app';
 import type { AppChannel } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
 import { slashChecks } from '../../core/i18n/checks';
-import { ROOMS, clock, timeLeft } from '../../core/i18n/text';
+import { ROOMS } from '../../core/i18n/text';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { AppStore } from '../../core/state/app.store';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Notify } from '../../core/ui/notify';
 import { Help, Icon } from '../../core/ui/pieces';
 import { RoomDialog, removeRoom } from './room-dialog';
+import { listedRooms, otherRooms } from './room-view';
 
 @Component({
   selector: 'app-channels-page',
@@ -103,27 +104,9 @@ export class ChannelsPage {
     this.settings.rev();
     return ROOMS.commands(this.settings.draft.value('listen.defaultMinutes'));
   });
-  protected readonly listed = computed(() => {
-    const now = this.app.now();
-    return this.s().channels.filter(c => c.enabled).map(c => {
-      const open = !!c.openUntil && c.openUntil > now;
-      return {
-        c, open,
-        who: c.allowFrom.length ? c.allowFrom.map(id => this.app.nameOf(id)).join(', ') : ROOMS.everyone,
-        left: open ? timeLeft(c.openUntil!, now) : '',
-        state: c.missing ? ROOMS.gone : open ? ROOMS.openState(clock(c.openUntil!), c.openBy ? this.app.nameOf(c.openBy) : '') : c.draining ? ROOMS.draining : ROOMS.closedState,
-      };
-    });
-  });
+  protected readonly listed = computed(() => listedRooms(this.s().channels, this.app.now(), id => this.app.nameOf(id)));
   protected readonly otherCount = computed(() => this.s().channels.filter(c => !c.enabled).length);
-  protected readonly others = computed(() => {
-    const groups = new Map<string, AppChannel[]>();
-    for (const c of this.s().channels.filter(x => !x.enabled)) {
-      const key = c.category || ROOMS.noCategory;
-      groups.set(key, [...(groups.get(key) ?? []), c]);
-    }
-    return [...groups].map(([category, rooms]) => ({ category, rooms }));
-  });
+  protected readonly others = computed(() => otherRooms(this.s().channels));
 
   constructor() {
     effect(() => {

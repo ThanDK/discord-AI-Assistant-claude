@@ -38,7 +38,7 @@ Check 'login to staging' ($r.Status -eq 200) $r.Status
 # ---- security headers on every kind of response ----
 foreach ($case in @(
     @{ name = 'page'; method = 'GET'; path = '/app/'; status = 200 },
-    @{ name = 'static js'; method = 'GET'; path = '/app.js'; status = 200 },
+    @{ name = 'static file'; method = 'GET'; path = '/app/icons.svg'; status = 200 },
     @{ name = 'health'; method = 'GET'; path = '/health'; status = 200 },
     @{ name = 'api json'; method = 'GET'; path = '/api/me'; status = 200 },
     @{ name = 'plain 404'; method = 'GET'; path = '/nope'; status = 404 },

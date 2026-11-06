@@ -6,7 +6,6 @@ import { join, resolve } from 'node:path'
 import { GROUP_IDS } from '../../settings-app/hooks/guard-rules'
 import * as Text from '../../settings-app/web/src/app/core/i18n/text'
 import { TH } from '../../settings-app/web/src/app/core/i18n/th'
-import { API, AUTH } from '../../settings-app/lib/contract/app'
 import { RolesView } from '../../settings-app/lib/contract/roles'
 
 const { NAV } = Text
@@ -82,8 +81,8 @@ describe('text for what the guard knows', () => {
 })
 
 // The owner's question on 2026-11-06: is everything still there? A word no page reads means something
-// left the screen, and a server call only the old pages make means a button did not move.
-describe('nothing lost in the move from the old pages', () => {
+// left the screen.
+describe('no word is left unread', () => {
   const code = files.filter(f => /\.(ts|html)$/.test(f.path) && f.path.startsWith('app/'))
   const sibling = (f: { path: string }) => files.find(x => x.path === f.path.replace(/\.html$/, '.ts'))?.text ?? ''
   for (const [name, words] of Object.entries(Text)) {
@@ -96,25 +95,16 @@ describe('nothing lost in the move from the old pages', () => {
       expect(unread).toEqual([])
     })
   }
-  test('every server call of the old pages is made by the new ones', () => {
-    const made = new Set<string>()
-    for (const f of code) {
-      for (const m of f.text.matchAll(/'(GET|PUT|POST|PATCH|DELETE)',\s*(API|AUTH)\.(\w+)/g)) {
-        const entry = (m[2] === 'API' ? API : AUTH)[m[3] as never] as string | ((...a: string[]) => string)
-        const url = typeof entry === 'function' ? entry('x', 'x', 'x') : entry
-        made.add(`${m[1]} ${url.split('?')[0].replace(/\/x(?=\/|$)/g, '/:x')}`)
-      }
-    }
-    const old = [...new Bun.Glob('**/*.js').scanSync(join(WEB, '..', 'public', 'js'))].flatMap(f =>
-      [...readFileSync(join(WEB, '..', 'public', 'js', f), 'utf8').matchAll(/(?:api|withConfirm|withCutoffConfirm)\('(\w+)',\s*[`'"](\/(?:api|auth)\/[^`'"]*)/g)]
-        .map(m => `${m[1]} ${m[2].replace(/\$\{[^}]*\}/g, ':x').split('?')[0]}`))
-    expect(old.length).toBeGreaterThan(30)
-    expect([...new Set(old)].filter(call => !made.has(call))).toEqual([])
-  })
 })
 
 describe('the menu and the routes', () => {
   const routes = files.find(f => f.path === 'app/app.config.ts')?.text ?? ''
+  test('the menu is exactly the agreed pages', () => {
+    expect(NAV.map(n => n.id)).toEqual(['overview', 'bot', 'workspaces', 'usage', 'people', 'roles', 'channels', 'permissions', 'access', 'logs', 'director', 'workers'])
+  })
+  test('the address of a page that is gone opens the overview', () => {
+    expect(routes).toContain("{ path: '**', redirectTo: 'overview' }")
+  })
   test('every menu entry has a page', () => {
     for (const n of NAV) expect(routes).toContain(`path: '${n.id}'`)
   })
