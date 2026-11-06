@@ -1236,8 +1236,11 @@ function Write-AppLogLine([string]$Level, [string]$Event, [hashtable]$Fields) {
 function Open-SettingsApp {
   Start-SettingsApp
   $key = (Get-Content $KeyFile -Raw).Trim()
-  Start-Process "http://127.0.0.1:$SettingsPort/#k=$key"
-  Write-Host "Settings app: http://127.0.0.1:$SettingsPort (opened in your browser)" -ForegroundColor Green
+  # The Angular pages, or the old ones on a checkout where they were never built.
+  $page = '/app/'
+  try { $null = Invoke-WebRequest -Uri "http://127.0.0.1:$SettingsPort$page" -UseBasicParsing -TimeoutSec 5 } catch { $page = '/' }
+  Start-Process "http://127.0.0.1:$SettingsPort$page#k=$key"
+  Write-Host "Settings app: http://127.0.0.1:$SettingsPort$page (opened in your browser)" -ForegroundColor Green
 }
 
 # Stops the app that serves this data folder, and only that one (R-19: no longer every bun whose
