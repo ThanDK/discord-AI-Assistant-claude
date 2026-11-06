@@ -4,7 +4,8 @@
 import { ACCESS, ROLES, ROOT, seed } from './setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { HttpError, guardPolicyFile, readRoles, syncOwners, writeRoles } from '../../settings-app/lib/store'
 import { applyChanges, settings } from '../../settings-app/lib/settings/service'
 import { BUILTIN_ROLES, parseRoleDefs, type RoleDef } from '../../settings-app/lib/settings/schema/roles'
@@ -90,12 +91,12 @@ describe('saving a role', () => {
     expect(file(ROLES).roleDefaults.tester).toEqual(['chat', '/docs'])
   })
   test('adding rights asks first', () => {
-    const e = fails(() => saveRole('tester', role({ groups: ['tools.other'] }), undefined, WEB))
+    const e = fails(() => saveRole('tester', role({ groups: ['web.private'] }), undefined, WEB))
     expect(e.status).toBe(428)
     expect((e as any).extra.confirm[0].path).toBe('roles.defs.tester')
-    expect(saveRole('tester', role({ groups: ['tools.other'] }), undefined, yes('roles.defs.tester', WEB)).roles.tester.groups).toEqual(['tools.other'])
+    expect(saveRole('tester', role({ groups: ['web.private'] }), undefined, yes('roles.defs.tester', WEB)).roles.tester.groups).toEqual(['web.private'])
   })
-  for (const [what, over] of [['a group as strong as Admin', { groups: ['shell.any'] }], ['writing anywhere', { groups: ['files.write'] }], ['protected files', { groups: ['files.protected'] }], ['no Allow button', { approval: 'auto' }], ['one strong rule', { rules: ['write.protected'] }]] as [string, Partial<RoleDef>][]) {
+  for (const [what, over] of [['a group as strong as Admin', { groups: ['shell.any'] }], ['writing anywhere', { groups: ['files.write'] }], ['every unknown tool', { groups: ['tools.other'] }], ['protected files', { groups: ['files.protected'] }], ['no Allow button', { approval: 'auto' }], ['one strong rule', { rules: ['write.protected'] }]] as [string, Partial<RoleDef>][]) {
     test(`${what}: only from this PC, and it still asks`, () => {
       expect(fails(() => saveRole('tester', role(over), undefined, yes('roles.defs.tester', WEB))).status).toBe(403)
       expect(fails(() => saveRole('tester', role(over), undefined, PC)).status).toBe(428)
@@ -103,7 +104,7 @@ describe('saving a role', () => {
     })
   }
   test('taking rights away never asks, from anywhere', () => {
-    saveRole('tester', role({ groups: ['tools.other', 'agents'] }), undefined, yes('roles.defs.tester'))
+    saveRole('tester', role({ groups: ['web.private', 'agents'] }), undefined, yes('roles.defs.tester'))
     expect(saveRole('tester', role({ groups: ['agents'] }), undefined, WEB).roles.tester.groups).toEqual(['agents'])
   })
   test('two people editing: the second is told, with the latest value', () => {
@@ -121,6 +122,9 @@ describe('saving a role', () => {
     ['a relative folder', 'tester', role({ read: ['repos/x'] })], ['a whole drive', 'tester', role({ read: ['C:/'] })], ['a climbing folder', 'tester', role({ write: ['C:/a/../b'] })],
     ['a stream in a folder', 'tester', role({ read: ['C:/a:b'] })], ['a wildcard in a folder', 'tester', role({ read: ['C:/a/*'] })], ['a UNC folder', 'tester', role({ read: ['\\\\host\\share'] })],
     ['Bash as a tool name', 'tester', role({ tools: ['Bash'] })], ['PowerShell as a tool name', 'tester', role({ tools: ['PowerShell'] })], ['Monitor as a tool name', 'tester', role({ tools: ['Monitor'] })],
+    ['Workflow as a tool name', 'tester', role({ tools: ['Workflow'] })], ['CronCreate as a tool name', 'tester', role({ tools: ['CronCreate'] })],
+    ['the home folder', 'tester', role({ read: [homedir()] })], ['a folder that holds the home folder', 'tester', role({ read: [dirname(homedir())] })],
+    ['the Claude Code folder', 'tester', role({ write: [join(homedir(), '.claude', 'x')] })],
     ['the Discord tools', 'tester', role({ tools: ['mcp__plugin_discord_discord__reply'] })], ['a bare wildcard', 'tester', role({ tools: ['*'] })],
   ] as [string, string, unknown][]) {
     test(`refuses ${what}`, () => expect(fails(() => saveRole(id, body, undefined, PC)).status).toBe(400))

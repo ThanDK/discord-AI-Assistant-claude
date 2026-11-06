@@ -1448,6 +1448,7 @@ $BlockedReasons = [ordered]@{
   'writing outside' = 'writing outside the bot folder or into its config'
   'writing without' = 'a write with no target file'
   'attaching a file' = 'attaching a file from outside the bot folder or inbox'
+  'attachments need' = 'an attachment without a full path'
   'patterns that climb' = 'a pattern that climbs out of the folder'
   'ambiguous Windows path' = 'an ambiguous Windows path'
   'UNC and device' = 'a UNC or device path'

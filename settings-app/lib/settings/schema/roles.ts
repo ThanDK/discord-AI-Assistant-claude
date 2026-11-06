@@ -4,7 +4,7 @@
 // stays in bot/roles.json, where the people page has always kept it. Pure: no file access.
 import { z } from 'zod'
 import { m } from '../meta'
-import { GROUP_IDS, RULE_IDS } from '../../../hooks/guard-rules'
+import { GROUP_IDS, RULE_IDS, SHELL_LIKE_TOOLS } from '../../../hooks/guard-rules'
 
 export const ROLE_COMMANDS = ['chat', '/help', '/status', '/progress-record', '/progress-next', '/next', '/conflicts', '/resolve',
   '/docs', '/diff', '/graph', '/skills', '/approve', '/replan', '/pause', '/resume'] as const
@@ -19,7 +19,7 @@ const Folder = z.string().max(260).refine(isFolder, { error: 'ใส่เป็
 
 // Tools that run whatever they are given, and the bot's own Discord tools, are not a tool name a role
 // can list: shell.any is the way to the first, and the guard has its own rules for the second.
-const NOT_A_ROLE_TOOL = new Set(['Bash', 'PowerShell', 'Monitor'])
+const NOT_A_ROLE_TOOL = new Set<string>(['Bash', ...SHELL_LIKE_TOOLS])
 const ToolName = z.string().regex(/^(mcp__[A-Za-z0-9_-]{1,120}(__\*)?|[A-Z][A-Za-z]{1,40})$/, { error: 'ชื่อเครื่องมือไม่ถูกต้อง' })
   .refine(t => !NOT_A_ROLE_TOOL.has(t) && !t.startsWith('mcp__plugin_discord_'), { error: 'เครื่องมือนี้ตั้งใน role ไม่ได้' })
 

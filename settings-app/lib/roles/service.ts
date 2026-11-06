@@ -7,6 +7,7 @@ import { applyChanges } from '../settings/service'
 import { BUILTIN_ROLES, OWNER_ROLES, ROLE_COMMANDS, ROLE_ID, Role, type RoleDef } from '../settings/schema/roles'
 import { HttpError, readBotSettings, readConfig, readRoles, refreshGuardPolicies, roleDefs, snowflake, writeBotSettings, writeRoles } from '../store'
 import { addedRisk } from './compile'
+import { foldersRoleMayNotList } from './folders'
 import type { Risk } from '../settings/meta'
 
 // local: the request came from this PC. confirm: what the owner has already confirmed (428).
@@ -55,6 +56,8 @@ export function saveRole(id: string, body: unknown, from: unknown, o: RoleOption
   if (!ROLE_ID.test(id)) throw new HttpError(400, 'ชื่อ role ใช้ได้เฉพาะ a-z, 0-9 และ - ขึ้นต้นด้วยตัวอักษร ไม่เกิน 32 ตัว')
   const parsed = Role.safeParse(body)
   if (!parsed.success) throw new HttpError(400, parsed.error.issues[0].message, { issues: parsed.error.issues })
+  const refused = foldersRoleMayNotList([...parsed.data.read, ...parsed.data.write])
+  if (refused.length) throw new HttpError(400, `โฟลเดอร์นี้ครอบหรืออยู่ในไฟล์ระบบ ใส่ใน role ไม่ได้: ${refused.join(', ')}`)
   const defs = roleDefs()
   const before = Object.hasOwn(defs, id) ? defs[id] : null
   checkFrom(before, from, ` role ${id} `)

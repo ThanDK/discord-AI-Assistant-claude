@@ -11,7 +11,7 @@ const GROUPS: Record<GroupId, { label: string; help: string }> = {
   'discord.attach': { label: 'แนบไฟล์จากนอกโฟลเดอร์', help: 'ส่งไฟล์นอกโฟลเดอร์บอตเข้า Discord ได้' },
   'web.private': { label: 'เว็บภายในเครื่องและเครือข่าย', help: 'เปิดเว็บในเครื่องนี้ วง LAN และ Tailscale ได้' },
   agents: { label: 'Subagent พิเศษ', help: 'ใช้ subagent ที่สร้างเอง รันเบื้องหลัง หรือรุ่นแพงกว่าบอต ซึ่งกินโควตามากขึ้น' },
-  'tools.other': { label: 'เครื่องมืออื่นทั้งหมด', help: 'Skill, Cron, MCP และเครื่องมือที่การ์ดไม่รู้จัก ถ้ารู้ชื่อชัดเจน ใส่ในช่องชื่อเครื่องมือจะแคบกว่า' },
+  'tools.other': { label: 'เครื่องมืออื่นทั้งหมด', help: 'เครื่องมือทุกตัวที่การ์ดไม่รู้จัก รวมตัวที่มาใหม่ตอนอัปเดต จึงแรงเท่า Admin ถ้ารู้ชื่อชัดเจน ใส่ในช่องชื่อเครื่องมือแทน เช่น Skill' },
   'git.projects': { label: 'git ใน repo โปรเจกต์', help: 'รวม commit และ push เฉพาะใน repos/ ที่มี .git จริง ห้าม force push และห้าม push เข้า main' },
   'gh.projects': { label: 'GitHub CLI ใน repo โปรเจกต์', help: 'เปิด PR และ Issue ได้ แต่ merge ไม่ได้' },
   'shell.any': { label: 'รันคำสั่งอะไรก็ได้', help: 'การ์ดมองไม่เห็นข้างในคำสั่ง จึงแรงเท่า Admin' },

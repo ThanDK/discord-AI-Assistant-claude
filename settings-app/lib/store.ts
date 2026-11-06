@@ -374,7 +374,12 @@ export function syncOwners(): void {
 
 export const DISCORD_TOOLS = ['reply', 'react', 'edit_message', 'fetch_messages', 'download_attachment']
   .map(t => `mcp__plugin_discord_discord__${t}`)
-export const ALWAYS_DENY = ['Read(~/.claude/channels/discord/.env)']
+// The second one on down is what a role with files.read could otherwise reach. These hold in every mode,
+// come before the guard, and also keep the files out of Grep and Glob, which the guard cannot do
+// (measured, ADR-005 "R0"). //** is every drive.
+export const ALWAYS_DENY = ['Read(~/.claude/channels/discord/.env)',
+  ...['.env', '.env.*', '*.pem', '*.key', '*.pfx', '*.p12', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', '.git-credentials', '.netrc', '_netrc', '.npmrc', '.pypirc'].map(n => `Read(//**/${n})`),
+  'Read(~/.claude.json)', 'Read(~/.claude.json.*)']
 
 export const PRESETS: Record<string, { label: string; rules: string[] }> = {
   git: {

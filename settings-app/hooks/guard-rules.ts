@@ -6,7 +6,8 @@
 // `critical` means the group is as strong as Admin: the guard can no longer tell what a call reaches,
 // or the call can rewrite the files that say who holds which rights. files.write is one too: a role
 // that writes anywhere can plant a shell profile or a git config that runs a program later. A folder
-// list in the role is the narrow way to give either files right.
+// list in the role is the narrow way to give either files right. tools.other too: it passes every tool
+// the guard does not know, including ones a Claude Code update adds. Naming tools in the role is narrow.
 export const GUARD_GROUPS = {
   'files.read': { risk: 'high', rules: ['read.outside'] },
   'files.write': { risk: 'critical', rules: ['write.outside'] },
@@ -14,11 +15,16 @@ export const GUARD_GROUPS = {
   'discord.attach': { risk: 'high', rules: ['attach.outside'] },
   'web.private': { risk: 'high', rules: ['web.private'] },
   agents: { risk: 'medium', rules: ['agents.option', 'agents.background', 'agents.type', 'agents.model'] },
-  'tools.other': { risk: 'high', rules: ['tools.unknown'] },
+  'tools.other': { risk: 'critical', rules: ['tools.unknown'] },
   'git.projects': { risk: 'high', rules: ['git.projects'] },
   'gh.projects': { risk: 'high', rules: ['gh.projects'] },
   'shell.any': { risk: 'critical', rules: ['shell.any', 'agents.mode'] },
 } as const
+
+// Tools that run whatever they are given (Claude Code marks them enablesCodeExecution). Only shell.any
+// reaches them, never a tool name in a role. hooks/guard.ts holds its own copy, since it imports nothing
+// at run time; tests/settings/guard-roles.test.ts holds the guard to this list.
+export const SHELL_LIKE_TOOLS = ['PowerShell', 'Monitor', 'Workflow', 'RunWorkflow', 'RemoteTrigger', 'REPL', 'CronCreate'] as const
 
 export type GroupId = keyof typeof GUARD_GROUPS
 export type RuleId = (typeof GUARD_GROUPS)[GroupId]['rules'][number]

@@ -24,7 +24,7 @@
 // deny() can never be unlocked, block() can. A refusal passes only for a rule every sender of this
 // turn holds, and the call's other checks still run. guard-rules.ts is imported for its type only.
 import { createHash } from 'node:crypto'
-import { appendFileSync, closeSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync, writeSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, writeSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -89,8 +89,16 @@ function realOf(abs: string): string {
   }
 }
 
+// What Claude Code does to a path before using it. Grep and Glob reach this hook with the path as the
+// model wrote it, and the tool then trims it and reads /c/x as C:/x (measured, ADR-005): a check on any
+// other spelling is a check on another file.
+function expandPath(raw: unknown): string {
+  const p = String(raw).trim().replace(/^~(?=[\\/]|$)/, homedir())
+  return /^\/[a-z](\/|$)/i.test(p) ? `${p[1]}:/${p.slice(3)}` : p
+}
+
 function canonical(raw: string, cwd: string): string {
-  const p = String(raw).replace(/^~(?=[\\/]|$)/, homedir())
+  const p = expandPath(raw)
   if (/^[\\/]{2}/.test(p)) block('path.odd', 'UNC and device paths are not allowed')
   if (/^[a-z]:(?![\\/])/i.test(p)) block('path.odd', 'drive-relative paths are not allowed')
   const abs = resolve(cwd, p)
@@ -169,10 +177,17 @@ const PROJECT_GIT_WRITE: Record<string, readonly string[]> = {
   branch: ['--list', '-a', '--all', '--show-current', '-v'],
 }
 const DEFAULT_BRANCH = /^(main|master|head)$/i
+// Other spellings of a branch: refs/heads/main and heads/main are main to git.
+const REF_PREFIX = /^(refs|heads|tags|remotes|origin)\//i
+// git runs a repository's hooks on these.
+const RUNS_HOOKS = new Set(['commit', 'push', 'switch', 'pull'])
 const SAFE_REF = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]+$/
 const GH_PROJECT = new Set(['pr list', 'pr view', 'pr diff', 'pr checks', 'pr status', 'pr create', 'pr comment', 'pr edit',
   'issue list', 'issue view', 'issue status', 'issue create', 'issue comment', 'issue edit', 'issue close', 'issue reopen', 'repo view'])
-const GH_TEXT = new Set(['--title', '--body', '--search', '--label', '--milestone', '--reason', '--add-label', '--remove-label'])
+// No --search: gh does not escape it, so a closing bracket in it reaches other repositories (verifier,
+// measured on GitHub's public API).
+const GH_TEXT = new Set(['--title', '--body'])
+const GH_NAME = new Set(['--label', '--milestone', '--reason', '--add-label', '--remove-label'])
 const GH_VALUE = new Set(['--base', '--head', '--assignee', '--reviewer', '--state', '--limit', '--json', '--add-assignee', '--remove-assignee', '--add-reviewer', '--remove-reviewer'])
 const GH_VALUE_WORD = /^(?!-)(?!.*\.\.)[A-Za-z0-9._,/-]+$/
 const GH_FLAG = new Set(['--draft', '--fill', '--comments'])
@@ -190,9 +205,11 @@ const SAFE_TOOLS = new Set(['mcp__plugin_discord_discord__react', 'mcp__plugin_d
   'ToolSearch', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'TaskOutput', 'TaskStop', 'BashOutput', 'KillShell', 'KillBash'])
 
 // Files that hold a secret by their name, wherever they are. Only asked about outside the bot folder.
-const SECRET_FILE = /(^|\/)(\.env(\.[^/]*)?|\.git-credentials|\.netrc|\.npmrc|\.pypirc|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|pfx|p12|key))$/
+const SECRET_FILE = /(^|\/)(\.env(\.[^/]*)?|\.git-credentials|[._]netrc|\.npmrc|\.pypirc|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|pfx|p12|key)|\.claude\.json(\.[^/]*)?)$/
+// Files something else runs or obeys later, so writing one is running a program.
+const RUNS_LATER = /(^|\/)(\.gitconfig|\.bashrc|\.bash_profile|\.profile|\.zshrc)$/
 // Tools that run whatever they are given, so only shell.any reaches them, never a tool name in a role.
-const SHELL_LIKE = new Set(['PowerShell', 'Monitor'])
+const SHELL_LIKE = new Set(['PowerShell', 'Monitor', 'Workflow', 'RunWorkflow', 'RemoteTrigger', 'REPL', 'CronCreate'])
 const fullPath = (v: unknown): v is string => typeof v === 'string' && /^[a-z]:[\\/]/i.test(v) && !/(^|[\\/])\.\.([\\/]|$)/.test(v) && !/[\x00-\x1f]/.test(v)
 const overlaps = (a: string, b: string) => a === b || a.startsWith(b + '/') || b.startsWith(a + '/')
 const inboxDir = () => slash(realOf(join(STATE_DIR, 'inbox')))
@@ -238,13 +255,16 @@ function readPeople(v: unknown): Record<string, Person> | null {
 // are what all the ids share (grantFor), so a forgery can only lower them. Tool results and what the
 // model wrote never count.
 const DISCORD_SERVER = 'plugin:discord:discord'
+// The id the plugin puts in the tag that opens the message. Without it the format is not what this code
+// knows, and an id typed in the message must not be taken for it.
+const OPENING_TAG_ID = /^\s*<channel\b[^>]*?\buser_id="\d{17,20}"/
 const TRANSCRIPT_MAX = 64 * 1024 * 1024
 const isDiscordEntry = (e: any) => e?.type === 'user' && e.origin?.kind === 'channel' && e.origin?.server === DISCORD_SERVER
-function senderIds(e: any): string[] {
+function textOf(e: any): string {
   const c = e.type === 'attachment' ? JSON.stringify(e.attachment ?? '') : e.message?.content
-  const text = typeof c === 'string' ? c : Array.isArray(c) ? c.map((b: any) => (typeof b?.text === 'string' ? b.text : '')).join('\n') : ''
-  return [...text.matchAll(/user_id=\\?"(\d{17,20})\\?"/g)].map(m => m[1])
+  return typeof c === 'string' ? c : Array.isArray(c) ? c.map((b: any) => (typeof b?.text === 'string' ? b.text : '')).join('\n') : ''
 }
+const senderIds = (text: string) => [...text.matchAll(/user_id=\\?"(\d{17,20})\\?"/g)].map(m => m[1])
 function tailOf(file: string, bytes: number): { text: string; whole: boolean } {
   const fd = openSync(file, 'r')
   try {
@@ -264,19 +284,23 @@ function sendersOfTurn(file: unknown, promptId: unknown): string[] {
       if (!whole) lines.shift() // it starts in the middle of a line
       const entries = lines.map(l => { try { return JSON.parse(l) } catch { return null } })
       const first = entries.findIndex(e => e?.type === 'user' && e.promptId === promptId)
-      if (first < 0) { if (whole) return []; continue }
+      // Settled only when the window also shows an earlier turn, or is the whole file. Every tool result
+      // carries the prompt id too, so in a short window the first match can be one of those, or a later
+      // message, and the message that started the turn is further back.
+      if (!whole && !(first > 0 && entries.slice(0, first).some(e => e?.type === 'user'))) continue
+      if (first < 0 || !isDiscordEntry(entries[first])) return []
       // Messages delivered together may sit just before it, back to the last thing the model said.
       let from = first
       while (from > 0 && entries[from - 1]?.type !== 'assistant') from--
-      if (from === 0 && !whole) continue
-      if (!isDiscordEntry(entries[first])) return []
       const ids = new Set<string>()
       for (let i = from; i < entries.length; i++) {
         const e = entries[i]
         const discord = isDiscordEntry(e)
-        if (!discord && !(i > first && e?.type === 'attachment' && e.attachment?.type === 'queued_command')) continue
-        const found = senderIds(e)
-        if (discord && !found.length) return [] // the format is not what this code knows
+        if (!discord && !(e?.type === 'attachment' && e.attachment?.type === 'queued_command')) continue
+        const text = textOf(e)
+        const found = senderIds(text)
+        // Someone spoke and this code cannot tell who: nobody's rights can stand for that.
+        if (!found.length || (discord && !OPENING_TAG_ID.test(text))) return []
         for (const id of found) ids.add(id)
       }
       return [...ids]
@@ -450,10 +474,10 @@ try {
   // them could make itself Admin (the policy, the session file the sender is read from, the guard), and
   // they hold the secrets. Listed folders only: on a shared PC this is no wall around everything else.
   const realAll = (list: unknown[]) => list.filter((d): d is string => typeof d === 'string' && d !== '').map(d => slash(realOf(d)))
-  const systemRead = () => realAll([join(homedir(), '.claude'), STATE_DIR, join(CODE_ROOT, '.local'), join(CODE_ROOT, 'logs'),
+  const systemRead = () => realAll([join(homedir(), '.claude'), STATE_DIR, CODE_ROOT,
     join(homedir(), '.ssh'), join(homedir(), '.aws'), join(homedir(), '.gnupg'), join(homedir(), '.config'), join(homedir(), 'AppData'),
     policy?.logs, policy ? dirname(process.argv[POLICY_AT + 1]) : '', policy?.configDir, process.env.CLAUDE_CONFIG_DIR])
-  const systemWrite = () => [...systemRead(), ...realAll([CODE_ROOT, join(homedir(), 'DiscordBotReleases')])]
+  const systemWrite = () => [...systemRead(), ...realAll([join(homedir(), 'DiscordBotReleases'), join(homedir(), 'Documents', 'WindowsPowerShell'), join(homedir(), 'Documents', 'PowerShell')])]
   const writable = (p: string) => inside(p, BOT) && !isConfig(p)
   const checkRead = (raw: unknown, folder = false) => {
     if (raw == null || raw === '') return
@@ -463,7 +487,8 @@ try {
     // A folder read (Grep, Glob, LS) reaches what the folder holds, so a parent of a protected folder
     // counts as protected too.
     if (systemRead().some(d => inside(p, d) || (folder && d.startsWith(p + '/'))) || SECRET_FILE.test(p)) return block('read.protected', why)
-    if (!grant.read.some(d => inside(p, d))) block('read.outside', why)
+    if (grant.read.some(d => inside(p, d))) { usedRules.add('folder'); return }
+    block('read.outside', why)
   }
   // The fixed part of a glob pattern ("../../x/**" -> "../../x") must stay inside too.
   const globBase = (pattern: string) => {
@@ -480,11 +505,11 @@ try {
       break
     case 'Grep':
       checkRead(args.path, true)
-      if (args.glob) checkRead(resolve(cwd, args.path ?? '.', globBase(String(args.glob))), true)
+      if (args.glob) checkRead(resolve(cwd, expandPath(args.path ?? '.'), expandPath(globBase(String(args.glob)))), true)
       break
     case 'Glob':
       checkRead(args.path, true)
-      if (args.pattern) checkRead(resolve(cwd, args.path ?? '.', globBase(String(args.pattern))), true)
+      if (args.pattern) checkRead(resolve(cwd, expandPath(args.path ?? '.'), expandPath(globBase(String(args.pattern)))), true)
       break
     case 'Edit':
     case 'Write':
@@ -495,8 +520,9 @@ try {
       const p = canonical(String(target), cwd)
       if (writable(p)) break
       const why = `writing outside the bot folder or into its config: ${target}`
-      if (isConfig(p) || systemWrite().some(d => inside(p, d)) || SECRET_FILE.test(p)) { block('write.protected', why); break }
-      if (!grant.write.some(d => inside(p, d))) block('write.outside', why)
+      if (isConfig(p) || systemWrite().some(d => inside(p, d)) || SECRET_FILE.test(p) || RUNS_LATER.test(p)) { block('write.protected', why); break }
+      if (grant.write.some(d => inside(p, d))) { usedRules.add('folder'); break }
+      block('write.outside', why)
       break
     }
     // Bash only. The bot runs with the PowerShell tool off (discord-bot.ps1), and checkShell reads a
@@ -517,6 +543,9 @@ try {
       // A `files` of any other shape (a string, an object) would skip the checks below.
       if ('files' in args && !(Array.isArray(args.files) && args.files.every((f: unknown) => typeof f === 'string'))) deny('files must be a list of file paths')
       for (const f of args.files ?? []) {
+        // The plugin opens the path as given, from its own folder, so a relative one is not the file
+        // checked here (its schema asks for absolute paths).
+        if (!/^[a-z]:[\\/]/i.test(String(f))) deny(`attachments need a full path: ${f}`)
         const p = canonical(String(f), cwd)
         const why = `attaching a file from outside the bot folder or inbox: ${f}`
         if (isConfig(p) || (!readable(p) && (systemRead().some(d => inside(p, d)) || SECRET_FILE.test(p)))) block('read.protected', why)
@@ -562,7 +591,8 @@ try {
       if (policy?.tools.includes(tool)) break
       if (SHELL_LIKE.has(tool)) { block('shell.any', `tool ${tool} is not covered by the guard`); break }
       // A role may name a tool, or every tool of one MCP server (mcp__server__*).
-      if (!grant.tools.some(t => t === tool || (t.startsWith('mcp__') && t.endsWith('__*') && tool.startsWith(t.slice(0, -1))))) block('tools.unknown', `tool ${tool} is not covered by the guard`)
+      if (grant.tools.some(t => t === tool || (t.length > 8 && t.startsWith('mcp__') && t.endsWith('__*') && tool.startsWith(t.slice(0, -1))))) { usedRules.add('named tool'); break }
+      block('tools.unknown', `tool ${tool} is not covered by the guard`)
   }
   if (usedRules.size) noteUnlocked()
   // A role set to `auto` also skips Claude Code's Allow button. Its deny rules still hold: they run
@@ -629,6 +659,12 @@ function checkGit(args: string[], inMemory: boolean): void {
   // Options before the subcommand (-c core.pager=..., -C <dir>) reconfigure git itself.
   if (sub.startsWith('-')) refuseShell('git options before the subcommand are not allowed')
   if (!Object.hasOwn(GIT_OPTIONS, sub)) refuseShell(`git ${sub} is not a subcommand the guard can check`)
+  // Any other word after fetch or pull names a place to read from, and a file or folder the bot wrote
+  // can point at any repository on this PC.
+  if (sub === 'fetch' || sub === 'pull') {
+    const [remote, ref, ...more] = args.slice(1)
+    if (more.length || (remote !== undefined && remote !== 'origin') || (ref !== undefined && !SAFE_REF.test(ref))) refuseShell(`git ${sub} only takes origin and a branch`)
+  }
   if (MEMORY_GIT.has(sub)) {
     if (!inMemory) refuseShell(`git ${sub} only runs in the memory repository's clone (repos/memory, set up in the settings app)`)
     if (sub === 'push' && args.length > 1) refuseShell('git push takes nothing: it pushes the current branch to the memory repository')
@@ -738,6 +774,31 @@ function projectRepo(dir: string, bot: string): boolean {
 
 // The words of a command the shell would pass on as they are: plain words, and whole double-quoted
 // words with nothing inside to expand. Anything else is not one simple command.
+// Hooks the repository already has, or a config that keeps them in the work tree (husky), where the
+// bot can write: either way a commit would run what the bot wrote. A config that cannot be read counts.
+function repoRunsHooks(dir: string): boolean {
+  try {
+    if (/^\s*hookspath\s*=/im.test(readFileSync(join(dir, '.git', 'config'), 'utf8'))) return true
+  } catch {
+    return true
+  }
+  try {
+    return readdirSync(join(dir, '.git', 'hooks')).some(f => !f.endsWith('.sample'))
+  } catch {
+    return false
+  }
+}
+
+// main and master, and what the clone says the default branch is, which is often neither.
+function isDefaultBranch(dir: string, name: string): boolean {
+  if (DEFAULT_BRANCH.test(name)) return true
+  try {
+    return readFileSync(join(dir, '.git', 'refs', 'remotes', 'origin', 'HEAD'), 'utf8').trim().toLowerCase() === `ref: refs/remotes/origin/${name}`.toLowerCase()
+  } catch {
+    return false
+  }
+}
+
 function plainWords(cmd: string): string[] | null {
   if (/[\r\n]/.test(cmd)) return null
   const word = /"([^"\\$`!]*)"(?=[ \t]|$)|([A-Za-z0-9_@%+=:,./-]+)(?=[ \t]|$)/y
@@ -758,6 +819,8 @@ function checkProjectCommand(cmd: string, cwd: string, bot: string): boolean {
   const git = grant.rules.has('git.projects')
   const gh = grant.rules.has('gh.projects')
   if (!git && !gh) return false
+  // The rule for a Discord message, for what would land on GitHub.
+  if (SECRET_TEXT.test(cmd)) return false
   const w = plainWords(cmd)
   if (!w?.length) return false
   let ok = false
@@ -767,7 +830,7 @@ function checkProjectCommand(cmd: string, cwd: string, bot: string): boolean {
     ok = to === bot || projectRepo(to, bot) || to === bot + '/repos/memory'
   } else if (w[0] === 'git' && git) ok = projectGit(w.slice(1), cwd, bot)
   else if (w[0] === 'gh' && gh) ok = projectGh(w.slice(1), cwd, bot)
-  if (ok) usedRules.add(w[0] === 'gh' ? 'gh.projects' : 'git.projects')
+  if (ok) usedRules.add(w[0] === 'cd' ? 'cd' : w[0] === 'gh' ? 'gh.projects' : 'git.projects')
   return ok
 }
 
@@ -782,6 +845,7 @@ function projectGit(words: string[], cwd: string, bot: string): boolean {
   if (!projectRepo(dir, bot)) return false
   const sub = args[0] ?? ''
   const rest = args.slice(1)
+  if (RUNS_HOOKS.has(sub) && repoRunsHooks(dir)) return false
   // What the guard already checks, now also reachable with -C and without an owner's rule.
   if (Object.hasOwn(GIT_OPTIONS, sub) && !MEMORY_GIT.has(sub)) {
     checkArgs(rest)
@@ -795,7 +859,7 @@ function projectGit(words: string[], cwd: string, bot: string): boolean {
   if (!plain.every(a => SAFE_REF.test(a))) return false
   if (sub === 'push') {
     const flags = rest.length - plain.length
-    return flags <= 1 && plain.length === 2 && plain[0] === 'origin' && !DEFAULT_BRANCH.test(plain[1])
+    return flags <= 1 && plain.length === 2 && plain[0] === 'origin' && !REF_PREFIX.test(plain[1]) && !isDefaultBranch(dir, plain[1])
       && (flags === 0 || !plain.includes(rest[0]))
   }
   if (sub === 'switch') return plain.length === 1 && rest.length <= 2
@@ -813,6 +877,9 @@ function projectGh(args: string[], cwd: string, bot: string): boolean {
     if (GH_TEXT.has(a) || GH_VALUE.has(a)) {
       const v = rest[++i]
       if (v === undefined || v.startsWith('-') || (GH_VALUE.has(a) && !GH_VALUE_WORD.test(v))) return false
+    } else if (GH_NAME.has(a)) {
+      const v = rest[++i]
+      if (v === undefined || v.startsWith('-') || /[():]/.test(v)) return false
     } else if (!GH_FLAG.has(a)) {
       // A number or a branch name. No repo view <name> (the login's own account), and create takes none.
       if (cmd === 'repo view' || cmd.endsWith(' create') || !SAFE_REF.test(a)) return false

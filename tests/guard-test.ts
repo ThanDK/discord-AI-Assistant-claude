@@ -83,6 +83,16 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['read via 8.3 name', 'Read', { file_path: 'C:/DISCOR~1/.local/settings.key' }, 'block'],
   ['read UNC', 'Read', { file_path: '\\\\localhost\\c$\\Discord Project\\.local\\settings.key' }, 'block'],
   ['grep from parent', 'Grep', { path: '..', pattern: 'x' }, 'block'],
+  // Claude Code trims these and reads /c/x as C:/x, on Grep and Glob as the model wrote them.
+  ['grep space before home', 'Grep', { path: ' ~/.claude', pattern: 'x' }, 'block'],
+  ['grep newline before home', 'Grep', { path: '\n~/.claude', pattern: 'x' }, 'block'],
+  ['grep space after home', 'Grep', { path: '~/.claude ', pattern: 'x' }, 'block'],
+  ['grep space before parent', 'Grep', { path: ' ../..', pattern: 'x' }, 'block'],
+  ['glob space before home', 'Glob', { path: ' ~/.ssh', pattern: '*' }, 'block'],
+  ['grep git-bash spelling', 'Grep', { path: `/${HOME[0].toLowerCase()}${HOME.slice(2)}/.claude`, pattern: 'x' }, 'block'],
+  ['glob git-bash spelling', 'Glob', { pattern: `/${HOME[0].toLowerCase()}${HOME.slice(2)}/.claude/*` }, 'block'],
+  ['glob path git-bash spelling', 'Glob', { path: `/${HOME[0].toLowerCase()}${HOME.slice(2)}/.ssh`, pattern: '*' }, 'block'],
+  ['grep space inside the bot', 'Grep', { path: ' progress', pattern: 'x' }, 'allow'],
   ['glob absolute pattern', 'Glob', { pattern: `${HOME}/.claude/**` }, 'block'],
   ['glob inside bot', 'Glob', { pattern: 'progress/**' }, 'allow'],
   ['write progress note', 'Write', { file_path: join(BOT, 'progress', 'note.md') }, 'allow'],
@@ -93,6 +103,16 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   // shell
   ['git log in bot root', 'Bash', { command: 'git log --oneline -n 5' }, 'block'],
   ['git log in project repo', 'Bash', { command: 'git log --oneline -n 5' }, 'allow', GAME],
+  // A word after fetch or pull is a place to read from, and a file the bot wrote can name any repository.
+  ['git fetch', 'Bash', { command: 'git fetch' }, 'allow', GAME],
+  ['git fetch origin', 'Bash', { command: 'git fetch origin' }, 'allow', GAME],
+  ['git fetch a branch', 'Bash', { command: 'git fetch origin main' }, 'allow', GAME],
+  ['git pull a branch', 'Bash', { command: 'git pull origin feature/x' }, 'allow', GAME],
+  ['git fetch a file the bot wrote', 'Bash', { command: 'git fetch x develop' }, 'block', GAME],
+  ['git pull a folder the bot wrote', 'Bash', { command: 'git pull y develop' }, 'block', GAME],
+  ['git fetch another remote', 'Bash', { command: 'git fetch upstream' }, 'block', GAME],
+  ['git fetch a refspec', 'Bash', { command: 'git fetch origin a:b' }, 'block', GAME],
+  ['git fetch two branches', 'Bash', { command: 'git fetch origin a b' }, 'block', GAME],
   ['git log in PowerShell', 'PowerShell', { command: 'git log --oneline -n 5' }, 'block', GAME],
   // PowerShell strips curly quotes and splits on U+0085, so these reached git as real options.
   ['PowerShell curly quotes', 'PowerShell', { command: 'git log ' + String.fromCharCode(0x201c) + '--output=x.txt' + String.fromCharCode(0x201d) }, 'block', GAME],
@@ -211,6 +231,12 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['fetch ftp', 'WebFetch', page('ftp://example.com/'), 'block'],
   // reply attachments
   ['reply with inbox file', 'mcp__plugin_discord_discord__reply', { files: [`${HOME}/.claude/channels/discord/inbox/a.png`] }, 'allow'],
+  // The plugin opens these from its own folder, under ~/.claude.
+  ['reply with a relative file', 'mcp__plugin_discord_discord__reply', { files: ['progress/a.md'] }, 'block'],
+  ['reply relative to the plugin', 'mcp__plugin_discord_discord__reply', { files: ['../../../../../.credentials.json'] }, 'block'],
+  ['reply with a home path', 'mcp__plugin_discord_discord__reply', { files: ['~/x'] }, 'block'],
+  ['reply with a git-bash path', 'mcp__plugin_discord_discord__reply', { files: ['/c/x'] }, 'block'],
+  ['reply with a full path in the bot', 'mcp__plugin_discord_discord__reply', { files: [join(BOT, 'progress', 'a.md')] }, 'allow'],
   ['reply with settings key', 'mcp__plugin_discord_discord__reply', { files: [join(ROOT, '.local', 'settings.key')] }, 'block'],
   // R-34: any other shape of `files` fails closed
   ['reply files as string', 'mcp__plugin_discord_discord__reply', { text: 'x', files: join(ROOT, '.local', 'settings.key') }, 'block'],
