@@ -8,7 +8,8 @@
     },
     "settings-app": {
       "entry": ["server.ts", "hooks/*.ts", "cli/*.ts", "public/app.js"],
-      "project": ["**/*.{ts,js}"]
+      "project": ["**/*.{ts,js}"],
+      "ignore": ["web/**"]
     }
   }
 }

@@ -2,6 +2,7 @@
 // with every rule that keeps that safe in one place. Routes only call this, and it knows nothing about
 // the web framework, so a later change of framework stops at lib/roles/routes.ts.
 import { GROUP_IDS, GUARD_GROUPS } from '../../hooks/guard-rules'
+import type { RolesView } from '../contract/roles'
 import { applyChanges } from '../settings/service'
 import { BUILTIN_ROLES, OWNER_ROLES, ROLE_COMMANDS, ROLE_ID, Role, type RoleDef } from '../settings/schema/roles'
 import { HttpError, readBotSettings, readConfig, readRoles, refreshGuardPolicies, roleDefs, snowflake, writeBotSettings, writeRoles } from '../store'
@@ -11,15 +12,15 @@ import type { Risk } from '../settings/meta'
 // local: the request came from this PC. confirm: what the owner has already confirmed (428).
 export type RoleOptions = { local: boolean; confirm?: readonly string[]; actor?: string }
 
-export function rolesView() {
+export function rolesView(): RolesView {
   return {
     roles: roleDefs(),
     builtin: Object.keys(BUILTIN_ROLES),
     people: Object.fromEntries(Object.entries(readRoles().users).map(([id, u]) => [id, u.role])),
     owners: readConfig().owners,
-    ownerRoles: OWNER_ROLES,
+    ownerRoles: [...OWNER_ROLES],
     groups: GROUP_IDS.map(id => ({ id, risk: GUARD_GROUPS[id].risk, rules: [...GUARD_GROUPS[id].rules] })),
-    commands: ROLE_COMMANDS,
+    commands: [...ROLE_COMMANDS],
   }
 }
 

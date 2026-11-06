@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "outDir": "./out-tsc/app" },
+  "include": ["src/**/*.ts", "../lib/contract/**/*.ts", "../lib/settings/schema/roles.ts", "../lib/settings/meta.ts", "../hooks/guard-rules.ts"],
+  "exclude": ["src/**/*.spec.ts"]
+}

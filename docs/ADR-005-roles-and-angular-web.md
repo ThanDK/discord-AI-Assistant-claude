@@ -1,6 +1,6 @@
 # ADR-005: ระบบ role, การ์ดที่มีชื่อ และหน้าเว็บใหม่ด้วย Angular
 
-- สถานะ: **ผู้สร้างตัดสินหลักแล้ว 2026-11-06 · กำลังสร้าง** · ANKIDUN มีสิทธิ์เท่ากัน อ่านแล้วแก้ได้ ข้อที่เปลี่ยนให้บันทึกที่นี่
+- สถานะ: **ผู้สร้างตัดสินหลักแล้ว 2026-11-06 · R0-R3 ใน commit แล้ว ยังไม่ได้ deploy · ยังไม่เคยลองกับบอตจริง** · ANKIDUN มีสิทธิ์เท่ากัน อ่านแล้วแก้ได้ ข้อที่เปลี่ยนให้บันทึกที่นี่
 - ต่อจาก [ADR-003](ADR-003-director-workers-and-memory.md) และ [ADR-004](ADR-004-slash-commands-and-system-dms.md) · เปลี่ยน "No build step" ใน [panel-architecture](research/panel-architecture.md) (หัวข้อ a3)
 - เป้าหมายใหญ่ยังเป็นบอตผู้จัดการตาม [VISION](VISION.md) และ [ข้อเสนอ director](research/director-architecture-2026-11-05.md): role คือทางให้บอตทำงานได้โดยไม่ต้องแก้โค้ดการ์ดทุกครั้ง
 
@@ -163,12 +163,14 @@ Role = { label, commands, groups: GroupId[], rules: RuleId[], tools: string[], r
 
 ## หน้าเว็บใหม่
 
-- **ที่อยู่:** `settings-app/web/` · หน้าใหม่เสิร์ฟที่ `/app/` ระหว่างย้าย หน้าเก่ายังใช้ได้ แล้วย้ายทีละหน้า (strangler) แต่ละ commit ยังเป็นแอปที่ใช้งานได้ จึงไม่เสียงานถ้าโควตาหมดกลางทาง · หน้าเก่ามี JS และ CSS 2,855 บรรทัด
+- **ที่อยู่:** `settings-app/web/` · build ออกที่ `web/dist/browser` แล้วแอปเสิร์ฟที่ `/app/` ระหว่างย้าย หน้าเก่ายังใช้ได้ แล้วย้ายทีละหน้า (strangler) แต่ละ commit ยังเป็นแอปที่ใช้งานได้ จึงไม่เสียงานถ้าโควตาหมดกลางทาง · หน้าเก่ามี JS และ CSS 2,855 บรรทัด
 - **หน้าแรก:** Roles จึงไม่ต้องเขียนสองรอบ
-- **เครื่องมือ:** Angular standalone, signals, zoneless, strict และ strict templates · Angular Material ลด CSS ที่เขียนเอง ถ้าตรวจ dependency ผ่าน
+- **เครื่องมือ:** Angular standalone, signals, zoneless, strict และ strict templates · Angular Material แทน CSS ที่เขียนเอง · ไม่ใส่ angular-eslint และตัวรันเทสต์ของ Angular เพื่อไม่เพิ่มแพ็กเกจ ใช้ `bun test` กับไฟล์ logic ที่ไม่มี Angular แทน
+- **Dependency ที่ตรวจแล้ว (2026-11-06):** 348 แพ็กเกจจาก lockfile ไม่มี advisory ใน OSV · `@angular/*` อยู่ที่ 22.2.3 · `@angular/build` กับ `@angular/cli` อยู่ที่ 22.2.5 ซึ่งอายุ 9 วัน เพราะรุ่นก่อนมี GHSA-w34w-96hf-98hj, GHSA-jp2q-rh7r-4vjf และ vite ที่มี 6 advisory · ข้อยกเว้นอยู่ใน `web/bunfig.toml` เอาออกได้ตั้งแต่ 2026-11-11
+- **เครื่องมือตรวจด้วยตา:** `bun tests/web-preview.ts` รันหน้าใหม่กับ role service จริงบนข้อมูลปลอม staging ใช้ไม่ได้เพราะ AI อ่านกุญแจใน `.local` ไม่ได้ · การลองในเบราว์เซอร์จับบั๊กจริงที่ type check ไม่เห็น: กดยกเลิกแล้วช่องยังแสดง Admin
 - **Backend:** Hono เดิม ไม่เปลี่ยน
-- **ความปลอดภัย:** CSP ตอนนี้ `base-uri 'none'` ขวางแท็ก `<base>` ของ Angular ต้องเลือกระหว่าง `'self'` หรือไม่ใช้แท็กนี้ · `style-src` เปิด inline อยู่แล้วจึงไม่ติด
-- **Deploy:** `New-Release` ต้อง build หน้าเว็บก่อนสลับไปรุ่นใหม่ ถ้า build ล้มรุ่นเดิมยังทำงานต่อ · ใช้ `--frozen-lockfile` ไม่รัน install script เว้นแต่จำเป็น
+- **ความปลอดภัย:** CSP เปลี่ยนจาก `base-uri 'none'` เป็น `'self'` เพราะแท็ก `<base>` ของ Angular ยังชี้ออกนอกเว็บไม่ได้ · `style-src` เปิด inline อยู่แล้วจึงไม่ติด · ไม่โหลดฟอนต์หรือไอคอนจากภายนอก
+- **Deploy:** `New-Release` build หน้าเว็บก่อนสลับไปรุ่นใหม่ ถ้า build ล้มรุ่นเดิมยังทำงานต่อ และลบเครื่องมือ build ออกจากสำเนาหลังเสร็จ · ใช้ `--frozen-lockfile` และ bun ไม่รัน install script ที่ไม่ได้อนุญาต · **เครื่องที่ deploy ต้องมี Node** รุ่นที่ Angular รองรับ
 
 ## กันไม่ให้ AI hardcode
 
@@ -178,9 +180,9 @@ framework ช่วยได้ครึ่งเดียว อีกครึ
 |---|---|
 | ข้อความไทยกระจายในหน้าเว็บ | เทสต์หาอักษรไทยนอกไฟล์ข้อความกลาง |
 | Discord id, URL, พอร์ต, path ในหน้าเว็บ | เทสต์สแกน `settings-app/web/src` |
-| เรียก API นอก service กลาง | กฎ ESLint ห้าม import `HttpClient` และ `fetch` นอกไฟล์เดียว |
+| เรียก API นอก service กลาง | เทสต์เดียวกัน ห้าม `HttpClient` และ `fetch` นอกไฟล์เดียว |
 | รูปร่างข้อมูลที่หน้าเว็บกับ server เข้าใจไม่ตรงกัน | สัญญา zod ไฟล์เดียวใช้ทั้งสองฝั่ง |
-| ฟิลด์ตั้งค่าเขียนมือในหน้าเว็บ | ฟอร์มสร้างจาก `GET /api/schema` เหมือนเดิม |
+| ฟิลด์ตั้งค่าเขียนมือในหน้าเว็บ | ทำตอน R4: ฟอร์มสร้างจาก `GET /api/schema` เหมือนเดิม |
 | จุดปฏิเสธการ์ดที่ไม่มีชื่อ หรือหมวดที่ไม่มีเทสต์ | เทสต์เทียบ `guard.ts` กับแคตตาล็อก |
 | ชนิดข้อมูลหลวม | `strict: true` กับโค้ดใหม่ทั้งหมด · โค้ดเก่าตั้ง `strict: false` และหน้าเว็บเก่าไม่ถูกตรวจชนิดเลย |
 
@@ -192,7 +194,8 @@ framework ช่วยได้ครึ่งเดียว อีกครึ
 | R1 | ตั้งชื่อการ์ด หา sender ปลดตาม role พร้อม attack vector | **ปิดบอตอยู่เท่านั้น** มี verifier 1 ตัว |
 | R2 | role service, schema, API, คำนวณ policy | |
 | R3 | ตั้ง Angular, ตัวตรวจ hardcode, deploy flow, หน้า Roles | ตรวจ dependency ก่อน · **ผู้สร้างกด deploy** |
-| R4 | ย้ายหน้าที่เหลือทีละกลุ่ม | |
+| R3.5 | **ผู้สร้าง deploy แล้วลองกับบอตจริง** ก่อนทำต่อ ดูขั้นตอนใน [HANDOFF](HANDOFF.md) | ยืนยันสมมติฐานเรื่องผู้ส่ง |
+| R4 | ย้ายหน้าที่เหลือทีละกลุ่ม พร้อมแยก route ออกจาก `server.ts` | |
 | R5 | ลบหน้าเก่า อัปเดตเอกสาร audit ก่อนออกเวอร์ชัน | |
 
 ## ยังไม่ได้ลอง

@@ -5,7 +5,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  globalIgnores(['**/node_modules/', 'graphify-out/', 'tests/staging/', 'tests/staging-state/', '.claude/worktrees/']),
+  globalIgnores(['**/node_modules/', 'settings-app/web/dist/', 'settings-app/web/.angular/', 'graphify-out/', 'tests/staging/', 'tests/staging-state/', '.claude/worktrees/']),
   {
     files: ['**/*.{ts,mts,js,mjs}'],
     extends: [js.configs.recommended, tseslint.configs.recommended],

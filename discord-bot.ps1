@@ -993,6 +993,28 @@ function Install-AppPackages([string]$AppDir) {
   [IO.File]::WriteAllText($stamp, $lockHash)
 }
 
+# The Angular pages of a new copy (docs/ADR-005). Built before the copy can go live, so a failed build
+# leaves the running version in place. Their tools are only needed here, and the app serves what they
+# build, so they do not stay in every copy kept on disk.
+function Build-WebPages([string]$AppDir) {
+  $web = Join-Path $AppDir 'web'
+  if (-not (Test-Path -LiteralPath (Join-Path $web 'package.json'))) { return }
+  Update-SessionPath
+  $bun = (Get-Command bun -ErrorAction Stop).Source
+  $node = (Get-Command node -ErrorAction Stop).Source
+  Push-Location -LiteralPath $web
+  $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try {
+    & $bun install --frozen-lockfile 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "bun install --frozen-lockfile failed in $web" }
+    & $node (Join-Path $web 'node_modules\@angular\cli\bin\ng.js') build 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "the web pages did not build in $web" }
+  } finally { $ErrorActionPreference = $eap; Pop-Location }
+  if (-not (Test-Path -LiteralPath (Join-Path $web 'dist\browser\index.html'))) { throw "the web pages did not build in $web" }
+  Remove-Item -LiteralPath (Join-Path $web 'node_modules') -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath (Join-Path $web '.angular') -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 # The bun that listens on this data folder's port, when it is a settings app (bun running server.ts).
 # No -State Listen: Windows 10.0.26300 reports Bun's listening sockets with state 0, so that filter
 # finds nothing. Every live connection on this local port (listening or accepted) belongs to the
@@ -1109,6 +1131,7 @@ function New-Release([string]$Git, [string]$Commit, [string]$Dir) {
     $info = [ordered]@{ commit = $Commit; dataRoot = [IO.Path]::GetFullPath($Root); created = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture) }
     [IO.File]::WriteAllText((Join-Path $tmp 'release.json'), (ConvertTo-Json -InputObject $info), (New-Object Text.UTF8Encoding($false)))
     Install-AppPackages (Join-Path $tmp 'settings-app')
+    Build-WebPages (Join-Path $tmp 'settings-app')
     # Antivirus may still be reading the new files for a moment; a folder rename waits for that.
     for ($i = 1; ; $i++) {
       try { [IO.Directory]::Move($tmp, $Dir); break } catch { if ($i -ge 10) { throw }; Start-Sleep -Seconds 1 }

@@ -1,0 +1,34 @@
+.intro, .help { color: var(--mat-sys-on-surface-variant); }
+.help { font-size: 0.85rem; margin: 2px 0 var(--app-gap-small); }
+.note { color: var(--mat-sys-on-surface-variant); margin: var(--app-gap-small) 0; }
+.error, .warn { color: var(--app-warn); margin: var(--app-gap-small) 0; }
+.saved { color: var(--mat-sys-primary); margin: 0 var(--app-gap) var(--app-gap-small); }
+
+.columns { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--app-gap); align-items: start; }
+.wide { width: 100%; }
+.grow { flex: 1; }
+.editor mat-card-content { padding-top: var(--app-gap); }
+
+.group { margin-bottom: var(--app-gap-small); }
+.group .help { margin-left: 40px; }
+.risk {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 1px var(--app-gap-small);
+  border-radius: var(--app-radius);
+  background: var(--mat-sys-surface-variant);
+  color: var(--app-caution);
+  margin-left: var(--app-gap-small);
+}
+.risk.critical { color: var(--app-warn); font-weight: 600; }
+.choice { display: inline-block; min-width: 220px; }
+
+.people { margin-top: var(--app-gap); }
+.person { display: flex; align-items: center; gap: var(--app-gap); padding: var(--app-gap-small) 0; border-bottom: 1px solid var(--mat-sys-outline-variant); flex-wrap: wrap; }
+.who { flex: 1; min-width: 200px; }
+.pick { width: 200px; }
+
+@media (max-width: 760px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .pick { width: 100%; }
+}

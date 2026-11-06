@@ -37,7 +37,7 @@ import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLo
 import { adminLog, pruneAuditPerSettings, readAdminLog, readAuditLog } from './lib/logs'
 import { loginFrom, loginLinkText, noticeAllowed, noticeCard, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
 import { startDmSweep } from './lib/system-dm'
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { routePath } from 'hono/route'
 import {
   LEVELS, captureConsole, configureDevlog, debugOn, decideDebug, devlog, devlogStats, installProcessHooks,
@@ -91,6 +91,11 @@ const STATIC: Record<string, string> = {
 // The page's ES modules (public/js, no build step): listed once at start, so only files that
 // exist then are served and a request path is never joined onto the folder.
 for (const f of new Bun.Glob('js/**/*.js').scanSync(PUBLIC_DIR)) STATIC[`/${f.replace(/\\/g, '/')}`] = f
+// The Angular pages (settings-app/web, built at deploy, docs/ADR-005). The same rule as above: only
+// files that exist at start are served. Any other path under /app/ is a page of the app itself.
+const WEB_DIR = join(APP_DIR, 'web', 'dist', 'browser')
+const WEB_FILES = new Map<string, string>()
+if (existsSync(WEB_DIR)) for (const f of new Bun.Glob('**/*').scanSync(WEB_DIR)) WEB_FILES.set(`/app/${f.replace(/\\/g, '/')}`, join(WEB_DIR, f))
 const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml' }
 
 const MAX_BODY = 64 * 1024 // every request body here is a small JSON object
@@ -646,7 +651,7 @@ app.use('*', async (c, next) => {
 app.use('*', secureHeaders({
   contentSecurityPolicy: {
     defaultSrc: ["'self'"], imgSrc: ["'self'", 'https://cdn.discordapp.com', 'data:'], styleSrc: ["'self'", "'unsafe-inline'"],
-    scriptSrc: ["'self'"], connectSrc: ["'self'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'self'"],
+    scriptSrc: ["'self'"], connectSrc: ["'self'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"],
   },
   xFrameOptions: 'DENY',
   // Browsers only honor this over HTTPS (tunnel, Funnel); on http://127.0.0.1 it is ignored.
@@ -671,6 +676,13 @@ app.use('*', bodyLimit({ maxSize: MAX_BODY, onError: () => json({ error: 'คำ
 
 app.all('/health', c => c.text('ok'))
 for (const [path, name] of Object.entries(STATIC)) app.get(path, () => serveStatic(name))
+app.get('/app', c => c.redirect('/app/'))
+app.get('/app/*', c => {
+  const path = new URL(c.req.url).pathname
+  const file = WEB_FILES.get(path) ?? (/\.[A-Za-z0-9]+$/.test(path) ? undefined : WEB_FILES.get('/app/index.html'))
+  if (!file) return c.text(WEB_FILES.size ? 'not found' : 'the web pages are not built yet', 404)
+  return new Response(Bun.file(file), { headers: { 'Content-Type': TYPES[file.split('.').pop()!] ?? 'application/octet-stream' } })
+})
 
 // ---- Login with Discord (OAuth2 + PKCE, lib/oauth.ts) ----
 // Only where the redirect is registered: this PC as http://localhost:<port>, or the stable

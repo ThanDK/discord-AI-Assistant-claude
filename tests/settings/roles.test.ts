@@ -10,6 +10,7 @@ import { applyChanges, settings } from '../../settings-app/lib/settings/service'
 import { BUILTIN_ROLES, parseRoleDefs, type RoleDef } from '../../settings-app/lib/settings/schema/roles'
 import { addedRisk, compilePeople, rulesOf, settingsNeeds } from '../../settings-app/lib/roles/compile'
 import { assignRole, deleteRole, rolesView, saveRole } from '../../settings-app/lib/roles/service'
+import { RolesView } from '../../settings-app/lib/contract/roles'
 import { GROUP_IDS, RULE_IDS } from '../../settings-app/hooks/guard-rules'
 
 const OWNER = '100000000000000001'
@@ -264,6 +265,10 @@ describe('owners', () => {
     expect(readRoles().users[OWNER].role).toBe('owner')
   })
   test('the view says who the owners are', () => expect(rolesView().owners).toEqual([OWNER]))
+  test('the view is what the shared contract says it is', () => {
+    saveRole('tester', role({ tools: ['Skill'], read: ['C:/a'] }), undefined, yes('roles.defs.tester'))
+    expect(RolesView.safeParse(rolesView()).success).toBe(true)
+  })
   test('the file the plugin owns is not touched', () => {
     const before = readFileSync(ACCESS, 'utf8')
     assignRole(OWNER, 'admin', undefined, yes(`roles.people.${OWNER}`))

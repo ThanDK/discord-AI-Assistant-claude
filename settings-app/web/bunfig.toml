@@ -1,0 +1,9 @@
+# The project's rule for dependencies, as settings the installer enforces (coordinator-working-style).
+[install]
+exact = true
+# Nothing newer than 14 days...
+minimumReleaseAge = 1209600
+# ...unless it is a security fix. @angular/build below 22.2.5 has GHSA-w34w-96hf-98hj and
+# GHSA-jp2q-rh7r-4vjf and pins a vite with six advisories (docs/ADR-005-roles-and-angular-web.md).
+# Remove these once 22.2.5 is 14 days old (2026-11-11).
+minimumReleaseAgeExcludes = ["@angular/build", "@angular/cli", "@angular-devkit/architect", "@angular-devkit/core", "@angular-devkit/schematics", "@schematics/angular"]

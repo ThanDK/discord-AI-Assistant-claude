@@ -1,0 +1,26 @@
+/* The only file with design values. Pages use these names and Material's own --mat-sys-* tokens. */
+:root {
+  --app-gap: 16px;
+  --app-gap-small: 8px;
+  --app-radius: 12px;
+  --app-warn: #b3261e;
+  --app-caution: #8a5a00;
+  --app-font: system-ui, -apple-system, 'Segoe UI', 'Noto Sans Thai', 'Leelawadee UI', sans-serif;
+}
+
+/* Material's theme names Roboto, which the app's CSP does not load from outside. */
+html {
+  --mat-sys-body-large-font: var(--app-font); --mat-sys-body-medium-font: var(--app-font); --mat-sys-body-small-font: var(--app-font);
+  --mat-sys-label-large-font: var(--app-font); --mat-sys-label-medium-font: var(--app-font); --mat-sys-label-small-font: var(--app-font);
+  --mat-sys-title-large-font: var(--app-font); --mat-sys-title-medium-font: var(--app-font); --mat-sys-title-small-font: var(--app-font);
+  --mat-sys-headline-large-font: var(--app-font); --mat-sys-headline-medium-font: var(--app-font); --mat-sys-headline-small-font: var(--app-font);
+}
+
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: var(--app-font);
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+}
+.mat-typography { font-family: var(--app-font); }

@@ -54,14 +54,14 @@ Use this shape, in Thai when they write Thai. Here it is filled in with the real
 | **ทำได้ไหม** | ได้ การ์ดเดิมใช้ต่อ แค่ตั้งชื่อแต่ละข้อให้ role เลือกปลด |
 | **ดีไหม** | ดี เพิ่มความสามารถใหม่โดยไม่ต้องแก้โค้ดการ์ดอีก |
 | **คนอื่นทำยังไง** | OpenClaw ตั้งสิทธิ์เครื่องมือรายคน และเปิดสิทธิ์สูงด้วยคำสั่ง /elevated |
-| **ใช้อะไร** | Casbin ฟรี อยู่ในแอป ไม่ต้องตั้ง server |
-| **จุดเสี่ยง** | Admin เปิดตลอดแล้ว AI โดนหน้าเว็บหลอก ลดด้วย /admin ที่หมดอายุเอง |
+| **ใช้อะไร** | ระบบตั้งค่าเดิมกับ zod ไม่ต้องเพิ่ม engine ค่อยเพิ่ม Casbin เมื่อ role ซ้อนกัน |
+| **จุดเสี่ยง** | Admin ไม่มีการ์ดกัน ถ้า AI โดนหน้าเว็บหลอกจะเหลือแค่ปุ่ม Allow ลดด้วยการใช้ role ย่อยในงานประจำ |
 
-**ขั้นตอน:** ตั้งชื่อการ์ด → หน้าตั้งค่า role → ต่อ Casbin → เพิ่ม /admin
+**ขั้นตอน:** ตั้งชื่อการ์ด → หน้าตั้งค่า role → ให้การ์ดเช็ก Discord id กับ role → ลองกับบอตจริง
 
-**ยังไม่ได้ลอง:** บอตรู้เองว่าข้อความมาจากใคร · /admin ผ่านคำสั่ง Discord จริง
+**ยังไม่ได้ลอง:** การ์ดอ่านผู้ส่งกับบอตจริงผ่าน Discord
 
-Sources: [OpenClaw elevated](https://docs.openclaw.ai/tools/elevated) · [Casbin](https://github.com/apache/casbin-node-casbin)
+Sources: [OpenClaw elevated](https://docs.openclaw.ai/tools/elevated) · [Claude Code hooks](https://code.claude.com/docs/en/hooks)
 
 เริ่มทำเลยไหม?
 ```

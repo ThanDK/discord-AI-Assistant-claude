@@ -46,6 +46,18 @@ Step 'settings unit tests' { bun test ./tests/settings/ }
 
 Step 'Claude Code project hook tests' { bun test ./tests/tools/ }
 
+# The Angular pages: this build is what checks their strict templates and the contract with the server.
+Step 'web pages build' {
+  Push-Location settings-app/web
+  try {
+    if ($Install -or -not (Test-Path node_modules)) {
+      bun install --frozen-lockfile
+      if ($LASTEXITCODE -ne 0) { throw 'bun install failed in settings-app/web' }
+    }
+    node node_modules/@angular/cli/bin/ng.js build
+  } finally { Pop-Location }
+}
+
 # Every entry point the app or the bot runs, so a syntax or import error fails here and not at
 # the next restart. Found by pattern, not listed by hand.
 Step 'build every entry point' {

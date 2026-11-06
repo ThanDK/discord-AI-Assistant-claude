@@ -18,6 +18,9 @@ tests/*.out
 tests/*.err
 
 node_modules/
+# The Angular pages' build output and cache (built at deploy and in CI).
+settings-app/web/dist/
+settings-app/web/.angular/
 *.log
 
 # Code graphs of Graphify and codegraph (rebuilt locally, never committed)

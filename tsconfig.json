@@ -11,5 +11,5 @@
     "types": ["bun"]
   },
   "include": ["settings-app/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"],
-  "exclude": ["**/node_modules/**", "tests/staging/**", "tests/staging-state/**"]
+  "exclude": ["settings-app/web/**", "**/node_modules/**", "tests/staging/**", "tests/staging-state/**"]
 }

@@ -1,0 +1,98 @@
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatExpansionModule } from '@angular/material/expansion';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatListModule } from '@angular/material/list';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import type { GroupId } from '../../../../../hooks/guard-rules';
+import type { RoleDef } from '../../../../../lib/settings/schema/roles';
+import { TH } from '../../core/i18n/th';
+import { holdersOf, linesOf, rolesFor, toggled } from './role-draft';
+import { RolesStore } from './roles.store';
+
+type Command = RoleDef['commands'][number];
+type Rule = RoleDef['rules'][number];
+
+@Component({
+  selector: 'app-roles-page',
+  imports: [MatButtonModule, MatCardModule, MatCheckboxModule, MatExpansionModule, MatFormFieldModule, MatInputModule, MatListModule, MatProgressBarModule, MatSelectModule, MatSlideToggleModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './roles-page.html',
+  styleUrl: './roles-page.css',
+})
+export class RolesPage implements OnInit {
+  protected readonly store = inject(RolesStore);
+  protected readonly t = TH.roles;
+  protected readonly groupText = TH.groups;
+  protected readonly riskText = TH.risk;
+
+  protected readonly roleIds = computed(() => Object.keys(this.store.view()?.roles ?? {}));
+  protected readonly isAdmin = computed(() => this.store.draft()?.id === 'admin');
+  protected readonly isOwner = computed(() => this.store.draft()?.id === 'owner');
+  protected readonly isBuiltin = computed(() => {
+    const d = this.store.draft();
+    return !!d && (this.store.view()?.builtin ?? []).includes(d.id);
+  });
+  protected readonly strongNames = computed(() => this.store.strong().map(g => TH.groups[g].label).join(', '));
+  protected readonly rows = computed(() => {
+    const v = this.store.view();
+    const p = this.store.people();
+    if (!v || !p) return [];
+    // A new key redraws the row, so its dropdown shows what is true after a save, a refusal or a cancel.
+    const drawn = this.store.peopleDrawn();
+    return p.users.map(u => ({ ...u, key: `${u.id}/${drawn}`, role: v.people[u.id] ?? '', options: rolesFor(Object.keys(v.roles), u.owner, v.ownerRoles) }));
+  });
+
+  ngOnInit(): void {
+    void this.store.load();
+  }
+
+  protected holders(id: string): string {
+    return this.t.holders(holdersOf(this.store.view()?.people ?? {}, id));
+  }
+
+  protected labelOf(id: string): string {
+    return this.store.view()?.roles[id]?.label ?? id;
+  }
+
+  protected valueOf(e: Event): string {
+    return (e.target as HTMLInputElement | HTMLTextAreaElement).value;
+  }
+
+  protected toggleGroup(id: GroupId, on: boolean): void {
+    const d = this.store.draft();
+    if (d) this.store.change({ groups: toggled(d.def.groups, id, on) });
+  }
+
+  protected toggleRule(id: string, on: boolean): void {
+    const d = this.store.draft();
+    if (d) this.store.change({ rules: toggled(d.def.rules, id as Rule, on) });
+  }
+
+  protected toggleCommand(id: string, on: boolean): void {
+    const d = this.store.draft();
+    if (d) this.store.change({ commands: toggled(d.def.commands, id as Command, on) });
+  }
+
+  protected setLines(field: 'read' | 'write' | 'tools', e: Event): void {
+    this.store.change({ [field]: linesOf(this.valueOf(e)) });
+  }
+
+  protected hasRule(id: string): boolean {
+    return (this.store.draft()?.def.rules as string[] | undefined)?.includes(id) ?? false;
+  }
+
+  protected hasCommand(id: string): boolean {
+    return (this.store.draft()?.def.commands as string[] | undefined)?.includes(id) ?? false;
+  }
+
+  protected async remove(): Promise<void> {
+    const d = this.store.draft();
+    if (d && window.confirm(this.t.removeConfirm(d.def.label))) await this.store.remove();
+  }
+}

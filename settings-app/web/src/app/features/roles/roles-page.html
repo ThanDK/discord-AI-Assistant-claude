@@ -1,0 +1,172 @@
+@if (store.busy()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+
+<h1>{{ t.title }}</h1>
+<p class="intro">{{ t.intro }}</p>
+
+@if (store.people(); as p) {
+  @if (!p.me.local) {
+    <p class="note">{{ t.notLocal }}</p>
+  }
+}
+
+@if (store.error(); as message) {
+  <p class="error" role="alert">
+    {{ message }}
+    @if (store.conflict()) {
+      <button matButton (click)="store.load()">{{ t.reload }}</button>
+    }
+  </p>
+}
+
+@if (store.view(); as view) {
+  <div class="columns">
+    <mat-card appearance="outlined" class="side">
+      <mat-card-header><mat-card-title>{{ t.list }}</mat-card-title></mat-card-header>
+      <mat-nav-list>
+        @for (id of roleIds(); track id) {
+          <a mat-list-item [activated]="store.draft()?.id === id" (click)="store.select(id)">
+            <span matListItemTitle>{{ labelOf(id) }}</span>
+            <span matListItemLine>{{ holders(id) }}</span>
+          </a>
+        }
+      </mat-nav-list>
+      <mat-card-actions>
+        <button matButton="outlined" (click)="store.startNew()">{{ t.add }}</button>
+      </mat-card-actions>
+    </mat-card>
+
+    <mat-card appearance="outlined" class="editor">
+      @if (store.draft(); as draft) {
+        <mat-card-content>
+          @if (draft.isNew) {
+            <mat-form-field class="wide">
+              <mat-label>{{ t.id }}</mat-label>
+              <input matInput [value]="draft.id" (input)="store.setId(valueOf($event))" autocomplete="off" spellcheck="false" />
+            </mat-form-field>
+            @if (draft.id && store.problems().includes('badId')) {
+              <p class="error">{{ t.badId }}</p>
+            }
+          }
+          <mat-form-field class="wide">
+            <mat-label>{{ t.label }}</mat-label>
+            <input matInput [value]="draft.def.label" (input)="store.change({ label: valueOf($event) })" />
+          </mat-form-field>
+
+          <h2>{{ t.groups }}</h2>
+          @if (isAdmin()) {
+            <p class="note">{{ t.allGroups }}</p>
+          } @else if (isOwner()) {
+            <p class="note">{{ t.noGroups }}</p>
+          } @else {
+            @for (group of view.groups; track group.id) {
+              <div class="group">
+                <mat-checkbox [checked]="draft.def.groups.includes(group.id)" (change)="toggleGroup(group.id, $event.checked)">
+                  {{ groupText[group.id].label }}
+                </mat-checkbox>
+                @if (riskText[group.risk]) {
+                  <span class="risk" [class.critical]="group.risk === 'critical'">{{ riskText[group.risk] }}</span>
+                }
+                <p class="help">{{ groupText[group.id].help }}</p>
+              </div>
+            }
+          }
+
+          @if (store.strong().length && !isAdmin()) {
+            <p class="warn" role="alert">{{ t.warnStrong(strongNames()) }}</p>
+          }
+          @if (draft.def.approval === 'auto') {
+            <p class="warn" role="alert">{{ t.warnAuto }}</p>
+          }
+
+          @if (!isOwner()) {
+            <mat-slide-toggle [checked]="draft.def.approval === 'auto'" (change)="store.change({ approval: $event.checked ? 'auto' : 'ask' })">
+              {{ t.autoApproval }}
+            </mat-slide-toggle>
+            <p class="help">{{ t.autoHelp }}</p>
+          }
+
+          <mat-accordion>
+            <mat-expansion-panel>
+              <mat-expansion-panel-header><mat-panel-title>{{ t.advanced }}</mat-panel-title></mat-expansion-panel-header>
+              @if (!isOwner()) {
+                <mat-form-field class="wide">
+                  <mat-label>{{ t.readFolders }}</mat-label>
+                  <textarea matInput rows="2" spellcheck="false" [value]="draft.def.read.join('\n')" (change)="setLines('read', $event)"></textarea>
+                </mat-form-field>
+                <mat-form-field class="wide">
+                  <mat-label>{{ t.writeFolders }}</mat-label>
+                  <textarea matInput rows="2" spellcheck="false" [value]="draft.def.write.join('\n')" (change)="setLines('write', $event)"></textarea>
+                </mat-form-field>
+                <mat-form-field class="wide">
+                  <mat-label>{{ t.tools }}</mat-label>
+                  <textarea matInput rows="2" spellcheck="false" [value]="draft.def.tools.join('\n')" (change)="setLines('tools', $event)"></textarea>
+                </mat-form-field>
+                @if (!isAdmin()) {
+                  <h3>{{ t.rules }}</h3>
+                  @for (group of view.groups; track group.id) {
+                    @for (rule of group.rules; track rule) {
+                      <mat-checkbox class="choice" [checked]="hasRule(rule) || draft.def.groups.includes(group.id)" [disabled]="draft.def.groups.includes(group.id)" (change)="toggleRule(rule, $event.checked)">
+                        <code>{{ rule }}</code>
+                      </mat-checkbox>
+                    }
+                  }
+                }
+              }
+              <h3>{{ t.commands }}</h3>
+              @for (command of view.commands; track command) {
+                <mat-checkbox class="choice" [checked]="hasCommand(command) || hasCommand('*')" [disabled]="hasCommand('*')" (change)="toggleCommand(command, $event.checked)">
+                  <code>{{ command }}</code>
+                </mat-checkbox>
+              }
+            </mat-expansion-panel>
+          </mat-accordion>
+        </mat-card-content>
+
+        <mat-card-actions>
+          <button matButton="filled" [disabled]="!store.dirty() || store.problems().length > 0 || store.busy()" (click)="store.save()">{{ t.save }}</button>
+          @if (store.dirty()) {
+            <button matButton (click)="store.revert()">{{ t.revert }}</button>
+            <span class="note">{{ t.unsaved }}</span>
+          }
+          <span class="grow"></span>
+          @if (!draft.isNew && !isBuiltin()) {
+            <button matButton (click)="remove()">{{ t.remove }}</button>
+          }
+        </mat-card-actions>
+        @if (!store.dirty() && store.savedAt()) {
+          <p class="saved" role="status">{{ t.saved }}</p>
+        }
+        <p class="help">{{ t.restart }}</p>
+      } @else {
+        <mat-card-content><p>{{ t.pick }}</p></mat-card-content>
+      }
+    </mat-card>
+  </div>
+
+  <mat-card appearance="outlined" class="people">
+    <mat-card-header><mat-card-title>{{ t.people }}</mat-card-title></mat-card-header>
+    <mat-card-content>
+      @for (row of rows(); track row.key) {
+        <div class="person">
+          <div class="who">
+            <b>{{ row.name ?? t.noName }}</b>
+            @if (row.owner) {
+              <span class="risk">{{ t.owner }}</span>
+            }
+            <div class="help"><code>{{ row.id }}</code></div>
+          </div>
+          <mat-form-field class="pick" subscriptSizing="dynamic">
+            <mat-label>{{ t.role }}</mat-label>
+            <mat-select [value]="row.role" [placeholder]="t.noRole" [disabled]="store.busy()" (selectionChange)="store.assign(row.id, $event.value)">
+              @for (id of row.options; track id) {
+                <mat-option [value]="id">{{ labelOf(id) }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+      }
+    </mat-card-content>
+  </mat-card>
+}
