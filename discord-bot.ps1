@@ -1423,6 +1423,7 @@ function Stop-Funnel {
 $BlockedReasons = [ordered]@{
   'reading outside' = 'reading outside the bot folder'
   'writing outside' = 'writing outside the bot folder or into its config'
+  'writing without' = 'a write with no target file'
   'attaching a file' = 'attaching a file from outside the bot folder or inbox'
   'patterns that climb' = 'a pattern that climbs out of the folder'
   'ambiguous Windows path' = 'an ambiguous Windows path'

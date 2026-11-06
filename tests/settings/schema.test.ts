@@ -4,6 +4,7 @@
 import './setup'
 import { describe, expect, test } from 'bun:test'
 import { GROUPS, Root } from '../../settings-app/lib/settings/schema'
+import { BUILTIN_ROLES } from '../../settings-app/lib/settings/schema/roles'
 import { LEAVES, defaults } from '../../settings-app/lib/settings/leaves'
 import { RESTARTS, RISKS, SCOPES, STORES } from '../../settings-app/lib/settings/meta'
 import { CONFIG_DEFAULTS } from '../../settings-app/lib/store'
@@ -86,6 +87,8 @@ test('defaults are exactly the values the app used before settings existed', () 
     workspace: { profiles: {}, active: 'coordinator' },
     // ADR-003 (ROADMAP 2.2): the repository the owners decided on.
     director: { memoryRepo: 'ThanDK/memory', workers: {} },
+    // ADR-005: Admin unlocks every guard group, and the rest unlock nothing until an owner says so.
+    roles: { defs: BUILTIN_ROLES },
   })
 })
 

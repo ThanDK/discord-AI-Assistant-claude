@@ -1,6 +1,7 @@
 // S3 projectors (ROADMAP 1.2, ADR-002 §2): what the bot's generated files must say, as pure
 // functions of the settings and the folders involved. lib/store.ts writes them and is their only
 // writer; tests/settings/s3.test.ts holds them to golden values.
+import type { GuardPerson } from './roles/compile'
 
 // The guard's view of one workspace (hooks/guard.ts --policy, stored at
 // .local/workspaces/<id>/guard.json): the bot's home folder, the log folder its refusals go to,
@@ -11,10 +12,12 @@
 // the app has set up the clone): the hash of <home>/repos/memory/.git/config as the app wrote it;
 // the guard runs git push and gh issue there only while the file still has that hash. `configDir`
 // (docs/LOCAL-RUN.md, only when set): the bot's own Claude Code folder, which holds its credentials,
-// so no workspace home may overlap it. Without a value the file is what it has always been.
-export type GuardPolicy = { v: 1; home: string; logs: string; tools: string[]; models: string[]; memory?: { config: string }; configDir?: string }
-export function guardPolicy(home: string, logs: string, tools: string[] = [], models: string[] = [], memory?: { config: string }, configDir = ''): GuardPolicy {
-  return { v: 1, home, logs, tools: [...new Set(tools)].sort(), models: [...new Set(models)].sort(), ...(memory ? { memory } : {}), ...(configDir ? { configDir } : {}) }
+// so no workspace home may overlap it. `people` (ADR-005, only when someone unlocks something): what
+// each Discord id unlocks, as lib/roles/compile.ts works it out. Without a value the file is what it
+// has always been.
+export type GuardPolicy = { v: 1; home: string; logs: string; tools: string[]; models: string[]; memory?: { config: string }; configDir?: string; people?: Record<string, GuardPerson> }
+export function guardPolicy(home: string, logs: string, tools: string[] = [], models: string[] = [], memory?: { config: string }, configDir = '', people: Record<string, GuardPerson> = {}): GuardPolicy {
+  return { v: 1, home, logs, tools: [...new Set(tools)].sort(), models: [...new Set(models)].sort(), ...(memory ? { memory } : {}), ...(configDir ? { configDir } : {}), ...(Object.keys(people).length ? { people } : {}) }
 }
 
 // Cheapest first, by the relative API price per token (settings schema bot.ts).

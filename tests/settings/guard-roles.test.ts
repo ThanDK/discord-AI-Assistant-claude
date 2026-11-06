@@ -6,6 +6,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { GROUP_IDS, GUARD_GROUPS, RULE_IDS, type GroupId } from '../../settings-app/hooks/guard-rules'
+import { compilePeople } from '../../settings-app/lib/roles/compile'
+import { BUILTIN_ROLES } from '../../settings-app/lib/settings/schema/roles'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const GUARD = join(ROOT, 'settings-app', 'hooks', 'guard.ts')
@@ -134,6 +136,18 @@ describe('who the turn belongs to', () => {
   check('a sender too far back to find', 'Read', read(OUT), {
     entries: [msg(r), ...Array.from({ length: 70 }, () => result('x'.repeat(1_000_000), 'later'))],
   }, 'block')
+})
+
+describe('what the settings app writes', () => {
+  // The two sides are in different folders and run from different copies, so hold them to each other.
+  const policy = policyOf(compilePeople({ ...BUILTIN_ROLES, tester: { ...BUILTIN_ROLES.viewer, groups: ['files.read'], read: [OUT_DIR], tools: ['Skill'], approval: 'auto' } }, {
+    [id('admin')]: { role: 'admin' }, [id('reader')]: { role: 'tester' }, [id('viewer')]: { role: 'viewer' },
+  }))
+  check('Admin, as compiled, passes', 'Bash', sh('rm -rf x'), { ...as('admin'), policy }, 'allow')
+  check('a viewer, as compiled, does not', 'Read', read(OUT), { ...as('viewer'), policy }, 'block')
+  check('a custom role, as compiled, passes what it holds', 'Skill', { skill: 'x' }, { ...as('reader'), policy }, 'allow')
+  check('and nothing else', 'Bash', sh('rm -rf x'), { ...as('reader'), policy }, 'block')
+  test('and its auto setting arrives', () => expect(guard('Read', read(OUT), { ...as('reader'), policy }).out).toContain('"permissionDecision":"allow"'))
 })
 
 describe('the policy', () => {

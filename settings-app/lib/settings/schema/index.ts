@@ -12,6 +12,7 @@ import { System } from './system'
 import { Workspace } from './workspace'
 import { Logs } from './logs'
 import { Director } from './director'
+import { Roles } from './roles'
 
 // Ordered as the page shows them.
 export const GROUPS = [
@@ -27,6 +28,7 @@ export const GROUPS = [
   { id: 'workspace', title: 'Workspace', description: 'โฟลเดอร์ที่บอตทำงาน' },
   { id: 'director', title: 'Director', description: '' },
   { id: 'workers', title: 'Workers', description: '' },
+  { id: 'roles', title: 'Roles', description: '' },
 ] as const
 
 export const Root = z.looseObject({
@@ -38,6 +40,7 @@ export const Root = z.looseObject({
   remote: Remote,
   security: Security,
   system: System,
+  roles: Roles,
   logs: Logs,
   workspace: Workspace,
   director: Director,

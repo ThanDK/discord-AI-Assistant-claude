@@ -241,13 +241,18 @@ describe('audit: only the time, the tool and a reason from the list', () => {
     // Every text inside a block(...) call, also both arms of a choice between two reasons.
     const strings = /'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g
     const reasons = src.split('\n').flatMap(line => {
-      const at = line.search(/\bblock\((?!reason)/)
+      const at = line.search(/\b(?:block|deny|refuseShell)\((?!reason|rule|`\$\{reason)/)
       if (at < 0) return []
-      const call = line.slice(at).replace(/\)\s*(?:;|\}|$).*$/, ')')
+      // block() names its rule first: that is no reason.
+      const tail = line.slice(at).replace(/^block\((?:k === 'mode' \? )?'[a-z.]+'(?: : '[a-z.]+')?, /, 'block(')
+      // The changing parts go first: their quotes and brackets are not the call's.
+      const call = tail.replace(/\$\{[^}]*\}/g, POISON).replace(/\)\s*(?:;|\}|$).*$/, ')')
       return [...call.matchAll(strings)].map(m => (m[1] ?? m[2]).replace(/\$\{[^}]*\}/g, POISON))
     })
     const only = /const only = (?:'([^']*)'|`([^`]*)`)/.exec(src)
     if (only) reasons.push((only[1] ?? only[2]).replace(/\$\{[^}]*\}/g, POISON))
+    // A reason kept in a variable because two rules share it.
+    for (const m of src.matchAll(/const why = `([^`]*)`/g)) reasons.push(m[1].replace(/\$\{[^}]*\}/g, POISON))
     expect(reasons.length).toBeGreaterThan(50)
     // A changing part in front names a program from a fixed list: git or gh.
     const lines = reasons.map(x => refused(x.startsWith(POISON) ? x.replace(POISON, 'git') : x))

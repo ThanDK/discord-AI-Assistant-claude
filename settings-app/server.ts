@@ -25,6 +25,8 @@ import { claudeAccount } from './lib/account'
 import { cutoffText } from './lib/settings/cutoff'
 import { broadRules } from './lib/rules'
 import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from './lib/settings/service'
+import { registerRoleRoutes } from './lib/roles/routes'
+import { refreshAfterRoles } from './lib/roles/service'
 import { ROOMS_FILE, closeRoom, drainingRooms, openRooms, removeFromRooms, removeRoom, saveRoomAccess, startRooms, suspendRooms } from './lib/rooms'
 import { offCard, slashStatus, startSlash } from './lib/slash'
 import * as auth from './lib/auth'
@@ -307,6 +309,7 @@ async function afterChange(applied: Applied[], actor = 'system'): Promise<Effect
   if (restartsOf(applied).includes('bot')) markRestartNeeded()
   // The guard reads the allowed subagent models from the policy on every call: live.
   if (changed('bot.model') || changed('bot.claudeConfigDir')) writeGuardPolicy()
+  if (changed('roles.defs')) refreshAfterRoles()
   if (changed('director.memoryRepo')) reconcileMemory()
   if (changed('logs.auditRetentionDays')) pruneAudit()
   if (['logs.debug', 'logs.debugHours', 'logs.devlogMaxMb', 'logs.devlogRetentionDays'].some(changed)) syncDebug('change', actor)
@@ -471,7 +474,11 @@ function saveUser(id: string, body: any): void {
   const commands = role === 'owner' || body.commands == null ? null
     : (Array.isArray(body.commands) ? body.commands : []).filter((c: string) => COMMANDS.includes(c))
   const topics = (Array.isArray(body.topics) ? body.topics : []).map((t: unknown) => String(t).trim()).filter(Boolean).slice(0, 20)
-  r.users[id] = { role, commands, topics }
+  // A role set on the Roles page stays: this page only knows owner, dev and viewer. Losing owner rights
+  // takes it away.
+  const held = r.users[id]?.role
+  const keep = held !== undefined && !ROLES.includes(held) && !(wasOwner && role !== 'owner')
+  r.users[id] = { role: keep ? held : role, commands, topics }
   writeRoles(r)
   if (wasOwner && role !== 'owner') auth.revokeUser(id)
 }
@@ -823,6 +830,7 @@ api('GET', 'me', async ({ ctx }) => {
   return json({ id: me, name: info?.name ?? me, avatar: info?.avatar ?? null, local: ctx.local, door: doorOf(ctx) })
 })
 api('GET', 'state', async ({ ctx }) => json(await fullState(ctx)))
+registerRoleRoutes(api, json)
 api('GET', 'lookup/:id', async ({ id }) => {
   const info = await userInfo(snowflake(id, 'User ID'))
   return info ? json(info) : json({ error: 'ไม่พบผู้ใช้ Discord ที่มี ID นี้' }, 404)

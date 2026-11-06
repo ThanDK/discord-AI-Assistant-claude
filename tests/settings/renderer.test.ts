@@ -171,7 +171,7 @@ describe('which settings have a field on the page', () => {
   const internal = LEAVES.filter(l => l.meta.internal)
   test('exactly the 14 agreed settings', () => {
     expect(LEAVES.filter(l => !l.meta.internal).map(l => l.path).sort()).toEqual(FIELDS)
-    expect(internal.length).toBe(32)
+    expect(internal.length).toBe(33)
   })
   test('the group cards show those and nothing else', () => {
     const s = store()

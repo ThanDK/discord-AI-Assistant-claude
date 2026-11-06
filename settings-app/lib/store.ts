@@ -9,6 +9,8 @@ import { CLAUDE_CONFIG_DIR } from './settings/schema/bot'
 import { EMAIL_RE } from './settings/schema/remote'
 import { WORKSPACE_ID } from './settings/schema/workspace'
 import { guardPolicy, hookCommands, subagentModels } from './project'
+import { compilePeople, settingsNeeds } from './roles/compile'
+import { OWNER_ROLES, ROLE_COMMANDS, parseRoleDefs, type RoleDef } from './settings/schema/roles'
 export { EMAIL_RE }
 
 // SETTINGS_ROOT points a test instance at a copy of the data; code and the helper script always
@@ -330,21 +332,22 @@ export const writeAccess = (a: Access) => writeJson(ACCESS_FILE, a)
 
 // ---------- roles.json (soft per-user rules the bot itself checks) ----------
 
-export const COMMANDS = ['chat', '/help', '/status', '/progress-record', '/progress-next', '/next', '/conflicts', '/resolve',
-  '/docs', '/diff', '/graph', '/skills', '/approve', '/replan', '/pause', '/resume']
-export const ROLE_DEFAULTS: Record<string, string[]> = {
-  owner: ['*'],
-  dev: ['chat', '/help', '/status', '/progress-record', '/next', '/conflicts', '/docs', '/diff', '/graph', '/skills'],
-  viewer: ['chat', '/help', '/status', '/docs'],
-}
+export const COMMANDS: readonly string[] = ROLE_COMMANDS
+// The roles themselves are a setting (ADR-005): what each may ask for and which guard rules it unlocks.
+export const roleDefs = (): Record<string, RoleDef> => parseRoleDefs((readConfig() as { roles?: { defs?: unknown } }).roles?.defs)
+const roleDefaults = (): Record<string, string[]> => Object.fromEntries(Object.entries(roleDefs()).map(([id, d]) => [id, [...d.commands]]))
 export type RoleEntry = { role: string; commands: string[] | null; topics: string[] }
 export type Roles = { roleDefaults: Record<string, string[]>; users: Record<string, RoleEntry> }
 
 export function readRoles(): Roles {
   const r = readJson<any>(rolesFile(), {})
-  return { roleDefaults: ROLE_DEFAULTS, users: r.users ?? {} }
+  return { roleDefaults: roleDefaults(), users: r.users ?? {} }
 }
-export const writeRoles = (r: Roles) => writeJson(rolesFile(), { roleDefaults: ROLE_DEFAULTS, users: r.users })
+// Who holds which role is also what the guard enforces, so its policy follows every write.
+export function writeRoles(r: Roles): void {
+  writeJson(rolesFile(), { roleDefaults: roleDefaults(), users: r.users })
+  refreshGuardPolicies()
+}
 
 // Owners are config.owners; everything else follows from it: owners can always DM the bot
 // (permission prompts are relayed to the DM allowlist) and carry the owner role.
@@ -359,7 +362,7 @@ export function syncOwners(): void {
   const r = readRoles()
   let rolesChanged = false
   for (const id of owners) {
-    if (r.users[id]?.role !== 'owner') { r.users[id] = { role: 'owner', commands: null, topics: r.users[id]?.topics ?? [] }; rolesChanged = true }
+    if (!OWNER_ROLES.includes(r.users[id]?.role)) { r.users[id] = { role: 'owner', commands: null, topics: r.users[id]?.topics ?? [] }; rolesChanged = true }
   }
   for (const [id, u] of Object.entries(r.users)) {
     if (u.role === 'owner' && !owners.includes(id)) { u.role = 'dev'; rolesChanged = true }
@@ -414,7 +417,11 @@ export function writeGuardPolicy(id?: string, home: string = botDir()): void {
   mkdirSync(LOG_DIR, { recursive: true })
   const rec = readJson<{ config?: unknown } | null>(memoryRecordFile(id), null)
   const memory = typeof rec?.config === 'string' && /^[0-9a-f]{64}$/.test(rec.config) ? { config: rec.config } : undefined
-  writeJson(guardPolicyFile(id), guardPolicy(home, LOG_DIR, [], subagentModels(readConfig().model), memory, botConfigDir()))
+  writeJson(guardPolicyFile(id), guardPolicy(home, LOG_DIR, [], subagentModels(readConfig().model), memory, botConfigDir(), compilePeople(roleDefs(), readRoles().users)))
+}
+// Every workspace's policy, after roles change: the guard reads its own on every call, so this is live.
+export function refreshGuardPolicies(): void {
+  for (const [id, p] of Object.entries(workspaceProfiles().profiles)) if (p.valid) writeGuardPolicy(id, workspaceHomePath(p.home))
 }
 // Our hook entries for one workspace's settings.json.
 export function hookEntries(id?: string): Record<string, any[]> {
@@ -443,11 +450,11 @@ export function applyLockdown(s: any): any {
   for (const name of DENIED_SERVERS) if (!denied.some(d => d.serverName === name)) denied.push({ serverName: name })
   s.deniedMcpServers = denied
   const perms = (s.permissions ??= {})
-  perms.blockReadsOutsideWorkingDirectories = true
+  // Open only as far as the roles in use need (ADR-005 "R0"): the guard still decides per person.
+  const needs = settingsNeeds(compilePeople(roleDefs(), readRoles().users))
+  perms.blockReadsOutsideWorkingDirectories = !needs.wholeDiskRead
   const inbox = INBOX_DIR.replace(/\\/g, '/')
-  const dirs: string[] = perms.additionalDirectories ?? []
-  if (!dirs.includes(inbox)) dirs.push(inbox)
-  perms.additionalDirectories = dirs
+  perms.additionalDirectories = [inbox, ...needs.folders.filter(d => d !== inbox)]
   for (const rule of ALWAYS_DENY) if (!(perms.deny ??= []).includes(rule)) perms.deny.push(rule)
   for (const tool of DISCORD_TOOLS) if (!(perms.allow ??= []).includes(tool)) perms.allow.unshift(tool)
   return s
@@ -472,7 +479,8 @@ export function lockdownState() {
     connectorsBlocked: s.disableClaudeAiConnectors === true,
     syncedPluginsBlocked: local.syncClaudeAiPlugins === false,
     syncedSkillsBlocked: local.syncClaudeAiSkills === false,
-    readsConfined: s.permissions?.blockReadsOutsideWorkingDirectories === true,
+    // A role in use may need reads opened (applyLockdown): that is not the lockdown failing.
+    readsConfined: s.permissions?.blockReadsOutsideWorkingDirectories === true || settingsNeeds(compilePeople(roleDefs(), readRoles().users)).wholeDiskRead,
     tokenDenied: ALWAYS_DENY.every(r => (s.permissions?.deny ?? []).includes(r)),
     guardHook: (s.hooks?.PreToolUse ?? []).some((e: any) => e.matcher === HOOKS.guard.matcher && (e.hooks ?? []).some((x: any) => x.command === hookCommand('guard') && x.onFailure === HOOKS.guard.onFailure)),
     hooksOn: s.disableAllHooks === false && local.disableAllHooks !== true,

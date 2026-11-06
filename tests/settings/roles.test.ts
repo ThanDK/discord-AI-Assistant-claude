@@ -1,0 +1,272 @@
+// The role service on a throwaway copy (docs/ADR-005-roles-and-angular-web.md): creating and changing
+// roles, giving them to people, what each change needs before it passes, and what the guard's policy
+// and Claude Code's settings come to afterwards.
+import { ACCESS, ROLES, ROOT, seed } from './setup'
+import { beforeEach, describe, expect, test } from 'bun:test'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { HttpError, guardPolicyFile, readRoles, syncOwners, writeRoles } from '../../settings-app/lib/store'
+import { applyChanges, settings } from '../../settings-app/lib/settings/service'
+import { BUILTIN_ROLES, parseRoleDefs, type RoleDef } from '../../settings-app/lib/settings/schema/roles'
+import { addedRisk, compilePeople, rulesOf, settingsNeeds } from '../../settings-app/lib/roles/compile'
+import { assignRole, deleteRole, rolesView, saveRole } from '../../settings-app/lib/roles/service'
+import { GROUP_IDS, RULE_IDS } from '../../settings-app/hooks/guard-rules'
+
+const OWNER = '100000000000000001'
+const OTHER = '100000000000000002'
+const baseConfig = () => ({
+  $schemaVersion: 6, owners: [OWNER], model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'discord-coordinator',
+  settingsPort: 7878, remoteAccess: false, autoStartBot: false, workspace: 'bot', clientId: '42', roomAccess: {},
+  notify: { online: true, offline: true, url: true }, workspaces: { coordinator: { label: 'Coordinator', home: 'bot' } }, activeWorkspace: 'coordinator',
+})
+const baseRoles = () => ({ users: { [OWNER]: { role: 'owner', commands: null, topics: [] }, [OTHER]: { role: 'dev', commands: null, topics: ['x'] } } })
+const baseAccess = () => ({ dmPolicy: 'allowlist', allowFrom: [OWNER], groups: {}, pending: {} })
+
+const PC = { local: true }
+const WEB = { local: false }
+const yes = (path: string, o: { local: boolean } = PC) => ({ ...o, confirm: [path] })
+const role = (over: Partial<RoleDef> = {}): RoleDef => ({ label: 'Tester', commands: ['chat'], groups: [], rules: [], tools: [], read: [], write: [], approval: 'ask', ...over })
+const fails = (fn: () => unknown): HttpError => { try { fn() } catch (e) { return e as HttpError } throw new Error('expected an error') }
+const file = (f: string) => JSON.parse(readFileSync(f, 'utf8'))
+const policy = () => file(guardPolicyFile('coordinator'))
+const botSettings = () => file(join(ROOT, 'bot', '.claude', 'settings.json'))
+
+beforeEach(() => seed({ config: baseConfig(), access: baseAccess(), roles: baseRoles() }))
+
+describe('the built-in roles', () => {
+  test('are there with no setting saved, and Admin unlocks every group', () => {
+    const defs = settings().roles.defs
+    expect(Object.keys(defs).sort()).toEqual(['admin', 'dev', 'owner', 'viewer'])
+    expect(defs.admin.groups).toEqual(GROUP_IDS)
+    expect(rulesOf(defs.admin).sort()).toEqual([...RULE_IDS].sort())
+  })
+  test('nothing opens by itself: owner, dev and viewer unlock nothing', () => {
+    for (const id of ['owner', 'dev', 'viewer']) expect(rulesOf(BUILTIN_ROLES[id])).toEqual([])
+    expect(compilePeople(BUILTIN_ROLES, baseRoles().users)).toEqual({})
+  })
+  test('a broken stored value falls back to them', () => {
+    expect(Object.keys(parseRoleDefs({ admin: { label: 1 } })).sort()).toEqual(['admin', 'dev', 'owner', 'viewer'])
+    expect(Object.keys(parseRoleDefs('nonsense')).sort()).toEqual(['admin', 'dev', 'owner', 'viewer'])
+  })
+})
+
+describe('what roles come to', () => {
+  const defs = { ...BUILTIN_ROLES, tester: role({ groups: ['agents'], rules: ['web.private'], tools: ['Skill'], read: ['C:/a'], write: ['C:\\b'] }), auto: role({ approval: 'auto' }) }
+  test('a person, with groups turned into rules', () => {
+    const people = compilePeople(defs, { [OWNER]: { role: 'tester' } })
+    expect(people[OWNER].rules.sort()).toEqual(['agents.background', 'agents.model', 'agents.option', 'agents.type', 'web.private'])
+    expect(people[OWNER]).toMatchObject({ role: 'tester', tools: ['Skill'], read: ['C:/a'], write: ['C:\\b'], auto: false })
+  })
+  test('auto alone is a right too', () => expect(compilePeople(defs, { [OWNER]: { role: 'auto' } })[OWNER].auto).toBe(true))
+  test('no entry for no rights, an unknown role, or an id that is no id', () => {
+    expect(compilePeople(defs, { [OWNER]: { role: 'viewer' }, [OTHER]: { role: 'gone' }, abc: { role: 'admin' }, '100000000000000003': {} })).toEqual({})
+  })
+  test('a prototype key is no role', () => expect(compilePeople(defs, { [OWNER]: { role: 'constructor' } })).toEqual({}))
+  test('what Claude Code must open', () => {
+    expect(settingsNeeds({})).toEqual({ wholeDiskRead: false, folders: [] })
+    const people = compilePeople({ ...defs, reader: role({ groups: ['files.read'] }) }, { [OWNER]: { role: 'tester' }, [OTHER]: { role: 'reader' } })
+    expect(settingsNeeds(people)).toEqual({ wholeDiskRead: true, folders: ['C:/a', 'C:/b'] })
+  })
+  test('a change is as risky as what it adds', () => {
+    const before = role({ groups: ['shell.any'] })
+    expect(addedRisk(before, role())).toBe('low')
+    expect(addedRisk(before, role({ groups: ['shell.any', 'agents'] }))).toBe('medium')
+    expect(addedRisk(role(), role({ read: ['C:/a'] }))).toBe('high')
+    expect(addedRisk(role(), role({ rules: ['agents.mode'] }))).toBe('critical')
+    expect(addedRisk(role(), role({ approval: 'auto' }))).toBe('critical')
+    expect(addedRisk(null, role())).toBe('low')
+  })
+})
+
+describe('saving a role', () => {
+  test('one with no rights saves straight away, from anywhere', () => {
+    expect(saveRole('tester', role(), undefined, WEB).roles.tester.label).toBe('Tester')
+    expect(settings().roles.defs.tester.commands).toEqual(['chat'])
+  })
+  test('its commands reach what the bot reads', () => {
+    saveRole('tester', role({ commands: ['chat', '/docs'] }), undefined, PC)
+    writeRoles(readRoles())
+    expect(file(ROLES).roleDefaults.tester).toEqual(['chat', '/docs'])
+  })
+  test('adding rights asks first', () => {
+    const e = fails(() => saveRole('tester', role({ groups: ['tools.other'] }), undefined, WEB))
+    expect(e.status).toBe(428)
+    expect((e as any).extra.confirm[0].path).toBe('roles.defs.tester')
+    expect(saveRole('tester', role({ groups: ['tools.other'] }), undefined, yes('roles.defs.tester', WEB)).roles.tester.groups).toEqual(['tools.other'])
+  })
+  for (const [what, over] of [['a group as strong as Admin', { groups: ['shell.any'] }], ['writing anywhere', { groups: ['files.write'] }], ['protected files', { groups: ['files.protected'] }], ['no Allow button', { approval: 'auto' }], ['one strong rule', { rules: ['write.protected'] }]] as [string, Partial<RoleDef>][]) {
+    test(`${what}: only from this PC, and it still asks`, () => {
+      expect(fails(() => saveRole('tester', role(over), undefined, yes('roles.defs.tester', WEB))).status).toBe(403)
+      expect(fails(() => saveRole('tester', role(over), undefined, PC)).status).toBe(428)
+      expect(saveRole('tester', role(over), undefined, yes('roles.defs.tester')).roles.tester).toMatchObject(over)
+    })
+  }
+  test('taking rights away never asks, from anywhere', () => {
+    saveRole('tester', role({ groups: ['tools.other', 'agents'] }), undefined, yes('roles.defs.tester'))
+    expect(saveRole('tester', role({ groups: ['agents'] }), undefined, WEB).roles.tester.groups).toEqual(['agents'])
+  })
+  test('two people editing: the second is told, with the latest value', () => {
+    saveRole('tester', role(), undefined, PC)
+    const stale = role({ label: 'Old' })
+    const e = fails(() => saveRole('tester', role({ label: 'New' }), stale, PC))
+    expect(e.status).toBe(409)
+    expect((e as any).extra.current.label).toBe('Tester')
+    expect(saveRole('tester', role({ label: 'New' }), role(), PC).roles.tester.label).toBe('New')
+  })
+  for (const [what, id, body] of [
+    ['a bad name', 'Bad Name', role()], ['a name that is a path', '../x', role()], ['no label', 'tester', role({ label: ' ' })], ['an extra field', 'tester', { ...role(), extra: 1 }],
+    ['no body', 'tester', undefined], ['an unknown group', 'tester', role({ groups: ['nope' as never] })], ['an unknown rule', 'tester', role({ rules: ['nope' as never] })],
+    ['an unknown command', 'tester', role({ commands: ['/nope' as never] })], ['approval of another kind', 'tester', role({ approval: 'never' as never })],
+    ['a relative folder', 'tester', role({ read: ['repos/x'] })], ['a whole drive', 'tester', role({ read: ['C:/'] })], ['a climbing folder', 'tester', role({ write: ['C:/a/../b'] })],
+    ['a stream in a folder', 'tester', role({ read: ['C:/a:b'] })], ['a wildcard in a folder', 'tester', role({ read: ['C:/a/*'] })], ['a UNC folder', 'tester', role({ read: ['\\\\host\\share'] })],
+    ['Bash as a tool name', 'tester', role({ tools: ['Bash'] })], ['PowerShell as a tool name', 'tester', role({ tools: ['PowerShell'] })], ['Monitor as a tool name', 'tester', role({ tools: ['Monitor'] })],
+    ['the Discord tools', 'tester', role({ tools: ['mcp__plugin_discord_discord__reply'] })], ['a bare wildcard', 'tester', role({ tools: ['*'] })],
+  ] as [string, string, unknown][]) {
+    test(`refuses ${what}`, () => expect(fails(() => saveRole(id, body, undefined, PC)).status).toBe(400))
+  }
+  test('a tool name and a whole MCP server are fine', () => {
+    expect(saveRole('tester', role({ tools: ['Skill', 'mcp__github__*', 'mcp__blender__get_scene'] }), undefined, yes('roles.defs.tester')).roles.tester.tools.length).toBe(3)
+  })
+  test('Admin cannot lose a group', () => {
+    const narrower = { ...BUILTIN_ROLES.admin, groups: GROUP_IDS.slice(1) }
+    expect(fails(() => saveRole('admin', narrower, undefined, PC)).status).toBe(400)
+    expect(settings().roles.defs.admin.groups).toEqual(GROUP_IDS)
+  })
+  test('Admin can be renamed and set to skip the Allow button', () => {
+    expect(saveRole('admin', { ...BUILTIN_ROLES.admin, label: 'Boss', approval: 'auto' }, undefined, yes('roles.defs.admin')).roles.admin).toMatchObject({ label: 'Boss', approval: 'auto' })
+  })
+  test('Owner cannot unlock anything: that is what Admin is for', () => {
+    expect(fails(() => saveRole('owner', { ...BUILTIN_ROLES.owner, groups: ['agents'] }, undefined, PC)).status).toBe(400)
+  })
+  test('the general settings route cannot go round this from the internet', () => {
+    const next = { ...BUILTIN_ROLES, sneaky: role({ groups: ['shell.any'] }) }
+    expect(fails(() => applyChanges([{ path: 'roles.defs', to: next }], { checkFrom: false, gate: true, local: false })).status).toBe(403)
+    expect(settings().roles.defs.sneaky).toBeUndefined()
+  })
+})
+
+describe('deleting a role', () => {
+  test('a built-in one: no', () => { for (const id of Object.keys(BUILTIN_ROLES)) expect(fails(() => deleteRole(id, PC)).status).toBe(400) })
+  test('one that does not exist', () => expect(fails(() => deleteRole('nope', PC)).status).toBe(404))
+  test('a prototype key is not a role', () => expect(fails(() => deleteRole('constructor', PC)).status).toBe(404))
+  test('one in use: no, and it says who', () => {
+    saveRole('tester', role(), undefined, PC)
+    assignRole(OTHER, 'tester', undefined, PC)
+    const e = fails(() => deleteRole('tester', PC))
+    expect(e.status).toBe(409)
+    expect((e as any).extra.holders).toEqual([OTHER])
+  })
+  test('one nobody holds', () => {
+    saveRole('tester', role(), undefined, PC)
+    expect(deleteRole('tester', WEB).roles.tester).toBeUndefined()
+  })
+})
+
+describe('giving a role to someone', () => {
+  const ADMIN_PATH = `roles.people.${OWNER}`
+  test('reaches roles.json and keeps their commands and topics', () => {
+    saveRole('tester', role(), undefined, PC)
+    expect(assignRole(OTHER, 'tester', 'dev', WEB).people[OTHER]).toBe('tester')
+    expect(file(ROLES).users[OTHER]).toEqual({ role: 'tester', commands: null, topics: ['x'] })
+  })
+  test('someone new gets an entry', () => {
+    assignRole('100000000000000003', 'viewer', undefined, PC)
+    expect(readRoles().users['100000000000000003']).toEqual({ role: 'viewer', commands: null, topics: [] })
+  })
+  test('refuses a bad id or an unknown role', () => {
+    expect(fails(() => assignRole('abc', 'viewer', undefined, PC)).status).toBe(400)
+    expect(fails(() => assignRole(OTHER, 'gone', undefined, PC)).status).toBe(400)
+    expect(fails(() => assignRole(OTHER, 'constructor', undefined, PC)).status).toBe(400)
+    expect(fails(() => assignRole(OTHER, 5, undefined, PC)).status).toBe(400)
+  })
+  test('an owner may only be Owner or Admin', () => expect(fails(() => assignRole(OWNER, 'viewer', undefined, PC)).status).toBe(400))
+  test('Owner is set on the people page, with what that brings', () => expect(fails(() => assignRole(OTHER, 'owner', undefined, PC)).status).toBe(400))
+  test('Admin: only from this PC, and it asks', () => {
+    expect(fails(() => assignRole(OWNER, 'admin', undefined, yes(ADMIN_PATH, WEB))).status).toBe(403)
+    expect(fails(() => assignRole(OWNER, 'admin', undefined, PC)).status).toBe(428)
+    expect(assignRole(OWNER, 'admin', undefined, yes(ADMIN_PATH)).people[OWNER]).toBe('admin')
+  })
+  test('moving down never asks, from anywhere', () => {
+    assignRole(OWNER, 'admin', undefined, yes(ADMIN_PATH))
+    expect(assignRole(OWNER, 'owner', 'admin', WEB).people[OWNER]).toBe('owner')
+  })
+  test('two people at once: the second is told', () => {
+    const e = fails(() => assignRole(OTHER, 'viewer', 'viewer', PC))
+    expect(e.status).toBe(409)
+    expect((e as any).extra.current).toBe('dev')
+  })
+  test('the same role again changes nothing and asks nothing', () => {
+    assignRole(OWNER, 'admin', undefined, yes(ADMIN_PATH))
+    expect(assignRole(OWNER, 'admin', undefined, WEB).people[OWNER]).toBe('admin')
+  })
+})
+
+describe('what the guard and Claude Code get', () => {
+  const ADMIN_PATH = `roles.people.${OWNER}`
+  test('no field in the policy until someone unlocks something', () => {
+    writeRoles(readRoles())
+    expect(policy().people).toBeUndefined()
+  })
+  test('Admin is in force on the next tool call, and gone when taken away', () => {
+    assignRole(OWNER, 'admin', undefined, yes(ADMIN_PATH))
+    expect(policy().people[OWNER].rules.sort()).toEqual([...RULE_IDS].sort())
+    assignRole(OWNER, 'owner', 'admin', PC)
+    expect(policy().people).toBeUndefined()
+  })
+  test('changing a role reaches everyone who holds it', () => {
+    saveRole('tester', role(), undefined, PC)
+    assignRole(OTHER, 'tester', undefined, PC)
+    expect(policy().people).toBeUndefined()
+    saveRole('tester', role({ groups: ['agents'] }), undefined, PC)
+    expect(policy().people[OTHER].rules).toContain('agents.type')
+    saveRole('tester', role(), undefined, PC)
+    expect(policy().people).toBeUndefined()
+  })
+  test('every workspace gets it', () => {
+    seed({ config: { ...baseConfig(), workspaces: { coordinator: { label: 'C', home: 'bot' }, other: { label: 'O', home: 'bot/other' } } }, access: baseAccess(), roles: baseRoles() })
+    assignRole(OWNER, 'admin', undefined, yes(ADMIN_PATH))
+    expect(existsSync(guardPolicyFile('coordinator'))).toBe(true)
+    expect(file(guardPolicyFile('coordinator')).people[OWNER]).toBeTruthy()
+  })
+  test('reads stay confined until someone in use holds files.read', () => {
+    saveRole('reader', role({ groups: ['files.read'] }), undefined, yes('roles.defs.reader'))
+    expect(botSettings().permissions.blockReadsOutsideWorkingDirectories).toBe(true)
+    assignRole(OTHER, 'reader', undefined, yes(`roles.people.${OTHER}`))
+    expect(botSettings().permissions.blockReadsOutsideWorkingDirectories).toBe(false)
+    assignRole(OTHER, 'dev', 'reader', PC)
+    expect(botSettings().permissions.blockReadsOutsideWorkingDirectories).toBe(true)
+  })
+  test('a role\'s folders reach Claude Code, and leave with it', () => {
+    saveRole('tester', role({ read: ['C:/Games/Project'], write: ['C:\\Games\\Out'] }), undefined, yes('roles.defs.tester'))
+    assignRole(OTHER, 'tester', undefined, yes(`roles.people.${OTHER}`))
+    const dirs = () => botSettings().permissions.additionalDirectories
+    expect(dirs()).toContain('C:/Games/Project')
+    expect(dirs()).toContain('C:/Games/Out')
+    assignRole(OTHER, 'dev', 'tester', PC)
+    expect(dirs()).not.toContain('C:/Games/Project')
+    expect(dirs().some((d: string) => d.endsWith('/inbox'))).toBe(true)
+  })
+  test('the rule against reading the token is there whatever the roles', () => {
+    assignRole(OWNER, 'admin', undefined, yes(ADMIN_PATH))
+    expect(botSettings().permissions.deny).toContain('Read(~/.claude/channels/discord/.env)')
+  })
+})
+
+describe('owners', () => {
+  test('an owner who chose Admin stays Admin', () => {
+    assignRole(OWNER, 'admin', undefined, yes(`roles.people.${OWNER}`))
+    syncOwners()
+    expect(readRoles().users[OWNER].role).toBe('admin')
+  })
+  test('an owner with any other role goes back to Owner', () => {
+    writeRoles({ ...readRoles(), users: { [OWNER]: { role: 'viewer', commands: null, topics: [] } } })
+    syncOwners()
+    expect(readRoles().users[OWNER].role).toBe('owner')
+  })
+  test('the view says who the owners are', () => expect(rolesView().owners).toEqual([OWNER]))
+  test('the file the plugin owns is not touched', () => {
+    const before = readFileSync(ACCESS, 'utf8')
+    assignRole(OWNER, 'admin', undefined, yes(`roles.people.${OWNER}`))
+    expect(readFileSync(ACCESS, 'utf8')).toBe(before)
+  })
+})
