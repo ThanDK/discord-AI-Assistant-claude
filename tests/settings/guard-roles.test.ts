@@ -15,12 +15,21 @@ const GUARD = join(ROOT, 'settings-app', 'hooks', 'guard.ts')
 // .git, a .git file that points elsewhere, and a folder that looks like a bare repository.
 const BOT = join(ROOT, 'bot', 'data', `guard-roles-${process.pid}`)
 const GAME = join(BOT, 'repos', 'game')
-for (const d of ['game/.git', 'memory/.git', 'plain', 'gitfile', 'bare/objects', 'bare/refs', 'hooked/.git/hooks', 'husky/.git', 'sample/.git/hooks', 'trunky/.git/refs/remotes/origin']) mkdirSync(join(BOT, 'repos', d), { recursive: true })
+for (const d of ['game/.git', 'memory/.git', 'plain', 'gitfile', 'bare/objects', 'bare/refs', 'hooked/.git/hooks', 'husky/.git', 'sample/.git/hooks', 'trunky/.git/refs/remotes/origin', 'included/.git', 'monitor/.git', 'filtered/.git', 'noconfig/.git', 'oneline/.git', 'everyday/.git', 'windows/.git']) mkdirSync(join(BOT, 'repos', d), { recursive: true })
 // A repository that already has a hook, one that keeps them in the work tree, one with only git's samples,
 // and one whose default branch is neither main nor master.
 writeFileSync(join(BOT, 'repos', 'hooked', '.git', 'config'), '[core]\n\tbare = false\n')
 writeFileSync(join(BOT, 'repos', 'hooked', '.git', 'hooks', 'pre-commit'), '#!/bin/sh\n')
 writeFileSync(join(BOT, 'repos', 'husky', '.git', 'config'), '[core]\n\thooksPath = .husky\n')
+// Config that names something in the work tree, some of it hiding from a search for "hooksPath", and what
+// a real clone writes (same file with Windows line ends).
+writeFileSync(join(BOT, 'repos', 'included', '.git', 'config'), '[core]\n\tbare = false\n[include]\n\tpath = ../.gitconfig\n')
+writeFileSync(join(BOT, 'repos', 'monitor', '.git', 'config'), '[CORE]\n\tFSMonitor = ./x.cmd\n')
+writeFileSync(join(BOT, 'repos', 'filtered', '.git', 'config'), '[filter "lfs"]\n\tclean = git-lfs clean -- %f\n')
+writeFileSync(join(BOT, 'repos', 'oneline', '.git', 'config'), '[core] hooksPath = .husky\n')
+const CLONE = '# a comment\n[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n\tsymlinks = false\n\tignorecase = true\n[remote "origin"]\n\turl = https://github.com/x/y.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n\tgh-resolved = base\n[branch "feature/a b"]\n\tremote = origin\n\tmerge = refs/heads/feature/a\n\tvscode-merge-base = origin/main\n[user]\n\tname = Someone\n'
+writeFileSync(join(BOT, 'repos', 'everyday', '.git', 'config'), CLONE)
+writeFileSync(join(BOT, 'repos', 'windows', '.git', 'config'), CLONE.replace(/\n/g, '\r\n'))
 writeFileSync(join(BOT, 'repos', 'sample', '.git', 'config'), '[core]\n\tbare = false\n')
 writeFileSync(join(BOT, 'repos', 'sample', '.git', 'hooks', 'pre-commit.sample'), '#!/bin/sh\n')
 writeFileSync(join(BOT, 'repos', 'game', '.git', 'config'), '[core]\n\tbare = false\n')
@@ -236,6 +245,14 @@ describe('files', () => {
 
   check('protected: credentials', 'Read', read(CRED), as('protect'), 'allow')
   check('protected: does not open the rest', 'Read', read(OUT), as('protect'), 'block')
+  describe('a spelling that can mean two files stops Admin too', () => {
+    for (const p of ['C:/x/.env::$DATA', `${OUT}::$DATA`, `${OUT}:stream`, 'C:/x/.env.', 'C:/x/.env ', ' C:/x/.env', `${OUT} `, ` ${OUT}`, `\t${OUT}`, 'C:/x/ENV~1', '//server/share/.env', '//?/C:/x/.env', '//./C:/x/.env', 'C:x/.env']) {
+      check(`Read ${JSON.stringify(p)}`, 'Read', read(p), as('admin'), 'block')
+      check(`Grep ${JSON.stringify(p)}`, 'Grep', { pattern: 'x', path: p }, as('admin'), 'block')
+    }
+    check('Write to a stream', 'Write', read(`${BOT}/x.txt::$DATA`), as('admin'), 'block')
+    check('a stream in the bot folder, no role', 'Read', read(`${BOT}/x.txt:y`), as('viewer'), 'block')
+  })
   check('admin: both', 'Read', read(OUT), as('admin'), 'allow')
   check('admin: credentials', 'Read', read(CRED), as('admin'), 'allow')
 
@@ -325,10 +342,27 @@ describe('git in project repos', () => {
     'git -C repos/game push -u origin feature/x', 'git -C repos/game switch -c feature/x', 'git -C repos/game switch feature/x',
     'git -C repos/game branch -a', 'git -C repos/game fetch', 'cd repos/game', 'cd repos/memory']) check(`pass: ${c}`, 'Bash', sh(c), git, 'allow')
   check('pass: from inside the repo', 'Bash', sh('git status'), { ...git, cwd: GAME }, 'allow')
-  for (const c of ['git -C repos/game fetch origin', 'git -C repos/game fetch origin main', 'git -C repos/game pull origin feature/x', 'git -C repos/sample commit -m ok', 'git -C repos/trunky push origin feature/x', 'git -C repos/hooked status', 'git -C repos/husky log']) check(`pass: ${c}`, 'Bash', sh(c), git, 'allow')
+  for (const c of ['git -C repos/game fetch origin', 'git -C repos/game fetch origin main', 'git -C repos/game pull origin feature/x', 'git -C repos/sample commit -m ok', 'git -C repos/trunky push origin feature/x', 'git -C repos/everyday status', 'git -C repos/windows commit -m ok', 'cd repos/everyday']) check(`pass: ${c}`, 'Bash', sh(c), git, 'allow')
   for (const c of ['git -C repos/game fetch x develop', 'git -C repos/game pull x develop', 'git -C repos/game fetch y', 'git -C repos/game push origin refs/heads/main', 'git -C repos/game push origin heads/main', 'git -C repos/game push origin refs/tags/v1', 'git -C repos/game push origin origin/main',
-    'git -C repos/trunky push origin trunk', 'git -C repos/trunky push -u origin TRUNK', 'git -C repos/hooked commit -m x', 'git -C repos/hooked push origin x', 'git -C repos/hooked switch x', 'git -C repos/hooked pull', 'git -C repos/husky commit -m x', 'git -C repos/husky push origin x',
+    'git -C repos/trunky push origin trunk', 'git -C repos/trunky push -u origin TRUNK',
     `git -C repos/game commit -m github_pat_${'a'.repeat(30)}`]) check(`stop: ${c.slice(0, 60)}`, 'Bash', sh(c), git, 'block')
+  describe('a repository that can run something of its own is closed, for every command', () => {
+    for (const r of ['hooked', 'husky', 'included', 'monitor', 'filtered', 'oneline', 'noconfig']) {
+      for (const c of [`git -C repos/${r} status`, `git -C repos/${r} log`, `git -C repos/${r} add .`, `git -C repos/${r} fetch`, `git -C repos/${r} commit -m x`, `git -C repos/${r} push origin x`, `git -C repos/${r} switch x`, `git -C repos/${r} pull`, `cd repos/${r}`]) check(`stop: ${c}`, 'Bash', sh(c), git, 'block')
+      check(`stop: gh in ${r}`, 'Bash', sh('gh pr list'), { ...as('gh'), cwd: join(BOT, 'repos', r) }, 'block')
+    }
+    test('the refusal says why, and shows names but no values', () => {
+      expect(guard('Bash', sh('git -C repos/monitor status'), git).err).toContain('core.fsmonitor')
+      expect(guard('Bash', sh('git -C repos/hooked status'), git).err).toContain('pre-commit')
+      expect(guard('Bash', sh('git -C repos/monitor status'), git).err).not.toContain('x.cmd')
+    })
+  })
+  describe('a folder word bash reads differently is not the folder it looks like', () => {
+    for (const c of ['git -C " repos/game" log', 'git -C " repos/game" status', 'git -C "repos/game " status', 'git -C "\trepos/game" status', 'git -C "repos/game\t" status', 'git -C " repos/game" status',
+      'cd " repos/game"', 'cd "repos/game "', 'cd "\trepos/game"', 'git -C "~/repos/game" status', 'git -C "~" status', 'cd "~/repos/game"', 'cd "~"']) check(`stop: ${JSON.stringify(c)}`, 'Bash', sh(c), git, 'block')
+    const underHome = { ...git, cwd: BOT }
+    check('stop: a bot folder under the profile is no way round it', 'Bash', sh(`git -C "~/${BOT.replace(/\\/g, '/').split('/').slice(-1)[0]}/repos/game" status`), underHome, 'block')
+  })
   check('pass: back to the bot folder', 'Bash', sh('cd ../..'), { ...git, cwd: GAME }, 'allow')
   for (const c of ['git status', 'git -C .. status', 'git -C repos status', 'git -C repos/game/sub status', 'git -C repos/memory push',
     'git -C C:/Users status', 'git -C repos/game', 'git -C repos/game push', 'git -C repos/game push origin main', 'git -C repos/game push origin MASTER',

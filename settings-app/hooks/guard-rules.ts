@@ -11,7 +11,7 @@
 export const GUARD_GROUPS = {
   'files.read': { risk: 'high', rules: ['read.outside'] },
   'files.write': { risk: 'critical', rules: ['write.outside'] },
-  'files.protected': { risk: 'critical', rules: ['read.protected', 'read.climb', 'write.protected', 'path.odd'] },
+  'files.protected': { risk: 'critical', rules: ['read.protected', 'read.climb', 'write.protected'] },
   'discord.attach': { risk: 'high', rules: ['attach.outside'] },
   'web.private': { risk: 'high', rules: ['web.private'] },
   agents: { risk: 'medium', rules: ['agents.option', 'agents.background', 'agents.type', 'agents.model'] },

@@ -92,7 +92,7 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['grep git-bash spelling', 'Grep', { path: `/${HOME[0].toLowerCase()}${HOME.slice(2)}/.claude`, pattern: 'x' }, 'block'],
   ['glob git-bash spelling', 'Glob', { pattern: `/${HOME[0].toLowerCase()}${HOME.slice(2)}/.claude/*` }, 'block'],
   ['glob path git-bash spelling', 'Glob', { path: `/${HOME[0].toLowerCase()}${HOME.slice(2)}/.ssh`, pattern: '*' }, 'block'],
-  ['grep space inside the bot', 'Grep', { path: ' progress', pattern: 'x' }, 'allow'],
+  ['grep space inside the bot', 'Grep', { path: ' progress', pattern: 'x' }, 'block'],
   ['glob absolute pattern', 'Glob', { pattern: `${HOME}/.claude/**` }, 'block'],
   ['glob inside bot', 'Glob', { pattern: 'progress/**' }, 'allow'],
   ['write progress note', 'Write', { file_path: join(BOT, 'progress', 'note.md') }, 'allow'],

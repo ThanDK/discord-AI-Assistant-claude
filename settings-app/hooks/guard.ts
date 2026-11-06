@@ -90,24 +90,34 @@ function realOf(abs: string): string {
 }
 
 // What Claude Code does to a path before using it. Grep and Glob reach this hook with the path as the
-// model wrote it, and the tool then trims it and reads /c/x as C:/x (measured, ADR-005): a check on any
-// other spelling is a check on another file.
+// model wrote it, and the tool then reads ~/x as the home folder and /c/x as C:/x (measured, ADR-005): a
+// check on any other spelling is a check on another file. The tool also trims the path and bash does not,
+// so spaces at either end can mean two folders. Nobody needs them, so they are refused and not read either way.
 function expandPath(raw: unknown): string {
-  const p = String(raw).trim().replace(/^~(?=[\\/]|$)/, homedir())
+  const text = String(raw)
+  if (text !== text.trim()) deny(`a path with spaces at either end is not allowed: ${JSON.stringify(text)}`)
+  const p = text.replace(/^~(?=[\\/]|$)/, homedir())
   return /^\/[a-z](\/|$)/i.test(p) ? `${p[1]}:/${p.slice(3)}` : p
 }
 
+// A spelling that can mean two files is refused for everyone, Admin included. The plain spelling always
+// works for whoever may open the file, and the deny rules on secret names do not see these (measured:
+// .env::$DATA passes them).
 function canonical(raw: string, cwd: string): string {
   const p = expandPath(raw)
-  if (/^[\\/]{2}/.test(p)) block('path.odd', 'UNC and device paths are not allowed')
-  if (/^[a-z]:(?![\\/])/i.test(p)) block('path.odd', 'drive-relative paths are not allowed')
+  if (/^[\\/]{2}/.test(p)) deny('UNC and device paths are not allowed')
+  if (/^[a-z]:(?![\\/])/i.test(p)) deny('drive-relative paths are not allowed')
   const abs = resolve(cwd, p)
   // Win32 drops trailing dots/spaces, and ~1 short names or :streams are other spellings of a file.
   for (const part of abs.slice(3).split(/[\\/]/)) {
-    if (/[. ]$/.test(part) || /~\d/.test(part) || part.includes(':')) block('path.odd', `ambiguous Windows path: ${raw}`)
+    if (/[. ]$/.test(part) || /~\d/.test(part) || part.includes(':')) deny(`ambiguous Windows path: ${raw}`)
   }
   return slash(realOf(abs))
 }
+
+// A folder word of a shell command. plainWords lets a ~ through only inside quotes, where bash keeps it as
+// a ~, so that word is not the folder canonical() would check. null: not a folder this path can vouch for.
+const shellFolder = (word: string, cwd: string): string | null => (word.startsWith('~') ? null : canonical(word, cwd))
 
 // The bot's folder: exactly "bot" or one plain folder inside it. Any other folder of the repo
 // (settings-app, docs, .git...) would make the app's own code the bot's writable root.
@@ -179,8 +189,18 @@ const PROJECT_GIT_WRITE: Record<string, readonly string[]> = {
 const DEFAULT_BRANCH = /^(main|master|head)$/i
 // Other spellings of a branch: refs/heads/main and heads/main are main to git.
 const REF_PREFIX = /^(refs|heads|tags|remotes|origin)\//i
-// git runs a repository's hooks on these.
-const RUNS_HOOKS = new Set(['commit', 'push', 'switch', 'pull'])
+// What a clone and everyday git write to a repository's config, by section. Anything else can name a
+// program or a file in the work tree, where the bot can write (hooksPath, an include, fsmonitor, sshCommand,
+// a filter, a pager), and git obeys it on read commands too. A list of bad keys is never complete.
+const PLAIN_GIT_CONFIG: Record<string, RegExp> = {
+  core: /^(repositoryformatversion|filemode|bare|logallrefupdates|symlinks|ignorecase|precomposeunicode|longpaths|autocrlf|eol)$/,
+  remote: /^(url|pushurl|fetch|prune|gh-resolved)$/,
+  branch: /^(remote|merge|rebase|pushremote|description|(vscode|github|gh)-[a-z0-9-]*)$/,
+  user: /^(name|email)$/,
+  pull: /^(rebase|ff)$/,
+  push: /^(default|autosetupremote)$/,
+  fetch: /^prune$/,
+}
 const SAFE_REF = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]+$/
 const GH_PROJECT = new Set(['pr list', 'pr view', 'pr diff', 'pr checks', 'pr status', 'pr create', 'pr comment', 'pr edit',
   'issue list', 'issue view', 'issue status', 'issue create', 'issue comment', 'issue edit', 'issue close', 'issue reopen', 'repo view'])
@@ -766,26 +786,44 @@ function projectRepo(dir: string, bot: string): boolean {
   // that one can run programs.
   try {
     const g = lstatSync(join(dir, '.git'))
-    return g.isDirectory() && !g.isSymbolicLink()
+    if (!g.isDirectory() || g.isSymbolicLink()) return false
   } catch {
     return false
   }
+  const why = repoRunsItsOwn(dir)
+  if (why) deny(`repos/${name} is closed to git.projects and gh.projects: ${why}. Git could run it on any command, and the bot can write the project's files. What to do with this repository is the owner's call`)
+  return true
 }
 
-// The words of a command the shell would pass on as they are: plain words, and whole double-quoted
-// words with nothing inside to expand. Anything else is not one simple command.
-// Hooks the repository already has, or a config that keeps them in the work tree (husky), where the
-// bot can write: either way a commit would run what the bot wrote. A config that cannot be read counts.
-function repoRunsHooks(dir: string): boolean {
+// Why git could run something of the project's in this repository, or null. The .git folder is out of
+// the bot's reach, but what it says can point into the work tree, which is not: husky's hooksPath, an
+// include, a hook that calls a script of the project. git runs hooks on add, status and fetch too, so no
+// list of safe commands closes this, and a hook counts whatever it calls.
+function repoRunsItsOwn(dir: string): string | null {
+  let text: string
   try {
-    if (/^\s*hookspath\s*=/im.test(readFileSync(join(dir, '.git', 'config'), 'utf8'))) return true
+    text = readFileSync(join(dir, '.git', 'config'), 'utf8')
   } catch {
-    return true
+    return '.git/config cannot be read'
+  }
+  let section = ''
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (!line || line[0] === '#' || line[0] === ';') continue
+    const head = /^\[([a-z0-9-]+)(\s+"([^"\\]|\\.)*")?\]$/i.exec(line)
+    if (head) {
+      section = head[1].toLowerCase()
+      continue
+    }
+    // Names only in the message: a value can hold a secret, and the message reaches the model.
+    const key = /^[a-z][a-z0-9-]*(?=\s*(=|$))/i.exec(line)?.[0].toLowerCase()
+    if (!key || !Object.hasOwn(PLAIN_GIT_CONFIG, section) || !PLAIN_GIT_CONFIG[section].test(key)) return `its .git/config sets ${section}.${key ?? '?'}, which the guard does not know`
   }
   try {
-    return readdirSync(join(dir, '.git', 'hooks')).some(f => !f.endsWith('.sample'))
+    const hook = readdirSync(join(dir, '.git', 'hooks')).find(f => !f.endsWith('.sample'))
+    return hook ? `it has a git hook of its own (${hook})` : null
   } catch {
-    return false
+    return null
   }
 }
 
@@ -799,6 +837,8 @@ function isDefaultBranch(dir: string, name: string): boolean {
   }
 }
 
+// The words of a command the shell would pass on as they are: plain words, and whole double-quoted
+// words with nothing inside to expand. Anything else is not one simple command.
 function plainWords(cmd: string): string[] | null {
   if (/[\r\n]/.test(cmd)) return null
   const word = /"([^"\\$`!]*)"(?=[ \t]|$)|([A-Za-z0-9_@%+=:,./-]+)(?=[ \t]|$)/y
@@ -826,8 +866,8 @@ function checkProjectCommand(cmd: string, cwd: string, bot: string): boolean {
   let ok = false
   if (w[0] === 'cd' && w.length === 2) {
     // Claude Code keeps the folder between commands, and gh has no -C. Only to a repo or back.
-    const to = canonical(w[1], cwd)
-    ok = to === bot || projectRepo(to, bot) || to === bot + '/repos/memory'
+    const to = shellFolder(w[1], cwd)
+    ok = !!to && (to === bot || projectRepo(to, bot) || to === bot + '/repos/memory')
   } else if (w[0] === 'git' && git) ok = projectGit(w.slice(1), cwd, bot)
   else if (w[0] === 'gh' && gh) ok = projectGh(w.slice(1), cwd, bot)
   if (ok) usedRules.add(w[0] === 'cd' ? 'cd' : w[0] === 'gh' ? 'gh.projects' : 'git.projects')
@@ -839,13 +879,14 @@ function projectGit(words: string[], cwd: string, bot: string): boolean {
   let dir = cwd
   if (args[0] === '-C') {
     if (args.length < 3) return false
-    dir = canonical(args[1], cwd)
+    const to = shellFolder(args[1], cwd)
+    if (!to) return false
+    dir = to
     args = args.slice(2)
   }
   if (!projectRepo(dir, bot)) return false
   const sub = args[0] ?? ''
   const rest = args.slice(1)
-  if (RUNS_HOOKS.has(sub) && repoRunsHooks(dir)) return false
   // What the guard already checks, now also reachable with -C and without an owner's rule.
   if (Object.hasOwn(GIT_OPTIONS, sub) && !MEMORY_GIT.has(sub)) {
     checkArgs(rest)
