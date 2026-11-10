@@ -6,6 +6,8 @@ The goal is [VISION.md](VISION.md): a software house whose director is Claude. E
 
 **Version (ANKIDUN, 2026-11-05):** the whole branch `claude/ankidun-v0.5` closes as **v0.5.6**, not yet tagged. It reached `main` on 2026-11-05 at the creator's word, before PRODUCTION-CHECK section 2 was complete. The earlier plan called Stage 1 v0.5.0 and Stage 2 v0.6; those names stay only where they name something that happened, such as the audit report `v0.5.0-audit`. The items left in Stage 2 and Stage 3 have no version number yet: the creator chooses.
 
+**Version (creator, 2026-11-10):** everything on `develop` after v0.5.6 closed as **v0.6.0**: roles, the Angular pages, the app taking chat requests itself, the new-machine files, the audit and the attack run. It reached `main` as a fast-forward and is tagged `v0.6.0`, at the creator's word. v0.5.6 stays commit `7d981ff` with no tag.
+
 ## Stage 0: finish what is running now
 
 | # | Work | Who | Done when | Status (2026-11-04) |
