@@ -114,6 +114,8 @@ flowchart LR
 
 **เครื่อง production:** `setup-token.cmd` ใส่ token ของบอต, `settings.cmd` เปิดแอปตั้งค่า, `start-bot.cmd` / `stop-bot.cmd` / `restart-bot.cmd` / `status-bot.cmd` คุมบอต, `setup-discord-login.cmd` ตั้ง Login with Discord
 
+**ย้ายไปเครื่องใหม่ ([ADR-008](docs/ADR-008-new-machine.md)):** เครื่องเก่าดับเบิลคลิก `export-settings.cmd` ได้ไฟล์ค่าตั้งหนึ่งไฟล์บน Desktop (ไม่มีความลับข้างใน) · เครื่องใหม่ clone โปรเจกต์ วางไฟล์นั้นบน Desktop แล้วดับเบิลคลิก `setup-new-pc.cmd` · `check-machine.cmd` ตรวจว่าเครื่องพร้อมหรือยังและเหลืออะไร ใช้ได้ทุกเมื่อ
+
 **เครื่อง dev:** ทดสอบผ่าน staging ซึ่งไม่ส่งอะไรเข้า Discord และไม่เปิดบอต
 
 ```powershell
