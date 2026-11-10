@@ -211,7 +211,8 @@ export function readConfig(): Config {
 
 // A file written by a newer app version may hold keys this code would drop or misread on the
 // way back: it stays as it is until this app is updated (lib/settings/migrations.ts).
-export function assertConfigWritable(raw: { $schemaVersion?: unknown }): void {
+export function assertConfigWritable(config: object): void {
+  const raw = config as { $schemaVersion?: unknown }
   if (newerLayout(raw.$schemaVersion)) {
     throw new HttpError(409, `bot.config.json มาจากแอปเวอร์ชันใหม่กว่า (layout v${raw.$schemaVersion} > v${SCHEMA_VERSION}) จึงเปิดแบบอ่านอย่างเดียว อัปเดตแอปก่อนแก้ค่า`)
   }

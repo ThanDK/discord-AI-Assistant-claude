@@ -148,7 +148,7 @@ export function createGateway(o: GatewayOptions) {
   async function stopAt(reasonText: string, retryMs: number, signal: AbortSignal): Promise<never> {
     setState('stopped', reasonText)
     scheduleStart(retryMs)
-    void manager.destroy({ reason: 'identify ceiling' }).catch(() => {})
+    void Promise.resolve(manager.destroy({ reason: 'identify ceiling' })).catch(() => {})
     await new Promise<void>(r => (signal.aborted ? r() : signal.addEventListener('abort', () => r(), { once: true })))
     throw new Error('stopped')
   }
@@ -232,7 +232,7 @@ export function createGateway(o: GatewayOptions) {
     async destroy() {
       if (retryTimer) clearTimeout(retryTimer)
       setState('stopped', 'ปิดแล้ว')
-      await manager.destroy({ reason: 'closing' }).catch(() => {})
+      await Promise.resolve(manager.destroy({ reason: 'closing' })).catch(() => {})
     },
   }
 }

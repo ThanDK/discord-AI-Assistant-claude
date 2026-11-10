@@ -85,7 +85,7 @@ describe('redaction: secrets never reach the file', () => {
     expect(scrub(`Bot ${S.botToken}`)).not.toContain(S.botToken)
     expect(scrub('channel 1269292306285203537 by 421631328803356672')).toBe('channel 1269292306285203537 by 421631328803356672')
     expect(redact({ a: { secret: 1, list: [{ token: 'x' }] } })).toEqual({ a: { secret: '[redacted]', list: [{ token: '[redacted]' }] } })
-    expect(redact('x '.repeat(2500)).length).toBeLessThan(2100)
+    expect(String(redact('x '.repeat(2500))).length).toBeLessThan(2100)
   })
 
   test('Discord REST paths are logged as patterns, never with ids or queries', () => {

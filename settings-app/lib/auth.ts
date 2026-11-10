@@ -55,7 +55,7 @@ export function rotateKey(): void {
 export type Session = {
   id: string
   userId: string
-  via: 'local' | 'discord-dm'
+  via: 'local' | 'discord-dm' | 'discord-oauth'
   created: number
   expires: number
   lastSeen: number

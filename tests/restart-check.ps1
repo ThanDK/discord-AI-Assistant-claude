@@ -66,8 +66,13 @@ Start-Sleep -Seconds 5  # give a (wrong) DM time to land before looking
 $dmSame = $true; foreach ($o in $owners) { if ((LastDm $o) -ne $dmBefore[$o]) { $dmSame = $false } }
 $checks['no new DM to any owner'] = $dmSame
 # The app's own log (ROADMAP 1.1): the running app wrote its start, and its stdout/stderr are captured.
-# No -State Listen: some Windows builds report Bun's listening sockets with state 0.
-$listener = @(Get-NetTCPConnection -LocalPort 7878 -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -gt 0 } | ForEach-Object OwningProcess)[0]
+# The socket that listens, not a connection the app before this one left behind: a page that was open
+# during the deploy keeps one for a while, and the two checks below then named the old process
+# (2026-11-10 13:23). Some Windows builds report Bun's listening socket with state 0, so a remote
+# port of 0, which only a listener has, counts too; with neither, the first socket as before.
+$sockets = @(Get-NetTCPConnection -LocalPort 7878 -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -gt 0 })
+$listening = @($sockets | Where-Object { "$($_.State)" -eq 'Listen' -or $_.RemotePort -eq 0 })
+$listener = @($(if ($listening.Count) { $listening } else { $sockets }) | ForEach-Object OwningProcess)[0]
 $today = Join-Path $p ('logs\app-' + [DateTime]::UtcNow.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) + '.jsonl')
 $started = if (Test-Path $today) { @([IO.File]::ReadAllLines($today) | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} } | Where-Object { $_.event -eq 'app.start' }) | Select-Object -Last 1 } else { $null }
 $checks['devlog: app.start of the running app'] = $null -ne $started -and [int]$started.pid -eq [int]$listener

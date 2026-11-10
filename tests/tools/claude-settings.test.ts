@@ -127,7 +127,10 @@ describe('check-edited-file', () => {
   })
   // Needs `bun install` at the repo root, which CI does not run for this suite.
   test.skipIf(!existsSync(join(ROOT, 'node_modules', 'eslint')))('a finding is reported once, then only when it changes', () => {
-    const edit = { session_id: `test-${process.pid}-repeat`, tool_input: { file_path: join(ROOT, 'settings-app', 'lib', 'auth.ts') } }
+    // The hook remembers what it said per session in a file that outlives this run, and Windows hands
+    // process ids out again: with the pid alone as the name, a later run found an earlier run's memory
+    // and the first report came out empty (seen 2026-11-10).
+    const edit = { session_id: `test-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}-repeat`, tool_input: { file_path: join(ROOT, 'settings-app', 'lib', 'auth.ts') } }
     expect(check(edit).text).toContain('ESLint on auth.ts')
     expect(check(edit).text).toBe('')
   })
