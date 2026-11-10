@@ -5,14 +5,14 @@ import { ApiClient } from '../../core/api/api-client';
 import { SHELL } from '../../core/i18n/text';
 import { USAGE } from '../../core/i18n/usage';
 import { Notify } from '../../core/ui/notify';
-import { Help } from '../../core/ui/pieces';
+import { Empty, Help } from '../../core/ui/pieces';
 import { chartModel, compact, dayLabel, n0, tokensOf, usd } from './usage-chart';
 
 // What the bot used, per day, counted from the bot's own files (lib/usage.ts). Money is an estimate at
 // Claude API list prices: the bot runs on the Max subscription, whose quota use the app cannot see.
 @Component({
   selector: 'app-usage-page',
-  imports: [Help, MatButtonToggleModule],
+  imports: [Empty, Help, MatButtonToggleModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './usage-page.html',
 })

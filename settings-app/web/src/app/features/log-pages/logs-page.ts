@@ -7,11 +7,12 @@ import { SHELL, ago, fullTime, toolName } from '../../core/i18n/text';
 import { LOGS } from '../../core/i18n/log-pages';
 import { SettingField } from '../../core/settings/setting-field';
 import { Notify } from '../../core/ui/notify';
+import { Empty } from '../../core/ui/pieces';
 import { devlogRow, mb } from './devlog';
 
 @Component({
   selector: 'app-logs-page',
-  imports: [MatButtonModule, MatButtonToggleModule, SettingField],
+  imports: [Empty, MatButtonModule, MatButtonToggleModule, SettingField],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './logs-page.html',
 })

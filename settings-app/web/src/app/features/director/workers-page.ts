@@ -5,17 +5,17 @@ import { recordRows } from '../../core/settings/schema';
 import { SettingsGroup } from '../../core/settings/settings-group';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { Notify } from '../../core/ui/notify';
-import { Help, Icon } from '../../core/ui/pieces';
+import { Empty, Help, Icon } from '../../core/ui/pieces';
 
 // The workers who take tasks from the director. The list is the setting director.workers, edited with the
 // generic records widget and saved by the save bar. The second card tells each dev how to start, from the
 // saved list only.
 @Component({
   selector: 'app-workers-page',
-  imports: [Help, Icon, SettingsGroup],
+  imports: [Empty, Help, Icon, SettingsGroup],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-settings-group group="workers" />
+    <app-settings-group group="workers" [title]="t.workersGroup" />
     <section class="card">
       <div class="card-head"><h2>{{ t.workersTitle }}</h2><app-help #h /></div>
       @if (h.open()) { <p class="help-text">{{ t.workersLead(repo()) }}</p> }
@@ -36,7 +36,7 @@ import { Help, Icon } from '../../core/ui/pieces';
           </table>
         </div>
       } @else {
-        <div class="empty">{{ t.noWorkers }}</div>
+        <app-empty [title]="t.noWorkers" [hint]="t.noWorkersHint" />
       }
     </section>
   `,

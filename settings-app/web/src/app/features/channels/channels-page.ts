@@ -11,13 +11,13 @@ import { SettingsStore } from '../../core/settings/settings.store';
 import { AppStore } from '../../core/state/app.store';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Notify } from '../../core/ui/notify';
-import { Help, Icon } from '../../core/ui/pieces';
+import { Empty, Help, Icon } from '../../core/ui/pieces';
 import { RoomDialog, removeRoom } from './room-dialog';
 import { listedRooms, otherRooms } from './room-view';
 
 @Component({
   selector: 'app-channels-page',
-  imports: [Help, Icon, MatButtonModule],
+  imports: [Empty, Help, Icon, MatButtonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (s().channelError; as e) { <div class="notice danger">{{ t.readFailed(e) }}</div> }
@@ -36,9 +36,8 @@ import { listedRooms, otherRooms } from './room-view';
       @for (r of listed(); track r.c.id) {
         <div class="row">
           <div class="main-text">
-            <div class="title">{{ r.c.missing ? r.c.id : '#' + r.c.name }}</div>
-            <div class="sub">{{ t.who(r.who) }}</div>
-            <div class="sub">{{ r.state }}</div>
+            <div class="title" [title]="r.c.id">{{ r.c.missing ? t.goneTitle : '#' + r.c.name }}</div>
+            <div class="sub">{{ t.who(r.who) }} · {{ r.state }}</div>
           </div>
           <div class="tags">
             @if (r.open) { <span class="badge dev">{{ r.left }}</span> } @else { <span class="badge">{{ r.c.draining ? t.closing : t.closed }}</span> }
@@ -54,12 +53,12 @@ import { listedRooms, otherRooms } from './room-view';
           </div>
         </div>
       } @empty {
-        <div class="empty">{{ t.none }}</div>
+        <app-empty [title]="t.none" [hint]="t.noneHint" />
       }
     </section>
 
     <section class="card">
-      <details [open]="!listed().length">
+      <details [open]="!listed().length && otherCount() > 0">
         <summary><b>{{ t.othersTitle }}</b> <span class="badge">{{ otherCount() }}</span></summary>
         @for (g of others(); track g.category) {
           <h3>{{ g.category }}</h3>
@@ -70,7 +69,7 @@ import { listedRooms, otherRooms } from './room-view';
             </div>
           }
         }
-        @if (!s().channels.length && !s().channelError) { <div class="empty">{{ t.noRooms }}</div> }
+        @if (!s().channels.length && !s().channelError) { <app-empty [title]="t.noRooms" [hint]="t.noRoomsHint" /> }
       </details>
     </section>
 

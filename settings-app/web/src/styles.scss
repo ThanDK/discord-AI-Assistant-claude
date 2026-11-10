@@ -19,6 +19,7 @@ html {
   --app-line: color-mix(in srgb, var(--mat-sys-outline-variant) 55%, transparent);
   // One size for every control a person types or picks in, so rows line up.
   --app-control: 40px;
+  --app-control-width: 260px;
   --app-muted: var(--mat-sys-on-surface-variant);
   --app-warn: var(--mat-sys-error);
   --app-caution: light-dark(#8a5a00, #e6b75c);
@@ -26,6 +27,12 @@ html {
   --app-note-warn: light-dark(#fdf3df, #342b14);
   --app-note-danger: light-dark(#fbe9e6, #3b1f1c);
   --app-note-ok: light-dark(#e5f4e9, #17301f);
+  // The three-way buttons take the size and corners of every other control (--app-control with its border).
+  --mat-button-toggle-shape: var(--app-radius-small);
+  --mat-button-toggle-height: 38px;
+  --mat-button-toggle-label-text-size: 14px;
+  --mat-button-toggle-selected-state-background-color: var(--mat-sys-primary-container);
+  --mat-button-toggle-selected-state-text-color: var(--mat-sys-on-primary-container);
   --mat-dialog-container-color: var(--mat-sys-surface-container-high);
   --mat-dialog-subhead-size: 17px;
   --mat-dialog-subhead-weight: 600;
@@ -42,7 +49,15 @@ h1 { font-size: 22px; font-weight: 700; line-height: 1.25; letter-spacing: -0.01
 h2 { font-size: 16.5px; font-weight: 650; line-height: 1.35; margin: 0; }
 h3 { font-size: 12.5px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--app-muted); margin: var(--app-gap) 0 var(--app-gap-small); }
 :focus-visible { outline: 2px solid var(--mat-sys-primary); outline-offset: 2px; }
-details > summary { cursor: pointer; }
+// A part that opens: one line with an arrow that turns, the same on every page.
+details > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-radius: var(--app-radius-small); }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: ''; flex: none; width: 7px; height: 7px; margin: 0 5px 0 3px; border-right: 2px solid var(--app-muted); border-bottom: 2px solid var(--app-muted); transform: rotate(-45deg); transition: transform 0.12s; }
+details[open] > summary::before { transform: rotate(45deg); }
+details > summary:hover::before { border-color: var(--mat-sys-primary); }
+details > summary > b { font-size: 16.5px; font-weight: 650; }
+details > summary.hint { display: inline-flex; font-size: 13.5px; }
+details > summary.hint:hover { color: var(--mat-sys-primary); }
 
 .ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
 
@@ -71,8 +86,10 @@ app-remote-card, app-settings-group, app-setting-field { display: block; min-wid
 .card-head { display: flex; align-items: center; gap: var(--app-gap-small); flex-wrap: wrap; min-height: 32px; }
 // A card's own title: the first line of a card that is a name, not a setting.
 .card > .field-head:first-child > b, .card > .card-head b:first-child, .card > b:first-child { font-size: 16.5px; font-weight: 650; }
-.card details > summary { padding: 2px 0; }
+.card details > summary { padding: 2px 0; min-height: 28px; }
 .card details[open] > summary { margin-bottom: var(--app-gap-small); }
+// The foot of a card: what the card's buttons do, on the right.
+.card-foot { display: flex; align-items: center; gap: var(--app-gap-small); flex-wrap: wrap; padding-top: 14px; margin-top: 4px; border-top: 1px solid var(--app-line); }
 .stack-label { display: flex; flex-direction: column; gap: 6px; margin: var(--app-gap-small) 0; font-size: 13.5px; font-weight: 500; }
 
 .help-button { all: unset; cursor: pointer; display: inline-flex; color: var(--app-muted); opacity: 0.7; border-radius: 50%; padding: 2px; }
@@ -111,17 +128,25 @@ app-remote-card, app-settings-group, app-setting-field { display: block; min-wid
 .notice.ok { background: var(--app-note-ok); border-left-color: var(--app-ok); }
 .notice .text-row { display: flex; gap: 6px; align-items: center; }
 .checks { display: flex; flex-direction: column; gap: 6px; }
+// Steps to do in order, each on its own line with room to read.
+ol.steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+ol.steps li::marker { color: var(--app-muted); font-weight: 600; }
 
 .badge { display: inline-block; font-size: 12px; font-weight: 500; line-height: 1.6; padding: 1px 9px; border-radius: 99px; background: var(--mat-sys-surface-container-high); color: var(--app-muted); white-space: nowrap; }
 .badge.warn, .badge.owner { color: var(--app-caution); }
 .badge.danger { color: var(--app-warn); }
 .badge.dev { color: var(--app-ok); }
 .pill { display: inline-block; font-size: 13px; font-weight: 600; padding: 3px 12px; border-radius: 99px; background: var(--mat-sys-surface-container-high); white-space: nowrap; }
+.pill.status::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-right: 7px; }
 .pill.on { color: var(--app-ok); }
 .pill.mid { color: var(--app-caution); }
 .pill.off { color: var(--app-warn); }
 
-.empty { color: var(--app-muted); padding: calc(var(--app-gap) * 1.5) 0; text-align: center; font-size: 14px; }
+// Nothing here yet: what it is, and what to do about it.
+.empty { color: var(--app-muted); padding: calc(var(--app-gap) * 1.4) var(--app-gap); text-align: center; font-size: 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; border: 1px dashed var(--app-line); border-radius: var(--app-radius-small); }
+.empty b { color: var(--mat-sys-on-surface); font-weight: 600; font-size: 15px; }
+.empty .hint { max-width: 46ch; }
+.empty .btn-row { margin-top: 6px; justify-content: center; }
 .url-box { display: flex; gap: var(--app-gap-small); align-items: center; padding: 4px 4px 4px 12px; border-radius: var(--app-radius-small); background: var(--mat-sys-surface-container); flex-wrap: wrap; }
 
 .table-wrap { overflow-x: auto; }
@@ -136,7 +161,11 @@ td.when { white-space: nowrap; }
 // narrow screen the control drops under the name.
 .field { display: flex; flex-direction: column; gap: 8px; padding: 16px 0; border-bottom: 1px solid var(--app-line); }
 .fields > app-setting-field:first-child .field { padding-top: 4px; }
-.fields > app-setting-field:last-child .field { border-bottom: 0; padding-bottom: 4px; }
+.fields > app-setting-field:last-child .field, .fields > .field:last-child { border-bottom: 0; padding-bottom: 4px; }
+.fields > .field:first-child { padding-top: 4px; }
+// A second part inside a card, under the first one's fields.
+.sub-head { margin-top: 6px; padding-top: 16px; border-top: 1px solid var(--app-line); }
+.sub-head h3 { margin: 0; }
 .field.dirty { box-shadow: inset 2px 0 0 var(--mat-sys-primary); padding-left: 10px; }
 .field-line { display: flex; align-items: center; gap: var(--app-gap-small) var(--app-gap); flex-wrap: wrap; }
 .field-text { flex: 1 1 260px; min-width: 0; }
@@ -150,11 +179,15 @@ td.when { white-space: nowrap; }
 .plain-input:focus { outline: 2px solid var(--mat-sys-primary); outline-offset: -1px; }
 .plain-input:disabled { opacity: 0.6; }
 textarea.plain-input { width: 100%; resize: vertical; }
-.field-control .plain-input { width: 260px; }
-select.plain-input { cursor: pointer; }
+.field-control .plain-input { width: var(--app-control-width); }
+// A plain select looks like the Material one when closed: same box, its own arrow drawn here (the CSP
+// allows no image from outside).
+select.plain-input { cursor: pointer; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent 50%, var(--app-muted) 50%), linear-gradient(135deg, var(--app-muted) 50%, transparent 50%); background-position: calc(100% - 19px) 50%, calc(100% - 14px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+select.plain-input option { background: var(--mat-sys-surface-container); color: var(--mat-sys-on-surface); }
 .narrow, .field-control .plain-input.narrow { width: 110px; flex: none; min-width: 0; }
 .filter { max-width: 200px; }
-.plain-select { display: block; width: 240px; max-width: 100%; min-height: var(--app-control); padding: 8px 12px; border-radius: var(--app-radius-small); border: 1px solid var(--mat-sys-outline-variant); background: var(--mat-sys-surface-container-lowest); box-sizing: border-box; --mat-select-trigger-text-size: 14px; --mat-select-trigger-text-line-height: 20px; }
+// "mat-select" in the selector: Material's own width for it loads later and would win over a class alone.
+mat-select.plain-select, .plain-select { display: block; width: var(--app-control-width); max-width: 100%; min-height: var(--app-control); padding: 8px 12px; border-radius: var(--app-radius-small); border: 1px solid var(--mat-sys-outline-variant); background: var(--mat-sys-surface-container-lowest); box-sizing: border-box; --mat-select-trigger-text-size: 14px; --mat-select-trigger-text-line-height: 20px; }
 .option-panel { min-width: min(88vw, 380px); max-width: min(92vw, 460px); }
 .option-panel .mdc-list-item__primary-text { padding: 6px 0; white-space: normal; }
 .option-panel .hint { font-weight: 400; }
@@ -166,12 +199,46 @@ select.plain-input { cursor: pointer; }
 
 // A small grid of switches: a row per person, a column per kind (the access page). It scrolls sideways
 // on a narrow screen and never widens the page.
-.notify-table { display: grid; grid-template-columns: minmax(110px, 1fr) repeat(4, minmax(64px, auto)); align-items: center; gap: 8px 14px; margin-top: var(--app-gap-small); overflow-x: auto; max-width: 100%; }
+.row > .plain-select, .row > select.plain-input { flex: 0 0 var(--app-control-width); }
+.notify-table { overflow-y: hidden; padding: 4px 0; display: grid; grid-template-columns: minmax(110px, 1fr) repeat(4, minmax(64px, auto)); align-items: center; gap: 8px 14px; margin-top: var(--app-gap-small); overflow-x: auto; max-width: 100%; }
 .notify-table .head { font-size: 12.5px; color: var(--app-muted); text-align: center; white-space: nowrap; }
 .notify-table .cell { display: flex; justify-content: center; }
 .notify-table .who { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
 
-app-save-bar { display: block; position: sticky; bottom: var(--app-gap-small); z-index: 5; }
+// Two columns: a list to pick from on the left, what was picked on the right (the roles page).
+.split { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: var(--app-gap); align-items: start; }
+.pick-list { display: flex; flex-direction: column; gap: 2px; margin: 0 -10px; }
+.pick-item { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; padding: 8px 12px; border-radius: var(--app-radius-small); }
+.pick-item:hover { background: var(--mat-sys-surface-container); }
+.pick-item:focus-visible { outline: 2px solid var(--mat-sys-primary); outline-offset: -2px; }
+.pick-item .title { font-weight: 600; }
+.pick-item .sub { font-size: 13px; color: var(--app-muted); }
+.pick-item.active { background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container); }
+.pick-item.active .sub { color: inherit; opacity: 0.8; }
+// A line with a tick box: the box, how risky it is, and the ? for more.
+.check-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: var(--app-control); }
+.check-row .help-text { flex-basis: 100%; margin-bottom: 6px; }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+// A folder a role opens: its path, what may be done in it, and the button that takes it out.
+.folder-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: var(--app-muted); }
+.folder-row .plain-input { color: var(--mat-sys-on-surface); }
+.folder-row .folder-mode { flex: 0 0 150px; min-width: 0; }
+.folder-fixed { flex: 1; min-width: 0; display: flex; flex-direction: column; color: var(--mat-sys-on-surface); }
+.folder-fixed .sub { font-size: 12.5px; color: var(--app-muted); overflow-wrap: anywhere; }
+.folder-note { margin: -2px 0 6px 26px; font-size: 12.5px; color: var(--app-caution); }
+// Asking the guard: who, what, with what, and its answer.
+.try-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.try-row .try-who { flex: 0 1 240px; }
+.try-row .try-what { flex: 0 1 190px; }
+.answer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; padding: 10px 14px; border-radius: var(--app-radius-small); background: var(--mat-sys-surface-container); border-left: 3px solid var(--mat-sys-outline); font-size: 14px; }
+.answer.ok { background: var(--app-note-ok); border-left-color: var(--app-ok); }
+.answer.ok b { color: var(--app-ok); }
+.answer.no { background: var(--app-note-danger); border-left-color: var(--app-warn); }
+.answer.no b { color: var(--app-warn); }
+.with-icon { display: inline-flex; align-items: center; gap: 6px; }
+
+app-save-bar, .savebar.sticky { display: block; position: sticky; bottom: var(--app-gap-small); z-index: 5; }
+.savebar.sticky { display: flex; }
 .savebar { display: flex; gap: var(--app-gap-small); align-items: center; flex-wrap: wrap; padding: 8px 12px 8px var(--app-gap); background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container); border-radius: var(--app-radius); box-shadow: var(--mat-sys-level3); }
 .savebar .names { font-size: 12.5px; }
 .savebar .names a { color: inherit; margin-right: var(--app-gap-small); }
@@ -188,21 +255,35 @@ app-save-bar { display: block; position: sticky; bottom: var(--app-gap-small); z
 .me { margin-top: auto; padding: 10px 8px 2px; display: flex; align-items: center; gap: var(--app-gap-small); }
 .me b { display: block; line-height: 1.3; font-size: 13px; }
 .main { min-width: 0; display: flex; flex-direction: column; }
-.topbar { display: flex; align-items: center; gap: 12px; padding: 16px 28px 14px; position: sticky; top: 0; background: color-mix(in srgb, var(--mat-sys-surface) 92%, transparent); backdrop-filter: blur(8px); z-index: 4; flex-wrap: wrap; }
-.topbar .page-short { color: var(--app-muted); font-size: 14px; }
+// The top bar sits on the same column as the cards under it, so the page's name lines up with them.
+.topbar { position: sticky; top: 0; background: color-mix(in srgb, var(--mat-sys-surface) 92%, transparent); backdrop-filter: blur(8px); z-index: 4; }
+.topbar-inner { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; max-width: var(--app-column); margin: 0 auto; padding: 16px 28px 14px; box-sizing: border-box; }
+.topbar .page-title { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; }
+.topbar .page-short { color: var(--app-muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.topbar .bot-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .topbar .menu-button { display: none; }
 .content { padding: 6px 28px 56px; max-width: var(--app-column); width: 100%; box-sizing: border-box; flex: 1; margin: 0 auto; }
 @media (max-width: 760px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .sidebar { display: none; position: fixed; z-index: 20; width: min(80vw, 260px); left: 0; box-shadow: var(--mat-sys-level3); }
   .sidebar.open { display: flex; }
-  .topbar { padding: 10px 14px; }
+  // On a phone the bar scrolls away with the page, and the status sits on the title's line.
+  .topbar { position: static; }
+  .topbar-inner { padding: 10px 14px; }
+  .topbar .bot-controls { display: contents; }
+  // A switch is small enough to stay beside its name.
+  .field-text { flex-basis: 170px; }
+  .field-control:has(> mat-slide-toggle) { width: auto; }
   .topbar .menu-button { display: inline-flex; }
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .folder-row { flex-wrap: wrap; }
+  .folder-row .plain-input:not(.folder-mode) { flex-basis: calc(100% - 32px); }
   .topbar .page-short { display: none; }
   .content { padding: 4px 14px 32px; }
   .card { padding: 18px 16px; }
   .field-control { justify-content: flex-start; width: 100%; }
-  .field-control .plain-input, .plain-select { width: 100%; }
+  .field-control .plain-input, mat-select.plain-select, .plain-select { width: 100%; }
+  .row > .plain-select, .row > select.plain-input { flex: 1 1 100%; }
 }
 .scrim { position: fixed; inset: 0; z-index: 15; background: var(--mat-sys-scrim); opacity: 0.4; }
 

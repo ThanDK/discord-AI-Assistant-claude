@@ -6,7 +6,7 @@ export const USAGE = {
   note: (src: string) => `นับจากไฟล์ของบอตเอง: บันทึกรอบการทำงานของ Claude Code ในโฟลเดอร์ของแต่ละ workspace และ audit log · เงินเป็นค่าประมาณเทียบราคา Claude API (${src}) บอตใช้ subscription Max จึงไม่ได้จ่ายตามนี้ และแอปมองไม่เห็นโควตาที่เหลือ`,
   parser: (n: number) => `อ่านไฟล์บันทึกรอบการทำงานของบอตไม่ออก ${n} ไฟล์ (รูปแบบไฟล์ของ Claude Code อาจเปลี่ยน) ตัวเลขด้านล่างอาจขาด`,
   unpriced: (n: string) => `มี ${n} คำตอบจากโมเดลที่ไม่มีในตารางราคา: นับ token แต่ไม่คิดเงิน`,
-  none: (d: number) => `ยังไม่มีการใช้งานในช่วง ${d} วันนี้`, failed: 'อ่านข้อมูลการใช้งานไม่ได้',
+  none: (d: number) => `ยังไม่มีการใช้งานในช่วง ${d} วันนี้`, noneHint: 'เมื่อบอตตอบใน Discord ตัวเลขจะขึ้นที่นี่ · ลองเลือกช่วงที่ยาวขึ้น', failed: 'อ่านข้อมูลการใช้งานไม่ได้',
   replies: 'คำตอบของบอต', plusSub: (n: string) => `+ subagent ${n}`, sessions: 'รอบการทำงาน', tokens: 'token รวม',
   tokenParts: (a: string, b: string, c: string) => `ส่ง ${a} · อ่าน cache ${b} · ตอบ ${c}`, cost: 'ค่าประมาณเทียบ API', range: (a: string, b: string) => `${a} ถึง ${b}`,
   perDayChart: 'ค่าประมาณต่อวัน (USD)', daily: 'รายวัน',

@@ -6,37 +6,38 @@ import { ApiClient } from '../../core/api/api-client';
 import { DIRECTOR } from '../../core/i18n/director';
 import { SettingsGroup } from '../../core/settings/settings-group';
 import { Notify } from '../../core/ui/notify';
+import { Help } from '../../core/ui/pieces';
 
 // The director's settings and the memory repository's clone in the workspace in use. The token comes
 // first: preparing refuses without it. The restart comes last and only once: the bot gets both the token
 // and the new rules when it starts.
 @Component({
   selector: 'app-director-page',
-  imports: [MatButtonModule, RouterLink, SettingsGroup],
+  imports: [Help, MatButtonModule, RouterLink, SettingsGroup],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-settings-group group="director" />
+    <app-settings-group group="director" [title]="t.groupTitle" />
     <section class="card">
-      <div class="card-head"><h2>{{ t.memoryTitle }}</h2></div>
+      <div class="card-head">
+        <h2>{{ t.memoryTitle }}</h2>
+        <app-help #h [hidden]="!m()" />
+        <span class="grow"></span>
+        @if (m(); as m) { <span class="pill" [class]="m.ready ? 'on' : 'mid'">{{ m.ready ? t.statusReady : t.statusNot }}</span> }
+      </div>
       @if (m(); as m) {
-        @if (m.ready) {
-          <div class="notice ok">{{ t.ready(m.dir ?? '') }}</div>
-        } @else if (m.cloned) {
-          <div class="notice warn">{{ t.cloned }}</div>
-        } @else {
-          <div class="notice">{{ t.notCloned }}</div>
-        }
-        @if (m.safe) { <div class="notice">{{ t.safe }}</div> }
+        <!-- One line says where it stands. The rest waits behind the ? or shows only while there is something to do. -->
+        @if (h.open()) { <p class="help-text">{{ m.ready ? t.ready(m.dir ?? '') : m.cloned ? t.cloned : t.notCloned }}@if (m.safe) { · {{ t.safe }} }</p> }
+        @if (!m.ready && m.cloned) { <div class="notice warn">{{ t.cloned }}</div> }
         @if (m.token === false) { <div class="notice warn">{{ t.noToken }}</div> }
         @if (!m.ready) {
-          <ol>
+          <ol class="steps">
             @for (step of t.steps(m.repo ?? ''); track step) {
               <li>{{ step }}@if ($index === 3) { <a routerLink="/permissions"> ({{ t.toPermissions }})</a> }</li>
             }
           </ol>
         }
-        <div class="row">
-          <div class="main-text"><div class="title">{{ t.active }}</div><div class="sub mono">{{ m.workspace }} · {{ m.dir || t.badDir }}</div></div>
+        <div class="card-foot">
+          <div class="grow"><div class="hint">{{ t.active }}</div><div class="mono" [title]="m.dir || ''">{{ m.workspace }}@if (!m.dir) { · {{ t.badDir }} }</div></div>
           <button matButton="filled" type="button" [disabled]="busy()" (click)="setup()">{{ t.setup }}</button>
         </div>
       } @else if (error(); as e) {

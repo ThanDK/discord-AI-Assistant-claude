@@ -10,13 +10,13 @@ import { SettingsGroup } from '../../core/settings/settings-group';
 import { AppStore } from '../../core/state/app.store';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Notify } from '../../core/ui/notify';
-import { Avatar, Help, Icon } from '../../core/ui/pieces';
+import { Avatar, Empty, Help, Icon } from '../../core/ui/pieces';
 import { sortUsers } from './people-draft';
 import { UserDialog, removeUser } from './user-dialog';
 
 @Component({
   selector: 'app-people-page',
-  imports: [Avatar, Help, Icon, MatButtonModule, SettingsGroup],
+  imports: [Avatar, Empty, Help, Icon, MatButtonModule, SettingsGroup],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let state = s();
@@ -46,7 +46,8 @@ import { UserDialog, removeUser } from './user-dialog';
           <app-avatar [url]="u.avatar" [name]="u.name" />
           <div class="main-text">
             <div class="title">{{ u.name || t.noName }} @if (u.id === state.me.id) { <span class="badge">{{ t.you }}</span> }</div>
-            <div class="sub">{{ u.username ? t.atHandle(u.username) + ' · ' : '' }}<span class="mono">{{ u.id }}</span></div>
+            <!-- The Discord id is for the rare look-up: it shows on hover, and alone only when there is no handle. -->
+            <div class="sub" [title]="u.id">@if (u.username) { {{ t.atHandle(u.username) }} } @else { <span class="mono">{{ u.id }}</span> }</div>
           </div>
           <div class="tags">
             @if (u.unset) { <span class="badge warn">{{ t.unset }}</span> } @else { <span class="badge" [class]="u.role">{{ t.roles[u.role] ?? u.role }}</span> }
@@ -61,7 +62,7 @@ import { UserDialog, removeUser } from './user-dialog';
           </div>
         </div>
       } @empty {
-        <div class="empty">{{ t.none }}</div>
+        <app-empty [title]="t.none" [hint]="t.noneHint" />
       }
     </section>
     <app-settings-group group="access" />

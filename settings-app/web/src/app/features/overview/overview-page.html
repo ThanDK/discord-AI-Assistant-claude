@@ -62,7 +62,7 @@
     @for (r of admin(); track $index) {
       <div class="row"><div class="main-text"><div class="title">{{ r.action }}</div><div class="sub">{{ r.actorName }} · {{ ago(r.ts) }}</div>@if (r.detail) { <div class="sub mono one-line" [title]="r.detail">{{ r.detail }}</div> }</div></div>
     } @empty {
-      @if (admin()) { <div class="empty">{{ t.noAdmin }}</div> }
+      @if (admin()) { <app-empty [title]="t.noAdmin" /> }
     }
   </section>
   <section class="card">
@@ -70,7 +70,7 @@
     @for (r of audit(); track $index) {
       <div class="row"><div class="main-text"><div class="title">{{ toolName(r.tool) }}</div><div class="sub">{{ ago(r.ts) }}</div><div class="sub mono one-line">{{ ('' + r.input).slice(0, 120) }}</div></div></div>
     } @empty {
-      @if (audit()) { <div class="empty">{{ t.noAudit }}</div> }
+      @if (audit()) { <app-empty [title]="t.noAudit" /> }
     }
   </section>
 </div>

@@ -96,9 +96,9 @@
         </details>
       }
     } @else {
-      <div class="empty">{{ t.none(u.days) }}</div>
+      <app-empty [title]="t.none(u.days)" [hint]="t.noneHint" />
     }
   } @else {
-    <div class="empty">{{ t.failed }}</div>
+    <app-empty [title]="t.failed" />
   }
 </section>

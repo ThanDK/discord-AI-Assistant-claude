@@ -12,7 +12,7 @@ import { AppStore } from '../../core/state/app.store';
   imports: [SettingsGroup],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-settings-group group="bot" [closed]="closed()" />
+    <app-settings-group group="bot" [title]="t.groupTitle" [closed]="closed()" />
     <section class="card">
       <details>
         <summary><b>{{ t.personaTitle }}</b> <span class="badge warn">{{ t.preview }}</span></summary>

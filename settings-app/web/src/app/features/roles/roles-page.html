@@ -3,63 +3,77 @@
 }
 
 @if (store.people(); as p) {
-  @if (!p.me.local) {
-    <p class="note">{{ t.notLocal }}</p>
-  }
+  @if (!p.me.local) { <div class="notice">{{ t.notLocal }}</div> }
 }
 
 @if (store.error(); as message) {
-  <p class="error" role="alert">
-    {{ message }}
-    @if (store.conflict()) {
-      <button matButton (click)="store.load()">{{ t.reload }}</button>
-    }
-  </p>
+  <div class="notice danger" role="alert">
+    <span class="grow">{{ message }}</span>
+    @if (store.conflict()) { <button matButton="outlined" type="button" (click)="store.load()">{{ t.reload }}</button> }
+  </div>
 }
 
 @if (store.view(); as view) {
-  <div class="columns">
-    <mat-card appearance="outlined" class="side">
-      <mat-card-header><mat-card-title>{{ t.list }}</mat-card-title></mat-card-header>
-      <mat-nav-list>
+  <div class="split">
+    <section class="card">
+      <div class="card-head"><h2>{{ t.list }}</h2></div>
+      <div class="pick-list">
         @for (id of roleIds(); track id) {
-          <a mat-list-item [activated]="store.draft()?.id === id" (click)="store.select(id)">
-            <span matListItemTitle>{{ labelOf(id) }}</span>
-            <span matListItemLine>{{ holders(id) }}</span>
-          </a>
+          <button type="button" class="pick-item" [class.active]="store.draft()?.id === id" [attr.aria-pressed]="store.draft()?.id === id" (click)="store.select(id)">
+            <span class="title">{{ labelOf(id) }}</span>
+            <span class="sub">{{ holders(id) }}</span>
+          </button>
         }
-      </mat-nav-list>
-      <mat-card-actions>
-        <button matButton="outlined" (click)="store.startNew()">{{ t.add }}</button>
-      </mat-card-actions>
-    </mat-card>
+      </div>
+      <div class="btn-row"><button matButton="outlined" type="button" (click)="store.startNew()"><span class="with-icon"><app-icon name="plus" />{{ t.add }}</span></button></div>
+    </section>
 
-    <mat-card appearance="outlined" class="editor">
+    <section class="card">
       @if (store.draft(); as draft) {
-        <mat-card-content>
-          @if (draft.isNew) {
-            <label class="stack-label">{{ t.id }}
-              <input class="plain-input" [value]="draft.id" (input)="store.setId(valueOf($event))" autocomplete="off" spellcheck="false" />
-            </label>
-            @if (draft.id && store.problems().includes('badId')) {
-              <p class="error">{{ t.badId }}</p>
-            }
-          }
-          <label class="stack-label">{{ t.label }}
-            <input class="plain-input" [value]="draft.def.label" (input)="store.change({ label: valueOf($event) })" />
-          </label>
+        <div class="card-head">
+          <h2>{{ draft.def.label || t.add }}</h2>
+          @if (isBuiltin()) { <span class="badge">{{ t.builtin }}</span> }
+          @if (store.dirty()) { <span class="dirty-mark">{{ t.unsaved }}</span> }
+        </div>
 
-          <h2>{{ t.groups }}</h2>
-          @if (isAdmin()) {
-            <p class="note">{{ t.allGroups }}</p>
-          } @else if (isOwner()) {
-            <p class="note">{{ t.noGroups }}</p>
-          } @else {
+        <div class="fields">
+          @if (draft.isNew) {
+            <div class="field">
+              <div class="field-line">
+                <div class="field-text"><label class="field-title" for="role-id">{{ t.id }}</label></div>
+                <div class="field-control"><input id="role-id" class="plain-input" [value]="draft.id" (input)="store.setId(valueOf($event))" autocomplete="off" spellcheck="false" /></div>
+              </div>
+              @if (draft.id && store.problems().includes('badId')) { <div class="field-error" role="alert">{{ t.badId }}</div> }
+            </div>
+          }
+          <div class="field">
+            <div class="field-line">
+              <div class="field-text"><label class="field-title" for="role-label">{{ t.label }}</label></div>
+              <div class="field-control"><input id="role-label" class="plain-input" [value]="draft.def.label" (input)="store.change({ label: valueOf($event) })" /></div>
+            </div>
+          </div>
+          @if (!isOwner()) {
+            <div class="field">
+              <div class="field-line">
+                <div class="field-text"><div class="field-head"><span class="field-title">{{ t.autoApproval }}</span><app-help #auto /></div></div>
+                <div class="field-control"><mat-slide-toggle [checked]="draft.def.approval === 'auto'" [aria-label]="t.autoApproval" (change)="store.change({ approval: $event.checked ? 'auto' : 'ask' })" /></div>
+              </div>
+              @if (auto.open()) { <p class="help-text">{{ t.autoHelp }}</p> }
+              @if (draft.def.approval === 'auto') { <div class="notice warn" role="alert">{{ t.warnAuto }}</div> }
+            </div>
+          }
+        </div>
+
+        <div class="sub-head"><h3>{{ t.groups }}</h3></div>
+        @if (isAdmin()) {
+          <p class="hint">{{ t.allGroups }}</p>
+        } @else if (isOwner()) {
+          <p class="hint">{{ t.noGroups }}</p>
+        } @else {
+          <div>
             @for (group of view.groups; track group.id) {
-              <div class="group">
-                <mat-checkbox [checked]="draft.def.groups.includes(group.id)" (change)="toggleGroup(group.id, $event.checked)">
-                  {{ groupText[group.id].label }}
-                </mat-checkbox>
+              <div class="check-row">
+                <mat-checkbox [checked]="draft.def.groups.includes(group.id)" (change)="toggleGroup(group.id, $event.checked)">{{ groupText[group.id].label }}</mat-checkbox>
                 @if (riskText[group.risk]) {
                   <span class="badge" [class.warn]="group.risk !== 'critical'" [class.danger]="group.risk === 'critical'">{{ riskText[group.risk] }}</span>
                 }
@@ -67,30 +81,18 @@
                 @if (h.open()) { <p class="help-text">{{ groupText[group.id].help }}</p> }
               </div>
             }
-          }
+          </div>
+        }
+        @if (store.strong().length && !isAdmin()) { <div class="notice warn" role="alert">{{ t.warnStrong(strongNames()) }}</div> }
 
-          @if (store.strong().length && !isAdmin()) {
-            <p class="warn" role="alert">{{ t.warnStrong(strongNames()) }}</p>
-          }
-          @if (draft.def.approval === 'auto') {
-            <p class="warn" role="alert">{{ t.warnAuto }}</p>
-          }
-
-          @if (!isOwner()) {
-            <div class="field-line">
-              <div class="field-text"><div class="field-head"><b>{{ t.autoApproval }}</b><app-help #auto /></div></div>
-              <mat-slide-toggle [checked]="draft.def.approval === 'auto'" [aria-label]="t.autoApproval" (change)="store.change({ approval: $event.checked ? 'auto' : 'ask' })" />
-            </div>
-            @if (auto.open()) { <p class="help-text">{{ t.autoHelp }}</p> }
-          }
-
-          @if (!isOwner()) {
-            <div class="field-head folders-head"><b>{{ t.folders }}</b><app-help #fh /></div>
-            @if (fh.open()) { <p class="help-text">{{ t.foldersHelp }}</p> }
-            <div class="folder-row">
+        @if (!isOwner()) {
+          <div class="field-head sub-head"><h3>{{ t.folders }}</h3><app-help #fh /></div>
+          @if (fh.open()) { <p class="help-text">{{ t.foldersHelp }}</p> }
+          <div>
+            <!-- The inbox is always there and cannot be taken out. Its path is long and the same for everyone: it shows on hover. -->
+            <div class="folder-row" [title]="view.folders.inbox">
               <app-icon name="lock" />
-              <span class="folder-fixed"><span>{{ t.inbox }}</span><code>{{ view.folders.inbox }}</code></span>
-              <span class="badge">{{ t.inboxNote }}</span>
+              <span class="folder-fixed"><span>{{ t.inbox }}</span><span class="sub">{{ t.inboxNote }}</span></span>
             </div>
             @for (row of folders(); track $index) {
               <div class="folder-row">
@@ -105,117 +107,102 @@
               </div>
               @if (row.missing) { <p class="folder-note" role="status">{{ t.folderMissing }}</p> }
             }
-            <button matButton type="button" class="folder-add" (click)="addFolder()"><span class="with-icon"><app-icon name="plus" />{{ t.addFolder }}</span></button>
-          }
+            <div class="btn-row"><button matButton type="button" (click)="addFolder()"><span class="with-icon"><app-icon name="plus" />{{ t.addFolder }}</span></button></div>
+          </div>
+        }
 
-          <mat-accordion>
-            <mat-expansion-panel>
-              <mat-expansion-panel-header><mat-panel-title>{{ t.advanced }}</mat-panel-title></mat-expansion-panel-header>
-              @if (!isOwner()) {
-                <label class="stack-label">{{ t.tools }}
-                  <textarea class="plain-input mono" rows="2" spellcheck="false" [value]="draft.def.tools.join('\n')" (change)="setLines('tools', $event)"></textarea>
-                </label>
-                @if (!isAdmin()) {
-                  <h3>{{ t.rules }}</h3>
-                  @for (group of view.groups; track group.id) {
-                    @for (rule of group.rules; track rule) {
-                      <mat-checkbox class="rule-line" [checked]="hasRule(rule) || draft.def.groups.includes(group.id)" [disabled]="draft.def.groups.includes(group.id)" (change)="toggleRule(rule, $event.checked)">
-                        {{ ruleLabel(rule) }} <code class="rule-id">{{ rule }}</code>
-                      </mat-checkbox>
-                    }
-                  }
+        <details class="sub-head">
+          <summary><span class="field-title">{{ t.advanced }}</span></summary>
+          @if (!isOwner()) {
+            <label class="stack-label">{{ t.tools }}
+              <textarea class="plain-input mono" rows="2" spellcheck="false" [value]="draft.def.tools.join('\n')" (change)="setLines('tools', $event)"></textarea>
+            </label>
+            @if (!isAdmin()) {
+              <h3>{{ t.rules }}</h3>
+              @for (group of view.groups; track group.id) {
+                @for (rule of group.rules; track rule) {
+                  <!-- The rule's code is what the log shows: it waits on hover, the page says it in words. -->
+                  <div class="check-row" [title]="rule">
+                    <mat-checkbox [checked]="hasRule(rule) || draft.def.groups.includes(group.id)" [disabled]="draft.def.groups.includes(group.id)" (change)="toggleRule(rule, $event.checked)">{{ ruleLabel(rule) }}</mat-checkbox>
+                  </div>
                 }
               }
-              <h3>{{ t.commands }}</h3>
-              @for (command of view.commands; track command) {
-                <mat-checkbox class="choice" [checked]="hasCommand(command) || hasCommand('*')" [disabled]="hasCommand('*')" (change)="toggleCommand(command, $event.checked)">
-                  <code>{{ command }}</code>
-                </mat-checkbox>
-              }
-            </mat-expansion-panel>
-          </mat-accordion>
-        </mat-card-content>
+            }
+          }
+          <h3>{{ t.commands }}</h3>
+          <div class="check-grid">
+            @for (command of view.commands; track command) {
+              <mat-checkbox [checked]="hasCommand(command) || hasCommand('*')" [disabled]="hasCommand('*')" (change)="toggleCommand(command, $event.checked)"><span class="mono">{{ command }}</span></mat-checkbox>
+            }
+          </div>
+        </details>
 
-        <mat-card-actions>
-          <button matButton="filled" [disabled]="!store.dirty() || store.problems().length > 0 || store.busy()" (click)="store.save()">{{ t.save }}</button>
+        <div class="card-foot">
+          <button matButton="filled" type="button" [disabled]="!store.dirty() || store.problems().length > 0 || store.busy()" (click)="store.save()">{{ t.save }}</button>
           @if (store.dirty()) {
-            <button matButton (click)="store.revert()">{{ t.revert }}</button>
-            <span class="note">{{ t.unsaved }}</span>
+            <button matButton type="button" (click)="store.revert()">{{ t.revert }}</button>
+          } @else if (store.savedAt()) {
+            <span class="hint" role="status">{{ t.saved }}</span>
           }
           <span class="grow"></span>
-          @if (!draft.isNew && !isOwner() && !store.dirty()) {
-            <button matButton (click)="store.copy(t.copyLabel(draft.def.label))">{{ t.copy }}</button>
-          }
-          @if (!draft.isNew && !isBuiltin()) {
-            <button matButton (click)="remove()">{{ t.remove }}</button>
-          }
-        </mat-card-actions>
-        @if (!store.dirty() && store.savedAt()) {
-          <p class="saved" role="status">{{ t.saved }}</p>
-        }
+          @if (!draft.isNew && !isOwner() && !store.dirty()) { <button matButton type="button" (click)="store.copy(t.copyLabel(draft.def.label))">{{ t.copy }}</button> }
+          @if (!draft.isNew && !isBuiltin()) { <button matButton class="danger" type="button" (click)="remove()">{{ t.remove }}</button> }
+        </div>
       } @else {
-        <mat-card-content><p>{{ t.pick }}</p></mat-card-content>
+        <app-empty [title]="t.pick" />
       }
-    </mat-card>
+    </section>
   </div>
 
-  <mat-card appearance="outlined" class="people">
-    <mat-card-header><mat-card-title>{{ t.people }}</mat-card-title></mat-card-header>
-    <mat-card-content>
-      @for (row of rows(); track row.key) {
-        <div class="person">
-          <div class="who">
-            <b>{{ row.name ?? t.noName }}</b>
-            @if (row.owner) {
-              <span class="badge owner">{{ t.owner }}</span>
-            }
-            <div class="hint mono">{{ row.id }}</div>
-            @if (row.opens) { <div class="hint">{{ row.opens }}</div> }
-          </div>
-          <mat-select class="plain-select pick" hideSingleSelectionIndicator [value]="row.role" [placeholder]="t.noRole" [aria-label]="t.role" [disabled]="store.busy()" (selectionChange)="store.assign(row.id, $event.value)">
-            @for (id of row.options; track id) {
-              <mat-option [value]="id">{{ labelOf(id) }}</mat-option>
-            }
-          </mat-select>
+  <section class="card">
+    <div class="card-head"><h2>{{ t.people }}</h2></div>
+    @for (row of rows(); track row.key) {
+      <div class="row">
+        <div class="main-text" [title]="row.id">
+          <div class="title">{{ row.name ?? t.noName }} @if (row.owner) { <span class="badge owner">{{ t.owner }}</span> }</div>
+          @if (row.opens) { <div class="sub">{{ row.opens }}</div> }
         </div>
-      }
-    </mat-card-content>
-  </mat-card>
-
-  <mat-card appearance="outlined" class="people">
-    <mat-card-header><mat-card-title><span class="field-head">{{ t.tryTitle }}<app-help #th /></span></mat-card-title></mat-card-header>
-    <mat-card-content>
-      @if (th.open()) { <p class="help-text">{{ t.tryHelp }}</p> }
-      <div class="try-row">
-        <select class="plain-input try-who" [attr.aria-label]="t.tryWho" (change)="setTry('who', $event)">
-          <option value="" [selected]="!tryWho()">{{ t.tryWho }}</option>
-          @for (row of rows(); track row.id) {
-            <option [value]="row.id" [selected]="tryWho() === row.id">{{ row.name ?? row.id }} · {{ row.role ? labelOf(row.role) : t.noRole }}</option>
+        <mat-select class="plain-select" hideSingleSelectionIndicator [value]="row.role" [placeholder]="t.noRole" [aria-label]="t.role + ' · ' + (row.name ?? row.id)" [disabled]="store.busy()" (selectionChange)="store.assign(row.id, $event.value)">
+          @for (id of row.options; track id) {
+            <mat-option [value]="id">{{ labelOf(id) }}</mat-option>
           }
-        </select>
-        <select class="plain-input try-what" [attr.aria-label]="t.tryWhat" (change)="setTry('action', $event)">
-          @for (a of actions; track a) {
-            <option [value]="a" [selected]="tryAction() === a">{{ t.tryActions[a] }}</option>
-          }
-        </select>
-        <input class="plain-input mono" type="text" spellcheck="false" [value]="tryTarget()" [placeholder]="t.tryHints[tryAction()]" [attr.aria-label]="t.tryHints[tryAction()]" (input)="setTry('target', $event)" (keydown.enter)="runTry()" />
-        <button matButton="filled" type="button" [disabled]="!canTry()" (click)="runTry()">{{ t.tryRun }}</button>
+        </mat-select>
       </div>
-      @if (store.checked(); as answer) {
-        <p class="try-answer" role="status" [class.ok]="answer.allowed" [class.no]="!answer.allowed">
-          @if (answer.allowed) {
-            <b>{{ t.tryPass }}</b> <span class="hint">{{ t.tryPassNote }}</span>
+    }
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>{{ t.tryTitle }}</h2><app-help #th /></div>
+    @if (th.open()) { <p class="help-text">{{ t.tryHelp }}</p> }
+    <div class="try-row">
+      <select class="plain-input try-who" [attr.aria-label]="t.tryWho" (change)="setTry('who', $event)">
+        <option value="" [selected]="!tryWho()">{{ t.tryWho }}</option>
+        @for (row of rows(); track row.id) {
+          <option [value]="row.id" [selected]="tryWho() === row.id">{{ row.name ?? row.id }} · {{ row.role ? labelOf(row.role) : t.noRole }}</option>
+        }
+      </select>
+      <select class="plain-input try-what" [attr.aria-label]="t.tryWhat" (change)="setTry('action', $event)">
+        @for (a of actions; track a) {
+          <option [value]="a" [selected]="tryAction() === a">{{ t.tryActions[a] }}</option>
+        }
+      </select>
+      <input class="plain-input mono" type="text" spellcheck="false" [value]="tryTarget()" [placeholder]="t.tryHints[tryAction()]" [attr.aria-label]="t.tryHints[tryAction()]" (input)="setTry('target', $event)" (keydown.enter)="runTry()" />
+      <button matButton="filled" type="button" [disabled]="!canTry()" (click)="runTry()">{{ t.tryRun }}</button>
+    </div>
+    @if (store.checked(); as answer) {
+      <p class="answer" role="status" [class.ok]="answer.allowed" [class.no]="!answer.allowed">
+        @if (answer.allowed) {
+          <b>{{ t.tryPass }}</b> <span class="hint">{{ t.tryPassNote }}</span>
+        } @else {
+          <b>{{ t.tryBlocked }}</b>
+          @if (answer.rule) {
+            <span [title]="answer.rule">{{ ruleLabel(answer.rule) }}</span>
+            @if (answer.group) { <span class="hint">{{ t.tryUnlock(groupLabel(answer.group)) }}@if (answer.group === 'files.read' || answer.group === 'files.write') { · {{ t.tryFolderHint }} }</span> }
           } @else {
-            <b>{{ t.tryBlocked }}</b>
-            @if (answer.rule) {
-              <span>{{ ruleLabel(answer.rule) }} <code class="rule-id">{{ answer.rule }}</code></span>
-              @if (answer.group) { <span class="hint">{{ t.tryUnlock(groupLabel(answer.group)) }}@if (answer.group === 'files.read' || answer.group === 'files.write') { · {{ t.tryFolderHint }} }</span> }
-            } @else {
-              <span class="hint">{{ t.tryNever }}</span>
-            }
+            <span class="hint">{{ t.tryNever }}</span>
           }
-        </p>
-      }
-    </mat-card-content>
-  </mat-card>
+        }
+      </p>
+    }
+  </section>
 }

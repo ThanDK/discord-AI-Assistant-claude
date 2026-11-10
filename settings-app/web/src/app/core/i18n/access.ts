@@ -2,7 +2,7 @@
 // change the file every page loads (docs/ADR-006).
 
 export const ACCESS = {
-  remoteTitle: 'เข้าถึงจากทุกที่ (Cloudflare)', notClosed: 'ยังปิดไม่สำเร็จ', off: 'ปิดอยู่', works: 'ใช้งานได้', opening: 'กำลังเปิด…', problem: 'มีปัญหา',
+  remoteTitle: 'ทางเข้าผ่าน Cloudflare', notClosed: 'ยังปิดไม่สำเร็จ', off: 'ปิดอยู่', works: 'ใช้งานได้', opening: 'กำลังเปิด…', problem: 'มีปัญหา',
   remoteLead: 'ผ่าน Cloudflare Tunnel (HTTPS) ไม่ต้องเปิดพอร์ตเราเตอร์ เข้าสู่ระบบด้วยลิงก์ใช้ครั้งเดียวจาก DM Discord', accessLink: 'การเข้าถึง',
   openFailed: 'เปิดไม่สำเร็จ', noCloudflared: 'ยังไม่ได้ติดตั้ง cloudflared (winget install Cloudflare.cloudflared)', stable: 'ที่อยู่นี้คงเดิมแม้แอปตั้งค่ารีสตาร์ต · Quick Tunnel ฟรีและไม่ต้องมีบัญชี แต่ Cloudflare ไม่รับประกันว่าจะใช้ได้ตลอด', newUrl: 'ขอที่อยู่ใหม่',
   loginTitle: 'เข้าสู่ระบบด้วย Discord', ready: 'พร้อมใช้', notReady: 'ยังไม่ได้ตั้งค่า',
@@ -13,7 +13,8 @@ export const ACCESS = {
   port443: (dns: string, proxy: string) => `พอร์ต 443 ของ ${dns} ใช้กับ ${proxy} อยู่แล้ว แอปจะไม่แก้ทับ`, funnelOn: 'เปิดอยู่ · เข้าจากข้างนอกได้ด้วย "เข้าสู่ระบบด้วย Discord" เท่านั้น', funnelOff: 'ปิดอยู่', mismatch: (u: string) => ` · ที่อยู่ที่บันทึกไว้ (${u}) ไม่ตรงกับเครื่องนี้`,
   closeFunnel: 'ปิด Funnel', openFunnel: 'เปิด Funnel', secretFirst: 'ตั้ง Client Secret ก่อน',
   notifyLead: 'สวิตช์ชุดนี้มีผลกับ owner ทุกคน · ปิดแล้วจะไม่ส่งข้อความนั้นให้ใครเลย · ถ้าจะปิดเฉพาะบางคนใช้ตารางรายคนด้านล่าง · ลิงก์เข้าสู่ระบบที่กดขอเองส่งเสมอ',
-  personal: 'แจ้งเตือนรายคน',
+  notifyTitle: 'แจ้งเตือนทาง DM', thisPc: 'แอปบนคอมนี้',
+  personal: 'รายคน',
   personalHelp: 'owner แต่ละคนปิดเรื่องที่ไม่อยากได้เองได้ · สวิตช์รวมด้านบนมาก่อนเสมอ ถ้าปิดไว้จะไม่มีใครได้เรื่องนั้น · ลิงก์เข้าสู่ระบบที่กดขอเองส่งเสมอ',
   personalKinds: { online: 'บอตออนไลน์', offline: 'บอตออฟไลน์', url: 'ที่อยู่ใหม่', request: 'คำขอคุย' },
   personalSaved: 'บันทึกการแจ้งเตือนแล้ว',

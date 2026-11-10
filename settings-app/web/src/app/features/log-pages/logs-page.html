@@ -30,7 +30,7 @@
           </table>
         </div>
       } @else if (!loading()) {
-        <div class="empty">{{ t.none }}</div>
+        <app-empty [title]="t.none" [hint]="t.noneHint" />
       }
     }
     @case ('devlog') {
@@ -62,10 +62,10 @@
             </table>
           </div>
         } @else {
-          <div class="empty">{{ t.noneDev }}</div>
+          <app-empty [title]="t.noneDev" />
         }
       } @else if (!loading()) {
-        <div class="empty">{{ t.failedDev }}</div>
+        <app-empty [title]="t.failedDev" />
       }
     }
     @default {
@@ -81,7 +81,7 @@
           </table>
         </div>
       } @else if (!loading()) {
-        <div class="empty">{{ t.none }}</div>
+        <app-empty [title]="t.none" [hint]="t.noneHint" />
       }
     }
   }

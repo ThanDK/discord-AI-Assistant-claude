@@ -27,25 +27,32 @@
     @if (navOpen()) { <div class="scrim" (click)="navOpen.set(false)"></div> }
     <div class="main">
       <header class="topbar">
-        <button matIconButton class="menu-button" type="button" [attr.aria-label]="t.menu" [attr.aria-expanded]="navOpen()" (click)="navOpen.set(!navOpen())"><app-icon name="menu" /></button>
-        <h1>{{ page().label }}</h1>
-        <app-help #h />
-        <span class="page-short">{{ page().short }}</span>
-        <span class="grow"></span>
-        <span class="pill" [class]="app.botClass()">{{ app.botText() }}</span>
-        @if (!s.status.running) {
-          <button matButton="filled" type="button" (click)="app.bot('start')">{{ t.start }}</button>
-        } @else {
-          <button matButton="outlined" type="button" (click)="app.bot('restart')">{{ t.restart }}</button>
-          <button matButton class="danger" type="button" (click)="app.bot('stop')">{{ t.stop }}</button>
-        }
+        <div class="topbar-inner">
+          <button matIconButton class="menu-button" type="button" [attr.aria-label]="t.menu" [attr.aria-expanded]="navOpen()" (click)="navOpen.set(!navOpen())"><app-icon name="menu" /></button>
+          <div class="page-title">
+            <h1>{{ page().label }}</h1>
+            <app-help #h />
+            <span class="page-short">{{ page().short }}</span>
+          </div>
+          <div class="bot-controls">
+            @if (s.safe) { <span class="pill mid" [title]="t.safe">{{ t.safeShort }}</span> }
+            <span class="pill status" [class]="app.botClass()">{{ app.botText() }}</span>
+            @if (!s.status.running) {
+              <button matButton="filled" type="button" (click)="app.bot('start')">{{ t.start }}</button>
+            } @else {
+              <!-- A saved setting waits for a restart: the restart button says so itself, no bar above the page. -->
+              @if (s.needsRestart) {
+                <button matButton="filled" type="button" [title]="t.needsRestart" (click)="app.bot('restart')">{{ t.restartNow }}</button>
+              } @else {
+                <button matButton="outlined" type="button" (click)="app.bot('restart')">{{ t.restart }}</button>
+              }
+              <button matButton class="danger" type="button" (click)="app.bot('stop')">{{ t.stop }}</button>
+            }
+          </div>
+        </div>
       </header>
       <div class="content page">
         @if (h.open()) { <p class="help-text">{{ page().lead }}</p> }
-        @if (s.safe) { <div class="notice warn">{{ t.safe }}</div> }
-        @if (s.needsRestart && s.status.running) {
-          <div class="notice"><span class="grow">{{ t.needsRestart }}</span><button matButton="filled" type="button" (click)="app.bot('restart')">{{ t.restartNow }}</button></div>
-        }
         <router-outlet />
         <app-save-bar />
       </div>

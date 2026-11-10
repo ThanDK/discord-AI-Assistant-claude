@@ -6,7 +6,7 @@ export const PEOPLE = {
   pendingLead: 'ใครก็สร้างคำขอได้แค่ส่ง DM หาบอต · ให้เจ้าตัวบอกรหัสที่บอตตอบเขาทางช่องทางอื่น แล้วตรวจว่าตรงกับรหัสและ ID ที่นี่ (ชื่อที่แสดงตั้งซ้ำกับคนอื่นได้) · คำขอหมดอายุใน 1 ชม.',
   codeLine: (id: string, code: string, age: number) => `${id} · รหัส ${code} · ${age} นาทีที่แล้ว`, deny: 'ปฏิเสธ', approve: 'อนุมัติ',
   users: 'ผู้ใช้', add: 'เพิ่มผู้ใช้', you: 'คุณ', unset: 'ยังไม่ตั้งบทบาท', canApprove: 'กดอนุมัติได้', dmOff: 'ปิด DM', rooms: (n: number) => `${n} ห้อง`, topics: (n: number) => `${n} หัวข้อ`,
-  edit: 'แก้ไข', remove: 'ลบ', none: 'ยังไม่มีผู้ใช้ กด "เพิ่มผู้ใช้" หรือให้คนนั้น DM หาบอตเพื่อขอจับคู่',
+  edit: 'แก้ไข', remove: 'ลบ', none: 'ยังไม่มีผู้ใช้', noneHint: 'กด "เพิ่มผู้ใช้" หรือให้คนนั้น DM หาบอตเพื่อขอคุย',
   addTitle: 'เพิ่มผู้ใช้', editTitle: (n: string) => `แก้ไข ${n}`, idLabel: 'Discord User ID', idPlaceholder: 'ตัวเลข 17-20 หลัก', lookup: 'ตรวจ', found: 'พบผู้ใช้',
   idHelp: 'เปิด Developer Mode ใน Discord (User Settings → Advanced) แล้วคลิกขวาที่ชื่อ → Copy User ID',
   role: 'บทบาท', roles: { owner: 'Owner', dev: 'Dev', viewer: 'Viewer' } as Record<string, string>,

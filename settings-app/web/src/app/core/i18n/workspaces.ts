@@ -2,7 +2,7 @@
 // change the file every page loads (docs/ADR-006).
 
 export const WORKSPACES = {
-  title: 'Workspace', more: 'เพิ่มเติม', createTitle: 'สร้าง workspace ใหม่', createLead: 'แอปสร้างโฟลเดอร์ใหม่เอง (ไม่มีการพิมพ์ path) พร้อม CLAUDE.md, settings.json ที่ล็อกครบ และด่านตรวจของ workspace นั้น · บอตยังทำงานที่เดิมจนกว่าจะสลับ',
+  title: 'โฟลเดอร์ทั้งหมด', more: 'เพิ่มเติม', createTitle: 'สร้าง workspace ใหม่', createLead: 'แอปสร้างโฟลเดอร์ใหม่เอง (ไม่มีการพิมพ์ path) พร้อม CLAUDE.md, settings.json ที่ล็อกครบ และด่านตรวจของ workspace นั้น · บอตยังทำงานที่เดิมจนกว่าจะสลับ',
   id: 'ชื่อ (a-z, 0-9, -)', idExample: 'เช่น blender', label: 'ชื่อที่แสดง', labelExample: 'เช่น งาน Blender', template: 'แบบเริ่มต้น', create: 'สร้าง',
   templates: [{ id: 'blank', label: 'ว่าง' }, { id: 'coordinator', label: 'สำเนาของ coordinator (คำสั่ง บทบาท และสิทธิ์)' }, { id: 'blender', label: 'งาน Blender (ยังไม่มีเครื่องมือ Blender)' }],
   invalid: 'โฟลเดอร์ไม่ถูกต้อง', missing: 'ไม่พบโฟลเดอร์', active: 'ใช้อยู่', inRepo: 'อยู่ใน repo', preflight: 'ตรวจความพร้อม', rename: 'เปลี่ยนชื่อ', switch: 'สลับไปใช้', moveOut: 'ย้ายออกจาก repo', remove: 'เอาออก',

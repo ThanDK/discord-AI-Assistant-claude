@@ -50,10 +50,11 @@
   }
 </section>
 
-<app-settings-group group="notify" [description]="t.notifyLead" />
-
 <section class="card">
-  <div class="field-head"><b>{{ t.personal }}</b><app-help #pn /></div>
+  <div class="card-head"><h2>{{ t.notifyTitle }}</h2><app-help #nh /></div>
+  @if (nh.open()) { <p class="help-text">{{ t.notifyLead }}</p> }
+  <app-settings-group group="notify" [bare]="true" />
+  <div class="field-head sub-head"><h3>{{ t.personal }}</h3><app-help #pn /></div>
   @if (pn.open()) { <p class="help-text">{{ t.personalHelp }}</p> }
   <div class="notify-table" role="table">
     <span class="head" role="columnheader"></span>
@@ -65,16 +66,6 @@
       }
     }
   </div>
-</section>
-
-<section class="card">
-  <div class="field-line">
-    <div class="field-text">
-      <div class="field-head"><b>{{ t.autostart }}</b><app-help #a /></div>
-    </div>
-    <mat-slide-toggle [checked]="!!state.autostart" [disabled]="autostartBusy()" [aria-label]="t.autostart" (change)="setAutostart($event)" />
-  </div>
-  @if (a.open()) { <p class="help-text">{{ t.autostartHelp }}</p> }
 </section>
 
 <section class="card">
@@ -94,11 +85,21 @@
 </section>
 
 <section class="card">
-  <div class="card-head">
-    <h2>{{ t.keyTitle }}</h2>
-    <app-help #k />
-    <span class="grow"></span>
-    <button matButton="outlined" type="button" (click)="rotateKey()">{{ t.changeKey }}</button>
+  <div class="card-head"><h2>{{ t.thisPc }}</h2></div>
+  <div class="fields">
+    <div class="field">
+      <div class="field-line">
+        <div class="field-text"><div class="field-head"><span class="field-title">{{ t.autostart }}</span><app-help #a /></div></div>
+        <div class="field-control"><mat-slide-toggle [checked]="!!state.autostart" [disabled]="autostartBusy()" [aria-label]="t.autostart" (change)="setAutostart($event)" /></div>
+      </div>
+      @if (a.open()) { <p class="help-text">{{ t.autostartHelp }}</p> }
+    </div>
+    <div class="field last">
+      <div class="field-line">
+        <div class="field-text"><div class="field-head"><span class="field-title">{{ t.keyTitle }}</span><app-help #k /></div></div>
+        <div class="field-control"><button matButton="outlined" type="button" (click)="rotateKey()">{{ t.changeKey }}</button></div>
+      </div>
+      @if (k.open()) { <p class="help-text">{{ t.keyLead }}</p> }
+    </div>
   </div>
-  @if (k.open()) { <p class="help-text">{{ t.keyLead }}</p> }
 </section>

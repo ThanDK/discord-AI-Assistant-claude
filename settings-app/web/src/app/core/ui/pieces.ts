@@ -46,6 +46,17 @@ export class Help {
   protected readonly label = SHELL.help;
 }
 
+// Nothing to show yet: what is missing, in one line, then what to do about it. Buttons go inside.
+@Component({
+  selector: 'app-empty',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<div class="empty"><b>{{ title() }}</b>@if (hint()) { <span class="hint">{{ hint() }}</span> }<ng-content /></div>`,
+})
+export class Empty {
+  readonly title = input.required<string>();
+  readonly hint = input<string | undefined>();
+}
+
 // A text box that follows a value, except while someone is typing in it: a poll or another owner's save
 // never moves the caret or wipes half a number. It catches up when the box loses focus.
 @Directive({ selector: 'input[appLive], textarea[appLive]', host: { '(blur)': 'sync()' } })

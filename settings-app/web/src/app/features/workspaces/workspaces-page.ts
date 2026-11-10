@@ -7,7 +7,7 @@ import { ApiClient, ApiError } from '../../core/api/api-client';
 import { WORKSPACES } from '../../core/i18n/workspaces';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Notify } from '../../core/ui/notify';
-import { Help, Icon } from '../../core/ui/pieces';
+import { Empty, Help, Icon } from '../../core/ui/pieces';
 import { MdData, MdDialog, PreflightData, PreflightDialog } from './workspace-dialogs';
 import { opView, workspaceRow } from './workspace-view';
 
@@ -17,7 +17,7 @@ type Row = ReturnType<typeof workspaceRow>;
 // policy, and switch the bot to one. The app runs a switch in the background (lib/botctl.ts); this follows it.
 @Component({
   selector: 'app-workspaces-page',
-  imports: [Help, Icon, MatButtonModule, MatMenuModule],
+  imports: [Empty, Help, Icon, MatButtonModule, MatMenuModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './workspaces-page.html',
 })

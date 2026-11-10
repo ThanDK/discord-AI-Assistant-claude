@@ -1,9 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatExpansionModule } from '@angular/material/expansion';
-import { MatListModule } from '@angular/material/list';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
@@ -12,7 +9,7 @@ import type { RoleDef } from '../../../../../lib/settings/schema/roles';
 import { CHECK_ACTIONS } from '../../../../../lib/contract/roles';
 import { GROUP_TEXT, RISK_TEXT, ROLES, RULE_TEXT } from '../../core/i18n/roles';
 import { Dialogs } from '../../core/ui/dialogs';
-import { Help, Icon } from '../../core/ui/pieces';
+import { Empty, Help, Icon } from '../../core/ui/pieces';
 import { folderKey, folderRows, foldersFrom, holdersOf, linesOf, rightsOf, rolesFor, toggled, type FolderMode, type FolderRow } from './role-draft';
 import { RolesStore } from './roles.store';
 
@@ -21,10 +18,9 @@ type Rule = RoleDef['rules'][number];
 
 @Component({
   selector: 'app-roles-page',
-  imports: [Help, Icon, MatButtonModule, MatCardModule, MatCheckboxModule, MatExpansionModule, MatListModule, MatProgressBarModule, MatSelectModule, MatSlideToggleModule],
+  imports: [Empty, Help, Icon, MatButtonModule, MatCheckboxModule, MatProgressBarModule, MatSelectModule, MatSlideToggleModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './roles-page.html',
-  styleUrl: './roles-page.css',
 })
 export class RolesPage implements OnInit {
   protected readonly store = inject(RolesStore);

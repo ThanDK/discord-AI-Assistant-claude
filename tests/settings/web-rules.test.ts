@@ -35,6 +35,37 @@ describe('hard-coded values in the pages', () => {
   test('no browser dialog: they cannot show the server\'s reasons', () => expect(offenders(/window\.(confirm|alert|prompt)\(/)).toEqual([]))
 })
 
+// One look for every page (docs/ADR-007-ui-rework.md). The owner found the pages hard to read because each
+// had grown its own parts: these keep a new page from doing that again.
+describe('one look for every page', () => {
+  const inPages = (pattern: RegExp, allowed: (path: string) => boolean = () => false) =>
+    files.filter(f => f.path.startsWith('app/') && !allowed(f.path) && pattern.test(f.text)).map(f => f.path)
+  const text = (path: string) => files.find(f => f.path === path)!.text
+
+  test('sizes and spacing live in one file: no page has a stylesheet of its own', () => {
+    expect(files.filter(f => /\.(css|scss)$/.test(f.path)).map(f => f.path)).toEqual(['styles.scss'])
+    expect(inPages(/\bstyleUrls?\s*:|\bstyles\s*:\s*\[/)).toEqual([])
+  })
+  test('the frame puts no bar above the pages: a waiting restart is said by the restart button', () => {
+    const shell = text('app/shell/shell.html')
+    const abovePage = shell.slice(shell.indexOf('<header class="topbar">'), shell.indexOf('<router-outlet'))
+    expect(abovePage.length).toBeGreaterThan(200)
+    expect(abovePage).not.toContain('class="notice')
+    expect(shell).toMatch(/@if \(s\.needsRestart\) \{\s*<button[^>]*\(click\)="app\.bot\('restart'\)">\{\{ t\.restartNow \}\}/)
+  })
+  test('cards, lists and parts that open are the shared ones, not Material\'s own', () => {
+    expect(inPages(/<mat-card|<mat-expansion-panel|<mat-accordion|<mat-nav-list|<mat-list/)).toEqual([])
+  })
+  test('"nothing here yet" is the shared piece, which says what to do next', () => {
+    expect(inPages(/class="empty"/, p => p === 'app/core/ui/pieces.ts')).toEqual([])
+  })
+  test('every control has one size and one corner, set once', () => {
+    const css = text('styles.scss')
+    for (const token of ['--app-control: 40px', '--app-control-width:', '--mat-button-toggle-shape: var(--app-radius-small)', '--mat-button-toggle-height:']) expect(css).toContain(token)
+    expect(css).toMatch(/mat-select\.plain-select[^{]*\{[^}]*width: var\(--app-control-width\)/)
+  })
+})
+
 // A deploy builds from what is committed. A folder named logs/ matched the repo's rule for real logs, so
 // the page was never committed: every test here passed on this PC, and the deploy could not build.
 describe('what git will carry', () => {

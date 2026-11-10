@@ -49,14 +49,13 @@ import { ListId, PermissionDraft, draftOf, sameDraft, withRule, withoutRule } fr
                 </div>
               }
               <div class="input-row">
-                <input #box class="plain-input" type="text" [placeholder]="t.addRule" [attr.aria-label]="t.addRule + ' ' + l.label" (keydown.enter)="addRule(l.id, box)" />
-                <button type="button" class="icon-action" [attr.aria-label]="t.addRule + ' ' + l.label" (click)="addRule(l.id, box)"><app-icon name="plus" /></button>
+                <input #box class="plain-input" type="text" autocomplete="off" spellcheck="false" [placeholder]="t.addRule" [attr.aria-label]="t.addRule + ' ' + l.label" (keydown.enter)="addRule(l.id, box)" />
+                <button matButton="outlined" type="button" [attr.aria-label]="t.addRule + ' ' + l.label" (click)="addRule(l.id, box)">{{ t.add }}</button>
               </div>
             </div>
           }
         </div>
       }
-      <div class="btn-row"><span class="grow"></span><button matButton="filled" type="button" (click)="save()">{{ t.save }}</button></div>
     </section>
 
     <section class="card">
@@ -74,6 +73,15 @@ import { ListId, PermissionDraft, draftOf, sameDraft, withRule, withoutRule } fr
         }
       </details>
     </section>
+
+    <!-- The same bar as every other page: it shows once something here differs from what is saved. -->
+    @if (dirty()) {
+      <div class="savebar sticky" role="status">
+        <b class="grow">{{ t.unsaved }}</b>
+        <button matButton type="button" (click)="discard()">{{ t.discard }}</button>
+        <button matButton="filled" type="button" (click)="save()">{{ t.save }}</button>
+      </div>
+    }
   `,
 })
 export class PermissionsPage {
@@ -84,6 +92,12 @@ export class PermissionsPage {
   protected readonly s = computed(() => this.app.state()!);
   protected readonly draft = signal<PermissionDraft | null>(null);
   private seen: PermissionDraft | null = null;
+  // What the server has, to tell whether this page holds an edit of its own.
+  private readonly saved = computed(() => draftOf(this.s().permissions));
+  protected readonly dirty = computed(() => {
+    const d = this.draft();
+    return !!d && !sameDraft(d, this.saved());
+  });
 
   protected readonly presets = computed(() => Object.entries(this.s().permissions.presets).map(([id, p]) => ({ id, label: p.label, rules: p.rules.join('   ') })));
   protected readonly notLocked = computed(() => PERMISSIONS.lockItems.filter(i => !this.s().lockdown[i.id]));
@@ -126,6 +140,10 @@ export class PermissionsPage {
 
   protected removeRule(list: ListId, rule: string): void {
     this.draft.update(d => (d ? withoutRule(d, list, rule) : d));
+  }
+
+  protected discard(): void {
+    this.draft.set(this.saved());
   }
 
   protected save(): Promise<void> {

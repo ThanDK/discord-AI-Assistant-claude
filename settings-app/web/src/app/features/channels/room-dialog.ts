@@ -11,12 +11,12 @@ import { ROOMS } from '../../core/i18n/rooms';
 import { AppStore } from '../../core/state/app.store';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Notify } from '../../core/ui/notify';
-import { Avatar } from '../../core/ui/pieces';
+import { Avatar, Empty } from '../../core/ui/pieces';
 
 // Who may use one room. It is opened with /on in the room, where people see it, so nothing here opens it.
 @Component({
   selector: 'app-room-dialog',
-  imports: [Avatar, MatButtonModule, MatButtonToggleModule, MatCheckboxModule, MatDialogModule],
+  imports: [Avatar, Empty, MatButtonModule, MatButtonToggleModule, MatCheckboxModule, MatDialogModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>#{{ room.name }}</h2>
@@ -35,7 +35,7 @@ import { Avatar } from '../../core/ui/pieces';
             </mat-checkbox>
           </div>
         } @empty {
-          <div class="empty">{{ t.noUsers }}</div>
+          <app-empty [title]="t.noUsers" />
         }
       }
     </mat-dialog-content>

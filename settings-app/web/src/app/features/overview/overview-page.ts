@@ -11,12 +11,12 @@ import { SettingsSave } from '../../core/settings/settings-save';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { AppStore } from '../../core/state/app.store';
 import { Notify } from '../../core/ui/notify';
-import { Avatar, Help } from '../../core/ui/pieces';
+import { Avatar, Empty, Help } from '../../core/ui/pieces';
 import { RemoteCard } from '../access/remote-card';
 
 @Component({
   selector: 'app-overview-page',
-  imports: [Avatar, Help, MatButtonModule, RemoteCard, RouterLink],
+  imports: [Avatar, Empty, Help, MatButtonModule, RemoteCard, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './overview-page.html',
 })
