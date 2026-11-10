@@ -202,6 +202,14 @@ describe('the policy', () => {
   check('a broken people field stops nothing else', 'Read', read(join(BOT, 'roles.json')), { ...as('admin'), policy: broken }, 'allow')
   check('no people field', 'Read', read(OUT), { ...as('admin'), policy: policyOf(undefined) }, 'block')
   check('a folder that is not a full path', 'Read', read(OUT), { ...as('admin'), policy: policyOf({ [id('admin')]: person('admin', { rules: [...RULE_IDS], read: ['..'] }) }) }, 'block')
+  // "C:/." is the whole drive, and Windows drops a trailing dot or space from a name.
+  for (const bad of ['C:/.', 'C:/./', 'C:\\Windows.', 'C:/Windows ', 'C:/Windows/.', 'C:/', 'C:/Windows/./System32'])
+    check(`a folder spelled another way unlocks nothing: ${JSON.stringify(bad)}`, 'Read', read(OUT), { ...as('folder'), policy: policyOf({ [id('folder')]: person('folder', { read: [bad, OUT_DIR] }) }) }, 'block')
+  check('a folder named as a stream of the drive unlocks nothing', 'Read', read(OUT), { ...as('folder'), policy: policyOf({ [id('folder')]: person('folder', { read: ['C:/:$I30:$INDEX_ALLOCATION', OUT_DIR] }) }) }, 'block')
+  // A junction to a whole drive is dropped the same way (guard.ts realFolders). It was probed by hand
+  // on 2026-11-10 and has no test here on purpose: a test that leaves a link to C:\ in a temp folder
+  // is one careless recursive delete away from the whole drive.
+  check('the same person with a plain folder passes', 'Read', read(OUT), { ...as('folder'), policy: policyOf({ [id('folder')]: person('folder', { read: [OUT_DIR] }) }) }, 'allow')
   check('a policy file that is missing stops Admin too', 'Read', read(join(BOT, 'roles.json')), { ...as('admin'), policy: join(TMP, 'no-such.json') }, 'block')
   test('a rule this version does not know stays shut', () => {
     const newer = policyOf({ [id('admin')]: person('admin', { rules: ['some.future.rule'] }) })
@@ -285,6 +293,34 @@ describe('files', () => {
   check('folder: write inside the list', 'Write', read(OUT), as('folder'), 'allow')
   check('folder: next to it', 'Read', read('C:/guard-roles-outside-2/x'), as('folder'), 'block')
   check('folder: the list does not reach a secret', 'Read', read(`${OUT_DIR}/.env`), as('folder'), 'block')
+  // A folder a role may write in is still no place to plant what Claude Code loads or git runs.
+  check('folder: no skill in the listed folder', 'Write', read(`${OUT_DIR}/.claude/skills/x/SKILL.md`), as('folder'), 'block')
+  check('folder: no command deeper in the listed folder', 'Write', read(`${OUT_DIR}/sub/.claude/commands/x.md`), as('folder'), 'block')
+  check('folder: no CLAUDE.md in the listed folder', 'Write', read(`${OUT_DIR}/CLAUDE.md`), as('folder'), 'block')
+  check('folder: no .mcp.json in the listed folder', 'Edit', read(`${OUT_DIR}/.mcp.json`), as('folder'), 'block')
+  check('folder: no git hook in the listed folder', 'Write', read(`${OUT_DIR}/.git/hooks/pre-commit`), as('folder'), 'block')
+  check('folder: a plain file next to them still passes', 'Write', read(`${OUT_DIR}/docs/claude-notes.md`), as('folder'), 'allow')
+  check('folder: reading its .claude is still allowed', 'Read', read(`${OUT_DIR}/.claude/settings.json`), as('folder'), 'allow')
+  check('folder: write.outside alone is stopped at config too', 'Write', read(`${OUT_DIR}/.claude/x`), as('writer'), 'block')
+  check('folder: Admin may write config there', 'Write', read(`${OUT_DIR}/.claude/skills/x/SKILL.md`), as('admin'), 'allow')
+  check('folder: no husky hook in the listed folder', 'Write', read(`${OUT_DIR}/.husky/pre-commit`), as('folder'), 'block')
+  check('folder: no editor task in the listed folder', 'Write', read(`${OUT_DIR}/.vscode/tasks.json`), as('folder'), 'block')
+  check('folder: no submodule list in the listed folder', 'Write', read(`${OUT_DIR}/.gitmodules`), as('folder'), 'block')
+  check('folder: no plugin in the listed folder', 'Write', read(`${OUT_DIR}/.claude-plugin/plugin.json`), as('folder'), 'block')
+  check('folder: no hook folder in the listed folder', 'Write', read(`${OUT_DIR}/.githooks/pre-commit`), as('folder'), 'block')
+  check('folder: no GitHub workflow in the listed folder', 'Write', read(`${OUT_DIR}/.github/workflows/x.yml`), as('folder'), 'block')
+  check('folder: no AGENTS.md in the listed folder', 'Write', read(`${OUT_DIR}/sub/AGENTS.md`), as('folder'), 'block')
+  check('folder: no editor workspace in the listed folder', 'Write', read(`${OUT_DIR}/x.code-workspace`), as('folder'), 'block')
+  check('folder: other files under .github pass', 'Write', read(`${OUT_DIR}/.github/ISSUE_TEMPLATE/task.md`), as('folder'), 'allow')
+  check('folder: a name that only looks alike passes', 'Write', read(`${OUT_DIR}/my.claude/.gitignore`), as('folder'), 'allow')
+  check('the bot folder: no husky hook without a role', 'Write', read(join(BOT, 'repos', 'game', '.husky', 'pre-commit')), as('viewer'), 'block')
+  check('the bot folder: a plain file is still free', 'Write', read(join(BOT, 'repos', 'game', 'src', 'vscode.md')), as('viewer'), 'allow')
+  // The tool takes one of these names and the guard must not check the other.
+  check('a notebook edit is checked on both names it can carry', 'NotebookEdit', { file_path: `${OUT_DIR}/ok.ipynb`, notebook_path: `${OUT_DIR}/.claude/x.ipynb` }, as('folder'), 'block')
+  check('a notebook edit with both names in the list passes', 'NotebookEdit', { file_path: `${OUT_DIR}/ok.ipynb`, notebook_path: `${OUT_DIR}/b.ipynb` }, as('folder'), 'allow')
+  check('a read is checked on every name it can carry', 'Read', { file_path: join(BOT, 'roles.json'), path: OUT }, as('viewer'), 'block')
+  // Attaching is a read: what it may reach did not change with the write rule above.
+  check('attach: a CLAUDE.md in a folder outside is the attach rule\'s to decide', 'mcp__plugin_discord_discord__reply', { chat_id: '1', text: 'x', files: [`${OUT_DIR}/CLAUDE.md`] }, as('admin'), 'allow')
   check('folder: listing a protected folder does not open it', 'Read', read(CRED), as('badfolder'), 'block')
   check('folder: two senders share nothing', 'Read', read(OUT), { entries: [msg(id('folder'), 'other'), msg(id('reader'))] }, 'block')
 })

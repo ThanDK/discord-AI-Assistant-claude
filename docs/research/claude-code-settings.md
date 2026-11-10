@@ -67,7 +67,7 @@ Restart: **Live** = reloads during the session · **Launch** = needs a new proce
 | `permissions.defaultMode` | default, acceptEdits, plan, auto, dontAsk, bypassPermissions, manual (= default) | **auto if available (v2.1.283+)**, else default | U M, `--permission-mode` | Launch | **Always pass `--permission-mode`** (we do), or the bot may start in auto |
 | `permissions.disableBypassPermissionsMode` | `"disable"` | — | any | Live | Also refuses `--dangerously-skip-permissions` |
 | `permissions.disableAutoMode` | `"disable"` | — | any | n/s | — |
-| `permissions.additionalDirectories` | path[] | — | U P L M, `--add-dir` | Live | Widens file access; P needs trust · from P it does not count for the read limit below, measured on 2.1.302 ([attachment-inbox-2026-11-10.md](attachment-inbox-2026-11-10.md)) |
+| `permissions.additionalDirectories` | path[] | — | U P L M, `--add-dir` | Live | Widens file access; P needs trust · from P it does not count for the read limit below, from a `--settings` file it does, measured on 2.1.302 ([attachment-inbox-2026-11-10.md](attachment-inbox-2026-11-10.md)) |
 | `permissions.blockReadsOutsideWorkingDirectories` | bool | — | true wins from any scope | Launch to undo | File tools only |
 | `permissions.blockWritesOutsideWorkingDirectories` | bool (v2.1.314+) | — | same | Launch to undo | Not Bash, MCP or hooks |
 | `allowManagedPermissionRulesOnly` | bool | false | M | n/s | — |
@@ -187,7 +187,7 @@ Not supported on native Windows (macOS, Linux and WSL2 only). The sandbox doesn'
 | `--channels plugin:discord@claude-plugins-official` | research preview; not in `--help` |
 | `-n/--name` | `/rename` mid-session |
 | `-r/--resume [id\|name\|path.jsonl]`, `-c/--continue`, `--session-id <uuid>`, `--fork-session` | Prefer `--session-id` or the transcript path |
-| `--add-dir` | Only for the plugin's inbox: `discord-bot.ps1` adds it since 2026-11-10, because the read limit ignores `additionalDirectories` from the project file. Nothing else: it widens file access. |
+| `--add-dir` | **No.** It gives file access and also loads skills, commands and agents from that folder (measured on 2.1.302). The bot gets its extra folders from a `--settings` file instead ([attachment-inbox-2026-11-10.md](attachment-inbox-2026-11-10.md)). |
 | `--settings <file\|json>` (≤2 MiB) | Above U/P/L; `/path` anchors at the file's folder; can't set managed/global keys |
 | `--setting-sources user,project,local` | Effect on plugins enabled by P: UNVERIFIED |
 | `--mcp-config`, `--strict-mcp-config` | Whether strict drops plugin servers (Discord): UNVERIFIED |

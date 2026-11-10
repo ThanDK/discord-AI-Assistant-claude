@@ -12,10 +12,12 @@ export const ROLE_COMMANDS = ['chat', '/help', '/status', '/progress-record', '/
 export const ROLE_ID = /^[a-z][a-z0-9-]{0,31}$/
 const ROLE_ID_TEXT = 'ชื่อ role ใช้ได้เฉพาะ a-z, 0-9 และ - ขึ้นต้นด้วยตัวอักษร ไม่เกิน 32 ตัว'
 
-// A full Windows path to a folder, with nothing to climb out and not a whole drive. The guard
+// A full Windows path to a folder, with nothing to climb out and not a whole drive, spelled one way
+// only: "C:/." is the whole drive, and Windows drops a trailing dot or space from a name. The guard
+// (hooks/guard.ts roleFolder) and the bot's launcher (Test-RoleFolder) hold the same rule. The guard
 // resolves the real path itself and refuses the protected folders whatever a role lists.
-const isFolder = (v: string) => /^[A-Za-z]:[\\/][^\\/]/.test(v) && !/(^|[\\/])\.\.([\\/]|$)/.test(v) && !/["*?<>|]/.test(v) && !v.slice(2).includes(':') && [...v].every(c => c.charCodeAt(0) >= 32)
-const Folder = z.string().max(260).refine(isFolder, { error: 'ใส่เป็น path เต็มของโฟลเดอร์ เช่น C:/Games/Project (ไม่ใช่ทั้งไดรฟ์ และห้ามมี ..)' })
+const isFolder = (v: string) => /^[A-Za-z]:[\\/][^\\/]/.test(v) && !/(^|[\\/])\.{1,2}([\\/]|$)/.test(v) && !/[. ]([\\/]|$)/.test(v) && !/["*?<>|]/.test(v) && !v.slice(2).includes(':') && [...v].every(c => c.charCodeAt(0) >= 32)
+const Folder = z.string().max(260).refine(isFolder, { error: 'ใส่เป็น path เต็มของโฟลเดอร์ เช่น C:/Games/Project (ไม่ใช่ทั้งไดรฟ์ ห้ามมี . หรือ .. และชื่อโฟลเดอร์ห้ามลงท้ายด้วยจุดหรือช่องว่าง)' })
 
 // Tools that run whatever they are given, and the bot's own Discord tools, are not a tool name a role
 // can list: shell.any is the way to the first, and the guard has its own rules for the second.

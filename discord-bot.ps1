@@ -86,6 +86,9 @@ $WorkspaceIdRule = '^[a-z0-9][a-z0-9-]{0,31}\z'
 $PidFile    = Join-Path $Root '.local\bot.pid'
 # Written by the settings app right before it starts the bot (lib/botctl.ts), read and removed here.
 $LaunchJson = Join-Path $Root '.local\launch.json'
+# Written at every start and handed to Claude Code with --settings: the folders its file tools may
+# read besides the bot's own, and nothing else (Get-ReadDirs, Get-LaunchSpec).
+$LaunchDirsFile = Join-Path $Root '.local\launch-dirs.json'
 # docs/LOCAL-RUN.md: a Claude Code folder of the bot's own, for a PC whose ~/.claude belongs to a
 # person. Empty, the default, changes nothing. It goes to the bot and the checks of its account only
 # (Get-BotEnv), never to the machine or this shell: the person's own Claude Code keeps its folder.
@@ -731,6 +734,8 @@ function Start-BotLocked([switch]$Foreground) {
   [void][IO.Directory]::CreateDirectory((Join-Path $StateDir 'inbox'))
   $spec = Get-LaunchSpec -Consume
   foreach ($w in $spec.Warnings) { Write-Warning $w }
+  # No BOM, and only this key: what --settings carries outranks the folder's own settings.json.
+  [IO.File]::WriteAllText($LaunchDirsFile, (ConvertTo-Json -Compress -Depth 4 -InputObject @{ permissions = @{ additionalDirectories = @($spec.ReadDirs) } }), (New-Object Text.UTF8Encoding $false))
 
   # ROADMAP 2.2: the director's memory token, to the bot only (never the settings app or a probe):
   # gh reads GH_TOKEN, and the memory clone's credential helper hands it to git.
@@ -779,16 +784,16 @@ function Get-LaunchSpec([string]$File = $LaunchJson, [switch]$Consume) {
   if ($Config.sessionName) { $botArgs += '-n', $Config.sessionName }
   $resume = $null
   $warnings = @()
-  # The plugin saves Discord attachments in its inbox, outside this folder. The file tools' own read
-  # limit (permissions.blockReadsOutsideWorkingDirectories) does not count a folder listed under
-  # permissions.additionalDirectories in the folder's settings.json, so no attachment could be read:
-  # measured on Claude Code 2.1.302 and seen on the real bot (docs/research/attachment-inbox-2026-11-10.md).
-  # A folder named at launch does count. Only the inbox is named, and from the state folder, not from
-  # a file: the guard lets every sender read it and nobody write it. A role's folders are not named:
-  # Claude Code loads skills from a folder named this way, and the guard does not cover .claude there yet.
-  $inbox = Join-Path $StateDir 'inbox'
-  if ($inbox.IndexOfAny([char[]]'"%') -ge 0) { throw "The plugin's inbox has a quote or % in its path: $inbox" }
-  $botArgs += '--add-dir', ('"' + $inbox + '"')
+  # The file tools' own read limit (permissions.blockReadsOutsideWorkingDirectories) does not count
+  # permissions.additionalDirectories from the folder's settings.json, so no Discord attachment could
+  # be read (measured on Claude Code 2.1.302 and seen on the real bot:
+  # docs/research/attachment-inbox-2026-11-10.md). The same list in a --settings file does count, and
+  # unlike --add-dir it loads no skills, commands or agents from those folders. Start-Bot writes the
+  # file with that one key, so nothing else rides in on it.
+  $reads = Get-ReadDirs $ws.Id
+  $warnings += $reads.Warnings
+  if ($LaunchDirsFile.IndexOfAny([char[]]'"%') -ge 0) { throw "The data folder has a quote or % in its path: $LaunchDirsFile" }
+  $botArgs += '--settings', ('"' + $LaunchDirsFile + '"')
   if (Test-Path -LiteralPath $File) {
     $l = $null
     try { $l = [IO.File]::ReadAllText($File) | ConvertFrom-Json } catch { $warnings += 'launch.json is not valid JSON: starting a fresh session' }
@@ -808,7 +813,66 @@ function Get-LaunchSpec([string]$File = $LaunchJson, [switch]$Consume) {
   # Start-Process joins arguments with spaces and no quotes, so the one path argument is quoted
   # here (Test-ResumePath refused a quote or % in it).
   if ($resume) { $botArgs += '--resume', ('"' + $resume + '"') }
-  [pscustomobject]@{ Workspace = $ws.Id; Dir = $ws.Dir; Args = $botArgs; Resume = $resume; Warnings = $warnings }
+  [pscustomobject]@{ Workspace = $ws.Id; Dir = $ws.Dir; Args = $botArgs; Resume = $resume; Warnings = $warnings; ReadDirs = $reads.Dirs }
+}
+
+# One list for every layer. The guard reads each person's folders from its policy file
+# (.local\workspaces\<id>\guard.json, which the settings app writes from the roles), and this reads
+# the same file: a folder set once in a role reaches the guard and Claude Code's own limit alike. The
+# inbox comes from the state folder, as in the guard. An entry must be a full path to a folder that
+# exists, not a whole drive, with nothing to climb out and no character a command line or a JSON
+# reader could take another way: the app's own rule (schema/roles.ts), checked again here because
+# this list is what widens the file tools. The guard still decides every call, per person.
+function Test-RoleFolder($v) {
+  # hooks/guard.ts roleFolder, so both read the list the same way: a folder below a drive, spelled one
+  # way only ("C:\." is the whole drive, and Windows drops a trailing dot or space from a name).
+  $v -is [string] -and $v -match '^[A-Za-z]:[\\/][^\\/]' -and $v -notmatch '(^|[\\/])\.{1,2}([\\/]|$)' -and $v -notmatch '[. ]([\\/]|$)' -and $v -notmatch '[\x00-\x1f]' -and -not $v.Substring(2).Contains(':')
+}
+function Get-ReadDirs([string]$WorkspaceId) {
+  $dirs = New-Object Collections.ArrayList
+  $warnings = @()
+  [void]$dirs.Add((Join-Path $StateDir 'inbox'))
+  $policy = Join-Path $Root ".local\workspaces\$WorkspaceId\guard.json"
+  if (Test-Path -LiteralPath $policy -PathType Leaf) {
+    $people = $null
+    try { $people = ([IO.File]::ReadAllText($policy) | ConvertFrom-Json).people } catch { $warnings += 'the guard policy could not be read: outside its own folder the bot will read only the inbox' }
+    if ($null -ne $people) {
+      # The guard's own reading of the people (hooks/guard.ts readPeople): one field of another shape
+      # and nobody unlocks anything, so then no folder is opened either.
+      $ok = $people -is [Management.Automation.PSCustomObject]
+      $folders = New-Object Collections.ArrayList
+      if ($ok) {
+        foreach ($person in $people.PSObject.Properties) {
+          $v = $person.Value
+          if ($person.Name -notmatch '^\d{17,20}\z' -or $v -isnot [Management.Automation.PSCustomObject] -or $v.role -isnot [string] -or $v.auto -isnot [bool]) { $ok = $false; break }
+          foreach ($list in 'rules', 'tools', 'read', 'write') {
+            if ($v.$list -isnot [array] -or @($v.$list | Where-Object { $_ -isnot [string] }).Count) { $ok = $false }
+          }
+          if (-not $ok) { break }
+          foreach ($d in @($v.read) + @($v.write)) {
+            if (-not (Test-RoleFolder $d)) { $ok = $false; break }
+            [void]$folders.Add($d)
+          }
+          if (-not $ok) { break }
+        }
+      }
+      if (-not $ok) { $warnings += 'the guard policy lists people in a form the guard refuses: nobody unlocks anything, and outside its own folder the bot will read only the inbox' }
+      else {
+        $skipped = 0
+        foreach ($d in $folders) {
+          $p = $d.Replace('/', '\').TrimEnd('\')
+          # On top of the guard's rule, for the command line and the file: no character either could
+          # take another way, the path must already be its own full form, and the folder must exist.
+          $plain = $false
+          try { $plain = [string]::Equals([IO.Path]::GetFullPath($p), $p, [StringComparison]::OrdinalIgnoreCase) } catch {}
+          if (-not $plain -or $p.IndexOfAny([char[]]'"*?<>|%') -ge 0 -or $p.Substring(2).Contains(':') -or -not (Test-Path -LiteralPath $p -PathType Container)) { $skipped++; continue }
+          if ($dirs -notcontains $p) { [void]$dirs.Add($p) }
+        }
+        if ($skipped) { $warnings += "$skipped folder(s) of the roles in use will not be opened to the file tools (missing, or with a character that is not allowed)" }
+      }
+    }
+  }
+  [pscustomobject]@{ Dirs = @($dirs); Warnings = $warnings }
 }
 
 # A session file of the folder the bot runs in: a full path directly inside <ProjectsDir>\<that
@@ -832,7 +896,7 @@ function Show-LaunchArgs {
     $file = $LaunchFile
   }
   $s = Get-LaunchSpec $file
-  ConvertTo-Json -Compress -InputObject ([ordered]@{ workspace = $s.Workspace; cwd = $s.Dir; args = @($s.Args); resume = $s.Resume; warnings = @($s.Warnings); configDir = $BotConfigDir })
+  ConvertTo-Json -Compress -InputObject ([ordered]@{ workspace = $s.Workspace; cwd = $s.Dir; args = @($s.Args); resume = $s.Resume; warnings = @($s.Warnings); configDir = $BotConfigDir; readDirs = @($s.ReadDirs) })
 }
 
 function Enter-BotLock([int]$WaitMs) {
@@ -1532,6 +1596,15 @@ function Format-BlockedLine([string]$Line) {
   "$($m.Groups[1].Value)  $(if ($m.Groups[2].Value) { $m.Groups[2].Value } else { '-' })  $reason"
 }
 
+# A pass the guard gave because of a role (hooks/guard.ts noteUnlocked): which rules were unlocked, and
+# by which role. The whole line must be the guard's own form, so only rule and role names are shown
+# and nothing a person typed: text inside a JSON string cannot hold the unescaped quotes this needs.
+function Format-UnlockedLine([string]$Line) {
+  $m = [regex]::Match($Line, '^\{"ts":"(\d{4}-\d\d-\d\dT[\d:.]+Z)","tool":"([A-Za-z0-9_:.-]{0,80})","input":"UNLOCKED: ([a-z][a-z0-9.-]{0,40}(?: [a-z][a-z0-9.-]{0,40})?(?:, [a-z][a-z0-9.-]{0,40}(?: [a-z][a-z0-9.-]{0,40})?){0,40}) \(([a-z][a-z0-9-]{0,31}(?:\+[a-z][a-z0-9-]{0,31}){0,20})\)","unlocked":true\}\s*$')
+  if (-not $m.Success) { return $null }
+  "$($m.Groups[1].Value)  $(if ($m.Groups[2].Value) { $m.Groups[2].Value } else { '-' })  $($m.Groups[3].Value)  role $($m.Groups[4].Value)"
+}
+
 # The newest of a dated log, oldest first, and only the lines the caller keeps.
 function Get-DigestLines([string]$Filter, [scriptblock]$Keep) {
   $files = @(Get-ChildItem -LiteralPath $LogDir -Filter $Filter -File -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 2)
@@ -1560,6 +1633,9 @@ function Show-Logs {
   }
   & $section 'Refused by the guard (logs\audit-*.jsonl: time, tool, reason; newest 40, within the last 1 MB of the 2 newest files)' {
     Get-DigestLines 'audit-*.jsonl' { param($l) Format-BlockedLine $l }
+  }
+  & $section 'Passed because of a role (logs\audit-*.jsonl: time, tool, guard rules, role; newest 40, within the last 1 MB of the 2 newest files)' {
+    Get-DigestLines 'audit-*.jsonl' { param($l) Format-UnlockedLine $l }
   }
   $dirs = $(if ($Safe) { Join-Path $Root 'claude-cli-nodejs' } else { "$env:LOCALAPPDATA\claude-cli-nodejs", "$env:USERPROFILE\.cache\claude-cli-nodejs" }) | Where-Object { Test-Path $_ }
   $log = $dirs | ForEach-Object { Get-ChildItem $_ -Recurse -File -ErrorAction SilentlyContinue } |

@@ -459,9 +459,9 @@ export function applyLockdown(s: any): any {
   const needs = settingsNeeds(compilePeople(roleDefs(), readRoles().users))
   perms.blockReadsOutsideWorkingDirectories = !needs.wholeDiskRead
   // While the read limit above is on, Claude Code does not count this list when it comes from this
-  // file (measured on 2.1.302, docs/research/attachment-inbox-2026-11-10.md). discord-bot.ps1 therefore
-  // names the inbox at launch with --add-dir (Get-LaunchSpec). A role's folders are not named there, so
-  // they cannot be read until that role, or another in use, turns the limit off (docs/GAPS.md).
+  // file (measured on 2.1.302, docs/research/attachment-inbox-2026-11-10.md). What opens the folders is
+  // discord-bot.ps1 at the bot's start: it reads the people in the guard's policy file, the same
+  // source as here, and hands the inbox and their folders to Claude Code in a --settings file.
   const inbox = INBOX_DIR.replace(/\\/g, '/')
   perms.additionalDirectories = [inbox, ...needs.folders.filter(d => d !== inbox)]
   for (const rule of ALWAYS_DENY) if (!(perms.deny ??= []).includes(rule)) perms.deny.push(rule)

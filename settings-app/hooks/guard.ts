@@ -231,6 +231,11 @@ const RUNS_LATER = /(^|\/)(\.gitconfig|\.bashrc|\.bash_profile|\.profile|\.zshrc
 // Tools that run whatever they are given, so only shell.any reaches them, never a tool name in a role.
 const SHELL_LIKE = new Set(['PowerShell', 'Monitor', 'Workflow', 'RunWorkflow', 'RemoteTrigger', 'REPL', 'CronCreate'])
 const fullPath = (v: unknown): v is string => typeof v === 'string' && /^[a-z]:[\\/]/i.test(v) && !/(^|[\\/])\.\.([\\/]|$)/.test(v) && !/[\x00-\x1f]/.test(v)
+// A role's folder, by the rule the app saves it with (lib/settings/schema/roles.ts): a folder below a
+// drive, spelled one way only. "C:/." is the whole drive, and Windows drops a trailing dot or space
+// from a name, so "C:/Windows." is C:/Windows. A colon past the drive names a stream, and one of those
+// ("C:/:$I30:$INDEX_ALLOCATION") is the drive's own folder.
+const roleFolder = (v: unknown): v is string => fullPath(v) && /^[a-z]:[\\/][^\\/]/i.test(v) && !/(^|[\\/])\.([\\/]|$)/.test(v) && !/[. ]([\\/]|$)/.test(v) && !v.slice(2).includes(':')
 const overlaps = (a: string, b: string) => a === b || a.startsWith(b + '/') || b.startsWith(a + '/')
 const inboxDir = () => slash(realOf(join(STATE_DIR, 'inbox')))
 
@@ -261,7 +266,7 @@ function readPeople(v: unknown): Record<string, Person> | null {
   if (all.length > 500) return null
   for (const [id, p] of all) {
     if (!/^\d{17,20}$/.test(id) || !p || typeof p.role !== 'string' || !stringList(p.rules, 200) || !stringList(p.tools, 200)
-      || !stringList(p.read, 50) || !stringList(p.write, 50) || typeof p.auto !== 'boolean' || ![...p.read, ...p.write].every(fullPath)) return null
+      || !stringList(p.read, 50) || !stringList(p.write, 50) || typeof p.auto !== 'boolean' || ![...p.read, ...p.write].every(roleFolder)) return null
   }
   return v as Record<string, Person>
 }
@@ -329,6 +334,10 @@ function sendersOfTurn(file: unknown, promptId: unknown): string[] {
   return []
 }
 // The rights of a turn: what every sender holds. Anyone without an entry means none at all.
+// Where a role's folders really are. One that turns out to be a whole drive (a junction to C:\, or a
+// name Windows reads as the drive itself) opens nothing: a role lists folders, and the way to a whole
+// drive is the rule read.outside, which the owner gives knowingly.
+const realFolders = (list: string[]) => list.map(d => slash(realOf(d))).filter(d => /^[a-z]:\/[^/]/.test(d))
 function grantFor(ids: string[], people: Record<string, Person>): Grant {
   if (!ids.length) return NO_GRANT
   const found = ids.map(id => (Object.hasOwn(people, id) ? people[id] : null))
@@ -336,7 +345,7 @@ function grantFor(ids: string[], people: Record<string, Person>): Grant {
   const shared = (pick: (p: Person) => string[]) => pick(found[0]!).filter(x => found.every(p => pick(p!).includes(x)))
   return {
     rules: new Set(shared(p => p.rules)), tools: shared(p => p.tools),
-    read: shared(p => p.read).map(d => slash(realOf(d))), write: shared(p => p.write).map(d => slash(realOf(d))),
+    read: realFolders(shared(p => p.read)), write: realFolders(shared(p => p.write)),
     auto: found.every(p => p!.auto), who: found.map(p => p!.role).join('+'),
   }
 }
@@ -489,6 +498,16 @@ try {
     return p === BOT + '/roles.json' || /\/claude(\.local)?\.md$/.test(rel) || /\/\.claude(\/|$)/.test(rel) ||
       rel.endsWith('/.mcp.json') || /\/\.git(\/|$)/.test(rel)
   }
+  // Writes only, and in every folder: what a tool loads or runs by itself once a folder is opened or
+  // committed in. Claude Code's instructions, skills, commands, plugins and MCP servers (it loads
+  // skills, commands and agents from a folder named with --add-dir: measured,
+  // docs/research/attachment-inbox-2026-11-10.md) and other assistants read AGENTS.md, git's own files,
+  // submodules and the usual hook folders, the workflows GitHub runs on a push, and an editor's tasks. A role that may write in a project folder must not plant these there; in the
+  // bot's own folder a husky hook would run on the bot's next commit. The inbox lives under ~/.claude
+  // and holds what people sent, so its path is no sign of config. A folder that sits inside a .claude
+  // folder (a worktree) is refused too: the rule cannot tell it from that folder's config.
+  const PLANTED = /\/(claude(\.local)?\.md|agents\.md|\.mcp\.json|\.gitmodules|[^/]*\.code-workspace)$|\/(\.claude|\.claude-plugin|\.git|\.githooks|\.husky|\.vscode|\.github\/(workflows|actions))(\/|$)/
+  const plantsConfig = (p: string) => !inside(p, INBOX) && PLANTED.test(p)
   const readable = (p: string) => inside(p, BOT) || inside(p, INBOX)
   // Past the bot folder a role decides, but these stay behind files.protected: a role that could write
   // them could make itself Admin (the policy, the session file the sender is read from, the guard), and
@@ -498,7 +517,18 @@ try {
     join(homedir(), '.ssh'), join(homedir(), '.aws'), join(homedir(), '.gnupg'), join(homedir(), '.config'), join(homedir(), 'AppData'),
     policy?.logs, policy ? dirname(process.argv[POLICY_AT + 1]) : '', policy?.configDir, process.env.CLAUDE_CONFIG_DIR])
   const systemWrite = () => [...systemRead(), ...realAll([join(homedir(), 'DiscordBotReleases'), join(homedir(), 'Documents', 'WindowsPowerShell'), join(homedir(), 'Documents', 'PowerShell')])]
-  const writable = (p: string) => inside(p, BOT) && !isConfig(p)
+  const writable = (p: string) => inside(p, BOT) && !isConfig(p) && !plantsConfig(p)
+  const checkWrite = (target: unknown) => {
+    const p = canonical(String(target), cwd)
+    if (writable(p)) return
+    const why = `writing outside the bot folder or into its config: ${target}`
+    if (isConfig(p) || plantsConfig(p) || systemWrite().some(d => inside(p, d)) || SECRET_FILE.test(p) || RUNS_LATER.test(p)) return block('write.protected', why)
+    if (grant.write.some(d => inside(p, d))) { usedRules.add('folder'); return }
+    block('write.outside', why)
+  }
+  // A tool reads one of these names and ignores the others, and which one differs per tool, so every
+  // name that is there is checked: the guard must never check one path while the tool takes another.
+  const named = (...values: unknown[]) => values.filter(v => v != null && v !== '')
   const checkRead = (raw: unknown, folder = false) => {
     if (raw == null || raw === '') return
     const p = canonical(String(raw), cwd)
@@ -521,7 +551,7 @@ try {
     case 'Read':
     case 'NotebookRead':
     case 'LS':
-      checkRead(args.file_path ?? args.notebook_path ?? args.path, tool === 'LS')
+      for (const target of named(args.file_path, args.notebook_path, args.path)) checkRead(target, tool === 'LS')
       break
     case 'Grep':
       checkRead(args.path, true)
@@ -535,14 +565,9 @@ try {
     case 'Write':
     case 'MultiEdit':
     case 'NotebookEdit': {
-      const target = args.file_path ?? args.notebook_path
-      if (!target) deny('writing without a target file')
-      const p = canonical(String(target), cwd)
-      if (writable(p)) break
-      const why = `writing outside the bot folder or into its config: ${target}`
-      if (isConfig(p) || systemWrite().some(d => inside(p, d)) || SECRET_FILE.test(p) || RUNS_LATER.test(p)) { block('write.protected', why); break }
-      if (grant.write.some(d => inside(p, d))) { usedRules.add('folder'); break }
-      block('write.outside', why)
+      const targets = named(args.file_path, args.notebook_path)
+      if (!targets.length) deny('writing without a target file')
+      for (const target of targets) checkWrite(target)
       break
     }
     // Bash only. The bot runs with the PowerShell tool off (discord-bot.ps1), and checkShell reads a

@@ -64,17 +64,59 @@ try {
   SetConfig @{}
   $r = LaunchArgs $tmp
   Check 'launch-args: the workspace in use, full path' ($r.Exit -eq 0 -and $r.Json.workspace -eq 'art' -and $r.Json.cwd -eq $art -and $null -eq $r.Json.resume) "$($r.Exit) $($r.Json.workspace) $($r.Json.cwd)"
-  # The plugin's inbox is the one folder named at launch: the read limit does not count it otherwise,
-  # and no Discord attachment could be read (2026-11-10). In safe mode the state folder is in the data copy.
-  $fixedArgs = '--channels plugin:discord@claude-plugins-official --no-chrome --permission-mode manual --model sonnet --effort medium -n discord-coordinator --add-dir "' + "$tmp\.local\safe-state\inbox" + '"'
-  Check 'launch-args: the fixed argument list, with the inbox named once and quoted' (($r.Json.args -join ' ') -ceq $fixedArgs) ($r.Json.args -join ' ')
+  # The folders the file tools may read besides the bot's own go in one --settings file, written at
+  # the start. The read limit does not count them from the folder's settings.json, and no Discord
+  # attachment could be read (2026-11-10). In safe mode the state folder is in the data copy.
+  $fixedArgs = '--channels plugin:discord@claude-plugins-official --no-chrome --permission-mode manual --model sonnet --effort medium -n discord-coordinator --settings "' + "$tmp\.local\launch-dirs.json" + '"'
+  $inbox = "$tmp\.local\safe-state\inbox"
+  Check 'launch-args: the fixed argument list, with the one --settings file' (($r.Json.args -join ' ') -ceq $fixedArgs) ($r.Json.args -join ' ')
+  Check 'launch-args: with no role folders, only the inbox is opened' ((@($r.Json.readDirs) -join '|') -eq $inbox -and @($r.Json.warnings).Count -eq 0) (@($r.Json.readDirs) -join '|')
+  Check 'launch-args writes nothing' (-not (Test-Path "$tmp\.local\launch-dirs.json")) '-'
 
-  # A folder listed in the workspace's settings.json is never named at launch: only the inbox is, and
-  # a hand edit of that file must not widen what the file tools reach.
+  # One list for every layer: the folders of the people in the guard's policy, each once.
+  [void][IO.Directory]::CreateDirectory("$tmp\.local\workspaces\art")
+  [void][IO.Directory]::CreateDirectory("$tmp\role folder")
+  $a = '100000000000000001'; $b = '100000000000000002'
+  function Person($Read, $Write) { @{ role = 'x'; rules = @(); tools = @(); read = @($Read); write = @($Write); auto = $false } }
+  PutJson "$tmp\.local\workspaces\art\guard.json" @{ home = $art; people = @{
+    $a = (Person @(("$tmp\elsewhere" -replace '\\', '/'), "$tmp\missing") @("$tmp\role folder\"))
+    $b = (Person @("$tmp\ELSEWHERE", "$tmp\else%where") @()) } }
+  $r = LaunchArgs $tmp
+  $got = @($r.Json.readDirs | Sort-Object) -join '|'
+  $want = @($inbox, "$tmp\elsewhere", "$tmp\role folder" | Sort-Object) -join '|'
+  Check 'launch-args: the folders of every person in the policy, each once, a space in a name included' ($r.Exit -eq 0 -and $got -eq $want) $got
+  Check 'launch-args: a folder that is missing or has a character a command line could take another way is left out, with one warning' (@($r.Json.warnings).Count -eq 1 -and "$($r.Json.warnings)" -match '^2 folder\(s\) of the roles in use') "$($r.Json.warnings)"
+  Check 'launch-args: the arguments do not change with the folders' (($r.Json.args -join ' ') -ceq $fixedArgs) ($r.Json.args -join ' ')
+  # What the guard refuses, the launcher refuses the same way: nobody unlocks anything, so only the inbox.
+  $refused = [ordered]@{
+    'a whole drive' = 'C:\'; 'a drive as a dot' = 'C:\.'; 'a relative folder' = 'relative\folder'; 'a climbing folder' = "$tmp\elsewhere\..\elsewhere"
+    'a dot inside' = "$tmp\.\elsewhere"; 'a trailing dot' = "$tmp\elsewhere."; 'a trailing space' = "$tmp\elsewhere "; 'an entry that is no text' = 7
+  }
+  foreach ($k in $refused.Keys) {
+    PutJson "$tmp\.local\workspaces\art\guard.json" @{ home = $art; people = @{ $a = (Person @("$tmp\elsewhere", $refused[$k]) @()) } }
+    $r = LaunchArgs $tmp
+    Check "launch-args: $k in the policy opens only the inbox, with a warning" ($r.Exit -eq 0 -and (@($r.Json.readDirs) -join '|') -eq $inbox -and "$($r.Json.warnings)" -match 'a form the guard refuses') "$(@($r.Json.readDirs) -join '|') / $($r.Json.warnings)"
+  }
+  foreach ($shape in @(
+      @{ name = 'a person whose folders are text, not a list'; people = @{ $a = @{ role = 'x'; rules = @(); tools = @(); read = "$tmp\elsewhere"; write = @(); auto = $false } } },
+      @{ name = 'a person with no auto field'; people = @{ $a = @{ role = 'x'; rules = @(); tools = @(); read = @("$tmp\elsewhere"); write = @() } } },
+      @{ name = 'a name that is no Discord id'; people = @{ 'someone' = (Person @("$tmp\elsewhere") @()) } },
+      @{ name = 'people as a list'; people = @((Person @("$tmp\elsewhere") @())) })) {
+    PutJson "$tmp\.local\workspaces\art\guard.json" @{ home = $art; people = $shape.people }
+    $r = LaunchArgs $tmp
+    Check "launch-args: $($shape.name) opens only the inbox, with a warning" ($r.Exit -eq 0 -and (@($r.Json.readDirs) -join '|') -eq $inbox -and "$($r.Json.warnings)" -match 'a form the guard refuses') "$(@($r.Json.readDirs) -join '|') / $($r.Json.warnings)"
+  }
+  [IO.File]::WriteAllText("$tmp\.local\workspaces\art\guard.json", '{ not json', $utf8)
+  $r = LaunchArgs $tmp
+  Check 'launch-args: a policy that cannot be read opens only the inbox, with a warning' ($r.Exit -eq 0 -and (@($r.Json.readDirs) -join '|') -eq $inbox -and "$($r.Json.warnings)" -match 'guard policy could not be read') "$(@($r.Json.readDirs) -join '|') / $($r.Json.warnings)"
+  Remove-Item -LiteralPath "$tmp\.local\workspaces" -Recurse -Force
+
+  # A folder listed in the workspace's settings.json opens nothing: a hand edit of that file must not
+  # widen what the file tools reach.
   [void][IO.Directory]::CreateDirectory("$art\.claude")
   PutJson "$art\.claude\settings.json" @{ permissions = @{ blockReadsOutsideWorkingDirectories = $true; additionalDirectories = @("$tmp\elsewhere", 'C:/Windows') } }
   $r = LaunchArgs $tmp
-  Check 'launch-args: a folder listed in settings.json adds nothing' ($r.Exit -eq 0 -and ($r.Json.args -join ' ') -ceq $fixedArgs -and @($r.Json.warnings).Count -eq 0) ($r.Json.args -join ' ')
+  Check 'launch-args: a folder listed in settings.json adds nothing' ($r.Exit -eq 0 -and ($r.Json.args -join ' ') -ceq $fixedArgs -and (@($r.Json.readDirs) -join '|') -eq $inbox -and @($r.Json.warnings).Count -eq 0) (@($r.Json.readDirs) -join '|')
   Remove-Item -LiteralPath "$art\.claude" -Recurse -Force
 
   SetConfig @{ workspaces = [ordered]@{ coordinator = @{ label = 'C'; home = 'bot' }; art = @{ label = 'A'; home = 'C:\Windows' } } }
