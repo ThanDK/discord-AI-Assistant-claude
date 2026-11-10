@@ -41,6 +41,14 @@ describe('every path that sends asks it', () => {
     expect(senders).toEqual(['hooks/notify.ts', 'lib/discord.ts', 'server.ts'])
   })
 
+  test('each owner\'s own switches are asked on both paths that send to all owners', () => {
+    const server = read('server.ts')
+    const fn = server.slice(server.indexOf('async function notifyOwners('), server.indexOf('// True when owners were told'))
+    expect(fn).toContain('noticeRecipients(kind, cfg.owners, cfg.notify, cfg.notifyFor)')
+    expect(read('hooks/notify.ts')).toContain('noticeRecipients(mode, config.owners, config.notify, config.notifyFor)')
+    expect(read('hooks/notify.ts')).not.toMatch(/for \(const id of config\.owners\)/)
+  })
+
   test('lib/pairing.ts tells the owners through what server.ts hands it, and itself sends only to the person who asked', () => {
     const src = read('lib/pairing.ts')
     expect(src).not.toMatch(/\bsendDM\(/)

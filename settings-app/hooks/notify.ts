@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOCAL_DIR, quietActive, readConfig } from '../lib/store'
 import { sendDM } from '../lib/discord'
-import { noticeAllowed, offlineCard, onlineFallbackCard } from '../lib/notices'
+import { noticeAllowed, noticeRecipients, offlineCard, onlineFallbackCard } from '../lib/notices'
 
 const mode = process.argv[2] === 'offline' ? 'offline' : 'online'
 const config = readConfig()
@@ -35,7 +35,8 @@ try {
 
 // Fallback only when the settings app isn't reachable at all. No link in it.
 const message = mode === 'online' ? onlineFallbackCard(Date.now()) : offlineCard(Date.now())
-for (const id of config.owners) {
+// Each owner's own switches apply on this path too.
+for (const id of noticeRecipients(mode, config.owners, config.notify, config.notifyFor)) {
   await sendDM(id, message).catch(e => process.stderr.write(`notify ${id}: ${(e as Error).message}\n`))
 }
 process.exit(0)

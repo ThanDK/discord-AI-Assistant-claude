@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { MatButtonModule } from '@angular/material/button';
 import { MatSlideToggleChange, MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { Router } from '@angular/router';
-import { API, Funnel, KeyRotated, Ok, Revoked } from '../../../../../lib/contract/app';
+import { API, Funnel, KeyRotated, NotifyForAnswer, Ok, Revoked } from '../../../../../lib/contract/app';
+import { PERSONAL_KINDS, type PersonalKind } from '../../../../../lib/notices';
 import { ApiClient } from '../../core/api/api-client';
 import { SHELL, ago, device } from '../../core/i18n/text';
 import { ACCESS } from '../../core/i18n/access';
@@ -18,6 +19,12 @@ import { RemoteCard } from './remote-card';
   imports: [Help, Icon, MatButtonModule, MatSlideToggleModule, RemoteCard, SettingsGroup],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './access-page.html',
+  styles: [`
+    .notify-table { display: grid; grid-template-columns: minmax(120px, 1fr) repeat(4, minmax(64px, auto)); align-items: center; gap: 6px 12px; margin-top: var(--app-gap-small); }
+    .notify-table .head { font-size: 12.5px; color: var(--app-muted); text-align: center; }
+    .notify-table .cell { display: flex; justify-content: center; }
+    .notify-table .who { min-width: 0; overflow-wrap: anywhere; }
+  `],
 })
 export class AccessPage implements OnInit {
   private readonly app = inject(AppStore);
@@ -31,6 +38,15 @@ export class AccessPage implements OnInit {
   protected readonly funnel = signal<Funnel | null>(null);
   protected readonly funnelError = signal<string | null>(null);
   protected readonly autostartBusy = signal(false);
+  // Each owner's own notice switches: a row per owner, a switch per kind of notice.
+  protected readonly kinds = PERSONAL_KINDS;
+  protected readonly personalBusy = signal(false);
+  protected readonly ownerRows = computed(() => {
+    const s = this.s();
+    const names = new Map<string, string>((s.users ?? []).map((u: { id: string; name?: string | null }) => [u.id, u.name ?? u.id]));
+    const off = s.notifyFor ?? {};
+    return s.owners.map(id => ({ id, name: names.get(id) ?? id, on: Object.fromEntries(PERSONAL_KINDS.map(k => [k, off[id]?.[k] !== false])) as Record<PersonalKind, boolean> }));
+  });
   protected readonly ready = computed(() => {
     const o = this.s().oauth;
     return !!(o.clientId && o.secretSet);
@@ -63,6 +79,23 @@ export class AccessPage implements OnInit {
       this.notify.ok(enabled ? ACCESS.funnelDoneOn : ACCESS.funnelDoneOff);
       await this.app.reload();
       await this.loadFunnel();
+    });
+  }
+
+  protected setPersonal(id: string, kind: PersonalKind, e: MatSlideToggleChange): Promise<void> {
+    return this.notify.run('notify-for', async () => {
+      this.personalBusy.set(true);
+      try {
+        const r = await this.api.send('PUT', API.notifyFor(id), NotifyForAnswer, { [kind]: e.checked });
+        this.app.state.update(s => (s ? { ...s, notifyFor: r.notifyFor } : s));
+        this.notify.ok(ACCESS.personalSaved);
+      } catch (err) {
+        // A failed switch shows what the server really has, not what was clicked.
+        e.source.checked = !e.checked;
+        throw err;
+      } finally {
+        this.personalBusy.set(false);
+      }
     });
   }
 

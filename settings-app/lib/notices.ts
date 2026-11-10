@@ -99,6 +99,19 @@ const fill = (template: string, values: Record<string, string | number>) => temp
 export const noticeAllowed = (kind: NoticeKind, notify: Partial<Record<'online' | 'offline' | 'url', boolean>>): boolean =>
   kind === 'paired' || kind === 'request' || notify[kind] !== false
 
+// The second half of that rule: per owner (the creator, 2026-11-10: each owner wants different notices).
+// An owner's own switch only ever takes a notice away from that owner: the switch for everyone is asked
+// first, and off there means nobody gets it. Only "off" is kept for a person, so an owner who never
+// touched their switches gets everything the switches for everyone allow. "paired" has no switch.
+export const PERSONAL_KINDS = ['online', 'offline', 'url', 'request'] as const
+export type PersonalKind = (typeof PERSONAL_KINDS)[number]
+export type NotifyFor = Record<string, Partial<Record<PersonalKind, boolean>>>
+export function noticeRecipients(kind: NoticeKind, owners: readonly string[], notify: Partial<Record<'online' | 'offline' | 'url', boolean>>, notifyFor: NotifyFor | undefined): string[] {
+  if (!noticeAllowed(kind, notify)) return []
+  if (kind === 'paired') return [...owners]
+  return owners.filter(id => !(notifyFor && Object.hasOwn(notifyFor, id) && notifyFor[id][kind] === false))
+}
+
 // The confirmation before approving a pairing (audit R-4). Everyone on the DM allowlist receives
 // the plugin's Allow/Deny buttons for tool use, so approving a pairing also makes that person an
 // approver whenever the approval mode asks; the owner must see that, with who it really is.

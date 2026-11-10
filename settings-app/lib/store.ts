@@ -1,4 +1,5 @@
 // Every file the settings app reads or writes, and the rules that keep them consistent.
+import { PERSONAL_KINDS, type NotifyFor, type PersonalKind } from './notices'
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
@@ -171,7 +172,40 @@ export type Config = {
   autoStartBot: boolean
   roomAccess: Record<string, RoomAccess>
   notify: Notify
+  notifyFor: NotifyFor
   [k: string]: unknown
+}
+
+// What each owner switched off for themself (lib/notices.ts noticeRecipients). Only a Discord id, a
+// known kind and the value false are kept: anything else in the file reads as "not switched off".
+export function notifyForOf(raw: unknown): NotifyFor {
+  const out: NotifyFor = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!SNOWFLAKE.test(id) || !v || typeof v !== 'object') continue
+    const off = PERSONAL_KINDS.filter(k => (v as Record<string, unknown>)[k] === false)
+    if (off.length) out[id] = Object.fromEntries(off.map(k => [k, false]))
+  }
+  return out
+}
+
+// One owner's switches, from the page. on = get it (the entry is dropped), off = kept as false.
+export function saveNotifyFor(id: string, body: unknown): NotifyFor {
+  snowflake(id, 'User ID')
+  const cfg = readConfig()
+  if (!cfg.owners.includes(id)) throw new HttpError(404, 'ตั้งการแจ้งเตือนได้เฉพาะ owner')
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'คำขอไม่ถูกต้อง')
+  const mine: Partial<Record<PersonalKind, boolean>> = { ...(cfg.notifyFor[id] ?? {}) }
+  for (const [k, v] of Object.entries(body as Record<string, unknown>)) {
+    if (!(PERSONAL_KINDS as readonly string[]).includes(k) || typeof v !== 'boolean') throw new HttpError(400, 'ไม่รู้จักการแจ้งเตือนนี้')
+    if (v) delete mine[k as PersonalKind]
+    else mine[k as PersonalKind] = false
+  }
+  const next = { ...cfg.notifyFor }
+  if (Object.keys(mine).length) next[id] = mine
+  else delete next[id]
+  writeConfig({ ...cfg, notifyFor: next })
+  return next
 }
 
 // A hand-edited file: an entry that cannot be read is no room at all. A list that held only bad ids
@@ -206,6 +240,7 @@ export function readConfig(): Config {
     owners: [...new Set(owners.filter(o => SNOWFLAKE.test(o)))],
     roomAccess: roomAccessOf(raw.roomAccess),
     notify: { ...d.notify, ...(raw.notify ?? {}) },
+    notifyFor: notifyForOf(raw.notifyFor),
   } as Config
 }
 

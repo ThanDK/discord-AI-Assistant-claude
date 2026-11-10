@@ -53,6 +53,21 @@
 <app-settings-group group="notify" [description]="t.notifyLead" />
 
 <section class="card">
+  <div class="field-head"><b>{{ t.personal }}</b><app-help #pn /></div>
+  @if (pn.open()) { <p class="help-text">{{ t.personalHelp }}</p> }
+  <div class="notify-table" role="table">
+    <span class="head" role="columnheader"></span>
+    @for (k of kinds; track k) { <span class="head" role="columnheader">{{ t.personalKinds[k] }}</span> }
+    @for (o of ownerRows(); track o.id) {
+      <span class="who" role="rowheader">{{ o.name }}</span>
+      @for (k of kinds; track k) {
+        <span class="cell" role="cell"><mat-slide-toggle [checked]="o.on[k]" [disabled]="personalBusy()" [aria-label]="t.personalKinds[k] + ' · ' + o.name" (change)="setPersonal(o.id, k, $event)" /></span>
+      }
+    }
+  </div>
+</section>
+
+<section class="card">
   <div class="field-line">
     <div class="field-text">
       <div class="field-head"><b>{{ t.autostart }}</b><app-help #a /></div>

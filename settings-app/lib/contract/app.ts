@@ -18,6 +18,7 @@ export const API = {
   claudeAccount: '/api/claude-account',
   bot: (cmd: 'start' | 'stop' | 'restart') => `/api/bot/${cmd}`,
   user: (u: string) => `/api/users/${id(u)}`,
+  notifyFor: (u: string) => `/api/notify/${id(u)}`,
   lookup: (u: string) => `/api/lookup/${id(u)}`,
   approve: (code: string) => `/api/pairing/${id(code)}/approve`,
   deny: (code: string) => `/api/pairing/${id(code)}/deny`,
@@ -38,6 +39,8 @@ const text = z.string().nullable().optional()
 const time = z.union([z.number(), z.string()]).nullable().optional()
 
 export const Ok = z.looseObject({})
+// What each owner switched off for themself: owner id -> kind -> false (lib/notices.ts noticeRecipients).
+export const NotifyForAnswer = z.looseObject({ notifyFor: z.record(z.string(), z.record(z.string(), z.boolean())) })
 
 const BotRun = z.looseObject({ running: z.boolean().optional(), serverUp: z.boolean().optional(), since: time })
 const Slash = z.looseObject({
@@ -54,6 +57,7 @@ export const AppState = z.looseObject({
   needsRestart: z.boolean().optional(),
   config: z.looseObject({ model: z.string(), effort: z.string(), permissionMode: z.string() }),
   owners: z.array(z.string()),
+  notifyFor: z.record(z.string(), z.record(z.string(), z.boolean())).optional(),
   dmPolicy: z.string(),
   users: z.array(z.looseObject({
     id: z.string(), name: text, username: text, avatar: text, owner: z.boolean(), dm: z.boolean(), role: z.string(), unset: z.boolean().optional(),

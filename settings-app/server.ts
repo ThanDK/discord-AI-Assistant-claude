@@ -14,7 +14,7 @@ import {
   lockdownState, presetState, readAccess, readBotSettings, readConfig, readRoles,
   savePermissions, snowflake, snowflakes, syncOwners, validateRules, writeAccess, writeConfig, writeRoles,
   SAFE, SNOWFLAKE, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
-  readCache, syncHooks, writeJson, remoteEmails, RESTART_FILE, markRestartNeeded,
+  readCache, syncHooks, writeJson, remoteEmails, RESTART_FILE, markRestartNeeded, saveNotifyFor,
   workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, CODE_ROOT, RELEASE, quietActive,
 } from './lib/store'
 import { runMigrations } from './lib/settings/migrations'
@@ -36,7 +36,7 @@ import { disableTunnel, enableTunnel, publicHost, publicOrigin, rotateTunnel, tu
 import { runScript } from './lib/script'
 import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
 import { adminLog, pruneAuditPerSettings, readAdminLog, readAuditLog } from './lib/logs'
-import { loginFrom, loginLinkText, noticeAllowed, noticeCard, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
+import { loginFrom, loginLinkText, noticeAllowed, noticeCard, noticeRecipients, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
 import { clearRemovedDm, startDmSweep } from './lib/system-dm'
 import { noteDenied, startPairingWatch, tellApproved } from './lib/pairing'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -198,7 +198,8 @@ async function notifyOwners(kind: NoticeKind, only?: string, door?: Door, detail
   if ((kind === 'online' || kind === 'offline') && !only && !auth.allow(`notify-${kind}`, limits().notifyPerHour, 3600_000)) return 0
   const message = noticeCard(kind, cfg, kind === 'offline' ? null : door !== undefined ? door : await publicDoor(), Date.now(), detail)
   let sent = 0
-  for (const id of only ? [only] : cfg.owners) {
+  // Each owner's own switches (lib/notices.ts): asked here, for every notice that goes to all of them.
+  for (const id of only ? [only] : noticeRecipients(kind, cfg.owners, cfg.notify, cfg.notifyFor)) {
     try { await sendDM(id, message); sent++ } catch (e) { console.error(`notify ${kind} -> ${id}: ${(e as Error).message}`) }
   }
   return sent
@@ -399,6 +400,7 @@ async function fullState(ctx: Ctx) {
     needsRestart: needsRestart(status),
     config: { model: cfg.model, effort: cfg.effort, permissionMode: cfg.permissionMode, sessionName: cfg.sessionName, autoStartBot: cfg.autoStartBot, remoteAccess: cfg.remoteAccess, guildId: cfg.guildId },
     owners: cfg.owners,
+    notifyFor: cfg.notifyFor,
     dmPolicy: a.dmPolicy,
     users: userIds.map(id => {
       const owner = cfg.owners.includes(id)
@@ -503,6 +505,7 @@ function deleteUser(id: string): string[] {
   if (cfg.owners.includes(id)) {
     if (cfg.owners.length === 1) throw new HttpError(400, 'ลบ owner คนสุดท้ายไม่ได้ เพิ่ม owner คนอื่นก่อน')
     cfg.owners = cfg.owners.filter(o => o !== id)
+    delete cfg.notifyFor[id]
     writeConfig(cfg)
   }
   const a = readAccess()
@@ -954,6 +957,13 @@ api('PUT', 'dm-policy', async ({ ctx, body, log }) => {
   await saveLegacy(ctx, [{ path: 'access.dmPolicy', to: body.dmPolicy }], confirmOf(body))
   log('เปลี่ยนนโยบาย DM', settings().access.dmPolicy)
   return json({ ok: true })
+})
+// One owner's own notice switches. Any owner may set them, for themself or for another owner: the
+// owners are equals here, and the admin log says who did it.
+api('PUT', 'notify/:id', ({ id, body, log }) => {
+  const notifyFor = saveNotifyFor(id, body)
+  log('ตั้งการแจ้งเตือนรายคน', `${id}: ปิด ${Object.keys(notifyFor[id] ?? {}).join(', ') || 'ไม่มี'}`)
+  return json({ ok: true, notifyFor })
 })
 api('PUT', 'users/:id', ({ id, body, log }) => {
   saveUser(id, body)
