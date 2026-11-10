@@ -9,7 +9,7 @@
 // A plain text of the app's also needs flags 4, which the app has always sent it with and the plugin's
 // reply tool cannot set, so an AI repeating a notice word for word does not pass. The plugin's Allow/Deny
 // prompts have buttons. If the plugin changes its wording the form stops matching and nothing is deleted.
-import { FOOTER, HOW, NOTICE, TEXT } from './notices'
+import { FOOTER, HOW, NOTICE, PAIR_LINE, TEXT } from './notices'
 import { SAFE, readAccess, readConfig } from './store'
 import { botToken, botUser, discord, DiscordError } from './discord'
 import { devlog } from './devlog'
@@ -47,6 +47,9 @@ const PAIRING = [
   /^(?:Pairing required|Still pending) — run in Claude Code:\n\n\/discord:access pair [0-9a-f]{6}$/,
 ]
 
+// The plugin's line to someone who asks to pair, which the app replaces with its own card (lib/pairing.ts).
+export const isPairingPrompt = (content: unknown): boolean => typeof content === 'string' && PAIRING[1].test(content)
+
 // Forms older versions of this app sent, from git history (d1bc031, before d00946a removed login
 // tokens from notices). They hold links long dead, and go whenever they are found. Their "paired"
 // notice stays, like the current one.
@@ -63,6 +66,8 @@ export function judgeCard(m: any): Judged | null {
   for (const kind of ['online', 'offline', 'url'] as const) {
     if (m.embeds[0].footer?.text === FOOTER[kind] && m.content === NOTICE[kind].content) return { kind }
   }
+  // The app's own cards about a request to talk to the bot: they go like the plugin's lines they replace.
+  if (m.embeds[0].footer?.text === FOOTER.request && typeof m.content === 'string' && PAIR_LINE.test(m.content)) return { kind: 'pairing' }
   return null
 }
 

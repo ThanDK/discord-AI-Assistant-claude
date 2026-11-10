@@ -13,7 +13,7 @@ import {
   APP_DIR, COMMANDS, HttpError, PRESETS, autostartEnabled, customRules, ensureLockdown,
   lockdownState, presetState, readAccess, readBotSettings, readConfig, readRoles,
   savePermissions, snowflake, snowflakes, syncOwners, validateRules, writeAccess, writeConfig, writeRoles,
-  SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
+  SAFE, SNOWFLAKE, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
   readCache, syncHooks, writeJson, remoteEmails, RESTART_FILE, markRestartNeeded,
   workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, CODE_ROOT, RELEASE, quietActive,
 } from './lib/store'
@@ -38,6 +38,7 @@ import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLo
 import { adminLog, pruneAuditPerSettings, readAdminLog, readAuditLog } from './lib/logs'
 import { loginFrom, loginLinkText, noticeAllowed, noticeCard, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
 import { clearRemovedDm, startDmSweep } from './lib/system-dm'
+import { startPairingWatch, tellApproved } from './lib/pairing'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { routePath } from 'hono/route'
 import {
@@ -190,12 +191,12 @@ async function publicDoor(): Promise<Door> {
 }
 
 // `door` is passed for 'url' (the new tunnel address); the others look it up.
-async function notifyOwners(kind: NoticeKind, only?: string, door?: Door): Promise<number> {
+async function notifyOwners(kind: NoticeKind, only?: string, door?: Door, detail?: string): Promise<number> {
   const cfg = readConfig()
   if (!noticeAllowed(kind, cfg.notify)) return 0
   // A bot stuck in a restart loop must not DM owners on every start.
   if ((kind === 'online' || kind === 'offline') && !only && !auth.allow(`notify-${kind}`, limits().notifyPerHour, 3600_000)) return 0
-  const message = noticeCard(kind, cfg, kind === 'offline' ? null : door !== undefined ? door : await publicDoor(), Date.now())
+  const message = noticeCard(kind, cfg, kind === 'offline' ? null : door !== undefined ? door : await publicDoor(), Date.now(), detail)
   let sent = 0
   for (const id of only ? [only] : cfg.owners) {
     try { await sendDM(id, message); sent++ } catch (e) { console.error(`notify ${kind} -> ${id}: ${(e as Error).message}`) }
@@ -517,7 +518,7 @@ function deleteUser(id: string): string[] {
 
 // Mirrors the plugin's /discord:access pair: allowlist the sender, drop the code, and leave
 // approved/<senderId> (contents = DM channel) so the channel server sends "you're in".
-function approvePairing(code: string, role: 'viewer' | 'dev'): { senderId: string; owner: boolean; role: string } {
+function approvePairing(code: string, role: 'viewer' | 'dev'): { senderId: string; chatId: string; owner: boolean; role: string } {
   const a = readAccess()
   // Own keys only: "__proto__" or "constructor" from the URL would otherwise read the prototype
   // and push `undefined` into the DM allowlist.
@@ -526,15 +527,15 @@ function approvePairing(code: string, role: 'viewer' | 'dev'): { senderId: strin
   if (!a.allowFrom.includes(p.senderId)) a.allowFrom.push(p.senderId)
   delete a.pending[code]
   writeAccess(a)
-  mkdirSync(APPROVED_DIR, { recursive: true })
-  writeFileSync(join(APPROVED_DIR, p.senderId), p.chatId)
+  // No file in the plugin's approved/ folder: that makes the plugin say "Paired! Say hi to Claude." in
+  // English. The person hears it from the app instead (lib/pairing.ts tellApproved, in the route).
   const cfg = readConfig()
   const owner = cfg.owners.length === 0
   if (owner) { cfg.owners.push(p.senderId); writeConfig(cfg) }
   const r = readRoles()
   if (!r.users[p.senderId]) { r.users[p.senderId] = { role: owner ? 'owner' : role, commands: null, topics: [] }; writeRoles(r) }
   syncOwners()
-  return { senderId: p.senderId, owner, role: owner ? 'owner' : r.users[p.senderId].role }
+  return { senderId: p.senderId, chatId: p.chatId, owner, role: owner ? 'owner' : r.users[p.senderId].role }
 }
 
 function denyPairing(code: string): void {
@@ -963,8 +964,9 @@ api('DELETE', 'users/:id', ({ id, actor, log }) => {
   return json({ ok: true, closedChannels: closed, signedOut: id === actor })
 })
 api('POST', 'pairing/:id/approve', ({ id, body, log }) => {
-  const r = approvePairing(id, oneOf(body.role ?? 'viewer', ['viewer', 'dev'] as const, 'บทบาท'))
+  const { chatId, ...r } = approvePairing(id, oneOf(body.role ?? 'viewer', ['viewer', 'dev'] as const, 'บทบาท'))
   log('อนุมัติการจับคู่', `${r.senderId} → ${r.role} (ได้ปุ่มอนุมัติเครื่องมือ)`)
+  if (SNOWFLAKE.test(chatId)) void tellApproved(chatId)
   if (r.owner) void notifyOwners('paired', r.senderId).catch(e => console.error(`notify paired: ${(e as Error).message}`))
   return json({ ok: true, ...r, approver: true })
 })
@@ -1196,6 +1198,7 @@ if (readConfig().remoteAccess) enableTunnel(onTunnelUrl)
 startRooms()
 startSlash({ botRunning: botRunningNow })
 startDmSweep()
+startPairingWatch(who => notifyOwners('request', undefined, undefined, who))
 syncDebug('start')
 pruneAudit()
 pruneDevlog()

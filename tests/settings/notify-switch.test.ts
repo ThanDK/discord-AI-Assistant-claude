@@ -41,6 +41,13 @@ describe('every path that sends asks it', () => {
     expect(senders).toEqual(['hooks/notify.ts', 'lib/discord.ts', 'server.ts'])
   })
 
+  test('lib/pairing.ts tells the owners through what server.ts hands it, and itself sends only to the person who asked', () => {
+    const src = read('lib/pairing.ts')
+    expect(src).not.toMatch(/\bsendDM\(/)
+    expect(src).toContain('tellOwners(who)')
+    expect(read('server.ts')).toContain("startPairingWatch(who => notifyOwners('request', undefined, undefined, who))")
+  })
+
   test('server.ts: notices go through notifyOwners, which asks first; the other send is the link an owner asked for', () => {
     const src = read('server.ts')
     const fn = src.slice(src.indexOf('async function notifyOwners('), src.indexOf('// True when owners were told'))

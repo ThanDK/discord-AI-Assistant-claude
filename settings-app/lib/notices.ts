@@ -4,7 +4,7 @@
 // A notice never carries a login token: it would sit in Discord DMs, which the bot can read, for
 // nothing (audit E-5). The page signs in through Discord, or mints a DM link when an owner asks.
 
-export type NoticeKind = 'online' | 'offline' | 'paired' | 'url'
+export type NoticeKind = 'online' | 'offline' | 'paired' | 'url' | 'request'
 // Where an owner can open the app from outside: the Funnel address (Login with Discord) or the
 // Cloudflare tunnel (DM link on request). null = only on this PC.
 export type Door = { url: string; via: 'funnel' | 'cloudflare' } | null
@@ -31,6 +31,7 @@ export const FOOTER = {
   offline: 'แจ้งเตือนอัตโนมัติ · บอตออฟไลน์',
   url: 'แจ้งเตือนอัตโนมัติ · ที่อยู่แอปตั้งค่า',
   paired: 'แจ้งเตือนอัตโนมัติ · owner ใหม่',
+  request: 'แจ้งเตือนอัตโนมัติ · คำขอคุยกับบอต',
   room: 'สถานะห้อง',
   command: 'คำตอบคำสั่ง',
   help: 'วิธีใช้คำสั่ง',
@@ -56,6 +57,7 @@ export const NOTICE: Record<NoticeKind, { content: string; color: keyof typeof C
   online: { content: '🟢 บอตออนไลน์แล้ว', color: 'good' },
   offline: { content: '🔴 บอตออฟไลน์แล้ว', color: 'off' },
   url: { content: '🌐 แอปตั้งค่ามีที่อยู่ใหม่', color: 'info' },
+  request: { content: '📨 มีคนขอคุยกับบอต', color: 'info' },
   paired: { content: '👑 คุณเป็น owner ของบอตนี้แล้ว', color: 'info' },
 }
 
@@ -66,11 +68,13 @@ const notice = (kind: NoticeKind, now: number, body: { description?: string; fie
 export const offlineCard = (now: number) => notice('offline', now)
 export const onlineFallbackCard = (now: number) => notice('online', now, { description: 'แอปตั้งค่าไม่ได้เปิดอยู่ ดับเบิลคลิก settings.cmd บนคอมเพื่อเปิด' })
 
-export function noticeCard(kind: NoticeKind, bot: { model: string; effort: string; permissionMode: string }, door: Door, now: number): CardMessage {
+// detail: for a request to talk to the bot, who is asking, as Discord names them.
+export function noticeCard(kind: NoticeKind, bot: { model: string; effort: string; permissionMode: string }, door: Door, now: number, detail?: string): CardMessage {
   if (kind === 'offline') return offlineCard(now)
   const way = { name: '⚙️ เข้าแอปตั้งค่า', value: door ? `${door.url}\n${HOW[door.via]}` : 'บนคอมที่รันบอต (ดับเบิลคลิก settings.cmd)' }
   if (kind === 'online') return notice(kind, now, { description: `${bot.model} · effort ${bot.effort} · โหมด ${bot.permissionMode}`, fields: [way] })
   if (kind === 'url') return notice(kind, now, { description: 'ที่อยู่เดิมใช้ไม่ได้แล้ว', fields: [way] })
+  if (kind === 'request') return notice(kind, now, { description: `${detail ?? 'ไม่ทราบชื่อ'}\nอนุมัติหรือปฏิเสธที่หน้า "ผู้ใช้" · อนุมัติเฉพาะเมื่อเจ้าตัวแจ้งรหัสกับคุณผ่านช่องทางอื่น`, fields: [way] })
   return notice(kind, now, { fields: [way] })
 }
 
@@ -90,9 +94,10 @@ const fill = (template: string, values: Record<string, string | number>) => temp
 
 // The one rule for the switches (docs/ADR-004): an owner who turned one off gets no such DM, on any
 // path. server.ts and hooks/notify.ts both ask here. "paired" has no switch: it goes once, to the
-// first owner, and says what just happened to them.
+// first owner, and says what just happened to them. "request" has none either: someone is waiting
+// for an owner's answer, and it is held to a few an hour where it is sent (lib/pairing.ts).
 export const noticeAllowed = (kind: NoticeKind, notify: Partial<Record<'online' | 'offline' | 'url', boolean>>): boolean =>
-  kind === 'paired' || notify[kind] !== false
+  kind === 'paired' || kind === 'request' || notify[kind] !== false
 
 // The confirmation before approving a pairing (audit R-4). Everyone on the DM allowlist receives
 // the plugin's Allow/Deny buttons for tool use, so approving a pairing also makes that person an
@@ -113,3 +118,26 @@ export function pairingConfirm(p: { senderId: string; name: string | null; usern
 // The one-time link an owner asked for. `from`: where the request came from, as the DM says it.
 export const loginFrom = (local: boolean, ip: string) => (local ? 'จากคอมที่รันบอต' : `จาก IP ${ip}`)
 export const loginLinkText = (from: string, minutes: number, link: string) => fill(TEXT.login, { from, minutes, link })
+
+// What a person who asks to talk to the bot hears, and what the owners hear about it (lib/pairing.ts).
+// The code is in the line of text too, for someone who switched embeds off. lib/system-dm.ts knows
+// these by the footer and by PAIR_LINE, and takes them down after an hour like the plugin's own lines.
+export const PAIR = {
+  request: '📨 ส่งคำขอคุยกับบอตถึงเจ้าของแล้ว',
+  again: '⏳ คำขอของคุณยังรอเจ้าของอนุมัติ',
+  approved: '✅ เจ้าของบอตอนุมัติแล้ว',
+}
+export const PAIR_LINE = new RegExp(`^(?:(?:${PAIR.request}|${PAIR.again}) · รหัสของคุณ [0-9a-f]{6}|${PAIR.approved}|${NOTICE.request.content})$`)
+export function requestCard(code: string, again: boolean, now: number): CardMessage {
+  const title = again ? PAIR.again : PAIR.request
+  return card({
+    content: `${title} · รหัสของคุณ ${code}`, title, color: 'info', footer: 'request', now,
+    description: 'บอตนี้คุยได้เฉพาะคนที่เจ้าของอนุมัติ',
+    fields: [
+      { name: 'รหัสของคุณ', value: `\`${code}\`` },
+      { name: 'ต้องทำอะไรต่อ', value: 'แจ้งรหัสนี้กับเจ้าของบอตเพื่อยืนยันว่าเป็นคุณ แล้วรอการอนุมัติ · คำขอหมดอายุใน 1 ชั่วโมง' },
+    ],
+  })
+}
+export const approvedCard = (now: number): CardMessage =>
+  card({ content: PAIR.approved, title: PAIR.approved, description: 'พิมพ์ข้อความถึงบอตในแชตนี้ได้เลย', color: 'good', footer: 'request', now })

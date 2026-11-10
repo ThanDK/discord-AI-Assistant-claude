@@ -138,6 +138,13 @@ export async function botUser(): Promise<UserInfo | null> {
 export const dmBody = (message: string | CardMessage) =>
   typeof message === 'string' ? { content: message, flags: 4, allowed_mentions: { parse: [] } } : message
 
+// Into a DM the bot already has, by its channel id: the plugin records that id with a request to pair.
+export async function sendToChannel(channelId: string, message: string | CardMessage): Promise<void> {
+  const first = (typeof message === 'string' ? message : message.content).split('\n')[0]
+  if (SAFE) { console.log(`[safe mode] message to channel ${channelId} not sent: ${first}`); return }
+  await discord(`/channels/${channelId}/messages`, { method: 'POST', body: JSON.stringify(dmBody(message)) })
+}
+
 export async function sendDM(userId: string, message: string | CardMessage): Promise<void> {
   const first = (typeof message === 'string' ? message : message.content).split('\n')[0]
   if (SAFE) { console.log(`[safe mode] DM to ${userId} not sent: ${first}`); return }
