@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { API_PATHS, PeopleState, RolesView } from '../../../../../lib/contract/roles';
 import type { RoleDef } from '../../../../../lib/settings/schema/roles';
 import { ApiClient, ApiError } from '../../core/api/api-client';
+import { AppStore } from '../../core/state/app.store';
 import { Draft, blankRole, copyOf, problemsOf, sameRole, strongGroups } from './role-draft';
 
 // One place that holds the page's state, so what is shown, what is being edited and what the server
@@ -9,9 +10,14 @@ import { Draft, blankRole, copyOf, problemsOf, sameRole, strongGroups } from './
 @Injectable({ providedIn: 'root' })
 export class RolesStore {
   private readonly api = inject(ApiClient);
+  private readonly app = inject(AppStore);
 
   readonly view = signal<RolesView | null>(null);
-  readonly people = signal<PeopleState | null>(null);
+  // The people the app already holds and keeps fresh: no second /api/state on every visit (docs/ADR-006).
+  readonly people = computed<PeopleState | null>(() => {
+    const s = this.app.state();
+    return s ? { me: { local: s.me.local }, users: s.users.map(u => ({ id: u.id, name: u.name ?? null, username: u.username ?? null, owner: u.owner })) } : null;
+  });
   readonly draft = signal<Draft | null>(null);
   readonly busy = signal(true);
   readonly error = signal<string | null>(null);
@@ -43,9 +49,8 @@ export class RolesStore {
 
   async load(): Promise<void> {
     await this.run(async () => {
-      const [view, people] = await Promise.all([this.api.send('GET', API_PATHS.roles, RolesView), this.api.send('GET', API_PATHS.state, PeopleState)]);
+      const view = await this.api.send('GET', API_PATHS.roles, RolesView);
       this.view.set(view);
-      this.people.set(people);
       this.conflict.set(false);
       const d = this.draft();
       // What the owner is editing stays; what no longer exists goes.

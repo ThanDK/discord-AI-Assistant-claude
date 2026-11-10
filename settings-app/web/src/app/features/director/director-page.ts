@@ -3,7 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { API, Memory } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
-import { DIRECTOR } from '../../core/i18n/text';
+import { DIRECTOR } from '../../core/i18n/director';
 import { SettingsGroup } from '../../core/settings/settings-group';
 import { Notify } from '../../core/ui/notify';
 

@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { z } from 'zod';
+import * as z from 'zod';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { API, ClaudeMd, ClaudeMdSaved, Preflight } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
-import { SHELL, WORKSPACES } from '../../core/i18n/text';
+import { SHELL } from '../../core/i18n/text';
+import { WORKSPACES } from '../../core/i18n/workspaces';
 import { Notify } from '../../core/ui/notify';
 
 export type MdData = { id: string; label: string; md: z.output<typeof ClaudeMd> };

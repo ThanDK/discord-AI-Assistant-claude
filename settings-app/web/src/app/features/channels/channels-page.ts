@@ -6,7 +6,7 @@ import { API, RoomClosed } from '../../../../../lib/contract/app';
 import type { AppChannel } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
 import { slashChecks } from '../../core/i18n/checks';
-import { ROOMS } from '../../core/i18n/text';
+import { ROOMS } from '../../core/i18n/rooms';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { AppStore } from '../../core/state/app.store';
 import { Dialogs } from '../../core/ui/dialogs';

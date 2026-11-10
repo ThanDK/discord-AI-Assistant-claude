@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { DIRECTOR, SHELL } from '../../core/i18n/text';
+import { SHELL } from '../../core/i18n/text';
+import { DIRECTOR } from '../../core/i18n/director';
 import { recordRows } from '../../core/settings/schema';
 import { SettingsGroup } from '../../core/settings/settings-group';
 import { SettingsStore } from '../../core/settings/settings.store';

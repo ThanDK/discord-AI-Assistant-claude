@@ -1,6 +1,7 @@
 // How a workspace and the switch in progress read on the page. No Angular: tests/settings/web-settings.test.ts runs it.
 import type { Botctl, Workspaces } from '../../../../../lib/contract/app';
-import { WORKSPACES, clock } from '../../core/i18n/text';
+import { clock } from '../../core/i18n/text';
+import { WORKSPACES } from '../../core/i18n/workspaces';
 
 type Workspace = Workspaces['workspaces'][number];
 type Op = NonNullable<Botctl['current']>;

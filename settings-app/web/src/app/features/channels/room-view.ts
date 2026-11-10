@@ -1,6 +1,7 @@
 // What the rooms page says about each room, with no Angular: tests/settings/rooms-page.test.ts runs it.
 import type { AppChannel } from '../../../../../lib/contract/app';
-import { ROOMS, clock, timeLeft } from '../../core/i18n/text';
+import { clock, timeLeft } from '../../core/i18n/text';
+import { ROOMS } from '../../core/i18n/rooms';
 
 export function roomRow(c: AppChannel, now: number, nameOf: (id: string) => string) {
   const open = !!c.openUntil && c.openUntil > now;

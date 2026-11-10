@@ -8,6 +8,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { secureHeaders } from 'hono/secure-headers'
 import { bodyLimit } from 'hono/body-limit'
+import { compress } from 'hono/compress'
 import {
   APP_DIR, COMMANDS, HttpError, PRESETS, autostartEnabled, customRules, ensureLockdown,
   lockdownState, presetState, readAccess, readBotSettings, readConfig, readRoles,
@@ -88,7 +89,15 @@ const LOCAL_ORIGIN = `http://127.0.0.1:${PORT}`
 // a page of the app itself.
 const WEB_DIR = join(APP_DIR, 'web', 'dist', 'browser')
 const WEB_FILES = new Map<string, string>()
-if (existsSync(WEB_DIR)) for (const f of new Bun.Glob('**/*').scanSync(WEB_DIR)) WEB_FILES.set(`/app/${f.replace(/\\/g, '/')}`, join(WEB_DIR, f))
+// A strong ETag per file from its content, so a browser can ask whether its copy is still current and get
+// a 304 with no body (docs/ADR-006).
+const WEB_ETAGS = new Map<string, string>()
+if (existsSync(WEB_DIR)) for (const f of new Bun.Glob('**/*').scanSync(WEB_DIR)) {
+  const file = join(WEB_DIR, f)
+  WEB_FILES.set(`/app/${f.replace(/\\/g, '/')}`, file)
+  // Weak: one tag stands for the plain and the compressed answer alike.
+  WEB_ETAGS.set(file, `W/"${new Bun.CryptoHasher('sha256').update(readFileSync(file)).digest('hex').slice(0, 32)}"`)
+}
 const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml' }
 
 const MAX_BODY = 64 * 1024 // every request body here is a small JSON object
@@ -212,6 +221,15 @@ function botState(fresh = false): Promise<any> {
     stateCache = { at: Date.now(), value: runScript('state').then(JSON.parse).catch(e => ({ running: false, error: (e as Error).message })) }
   }
   return stateCache.value
+}
+
+// A page that opens takes the last answer at once and the fresh one comes in the background: the script
+// takes about 0.7 s, and the page asks /api/status as soon as it has opened. /api/status, start and stop
+// still wait for a fresh answer (docs/ADR-006).
+function botStateNow(): Promise<any> {
+  const last = stateCache?.value
+  const next = botState()
+  return last && next !== last ? last : next
 }
 
 // For /on, which has 3 seconds to answer: the pid the script recorded when it started the bot says
@@ -357,11 +375,12 @@ async function fullState(ctx: Ctx) {
   const userIds = [...new Set([...a.allowFrom, ...cfg.owners, ...Object.keys(roles.users), ...Object.values(rooms).flatMap(r => r.allowFrom)])]
   const sessions = auth.listSessions()
   const me = ctx.session!.userId
-  const infos = await usersInfo([...userIds, ...pending.map(([, p]) => p.senderId), ...sessions.map(s => s.userId).filter(id => id !== auth.LOCAL_USER), ...(me !== auth.LOCAL_USER ? [me] : [])])
-
-  let channels: Awaited<ReturnType<typeof guildChannels>> = []
-  let channelError: string | null = null
-  try { channels = await guildChannels(cfg.guildId) } catch (e) { channelError = (e as Error).message }
+  // Asked at the same time: each may wait on Discord, and the bot's state on PowerShell (docs/ADR-006).
+  const [infos, { channels, channelError }, [status, bot]] = await Promise.all([
+    usersInfo([...userIds, ...pending.map(([, p]) => p.senderId), ...sessions.map(s => s.userId).filter(id => id !== auth.LOCAL_USER), ...(me !== auth.LOCAL_USER ? [me] : [])]),
+    guildChannels(cfg.guildId).then(list => ({ channels: list, channelError: null as string | null }), e => ({ channels: [] as Awaited<ReturnType<typeof guildChannels>>, channelError: (e as Error).message as string | null })),
+    Promise.all([botStateNow(), botUser()]),
+  ])
   const known = new Set(channels.map(c => c.id))
   const open = openRooms()
   const draining = drainingRooms()
@@ -373,7 +392,6 @@ async function fullState(ctx: Ctx) {
     draining: !!draining[id],
   })
 
-  const [status, bot] = await Promise.all([botState(), botUser()])
   return {
     me: me === auth.LOCAL_USER
       ? { id: me, name: 'เจ้าของเครื่อง (บนคอมนี้)', avatar: null, local: true, door: doorOf(ctx) }
@@ -645,7 +663,11 @@ app.use('*', secureHeaders({
   // Browsers only honor this over HTTPS (tunnel, Funnel); on http://127.0.0.1 it is ignored.
   strictTransportSecurity: 'max-age=31536000',
 }))
-app.use('*', async (c, next) => { await next(); c.res.headers.set('Cache-Control', 'no-store') })
+// Nothing is stored unless a route says otherwise: only page files and the schema do (docs/ADR-006).
+app.use('*', async (c, next) => {
+  await next()
+  if (!c.res.headers.has('Cache-Control')) c.res.headers.set('Cache-Control', 'no-store')
+})
 
 // Host allowlist before anything else (DNS rebinding). The public listener answers only for the
 // registered public host (e.g. <pc>.<tailnet>.ts.net).
@@ -669,11 +691,31 @@ app.get('/', c => c.redirect('/app/'))
 app.get('/index.html', c => c.redirect('/app/'))
 app.get('/auth/link', c => c.redirect(`/app/link${new URL(c.req.url).search}`))
 app.get('/app', c => c.redirect('/app/'))
+// Compressed: the page files, and the schema, which is the same for everyone. Never an answer that holds
+// secrets next to what a visitor can influence: compressing those can leak them through the answer's size.
+app.use('/app/*', compress())
+app.use('/api/schema', compress())
+// What a browser may keep (web.dev/articles/http-cache, docs/ADR-006):
+// - a file whose name is a hash of its content: a year, never asked about again.
+// - main-*.js and favicon.svg: kept, but checked with the ETag first; unchanged costs a 304 with no body.
+//   Angular names main before its last build step rewrites it, so that name does not follow its content.
+// - the page itself, served for every page address including the login link and its token: never kept,
+//   so a deploy shows at once and the token is not stored.
+const VERSIONED_FILE = /^\/app\/(?:(?:chunk|styles)-[A-Za-z0-9_-]{8}\.(?:js|css)|media\/[\w-]+-[A-Za-z0-9_-]{8}\.[a-z0-9]+)$/
+const bareTag = (t: string) => t.trim().replace(/^W\//, '')
+const sameTag = (header: string | null | undefined, tag: string) => !!header && header.split(',').some(t => bareTag(t) === bareTag(tag))
 app.get('/app/*', c => {
   const path = new URL(c.req.url).pathname
-  const file = WEB_FILES.get(path) ?? (/\.[A-Za-z0-9]+$/.test(path) ? undefined : WEB_FILES.get('/app/index.html'))
+  const asked = WEB_FILES.get(path)
+  const file = asked ?? (/\.[A-Za-z0-9]+$/.test(path) ? undefined : WEB_FILES.get('/app/index.html'))
   if (!file) return c.text(WEB_FILES.size ? 'not found' : 'the web pages are not built yet: deploy, or run "node node_modules/@angular/cli/bin/ng.js build" in settings-app/web, then restart the app', 404)
-  return new Response(Bun.file(file), { headers: { 'Content-Type': TYPES[file.split('.').pop()!] ?? 'application/octet-stream' } })
+  const type = TYPES[file.split('.').pop()!] ?? 'application/octet-stream'
+  if (!asked || path === '/app/index.html') return new Response(Bun.file(file), { headers: { 'Content-Type': type } })
+  const tag = WEB_ETAGS.get(file)!
+  if (VERSIONED_FILE.test(path)) return new Response(Bun.file(file), { headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=31536000, immutable', ETag: tag } })
+  const keep = { 'Cache-Control': 'no-cache', ETag: tag }
+  if (sameTag(c.req.header('If-None-Match'), tag)) return new Response(null, { status: 304, headers: { ...keep, Vary: 'Accept-Encoding' } })
+  return new Response(Bun.file(file), { headers: { ...keep, 'Content-Type': type } })
 })
 
 // ---- Login with Discord (OAuth2 + PKCE, lib/oauth.ts) ----
@@ -863,9 +905,11 @@ api('GET', 'devlog', ({ ctx }) => {
 })
 
 // ---- settings through the schema (lib/settings, ADR-002) ----
-api('GET', 'schema', () => {
+api('GET', 'schema', ({ ctx }) => {
   const info = schemaInfo()
-  return json(info, 200, { ETag: `"${info.hash}"` })
+  const keep = { ETag: `W/"${info.hash}"`, 'Cache-Control': 'private, no-cache' }
+  if (sameTag(ctx.req.headers.get('if-none-match'), keep.ETag)) return new Response(null, { status: 304, headers: { ...keep, Vary: 'Accept-Encoding' } })
+  return json(info, 200, keep)
 })
 api('GET', 'settings', () => json(readSettings()))
 // Body: { changes: [{ path, from, to }], confirm?: [path] }. `from` is the value the page showed:

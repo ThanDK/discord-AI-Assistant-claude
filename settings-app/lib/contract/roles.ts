@@ -1,7 +1,7 @@
 // What the server and the web pages agree on: every path and every answer's shape, in one file that
 // both import, so neither side can drift from the other unnoticed. The pages check each answer against
 // these schemas when it arrives. Pure: no file access, no web framework.
-import { z } from 'zod'
+import * as z from 'zod'
 import { GROUP_IDS } from '../../hooks/guard-rules'
 import { Role } from '../settings/schema/roles'
 

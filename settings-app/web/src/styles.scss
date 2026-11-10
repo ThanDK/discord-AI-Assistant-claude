@@ -200,3 +200,16 @@ app-save-bar { display: block; position: sticky; bottom: var(--app-gap-small); z
 .usage-chart line { stroke: var(--app-line); }
 .usage-chart .bar path { fill: var(--mat-sys-primary); }
 .usage-chart .bar:hover path { fill: var(--mat-sys-tertiary); }
+
+// Shown inside app-root until Angular starts, so a slow first load is not a white page (docs/ADR-006).
+.boot {
+  width: 28px;
+  height: 28px;
+  margin: 30vh auto 0;
+  border: 3px solid var(--app-line);
+  border-top-color: var(--mat-sys-primary);
+  border-radius: 50%;
+  animation: boot-spin 0.9s linear infinite;
+}
+@keyframes boot-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .boot { animation: none; } }

@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { API, Usage } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
-import { SHELL, USAGE } from '../../core/i18n/text';
+import { SHELL } from '../../core/i18n/text';
+import { USAGE } from '../../core/i18n/usage';
 import { Notify } from '../../core/ui/notify';
 import { Help } from '../../core/ui/pieces';
 import { chartModel, compact, dayLabel, n0, tokensOf, usd } from './usage-chart';

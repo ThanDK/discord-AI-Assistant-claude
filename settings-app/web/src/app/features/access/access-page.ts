@@ -4,7 +4,8 @@ import { MatSlideToggleChange, MatSlideToggleModule } from '@angular/material/sl
 import { Router } from '@angular/router';
 import { API, Funnel, KeyRotated, Ok, Revoked } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
-import { ACCESS, SHELL, ago, device } from '../../core/i18n/text';
+import { SHELL, ago, device } from '../../core/i18n/text';
+import { ACCESS } from '../../core/i18n/access';
 import { SettingsGroup } from '../../core/settings/settings-group';
 import { AppStore } from '../../core/state/app.store';
 import { Dialogs } from '../../core/ui/dialogs';

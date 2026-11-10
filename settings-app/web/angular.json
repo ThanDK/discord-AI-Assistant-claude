@@ -18,13 +18,14 @@
             "outputPath": "dist",
             "baseHref": "/app/",
             "styles": ["src/styles.scss"],
-            "assets": [{ "glob": "**/*", "input": "public" }]
+            "assets": [{ "glob": "**/*", "input": "public" }],
+            "loader": { ".svg": "file" }
           },
           "configurations": {
             "production": {
               "outputHashing": "all",
               "optimization": { "scripts": true, "styles": { "minify": true, "inlineCritical": false }, "fonts": { "inline": false } },
-              "budgets": [{ "type": "initial", "maximumWarning": "1.2MB", "maximumError": "2MB" }]
+              "budgets": [{ "type": "initial", "maximumWarning": "800kB", "maximumError": "1MB" }]
             },
             "development": { "optimization": false, "extractLicenses": false, "sourceMap": true }
           },

@@ -2,7 +2,7 @@
 // (`commands`, which the bot checks itself from bot/roles.json) and which guard rules they unlock
 // (the guard enforces those, from the policy lib/roles/compile.ts works out). Who holds which role
 // stays in bot/roles.json, where the people page has always kept it. Pure: no file access.
-import { z } from 'zod'
+import * as z from 'zod'
 import { m } from '../meta'
 import { GROUP_IDS, RULE_IDS, SHELL_LIKE_TOOLS } from '../../../hooks/guard-rules'
 

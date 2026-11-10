@@ -1,5 +1,5 @@
 // The numbers and the bar chart of the usage page, worked out with no Angular (tests/settings/web-settings.test.ts).
-import { USAGE } from '../../core/i18n/text';
+import { USAGE } from '../../core/i18n/usage';
 
 type Counts = { input: number; output: number; cacheRead: number; cacheWrite: number };
 type Day = Counts & { day: string; usd: number; turns: number; subagentTurns: number };

@@ -1,4 +1,4 @@
-# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-06: งานล่าสุดอยู่หัวข้อ "งานใหม่ 2026-11-06" บน `develop` ยังไม่ push · แอป deploy แล้ว บอตยังไม่ได้ลอง · 2026-11-05: **v0.5.6 อยู่ใน `main` แล้ว** `main` เท่ากับ `develop` ยังไม่ tag · ดูต่อด้วย `git log --oneline -10` · ANKIDUN (owner คนที่สอง) เป็นผู้ริเริ่มและตัดสินใจงานของเขา รายละเอียดมาจากข้อเสนอของ coordinator AI ที่เขาอนุมัติ · **ยังไม่มีบันทึกว่าผู้สร้างตรวจแล้ว · คำสั่งในห้องจริงยังไม่ได้ทดสอบ** · ANKIDUN เริ่มที่หัวข้อ "อัปเดตถึง ANKIDUN" · ผู้สร้างเริ่มที่หัวข้อ "สรุปทั้ง branch สำหรับผู้สร้าง")
+# HANDOFF: ส่งต่องานให้ session ถัดไป (2026-11-10: งานล่าสุดอยู่หัวข้อ "งานใหม่ 2026-11-06" และ [ADR-006](ADR-006-web-speed-over-tailscale.md) บน `develop` push แล้ว ยังไม่เข้า `main` · รอบความเร็วรอ deploy · บอตยังไม่ได้ลอง · 2026-11-05: **v0.5.6 อยู่ใน `main` แล้ว** `main` เท่ากับ `develop` ยังไม่ tag · ดูต่อด้วย `git log --oneline -10` · ANKIDUN (owner คนที่สอง) เป็นผู้ริเริ่มและตัดสินใจงานของเขา รายละเอียดมาจากข้อเสนอของ coordinator AI ที่เขาอนุมัติ · **ยังไม่มีบันทึกว่าผู้สร้างตรวจแล้ว · คำสั่งในห้องจริงยังไม่ได้ทดสอบ** · ANKIDUN เริ่มที่หัวข้อ "อัปเดตถึง ANKIDUN" · ผู้สร้างเริ่มที่หัวข้อ "สรุปทั้ง branch สำหรับผู้สร้าง")
 
 > **ถ้าคุณคือ Claude ที่เพิ่งเริ่ม session ใหม่ในโปรเจกต์นี้ ให้อ่านไฟล์นี้ก่อน** แล้วทำตาม skill `project-handoff` (โหลดเองอัตโนมัติ)
 > ไฟล์นี้คือ "สมองที่ส่งต่อ" ของโปรเจกต์ ทุก session ต้องอัปเดตก่อนจบงานหรือก่อน context เต็ม
@@ -12,7 +12,7 @@
 
 ### งานใหม่ 2026-11-06: ระบบ role และหน้าเว็บ Angular ([ADR-005](ADR-005-roles-and-angular-web.md))
 
-ผู้สร้างสั่งทำ: เก็บการ์ดเดิม ตั้งชื่อทุกจุดปฏิเสธ ให้ role เลือกปลดเป็นหมวด เช็ก Discord id ทุกคำสั่ง และรื้อหน้าเว็บด้วย Angular **ใน commit แล้วบน `develop` ยังไม่ push · ผู้สร้าง deploy แอปแล้ว 2026-11-06 16:28 รุ่น `e7032a03cdaa` (restart-check True ครบ รุ่นก่อนหน้า `29df69449b25`) · ยังไม่เคยลองกับบอตจริง** เหตุผล ตัวเลข และกรณีต่างๆ อยู่ใน ADR
+ผู้สร้างสั่งทำ: เก็บการ์ดเดิม ตั้งชื่อทุกจุดปฏิเสธ ให้ role เลือกปลดเป็นหมวด เช็ก Discord id ทุกคำสั่ง และรื้อหน้าเว็บด้วย Angular **push ขึ้น `develop` แล้ว 2026-11-10 ยังไม่เข้า `main` · ผู้สร้าง deploy แอปแล้ว 2026-11-06 16:28 รุ่น `e7032a03cdaa` (restart-check True ครบ รุ่นก่อนหน้า `29df69449b25`) · รอบความเร็ว ADR-006 ยังไม่ deploy · ยังไม่เคยลองกับบอตจริง** เหตุผล ตัวเลข และกรณีต่างๆ อยู่ใน ADR
 
 | ส่วน | ที่อยู่ | สถานะ |
 |---|---|---|
@@ -20,15 +20,27 @@
 | การ์ดอ่านผู้ส่งและปลดตาม role | `settings-app/hooks/guard.ts` | `guard-test` 355 ข้อ และ `guard-roles.test` · ตรวจแยก 3 รอบ เจอและแก้ช่องโหว่แล้ว รวมข้อที่มีมาก่อนงานนี้ รอบสามไม่พบทางทะลุ ดูหัวข้อ "ผลตรวจจาก verifier" ใน ADR |
 | role service | `settings-app/lib/roles/` | route บาง service ไม่รู้จัก Hono |
 | สัญญาข้อมูล server กับหน้าเว็บ | `settings-app/lib/contract/` | |
-| หน้าเว็บใหม่ | `settings-app/web/` เสิร์ฟที่ `/app/` | ย้ายครบทุกหน้าแล้ว ทุกทางเข้าไปที่ `/app/` และ**ลบหน้าเก่าแล้ว** (2026-11-06 ผู้สร้างสั่ง deploy แล้ว) ของเก่าอยู่ใน git · login กับ Discord จริงและแถวของห้องจริงยังไม่เคยเห็น · กฎเรื่องหน้าตาอยู่ใน `settings-app/web/CLAUDE.md` |
+| หน้าเว็บใหม่ | `settings-app/web/` เสิร์ฟที่ `/app/` | ย้ายครบทุกหน้าแล้ว ทุกทางเข้าไปที่ `/app/` และ**ลบหน้าเก่าแล้ว** (2026-11-06 ผู้สร้างสั่ง deploy แล้ว) ของเก่าอยู่ใน git · login กับ Discord จริงและแถวของห้องจริงยังไม่เคยเห็น · กฎเรื่องหน้าตาและความเร็วอยู่ใน `settings-app/web/CLAUDE.md` · ความเร็วผ่าน Tailscale: [ADR-006](ADR-006-web-speed-over-tailscale.md) |
 
 **กับดักที่เจอแล้ว:** โฟลเดอร์ชื่อ `logs/` ถูก `.gitignore` ข้ามโดยไม่เตือน เทสต์บนเครื่องผ่านหมด แต่ deploy build ไม่ได้เพราะใช้เฉพาะของที่ commit ตอนนี้มีเทสต์จับแล้ว · ผลที่อ่านจากไฟล์เก่าเคยทำให้รายงานผิด ถ้าเทสต์รันพื้นหลังให้ใช้ไฟล์ผลใหม่ทุกรอบ
 
 **กฎใหม่เวลาแก้การ์ด:** `deny()` ปลดไม่ได้ทุกกรณี · `block(rule, why)` role ปลดได้ และโค้ดหลังจากนั้นต้องปลอดภัยถ้าถูกปล่อยผ่าน · ทางเดิน shell ใช้ `refuseShell()` · จุดปฏิเสธใหม่ต้องมีชื่อใน `guard-rules.ts` ไม่งั้นเทสต์ล้ม
 
-**ขั้นถัดไปของผู้สร้าง:** ดูหน้าใหม่ที่ `/app/` แล้วเปิดบอต ตั้งตัวเองเป็น Admin ที่ `/app/roles` จากเครื่องนี้ แล้วลองใน DM: (1) ขอให้อ่านไฟล์นอกโฟลเดอร์ (2) ส่งสองข้อความติดกัน (3) คนที่ไม่ใช่ Admin ลองสั่ง (4) ส่งไฟล์แนบแล้วให้บอตอ่าน เพราะตัวตรวจพบว่าโหมด `-p` อ่านโฟลเดอร์ inbox ไม่ได้ ถ้าการ์ดหาผู้ส่งไม่เจอ log จะขึ้น `[guard rule ...]` แปลว่าการ์ดล็อกครบ ซึ่งปลอดภัยแต่ทำงานไม่ได้ ต้องดูโครงไฟล์ session อีกครั้ง
+**ขั้นถัดไปของผู้สร้าง:** (1) deploy รอบความเร็วหนึ่งครั้ง (ในช่องเดียว) แล้วให้ AI วัดผ่าน Funnel ตาม ADR-006 (2) ติดแอป Tailscale บนมือถือแล้วเปิดที่อยู่เดิม จะวิ่งตรงไม่ผ่าน relay ของ Funnel (3) ดูหน้าใหม่ที่ `/app/` แล้วเปิดบอต ตั้งตัวเองเป็น Admin ที่ `/app/roles` จากเครื่องนี้ แล้วลองใน DM: (1) ขอให้อ่านไฟล์นอกโฟลเดอร์ (2) ส่งสองข้อความติดกัน (3) คนที่ไม่ใช่ Admin ลองสั่ง (4) ส่งไฟล์แนบแล้วให้บอตอ่าน เพราะตัวตรวจพบว่าโหมด `-p` อ่านโฟลเดอร์ inbox ไม่ได้ ถ้าการ์ดหาผู้ส่งไม่เจอ log จะขึ้น `[guard rule ...]` แปลว่าการ์ดล็อกครบ ซึ่งปลอดภัยแต่ทำงานไม่ได้ ต้องดูโครงไฟล์ session อีกครั้ง
 
 **คุณแก้ได้:** ระดับสิทธิ์ที่ผมเลือก เช่น ให้ Admin ได้จากเครื่องที่รันบอตเท่านั้น ทำให้คุณตั้งสิทธิ์สูงจากเครื่องตัวเองไม่ได้ · ข้อความมี token ห้ามแม้เป็น Admin ผู้สร้างยังไม่ได้ยืนยัน · `git fetch` และ `pull` รับแค่ `origin` แล้ว และ bot อ่าน `.env`, `*.key`, `*.pem` ไม่ได้ทุก role รวม Admin · repo ที่มี hook ของตัวเอง หรือ config นอกรายการที่การ์ดรู้จัก รวม Git LFS ใช้กับ `git.projects` ไม่ได้ทั้ง repo (เหตุผลในหัวข้อ "รอบสอง" ของ ADR)
+
+### สิ่งที่ทำไป 2026-11-06 ถึง 2026-11-10 (ผู้สร้างขอให้บันทึก)
+
+| วันที่ | ทำอะไร | commit |
+|---|---|---|
+| 11-06 | ระบบ role: ตั้งชื่อจุดปฏิเสธของการ์ดเป็น 10 หมวด, role เลือกปลดเป็นหมวด, Admin ปลดทั้งหมด, การ์ดเช็ก Discord id ของคนสั่งทุกครั้ง, role service และหน้า Roles · ตัวตรวจแยก 3 รอบ ([ADR-005](ADR-005-roles-and-angular-web.md)) | `ede0954` ถึง `1d86d02` |
+| 11-06 | ย้ายทุกหน้าไป Angular และลดตัวหนังสือบนจอ แล้วคืนข้อมูลที่หายตอนจัดหน้าใหม่ | `7e3070c`, `5eaca4f`, `b09b6cc` |
+| 11-06 | ทุกทางเข้าไปหน้าใหม่ แล้วลบหน้าเก่าตามคำสั่งผู้สร้าง | `4cf01be`, `29df694`, `e7032a0` |
+| 11-06 | ผู้สร้าง deploy 3 รอบ (`e7f4ab4`, `29df694`, `e7032a0`) restart-check True ครบทุกรอบ | เอกสาร `91117d9`, `51709d5`, `4ee1b49` |
+| 11-10 | ความเร็วหน้าเว็บผ่าน Tailscale: หาต้นเหตุ อ่านเอกสาร เขียนแผน แล้วแก้ทีเดียว ([ADR-006](ADR-006-web-speed-over-tailscale.md)) · หน้าล็อกอินจาก 1,066 KB เหลือ 188 KB ที่ส่งจริง เปิดแอปเหลือ 1 รอบคำขอ ไฟล์ที่ไม่เปลี่ยนไม่โหลดซ้ำ | commit นี้ |
+
+**ค่าใช้จ่ายของการตรวจ:** workflow ตรวจ 4 ด้านเมื่อ 11-06 ใช้ token ราว 1.5 ล้านจนโควตารายสัปดาห์หมด งานหยุดถึง 11-10 · รอบ 11-10 จำกัดเหลือ 2 ด้าน ใช้ราว 410,000 · ต่อไปให้ตัวตรวจแต่ละตัวมีเพดานจำนวนคำสั่งและบอกค่าใช้จ่ายทุกครั้ง
 
 ### รอคุณตัดสินใจ: บอตตัวเดียวคุมสองเครื่อง (ผู้สร้าง 2026-11-06)
 
@@ -553,16 +565,18 @@ ANKIDUN กำลังส่งงานคืนให้ผู้สร้า
 
 **เครื่อง dev (clone ใหม่ ไม่มีข้อมูล production, 2026-11-04):** ได้ตัวเลขเท่ากับ production ทุกชุด: checks 6/6 (guard 126, unit 312), settings-api 32/32, staging 23/23, oauth 11/11, funnel 18/18, local-api 50/51 (ข้อ lookup owner ต้องใช้ token จริง), http 64/64, launcher 5/5, shutdown 10/10, env-check exit 0 · **หลัง 1.1 (`f1c4594`):** unit 326, release 31/31, ชุดอื่นเท่าเดิม, scan สะอาด · **หลัง 1.2 (`10b250e`):** guard 179, unit 337, ชุดอื่นเท่าเดิม · **หลัง 1.3 (`d52d4d0`):** unit 349, workspaces 20/20, ชุดอื่นเท่าเดิม · **หลัง 1.4 (`a295400`):** unit 373, switch 46/46, ชุดอื่นเท่าเดิม · **หลัง 1.5 (`059ab9a`):** unit 384, usage 14/14, ชุดอื่นเท่าเดิม · **หลัง audit 1.6:** guard 215 (199 + 16 จากตัวตรวจ), unit 392, switch 47/47, ชุดอื่นเท่าเดิม · `staging.ps1 setup` เริ่มจาก `*.example.json` + ID ทดสอบ (§9) · สคริปต์ทั้งหมดหา root จากที่อยู่ของตัวเอง จึงรันจากโฟลเดอร์ไหนก็ได้ · ชุดที่ใช้ production (`restart-check`, `public-test`, `adopt-test`, `-Production`) รันบนเครื่องที่มีข้อมูลจริงเท่านั้น
 
-**ตัวเลขล่าสุด (`af0604d` บนเครื่องจริง, 2026-11-05):** checks.ps1 ผ่านทุกข้อ (guard **332/332**, settings unit **716**, เทสต์ `tests/tools` **68**), settings-api 35/35 (2 ข้อที่หายไปคือทาง migrate ซึ่งไม่เข้าเพราะ config จริงเป็น v6 แล้ว), staging 23/23, oauth 11/11, funnel 18/18, local-api 53/54, http 64/64, workspaces 20/20, switch 47/47, usage 14/14, memory 11/11, director 11/11, launcher 5/5, release 31/31, shutdown 12/12, scan สะอาด · check-toolchain ยังแจ้ง git ต่ำกว่าขั้นต่ำ (§5 ข้อ 5) · lint, typecheck, knip มี error ค้างจากก่อนหน้า ไม่มีข้อใดมาจากงานนี้ · **deploy `ed3bc47` 16:13 โดย owner: `tests/restart-check.ps1` True ครบ 12 ข้อ** รวม no new DM, Funnel door answers, HEAD runs from its release copy
+**ตัวเลขล่าสุด (ADR-006 บนเครื่องผู้สร้าง, 2026-11-10):** checks.ps1 8/8 (guard **355/355**, settings unit **1,392**, hooks 68), http 64/64, oauth 11/11 บน staging · `release-test` ไม่ได้รันซ้ำ (ครั้งล่าสุด 31/34 ที่ `b09b6cc` ดู GAPS) · ชุดอื่นใน §7 ไม่ได้รันซ้ำ
+
+**ตัวเลขก่อนหน้า** ตัวเลขล่าสุด (`af0604d` บนเครื่องจริง, 2026-11-05):** checks.ps1 ผ่านทุกข้อ (guard **332/332**, settings unit **716**, เทสต์ `tests/tools` **68**), settings-api 35/35 (2 ข้อที่หายไปคือทาง migrate ซึ่งไม่เข้าเพราะ config จริงเป็น v6 แล้ว), staging 23/23, oauth 11/11, funnel 18/18, local-api 53/54, http 64/64, workspaces 20/20, switch 47/47, usage 14/14, memory 11/11, director 11/11, launcher 5/5, release 31/31, shutdown 12/12, scan สะอาด · check-toolchain ยังแจ้ง git ต่ำกว่าขั้นต่ำ (§5 ข้อ 5) · lint, typecheck, knip มี error ค้างจากก่อนหน้า ไม่มีข้อใดมาจากงานนี้ · **deploy `ed3bc47` 16:13 โดย owner: `tests/restart-check.ps1` True ครบ 12 ข้อ** รวม no new DM, Funnel door answers, HEAD runs from its release copy
 
 ตัวเลขก่อนหน้า (`6f9ce88` บนเครื่อง dev หลังงาน `/help` การ์ด สรุป log และพรีวิว, 2026-11-05 · **รอบเก็บเอกสารแก้ห้องที่กลับมาเปิดหลังสั่งปิด แล้วรันซ้ำเฉพาะ checks, scan, local-api และ shutdown**): checks.ps1 6/6 (guard **327/327**, settings unit **707/707**), settings-api 37/37, staging 23/23, oauth 11/11, funnel 18/18, http 64/64, local-api 53/54 (lookup owner ต้องใช้ token จริง), workspaces 20/20, switch 47/47, usage 14/14, memory 11/11, director 11/11, launcher 5/5, release 31/31, shutdown 12/12, env-check ไม่มีชื่อนอก allowlist (36 ชื่อ) · **ไม่มีชุดไหนต่อ Discord จริง ตัวเลขเหล่านี้ไม่ได้พิสูจน์ว่าคำสั่งทำงานบน Discord** ([LOCAL-RUN.md](LOCAL-RUN.md)) · deploy ล่าสุดที่ตรวจบน production (devlog): 7/7 True ไม่มี DM · **settings-api-test ต้องรันบน staging ที่เพิ่ง setup ใหม่** ถ้ารันต่อจากชุดที่แก้สำเนา staging จะได้ 22/24 (ขึ้นกับลำดับ ไม่ใช่ regression) · ตาม token budget: แก้ให้ครบก่อน แล้วรันทุกชุดครั้งเดียว · ระหว่างทำ feature: เทสต์ของ feature + ชุดที่มีอยู่ครั้งเดียวก่อน commit/deploy ไม่มี multi-agent review (full audit ครั้งเดียวตอน pre-release §2 ข้อ 14)
 
 ```powershell
-scripts\ci\checks.ps1                   # 6/6 (guard, settings unit, build ทุก entry, parse .ps1, launcher ใช้ path เต็ม, parse .json) = ชุดเดียวกับ CI และ pre-push, exit 1 เมื่อล้ม
-bun tests/guard-test.ts                 # 327 (1.2: R-8 allowlist ของเครื่องมือ + กรณี --policy · 1.6: key/model/agent/background ของ subagent, ชื่อ LAN · ADR-004: โฟลเดอร์ Claude Code ของบอต)
+scripts\ci\checks.ps1                   # 8/8 (guard, web pages build, hooks, settings unit, build ทุก entry, parse .ps1, launcher ใช้ path เต็ม, parse .json) = ชุดเดียวกับ CI และ pre-push, exit 1 เมื่อล้ม
+bun tests/guard-test.ts                 # 355 (1.2: R-8 allowlist ของเครื่องมือ + กรณี --policy · 1.6: key/model/agent/background ของ subagent, ชื่อ LAN · ADR-004: โฟลเดอร์ Claude Code ของบอต)
 bun test ./tests/tools/                 # hook ของ Claude Code: settings ของเครื่องมือ dev, guard-check และ hook-failure (claude ตัวจริงกับ API จำลอง ไม่กินโควตา ~35 วินาที ข้ามถ้าไม่มี claude) · รันซ้ำทุกครั้งที่อัปเกรด Claude Code
 .\discord-bot.ps1 guard-check           # JSON: guard พร้อมให้เปิดบอตหรือไม่ (ขั้นต่ำ claude, onFailure ใน settings, guard ตอบถูก) · อ่านอย่างเดียว · การเปิดบอตทุกครั้งตรวจข้อนี้
-bun test ./tests/settings/              # 707 ใน 31 ไฟล์ (log-digest, persona-preview, schema-lint, defaults, migration, service, notices, log retention, renderer, workspace, childenv, botctl, usage, rooms, slash, gateway, system-dm, config-dir, ...) บนโฟลเดอร์ชั่วคราว ไม่แตะไฟล์จริง
+bun test ./tests/settings/              # 1,392 ใน 38 ไฟล์ (web-contract ตรวจกฎการจำไฟล์และขนาดหน้าเว็บ, log-digest, persona-preview, schema-lint, defaults, migration, service, notices, log retention, settings-fields, workspace, childenv, botctl, usage, rooms, slash, gateway, system-dm, config-dir, ...) บนโฟลเดอร์ชั่วคราว ไม่แตะไฟล์จริง
 bun scripts/ci/scan.ts                  # OSV (--no-resolve) + gitleaks: สะอาด
 scripts\check-toolchain.ps1             # FAIL ที่ git จนกว่า owner อัปเดต
 tests\staging.ps1 setup                 # คัดลอกข้อมูลไป tests/staging (ไม่มี token/key/sessions)
@@ -691,6 +705,10 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 | regex พังด้วย `Syntax Error` หลังแก้ไฟล์ด้วย Edit (2026-11-05) | เครื่องมือแก้ไฟล์แปลง escape `\u2028` บางจุดเป็นตัวอักษรจริง ซึ่งนับเป็นการขึ้นบรรทัดในภาษา JavaScript | หลังเขียน escape ของอักขระพิเศษให้ตรวจ byte ในไฟล์ · ถ้าถูกแปลง ให้เขียนด้วยสคริปต์ที่ต่อ `\` กับ `u` จาก char code |
 | push จาก worktree แล้ว `memory.test.ts` ล้ม และ `git status` ตอบว่า `must be run in a work tree` (2026-11-05) | hook `pre-push` ส่ง `GIT_DIR` ของ worktree ต่อให้เทสต์ `git init` ในโฟลเดอร์ temp จึงไปแก้ repo จริงเป็น `core.bare=true` | `checks.ps1` ล้างตัวแปรตาม `git rev-parse --local-env-vars` แล้ว · ถ้าเจออีกให้รัน `git --git-dir="<repo>\.git" config core.bare false` · อย่ารันเทสต์ที่เรียก git เองจาก hook โดยไม่ล้างตัวแปรเหล่านี้ |
 | `restart-check` ขึ้น error แดงและ `status off : False` ทั้งที่ deploy ผ่าน (2026-11-06) | รันพร้อมกันสองหน้าต่าง รอบที่สองรอ lock แล้วรีสตาร์ตแอปขณะรอบแรกกำลังถาม `/api/state` · ไฟล์ไม่เสีย เพราะ deploy มี lock และ build ในโฟลเดอร์ชั่วคราวก่อนย้ายเข้าที่ | รันทีละหน้าต่าง และดูผลของรอบที่จบหลังสุด · ถ้าเจออีกให้ดู `app.stop` ใน `logs/app-*` ว่ามีใครหยุดแอประหว่างเช็กไหม |
+| วัดความเร็ว Funnel จากคอมนี้แล้วเร็วผิดจริง (2026-11-06) | ชื่อ `sonyae.tail90a0b5.ts.net` บนคอมนี้วิ่งผ่าน tailnet (`100.66.142.88`) ไม่ผ่าน relay ของ Funnel | วัดแบบที่มือถือเห็นด้วย `curl --resolve <ชื่อ>:443:<IP จาก nslookup -type=A <ชื่อ> 8.8.8.8>` |
+| หน้าเว็บโหลด Zod ครบ 63 ภาษา (2026-11-06) | `import { z } from 'zod'` ที่ใช้เป็นค่า ทำให้ esbuild ตัดส่วนที่ไม่ใช้ไม่ได้ · ไฟล์เดียวที่เหลือก็ดึงกลับมาทั้งหมด | ใช้ `import * as z from 'zod'` ในทุกไฟล์ที่หน้าเว็บโหลด · `web-contract.test.ts` ตรวจไฟล์ที่ build ออกมา |
+| `main-*.js` ถูกจำ 1 ปีแล้วหน้าว่างหลังอัปเดตเครื่องมือ build (ตัวตรวจทำซ้ำได้ 2026-11-06) | Angular ตั้งชื่อ main ก่อนขั้นรวมไฟล์เขียนทับ ชื่อจึงไม่ผูกกับเนื้อหาสุดท้าย | main อยู่ในกลุ่ม "ตรวจ ETag ก่อนใช้" (ADR-006) |
+| deploy ล้มโดยไม่บอกเหตุผล | `Build-WebPages` ทิ้ง output ของ build | แก้แล้ว 2026-11-10: แสดงบรรทัด `[ERROR]` ของ build |
 | เทสต์ของ logic ที่ลบหรือโพสต์ได้ error ใน safe mode (2026-11-05) | `SETTINGS_SAFE=1` ทำให้ `discord()` ปฏิเสธทุก method ที่ไม่ใช่ GET | logic รับ `rest` เป็น argument (`lib/slash.ts`, `lib/system-dm.ts`) เทสต์ส่ง Discord ปลอมเข้าไป |
 | schema-lint ล้มว่า enum ไม่มีป้าย ทั้งที่ค่าเป็น string (2026-11-05) | `.or(z.literal(''))` สร้าง union ซึ่ง lint อ่านเป็น enum | ใช้ `.refine(v => !v || rule(v))` แบบ `bot.claudeConfigDir` |
 | ดูกล่องแก้ไขห้องบน staging ไม่ได้ เพราะทุกห้องขึ้น "ไม่มีใน Discord แล้ว" (2026-11-05) | safe mode ไม่เรียก Discord จึงไม่มีรายชื่อห้อง | ในหน้าเว็บ: `const { app } = await import('/js/core/state.js')` แล้วแก้ `app.S.channels` ชั่วคราว ได้ instance เดียวกับที่แอปใช้ และไม่ต้องแก้โค้ด |

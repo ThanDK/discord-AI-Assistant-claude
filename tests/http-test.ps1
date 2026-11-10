@@ -25,9 +25,10 @@ function Check($name, $ok, $got) { $results.Add([pscustomobject]@{ Result = $(if
 
 # The exact policy the app shipped with before Hono; any drift is a behaviour change.
 $csp = "default-src 'self'; img-src 'self' https://cdn.discordapp.com data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
-function Secured($r) {
+# The cache rule depends on what was asked for (docs/ADR-006): no-store unless a case says otherwise.
+function Secured($r, $cache = 'no-store') {
   $r.Headers['Content-Security-Policy'] -eq $csp -and $r.Headers['X-Frame-Options'] -eq 'DENY' -and $r.Headers['X-Content-Type-Options'] -eq 'nosniff' -and
-    $r.Headers['Referrer-Policy'] -eq 'no-referrer' -and $r.Headers['Cache-Control'] -eq 'no-store' -and $r.Headers['Strict-Transport-Security'] -eq 'max-age=31536000'
+    $r.Headers['Referrer-Policy'] -eq 'no-referrer' -and $r.Headers['Cache-Control'] -eq $cache -and $r.Headers['Strict-Transport-Security'] -eq 'max-age=31536000'
 }
 
 $key = [IO.File]::ReadAllText("$root\.local\settings.key").Trim()
@@ -38,7 +39,7 @@ Check 'login to staging' ($r.Status -eq 200) $r.Status
 # ---- security headers on every kind of response ----
 foreach ($case in @(
     @{ name = 'page'; method = 'GET'; path = '/app/'; status = 200 },
-    @{ name = 'static file'; method = 'GET'; path = '/app/icons.svg'; status = 200 },
+    @{ name = 'static file'; method = 'GET'; path = '/app/favicon.svg'; status = 200; cache = 'no-cache' },
     @{ name = 'health'; method = 'GET'; path = '/health'; status = 200 },
     @{ name = 'api json'; method = 'GET'; path = '/api/me'; status = 200 },
     @{ name = 'plain 404'; method = 'GET'; path = '/nope'; status = 404 },
@@ -48,7 +49,7 @@ foreach ($case in @(
     @{ name = 'redirect 302'; method = 'GET'; path = '/auth/discord/start'; status = 302 },
     @{ name = 'bad host 421'; method = 'GET'; path = '/health'; status = 421; extra = @{ Host = 'evil.example:7979' } })) {
   $r = Send $case.method $case.path $null $(if ($case.extra) { $case.extra } else { @{} })
-  Check "headers: $($case.name)" ($r.Status -eq $case.status -and (Secured $r)) "$($r.Status)"
+  Check "headers: $($case.name)" ($r.Status -eq $case.status -and (Secured $r $(if ($case.cache) { $case.cache } else { 'no-store' }))) "$($r.Status)"
 }
 $r = Send GET '/health' $null @{ Host = 'evil.example' } -url 'http://127.0.0.1:7980'
 Check 'headers: public listener 421' ($r.Status -eq 421 -and (Secured $r)) $r.Status

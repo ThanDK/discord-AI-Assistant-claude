@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { API, Approved, Ok } from '../../../../../lib/contract/app';
 import type { AppUser } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
-import { PEOPLE } from '../../core/i18n/text';
+import { PEOPLE } from '../../core/i18n/people';
 import { SettingsGroup } from '../../core/settings/settings-group';
 import { AppStore } from '../../core/state/app.store';
 import { Dialogs } from '../../core/ui/dialogs';

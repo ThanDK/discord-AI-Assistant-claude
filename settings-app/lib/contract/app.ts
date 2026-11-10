@@ -1,7 +1,7 @@
 // Every path the pages call and the shape of what comes back, apart from the role service's
 // (contract/roles.ts). Shapes list what the pages read and let the rest through, so the server can add a
 // field without breaking an open page, and a field that goes missing is caught when the answer arrives.
-import { z } from 'zod'
+import * as z from 'zod'
 
 export const API_PREFIX = '/api/'
 const id = encodeURIComponent

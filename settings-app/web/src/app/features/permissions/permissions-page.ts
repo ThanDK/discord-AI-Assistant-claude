@@ -3,7 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { API, PermissionsSaved } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
-import { PERMISSIONS } from '../../core/i18n/text';
+import { PERMISSIONS } from '../../core/i18n/permissions';
 import { AppStore } from '../../core/state/app.store';
 import { Notify } from '../../core/ui/notify';
 import { Help, Icon } from '../../core/ui/pieces';

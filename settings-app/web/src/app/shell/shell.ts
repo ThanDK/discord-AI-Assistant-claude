@@ -26,6 +26,7 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly nav = NAV;
   protected readonly navOpen = signal(false);
   protected readonly failed = signal<string | null>(null);
+  protected readonly shown = signal(false);
   protected readonly dark = signal(readTheme() === 'dark');
 
   private readonly url = toSignal(this.router.events.pipe(filter(e => e instanceof NavigationEnd), map(() => this.router.url), startWith(this.router.url)), { requireSync: true });
@@ -43,7 +44,8 @@ export class Shell implements OnInit, OnDestroy {
 
   async ngOnInit(): Promise<void> {
     try {
-      await this.app.load();
+      await this.app.ready();
+      this.shown.set(true);
       this.app.startPolling();
     } catch (e) {
       this.failed.set(e instanceof Error ? e.message : String(e));

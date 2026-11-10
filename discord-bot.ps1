@@ -1007,8 +1007,12 @@ function Build-WebPages([string]$AppDir) {
   try {
     & $bun install --frozen-lockfile 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "bun install --frozen-lockfile failed in $web" }
-    & $node (Join-Path $web 'node_modules\@angular\cli\bin\ng.js') build 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "the web pages did not build in $web" }
+    $out = @(& $node (Join-Path $web 'node_modules\@angular\cli\bin\ng.js') build 2>&1 | ForEach-Object { "$_" -replace "\x1b\[[0-9;]*m", '' })
+    if ($LASTEXITCODE -ne 0) {
+      # The build's own reason, such as a page over the size limit, so a failed deploy says why (docs/ADR-006).
+      $why = @($out | Where-Object { $_ -match '\[ERROR\]' } | Select-Object -First 5) -join "`n"
+      throw "the web pages did not build in $web`n$why"
+    }
   } finally { $ErrorActionPreference = $eap; Pop-Location }
   if (-not (Test-Path -LiteralPath (Join-Path $web 'dist\browser\index.html'))) { throw "the web pages did not build in $web" }
   Remove-Item -LiteralPath (Join-Path $web 'node_modules') -Recurse -Force -ErrorAction SilentlyContinue

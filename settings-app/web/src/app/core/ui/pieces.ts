@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, Directive, ElementRef, computed, effect, inject, input, signal } from '@angular/core';
 import { SHELL } from '../i18n/text';
+import ICONS from './icons.svg';
 
 // A picture from Discord, or the first letter of the name when there is none.
 @Component({
@@ -20,7 +21,8 @@ export class Avatar {
   protected readonly letter = computed(() => (this.name() || '?').trim().charAt(0).toUpperCase() || '?');
 }
 
-// One icon from public/icons.svg. A file of our own, because the app's CSP blocks icon fonts.
+// One icon from icons.svg beside this file. A file of our own, because the app's CSP blocks icon fonts. It
+// goes through the build (angular.json loader), so its name holds a hash and browsers keep it (docs/ADR-006).
 @Component({
   selector: 'app-icon',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -28,7 +30,7 @@ export class Avatar {
 })
 export class Icon {
   readonly name = input.required<string>();
-  protected readonly href = computed(() => `icons.svg#${this.name()}`);
+  protected readonly href = computed(() => `${ICONS}#${this.name()}`);
 }
 
 // The ? beside a title. Long explanations stay out of the way until someone asks: the page says where the

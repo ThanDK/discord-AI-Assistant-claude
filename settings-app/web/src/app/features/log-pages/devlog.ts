@@ -1,5 +1,5 @@
 // The devlog tab's lines as the page shows them. No Angular: tests/settings/web-settings.test.ts runs it.
-import { LOGS } from '../../core/i18n/text';
+import { LOGS } from '../../core/i18n/log-pages';
 
 const LEVEL_CLASS: Record<string, string> = { debug: '', info: 'dev', warn: 'warn', error: 'danger' };
 const COMMON = new Set(['time', 'level', 'event', 'actor', 'door', 'ms', 'result']);

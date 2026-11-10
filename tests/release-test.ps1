@@ -86,8 +86,8 @@ Check 'deploy: the app on 7989 runs the copy' ((Up 7989) -and (Has $app.CommandL
 $start = LastEvent 'app.start'
 $page = try { Invoke-WebRequest 'http://127.0.0.1:7989/app/' -UseBasicParsing -TimeoutSec 5 } catch { $null }
 Check 'deploy: the copy serves the web pages it built' ($page -and $page.StatusCode -eq 200 -and (Has $page.Content 'app-root')) "$($page.StatusCode)"
-$icons = try { Invoke-WebRequest 'http://127.0.0.1:7989/app/icons.svg' -UseBasicParsing -TimeoutSec 5 } catch { $null }
-Check 'deploy: the icons came with them' ($icons -and $icons.StatusCode -eq 200) "$($icons.StatusCode)"
+$icons = try { Invoke-WebRequest 'http://127.0.0.1:7989/app/favicon.svg' -UseBasicParsing -TimeoutSec 5 } catch { $null }
+Check 'deploy: the static files came with them' ($icons -and $icons.StatusCode -eq 200) "$($icons.StatusCode)"
 Check 'deploy: the build tools did not stay in the copy' (-not (Test-Path "$goodDir\settings-app\web\node_modules")) '-'
 Check 'deploy: the devlog start names the commit and the copy' ($start.commit -eq $good.Substring(0, 7) -and $start.release -eq $true -and $start.safe -eq $true) "$($start.commit) release=$($start.release)"
 Check 'deploy: written to the devlog' ((LastEvent 'app.deploy').commit -eq $good.Substring(0, 12)) '-'

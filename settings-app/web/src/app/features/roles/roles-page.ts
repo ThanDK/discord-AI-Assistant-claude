@@ -9,7 +9,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import type { GroupId } from '../../../../../hooks/guard-rules';
 import type { RoleDef } from '../../../../../lib/settings/schema/roles';
-import { TH } from '../../core/i18n/th';
+import { GROUP_TEXT, RISK_TEXT, ROLES } from '../../core/i18n/roles';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Help } from '../../core/ui/pieces';
 import { holdersOf, linesOf, rolesFor, toggled } from './role-draft';
@@ -28,9 +28,9 @@ type Rule = RoleDef['rules'][number];
 export class RolesPage implements OnInit {
   protected readonly store = inject(RolesStore);
   private readonly dialogs = inject(Dialogs);
-  protected readonly t = TH.roles;
-  protected readonly groupText = TH.groups;
-  protected readonly riskText = TH.risk;
+  protected readonly t = ROLES;
+  protected readonly groupText = GROUP_TEXT;
+  protected readonly riskText = RISK_TEXT;
 
   protected readonly roleIds = computed(() => Object.keys(this.store.view()?.roles ?? {}));
   protected readonly isAdmin = computed(() => this.store.draft()?.id === 'admin');
@@ -39,7 +39,7 @@ export class RolesPage implements OnInit {
     const d = this.store.draft();
     return !!d && (this.store.view()?.builtin ?? []).includes(d.id);
   });
-  protected readonly strongNames = computed(() => this.store.strong().map(g => TH.groups[g].label).join(', '));
+  protected readonly strongNames = computed(() => this.store.strong().map(g => GROUP_TEXT[g].label).join(', '));
   protected readonly rows = computed(() => {
     const v = this.store.view();
     const p = this.store.people();

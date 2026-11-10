@@ -1,14 +1,13 @@
 // What keeps the web pages from filling up with hard-coded values (docs/ADR-005-roles-and-angular-web.md).
 // A framework only helps with part of this, so these fail the build for the rest.
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { GROUP_IDS } from '../../settings-app/hooks/guard-rules'
-import * as Text from '../../settings-app/web/src/app/core/i18n/text'
-import { TH } from '../../settings-app/web/src/app/core/i18n/th'
+import { NAV } from '../../settings-app/web/src/app/core/i18n/text'
+import { GROUP_TEXT } from '../../settings-app/web/src/app/core/i18n/roles'
 import { RolesView } from '../../settings-app/lib/contract/roles'
 
-const { NAV } = Text
 
 const WEB = resolve(import.meta.dir, '..', '..', 'settings-app', 'web')
 const SRC = join(WEB, 'src')
@@ -66,13 +65,17 @@ describe('the settings that make those checks mean something', () => {
   test('the build leaves nothing inline for the CSP to block', () => {
     expect(json('angular.json').projects.web.architect.build.configurations.production.optimization.styles.inlineCritical).toBe(false)
   })
+  // Raising this hid a 1 MB file on 2026-11-06 until the owner felt it through Funnel.
+  test('the size limit stays where it is: over it, find what grew', () => {
+    expect(json('angular.json').projects.web.architect.build.configurations.production.budgets).toEqual([{ type: 'initial', maximumWarning: '800kB', maximumError: '1MB' }])
+  })
 })
 
 describe('text for what the guard knows', () => {
   test('every group has a label and help', () => {
     for (const g of GROUP_IDS) {
-      expect(TH.groups[g].label).toMatch(/[฀-๿]/)
-      expect(TH.groups[g].help).toMatch(/[฀-๿]/)
+      expect(GROUP_TEXT[g].label).toMatch(/[฀-๿]/)
+      expect(GROUP_TEXT[g].help).toMatch(/[฀-๿]/)
     }
   })
   test('the contract accepts a real group list', () => {
@@ -80,12 +83,17 @@ describe('text for what the guard knows', () => {
   })
 })
 
+// Every page's words: text.ts and one file per page (docs/ADR-006). th.ts, roles.ts (checked against the guard's
+// catalog below) and checks.ts are not lists of this kind.
+const I18N = join(SRC, 'app', 'core', 'i18n')
+const WORDS: Record<string, unknown> = Object.assign({}, ...(await Promise.all(readdirSync(I18N).filter(f => f.endsWith('.ts') && !['th.ts', 'roles.ts', 'checks.ts'].includes(f)).map(f => import(join(I18N, f))))))
+
 // The owner's question on 2026-11-06: is everything still there? A word no page reads means something
 // left the screen.
 describe('no word is left unread', () => {
   const code = files.filter(f => /\.(ts|html)$/.test(f.path) && f.path.startsWith('app/'))
   const sibling = (f: { path: string }) => files.find(x => x.path === f.path.replace(/\.html$/, '.ts'))?.text ?? ''
-  for (const [name, words] of Object.entries(Text)) {
+  for (const [name, words] of Object.entries(WORDS)) {
     if (!words || typeof words !== 'object' || Array.isArray(words)) continue
     test(`every word of ${name} is read somewhere`, () => {
       const unread = Object.keys(words).filter(key => !code.some(f => {

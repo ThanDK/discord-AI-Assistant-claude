@@ -1,15 +1,32 @@
+import { LocationStrategy } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { CanActivateFn, Router, Routes, provideRouter, withComponentInputBinding } from '@angular/router';
+import { CanActivateFn, NavigationError, PreloadAllModules, Router, Routes, provideRouter, withComponentInputBinding, withEnabledBlockingInitialNavigation, withNavigationErrorHandler, withPreloading } from '@angular/router';
 import { AppStore } from './core/state/app.store';
 
 // Every page but the two you see before signing in.
 const signedIn: CanActivateFn = async () => {
   const app = inject(AppStore);
   const router = inject(Router);
-  await app.signInFromAddress();
-  return (await app.signedIn()) || router.parseUrl('/login');
+  return (await app.open()) || router.parseUrl('/login');
 };
+
+// A tab opened before a deploy asks for page files the new copy no longer has (angular.dev, service worker
+// devops). Load that page fresh instead of leaving a menu item that does nothing. Once per address a
+// minute, so a file that is really gone cannot reload for ever.
+function reloadOnMissingPage(e: NavigationError): void {
+  const why = String((e.error as Error | undefined)?.message ?? e.error);
+  if (!/dynamically imported module|Importing a module script failed/i.test(why)) return;
+  const target = inject(LocationStrategy).prepareExternalUrl(e.url);
+  try {
+    const key = `reloaded ${target}`;
+    if (Date.now() - Number(sessionStorage.getItem(key) ?? 0) < 60_000) return;
+    sessionStorage.setItem(key, String(Date.now()));
+  } catch {
+    return;
+  }
+  window.location.assign(target);
+}
 
 const routes: Routes = [
   { path: 'login', loadComponent: () => import('./features/login/login-page').then(m => m.LoginPage) },
@@ -36,6 +53,8 @@ const routes: Routes = [
   },
 ];
 
+// The first navigation blocks start-up, so the spinner in index.html stays until the first page can show
+// (Angular empties app-root when it makes the root component).
 export const appConfig: ApplicationConfig = {
-  providers: [provideBrowserGlobalErrorListeners(), provideHttpClient(), provideRouter(routes, withComponentInputBinding())],
+  providers: [provideBrowserGlobalErrorListeners(), provideHttpClient(), provideRouter(routes, withComponentInputBinding(), withEnabledBlockingInitialNavigation(), withPreloading(PreloadAllModules), withNavigationErrorHandler(reloadOnMissingPage))],
 };

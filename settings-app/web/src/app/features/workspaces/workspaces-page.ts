@@ -4,7 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { API, Botctl, ClaudeMd, Ok, Preflight, WorkspaceCreated, WorkspaceRemoved, Workspaces } from '../../../../../lib/contract/app';
 import { ApiClient, ApiError } from '../../core/api/api-client';
-import { WORKSPACES } from '../../core/i18n/text';
+import { WORKSPACES } from '../../core/i18n/workspaces';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Notify } from '../../core/ui/notify';
 import { Help, Icon } from '../../core/ui/pieces';

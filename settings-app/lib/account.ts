@@ -34,9 +34,13 @@ export function accountFrom(raw: any, now = Date.now()): ClaudeAccount {
   }
 }
 
-// Each check starts PowerShell and the CLI, so an answer is reused for 30 s; a failure is not.
+// Each check starts PowerShell and the CLI (about 0.8 s), so an answer is reused for 30 s; a failure is not.
+// After that the last good answer is given at once while a fresh one is fetched, so the overview does not
+// wait on the CLI (docs/ADR-006). A failed check forgets it, so the next visit waits and the failure is shown.
+// The first check after the app starts still waits.
 const TTL_MS = 30_000
 let cached: { at: number; p: Promise<ClaudeAccount> } | null = null
+let lastGood: ClaudeAccount | null = null
 
 export function claudeAccount(now = Date.now()): Promise<ClaudeAccount> {
   if (cached && now - cached.at < TTL_MS) return cached.p
@@ -47,6 +51,6 @@ export function claudeAccount(now = Date.now()): Promise<ClaudeAccount> {
   })
   const entry = { at: now, p }
   cached = entry
-  p.catch(() => { if (cached === entry) cached = null })
-  return p
+  p.then(a => { lastGood = a }, () => { lastGood = null; if (cached === entry) cached = null })
+  return lastGood ? Promise.resolve(lastGood) : p
 }

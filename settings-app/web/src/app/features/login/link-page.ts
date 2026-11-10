@@ -3,7 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { Router } from '@angular/router';
 import { AUTH, Ok } from '../../../../../lib/contract/app';
 import { ApiClient, ApiError } from '../../core/api/api-client';
-import { LOGIN } from '../../core/i18n/text';
+import { LOGIN } from '../../core/i18n/login';
 
 // A login link opens this page first. The token is only spent when the owner presses the button, so
 // Discord's link preview, which fetches but never clicks, can't use it up.

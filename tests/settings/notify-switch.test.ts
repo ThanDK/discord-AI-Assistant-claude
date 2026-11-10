@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { noticeAllowed } from '../../settings-app/lib/notices'
-import { ACCESS } from '../../settings-app/web/src/app/core/i18n/text'
+import { ACCESS } from '../../settings-app/web/src/app/core/i18n/access'
 
 const APP = resolve(import.meta.dir, '..', '..', 'settings-app')
 const read = (file: string) => readFileSync(join(APP, file), 'utf8')
@@ -110,7 +110,7 @@ describe('what the page says', () => {
   })
 
   test('a new address does not claim to carry a login link: notices hold no token', () => {
-    const src = read('web/src/app/core/i18n/text.ts')
+    const src = read('web/src/app/core/i18n/access.ts')
     expect(src).not.toContain('พร้อมลิงก์เข้าสู่ระบบ')
     expect(src).toContain('ไม่มีลิงก์เข้าสู่ระบบ')
   })

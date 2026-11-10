@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { BOT } from '../../core/i18n/text';
+import { BOT } from '../../core/i18n/bot';
 import { SettingsGroup } from '../../core/settings/settings-group';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { AppStore } from '../../core/state/app.store';

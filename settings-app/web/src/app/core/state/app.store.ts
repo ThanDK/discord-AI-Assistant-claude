@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { API, AUTH, AppState, Me, Ok, StatusAnswer } from '../../../../../lib/contract/app';
-import { ApiClient } from '../api/api-client';
+import { API, AUTH, AppState, Ok, StatusAnswer } from '../../../../../lib/contract/app';
+import { ApiClient, ApiError } from '../api/api-client';
 import { SHELL } from '../i18n/text';
 import { SettingsStore } from '../settings/settings.store';
 import { Dialogs } from '../ui/dialogs';
@@ -29,6 +29,10 @@ export class AppStore {
   readonly botText = computed(() => ({ on: SHELL.online, mid: SHELL.starting, off: SHELL.offline })[this.botClass()]);
 
   private timer: ReturnType<typeof setInterval> | null = null;
+  // A tab opened or left in the background polls nothing, so it asks again when it is looked at.
+  private readonly onVisible = () => {
+    if (!document.hidden) void this.poll();
+  };
   private version: string | null = null;
 
   async signInFromAddress(): Promise<void> {
@@ -36,13 +40,30 @@ export class AppStore {
     if (key) await this.api.send('POST', AUTH.key, Ok, { key }).catch(e => this.notify.error(e));
   }
 
-  async signedIn(): Promise<boolean> {
-    return this.api.send('GET', API.me, Me).then(() => true, () => false);
+  private opening: Promise<unknown> | null = null;
+
+  // Opening the app is one round trip (docs/ADR-006): the state says who is signed in, a 401 meaning nobody,
+  // and the settings load beside it. Over Funnel each request costs about 0.25 s, and it used to be three in
+  // a row: /api/me, then the settings, then the state. Any other error opens the frame, which shows it.
+  async open(): Promise<boolean> {
+    await this.signInFromAddress();
+    const state = this.reload();
+    this.opening = Promise.all([state, this.settings.load()]);
+    this.opening.catch(() => undefined);
+    try {
+      await state;
+      return true;
+    } catch (e) {
+      return !(e instanceof ApiError && e.status === 401);
+    }
   }
 
-  async load(): Promise<void> {
-    await this.settings.load();
-    await this.reload();
+  // What the frame waits for before it shows anything: the state and the settings, or the error that
+  // stopped them.
+  async ready(): Promise<void> {
+    const opening = this.opening ?? Promise.all([this.reload(), this.settings.load()]);
+    this.opening = null;
+    await opening;
   }
 
   async reload(): Promise<void> {
@@ -52,11 +73,15 @@ export class AppStore {
   startPolling(): void {
     this.stopPolling();
     this.timer = setInterval(() => void this.poll(), 15_000);
+    document.addEventListener('visibilitychange', this.onVisible);
+    // The state brought the bot's last known status; ask for a fresh one now (docs/ADR-006).
+    void this.poll();
   }
 
   stopPolling(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    document.removeEventListener('visibilitychange', this.onVisible);
   }
 
   async poll(): Promise<void> {

@@ -1,7 +1,8 @@
 // The pages check every answer against lib/contract/ and refuse one that doesn't fit, so a contract that
 // drifts from the server is a page that shows an error. This holds it to what the real app sends.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
+import { connect } from 'node:net'
 import { join, resolve } from 'node:path'
 import type { z } from 'zod'
 import * as C from '../../settings-app/lib/contract/app'
@@ -80,7 +81,7 @@ describe('through the public door', () => {
     expect(r.status).toBe(200)
     expect(await r.text()).toContain('app-root')
     expect(r.headers.get('content-security-policy')).toContain("script-src 'self'")
-    expect((await door('GET', '/app/icons.svg')).status).toBe(200)
+    expect((await door('GET', '/app/favicon.svg')).status).toBe(200)
   })
   test('a link inside the pages loads the page, so a reload works', async () => {
     expect(await (await door('GET', '/app/people')).text()).toContain('app-root')
@@ -121,6 +122,138 @@ describe('every old address leads to the new pages', () => {
     const r = await fetch(`${app.base}/app/favicon.svg`)
     expect(r.status).toBe(200)
     expect(r.headers.get('content-type')).toContain('image/svg+xml')
+  })
+})
+
+// Funnel moves about 110 to 360 KB/s and each request costs about 0.25 s (docs/ADR-006), so what a browser
+// downloads and what it may keep decide how long the owner waits. The size limit is what the fix reached
+// plus a little: over it, find what grew instead of moving it.
+describe('what the pages cost to load', () => {
+  const DIST = resolve(FEATURES, '..', '..', '..', 'dist', 'browser')
+  const as = (path: string, encoding: string, base = app.base, extra: Record<string, string> = {}) =>
+    fetch(base + path, { headers: { 'accept-encoding': encoding, ...extra }, decompress: false } as RequestInit)
+  const first = async () => [...(await (await fetch(`${app.base}/app/`)).text()).matchAll(/(?:src|href)="([^"#]+\.(?:js|css))"/g)].map(m => m[1])
+  const built = () => [...new Bun.Glob('**/*').scanSync(DIST)].map(f => f.replace(/\\/g, '/'))
+  const chunk = () => built().find(f => /^chunk-.*\.js$/.test(f))!
+  const mainFile = () => built().find(f => /^main-.*\.js$/.test(f))!
+  const YEAR = 'public, max-age=31536000, immutable'
+
+  test('everything the login page needs stays under 200 KB compressed', async () => {
+    const files = await first()
+    expect(files.length).toBeGreaterThan(1)
+    let total = 0
+    for (const f of files) total += (await (await as(`/app/${f}`, 'gzip')).arrayBuffer()).byteLength
+    expect(total).toBeLessThan(200 * 1024)
+  })
+  // Asked of the server itself. A new kind of built file is expected to be named by its content; if it is not,
+  // this fails until someone decides which rule it gets (docs/ADR-006).
+  test('every built file gets the rule its name earns', async () => {
+    const files = built()
+    expect(files.length).toBeGreaterThan(5)
+    for (const f of files) {
+      const expected = f === 'index.html' ? 'no-store' : /^main-[A-Za-z0-9_-]{8}\.js$|^favicon\.svg$/.test(f) ? 'no-cache' : YEAR
+      expect([f, (await as(`/app/${f}`, 'gzip')).headers.get('cache-control')]).toEqual([f, expected])
+    }
+  })
+  test('the icons come from the build, with a hash in their name', async () => {
+    const icons = built().find(f => /^media\/icons-[A-Za-z0-9_-]{8}\.svg$/.test(f))
+    expect(icons).toBeDefined()
+    expect(readdirSync(resolve(DIST, '..', '..', 'public'))).not.toContain('icons.svg')
+    const r = await as(`/app/${icons}`, 'gzip')
+    expect(r.headers.get('content-type')).toBe('image/svg+xml')
+    expect(r.headers.get('cache-control')).toBe(YEAR)
+  })
+  test('a file named by its content is compressed and kept for a year, under the same rules as any other', async () => {
+    const f = chunk()
+    const r = await as(`/app/${f}`, 'gzip')
+    expect(r.status).toBe(200)
+    expect(r.headers.get('content-encoding')).toBe('gzip')
+    expect(r.headers.get('cache-control')).toBe(YEAR)
+    expect(r.headers.get('vary')).toContain('Accept-Encoding')
+    expect(r.headers.get('content-type')).toContain('javascript')
+    expect(r.headers.get('content-security-policy')).toContain("script-src 'self'")
+    const body = new Uint8Array(await r.arrayBuffer())
+    expect(Buffer.from(Bun.gunzipSync(body)).equals(readFileSync(join(DIST, f)))).toBe(true)
+  })
+  test('main is kept but checked each time, because its name does not follow its content', async () => {
+    const f = mainFile()
+    const r = await as(`/app/${f}`, 'gzip')
+    expect(r.headers.get('cache-control')).toBe('no-cache')
+    const tag = r.headers.get('etag')!
+    expect(tag).toMatch(/^(W\/)?"[0-9a-f]{32}"$/)
+    const strong = tag.replace(/^W\//, '')
+    for (const asked of [strong, `W/${strong}`, `"other", ${strong}`]) {
+      const again = await as(`/app/${f}`, 'gzip', app.base, { 'if-none-match': asked })
+      expect([asked, again.status, (await again.arrayBuffer()).byteLength]).toEqual([asked, 304, 0])
+      expect(again.headers.get('cache-control')).toBe('no-cache')
+      expect(again.headers.get('etag')).toBe(tag)
+      expect(again.headers.get('vary')).toContain('Accept-Encoding')
+      expect(again.headers.get('content-security-policy')).toContain("script-src 'self'")
+    }
+    expect((await as(`/app/${f}`, 'gzip', app.base, { 'if-none-match': '"other"' })).status).toBe(200)
+  })
+  test('a browser that does not ask for compression gets the plain file', async () => {
+    const f = chunk()
+    const r = await as(`/app/${f}`, 'identity')
+    expect(r.headers.get('content-encoding')).toBeNull()
+    expect(Buffer.from(await r.arrayBuffer()).equals(readFileSync(join(DIST, f)))).toBe(true)
+  })
+  test('the page itself is never kept, so a deploy shows at once and a login link\'s token is not stored', async () => {
+    for (const path of ['/app/', '/app/overview', '/app/index.html', '/app/link?t=abc']) {
+      expect([path, (await as(path, 'gzip')).headers.get('cache-control')]).toEqual([path, 'no-store'])
+    }
+    const link = await fetch(`${app.base}/auth/link?t=abc`, { redirect: 'manual' })
+    expect([link.status, link.headers.get('cache-control')]).toEqual([302, 'no-store'])
+  })
+  test('anything that is not a page file is never kept', async () => {
+    for (const path of ['/health', '/nope', '/app/main-AAAAAAAA.js', '/app/chunk-AAAAAAAA.js']) {
+      expect([path, (await as(path, 'gzip')).headers.get('cache-control')]).toEqual([path, 'no-store'])
+    }
+  })
+  test('an answer with data is neither compressed nor kept', async () => {
+    const r = await as(C.API.state, 'gzip', app.base, { cookie })
+    expect(r.status).toBe(200)
+    expect(r.headers.get('content-encoding')).toBeNull()
+    expect(r.headers.get('cache-control')).toBe('no-store')
+  })
+  test('the schema, the same for everyone, is compressed and kept but checked', async () => {
+    const r = await as(C.API.schema, 'gzip', app.base, { cookie })
+    expect(r.status).toBe(200)
+    expect(r.headers.get('content-encoding')).toBe('gzip')
+    expect(r.headers.get('cache-control')).toBe('private, no-cache')
+    const again = await as(C.API.schema, 'gzip', app.base, { cookie, 'if-none-match': r.headers.get('etag')! })
+    expect(again.status).toBe(304)
+    expect((await again.arrayBuffer()).byteLength).toBe(0)
+    expect((await as(C.API.schema, 'gzip')).status).toBe(401)
+  })
+  test('the public door works the same way, and a wrong host is still refused', async () => {
+    const f = chunk()
+    const open = `http://127.0.0.1:${PORT + 1}`
+    const r = await as(`/app/${f}`, 'gzip', open, { host: DOOR })
+    expect(r.status).toBe(200)
+    expect(r.headers.get('content-encoding')).toBe('gzip')
+    expect(r.headers.get('cache-control')).toBe(YEAR)
+    const bad = await as(`/app/${f}`, 'gzip', open, { host: 'evil.example' })
+    expect(bad.status).toBe(421)
+    expect(bad.headers.get('cache-control')).toBe('no-store')
+  })
+  // A Host that does not parse as a URL once crashed the cache rule into a 500 with log lines anyone could add.
+  test('a Host that cannot be parsed is refused like any wrong host', async () => {
+    for (const host of ['[', '%', 'a%b']) {
+      const head = await new Promise<string>((done, fail) => {
+        const s = connect(PORT, '127.0.0.1', () => s.write(`GET /app/ HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`))
+        let got = ''
+        s.on('data', d => { got += d.toString('latin1') })
+        s.on('end', () => done(got.split('\r\n\r\n')[0]))
+        s.on('error', fail)
+      })
+      expect([host, head.split('\r\n')[0]]).toEqual([host, 'HTTP/1.1 421 Misdirected Request'])
+      expect(head.toLowerCase()).toContain('cache-control: no-store')
+    }
+  })
+  test('Zod brings none of its other languages', () => {
+    const js = built().filter(f => f.endsWith('.js')).map(f => readFileSync(join(DIST, f), 'utf8')).join('')
+    expect(js).not.toMatch(/Ungültige Eingabe|Entrada inválida/)
   })
 })
 

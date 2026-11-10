@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } fro
 import { MatButtonModule } from '@angular/material/button';
 import { AUTH, AuthMethods, Ok } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
-import { LOGIN } from '../../core/i18n/text';
+import { LOGIN } from '../../core/i18n/login';
 
 // "Login with Discord" when this address is registered for it. The DM link stays as the fallback until
 // OAuth is set up everywhere, and the Funnel door is Discord-only.

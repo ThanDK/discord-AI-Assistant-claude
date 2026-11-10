@@ -5,7 +5,8 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { roomChecks, slashChecks, type Check } from '../../settings-app/web/src/app/core/i18n/checks'
-import { NAV, ROOMS, timeLeft } from '../../settings-app/web/src/app/core/i18n/text'
+import { NAV, timeLeft } from '../../settings-app/web/src/app/core/i18n/text'
+import { ROOMS } from '../../settings-app/web/src/app/core/i18n/rooms'
 import { listedRooms, otherRooms, roomRow } from '../../settings-app/web/src/app/features/channels/room-view'
 
 const MIN = 60_000

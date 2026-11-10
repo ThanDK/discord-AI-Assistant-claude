@@ -5,7 +5,8 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { LEAVES } from '../../settings-app/lib/settings/leaves'
-import { BOT, NAV } from '../../settings-app/web/src/app/core/i18n/text'
+import { NAV } from '../../settings-app/web/src/app/core/i18n/text'
+import { BOT } from '../../settings-app/web/src/app/core/i18n/bot'
 
 const LEAD = 'พรีวิวเท่านั้น · ยังไม่ได้เชื่อมกับบอต Discord จริง · ค่าในส่วนนี้ไม่ถูกบันทึกและไม่มีผลกับบอต'
 const SOURCE = readFileSync(resolve(import.meta.dir, '../../settings-app/web/src/app/features/bot/bot-page.ts'), 'utf8')

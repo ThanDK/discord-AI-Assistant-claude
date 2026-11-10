@@ -6,7 +6,8 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { API, Ok } from '../../../../../lib/contract/app';
 import type { AppChannel } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
-import { ROOMS, SHELL } from '../../core/i18n/text';
+import { SHELL } from '../../core/i18n/text';
+import { ROOMS } from '../../core/i18n/rooms';
 import { AppStore } from '../../core/state/app.store';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Notify } from '../../core/ui/notify';
