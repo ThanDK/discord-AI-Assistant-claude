@@ -23,6 +23,11 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: deps
+    # TypeScript 7 waits: Angular 22.2 accepts >=6.0 <6.1 and typescript-eslint accepts <6.1.0
+    # (PR #3 and #5 were closed for this). Remove when both accept it.
+    ignore:
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: bun
     directory: /
@@ -33,6 +38,11 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: deps
+    # TypeScript 7 waits: Angular 22.2 accepts >=6.0 <6.1 and typescript-eslint accepts <6.1.0
+    # (PR #3 and #5 were closed for this). Remove when both accept it.
+    ignore:
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: /
