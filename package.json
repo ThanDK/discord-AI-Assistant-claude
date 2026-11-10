@@ -14,7 +14,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/bun": "1.4.3",
-    "ccusage": "20.0.40",
+    "ccusage": "20.0.45",
     "eslint": "10.13.0",
     "globals": "17.13.0",
     "knip": "6.42.1",
