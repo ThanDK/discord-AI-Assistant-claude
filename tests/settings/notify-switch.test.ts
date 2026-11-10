@@ -44,7 +44,7 @@ describe('every path that sends asks it', () => {
   test('lib/pairing.ts tells the owners through what server.ts hands it, and itself sends only to the person who asked', () => {
     const src = read('lib/pairing.ts')
     expect(src).not.toMatch(/\bsendDM\(/)
-    expect(src).toContain('tellOwners(who)')
+    expect(src).toContain('await tellOwners(')
     expect(read('server.ts')).toContain("startPairingWatch(who => notifyOwners('request', undefined, undefined, who))")
   })
 

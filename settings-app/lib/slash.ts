@@ -17,6 +17,7 @@ import { card, type CardMessage } from './notices'
 import { adminLog } from './logs'
 import { devlog } from './devlog'
 import { settings } from './settings/service'
+import { strangerWrote } from './pairing'
 
 export const GATEWAY_FILE = join(LOCAL_DIR, 'gateway.json')
 export const COMMANDS_FILE = join(LOCAL_DIR, 'slash-commands.json')
@@ -384,6 +385,8 @@ export function startSlash(o: Pick<SlashDeps, 'botRunning'>): void {
       void runInteraction(i, deps).catch(e => devlog.warn('slash.interaction', { result: 'failed', command: String(i?.data?.name ?? '-'), error: (e as Error).message }))
     },
     onReady: () => { void ensureRegistered(discord) },
+    // Asked of Discord only while the owner has "รับคำขอคุยจากคนใหม่" on: read when the app starts.
+    ...(settings().access.requests ? { onDirectMessage: (m: { authorId: string; channelId: string }) => { void strangerWrote(m.authorId, m.channelId) } } : {}),
   })
   void gateway.start()
 }

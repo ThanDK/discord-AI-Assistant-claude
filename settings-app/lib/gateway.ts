@@ -5,6 +5,12 @@
 // no messages and no member events. The plugin drops every interaction that is not a button
 // (server.ts:748), and lib/slash.ts drops every interaction that is not a command.
 //
+// One exception, and only when the owner switched it on ("รับคำขอคุยจากคนใหม่", access.requests): the
+// connection then asks for DIRECT_MESSAGES, so the app learns that someone who is not on the list
+// wrote to the bot and can answer them itself (lib/pairing.ts). With that intent Discord sends every
+// DM of the bot here, so directMessageOf() below lets exactly two ids out of a message, who wrote and
+// in which DM, and nothing else of it is read, kept or logged.
+//
 // Every IDENTIFY counts against a limit for the whole token: 1000 in 24 hours, and past it Discord
 // ends all sessions and resets the token, which would take the bot down. So this connection has
 // its own ceiling far below that, kept in a file so a restart does not forget it, and it waits
@@ -64,8 +70,21 @@ export type GatewayOptions = {
   // Where the IDENTIFY times are kept across restarts.
   file: string
   onInteraction: (interaction: any) => void
+  // Given: the connection asks for DIRECT_MESSAGES and reports who wrote to the bot in a DM.
+  onDirectMessage?: (m: DirectMessage) => void
   onReady?: () => void
   limits?: Partial<Limits>
+}
+
+export const DIRECT_MESSAGES = 1 << 12
+export type DirectMessage = { authorId: string; channelId: string }
+// All that leaves a MESSAGE_CREATE: a person (never a bot, so never the bot's own lines) and the DM
+// they wrote in. A message in a server has a guild_id and is not one.
+export function directMessageOf(d: any): DirectMessage | null {
+  if (!d || d.guild_id != null || d.author?.bot === true || d.webhook_id != null) return null
+  const authorId = d.author?.id
+  const channelId = d.channel_id
+  return typeof authorId === 'string' && /^\d{17,20}$/.test(authorId) && typeof channelId === 'string' && /^\d{17,20}$/.test(channelId) ? { authorId, channelId } : null
 }
 
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
@@ -100,7 +119,7 @@ export function createGateway(o: GatewayOptions) {
   // look online because of it. LOCAL-RUN checks this next to the plugin's connection on Discord.
   const manager = new WebSocketManager({
     token: o.token,
-    intents: 0,
+    intents: o.onDirectMessage ? DIRECT_MESSAGES : 0,
     rest: o.rest as any,
     shardCount: 1,
     shardIds: [0],
@@ -184,6 +203,11 @@ export function createGateway(o: GatewayOptions) {
   manager.on(WebSocketShardEvents.Error, (e: Error) => setState('stopped', `Discord ไม่รับการเชื่อมต่อ: ${e.message}`))
   manager.on(WebSocketShardEvents.SocketError, () => {})
   manager.on(WebSocketShardEvents.Dispatch, (p: any) => {
+    if (p?.t === 'MESSAGE_CREATE' && o.onDirectMessage) {
+      const m = directMessageOf(p.d)
+      if (m) { try { o.onDirectMessage(m) } catch (e) { devlog.warn('pairing.request', { result: 'failed', error: (e as Error).message }) } }
+      return
+    }
     if (p?.t !== 'INTERACTION_CREATE') return
     try { o.onInteraction(p.d) } catch (e) { devlog.warn('slash.interaction', { result: 'failed', error: (e as Error).message }) }
   })

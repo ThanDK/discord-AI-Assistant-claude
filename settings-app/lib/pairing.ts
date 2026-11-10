@@ -6,17 +6,21 @@
 // waiting. On approval the card comes from here too, and the plugin is never told to speak
 // (server.ts approvePairing). A request that ends with no approval has its cards cleared.
 //
-// The plugin's line still shows for a moment before it is taken down: it sends it before anyone else
-// can act. Only taking the whole request away from the plugin would prevent that (docs/GAPS.md).
+// While the plugin takes the requests (DM policy "pairing") its line still shows for a moment before
+// it is taken down: it sends it before anyone else can act. So the app can take the request itself
+// (strangerWrote below, when "รับคำขอคุยจากคนใหม่" is on and the DM policy is "เฉพาะรายชื่อ"): the plugin
+// then says nothing to that person, and the first thing they see is the app's card.
+import { randomBytes } from 'node:crypto'
 import { watch } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { approvedCard, requestCard } from './notices'
-import { ACCESS_FILE, LOCAL_DIR, SAFE, SNOWFLAKE, readAccess, readJson, writeJson } from './store'
+import { ACCESS_FILE, LOCAL_DIR, SAFE, SNOWFLAKE, readAccess, readJson, writeAccess, writeJson } from './store'
+import { settings } from './settings/service'
 import { botToken, botUser, discord, sendToChannel, userInfo } from './discord'
 import { clearRemovedDm, isPairingPrompt } from './system-dm'
 import { devlog } from './devlog'
 
-type Pending = Record<string, { senderId?: unknown; chatId?: unknown; replies?: unknown }>
+type Pending = Record<string, { senderId?: unknown; chatId?: unknown; replies?: unknown; expiresAt?: unknown }>
 // What has been answered already, by code: who asked, and how many of the plugin's replies were replaced.
 export type Handled = Record<string, { senderId: string; replies: number }>
 export type Step = { code: string; senderId: string; chatId: string; kind: 'new' | 'again' }
@@ -40,23 +44,72 @@ export function pairingSteps(pending: Pending, handled: Handled, allowFrom: read
   return { steps, gone, next }
 }
 
-const HANDLED_FILE = join(LOCAL_DIR, 'pairing-handled.json')
-const readHandled = (): Handled => {
-  const raw = readJson<Record<string, any>>(HANDLED_FILE, {})
-  const out: Handled = {}
-  for (const [code, h] of Object.entries(raw ?? {})) if (typeof h?.senderId === 'string' && typeof h.replies === 'number') out[code] = { senderId: h.senderId, replies: h.replies }
-  return out
+// The plugin's own rules for a request (its server.ts gate()), kept when the app takes one itself: a
+// code is good for an hour, a person is answered twice at most, and three may wait at a time. Pure.
+const REQUEST_MS = 3600_000
+const MAX_WAITING = 3
+const MAX_ANSWERS = 2
+export function takeRequest(pending: Pending, senderId: string, chatId: string, now: number, newCode: () => string): { pending: Record<string, any>; step: Step | null } {
+  const live: Record<string, any> = {}
+  for (const [code, p] of Object.entries(pending ?? {})) if (!(typeof p?.expiresAt === 'number' && p.expiresAt < now)) live[code] = p
+  for (const [code, p] of Object.entries(live)) {
+    if (p?.senderId !== senderId) continue
+    const replies = typeof p.replies === 'number' && p.replies >= 1 ? Math.floor(p.replies) : 1
+    if (replies >= MAX_ANSWERS) return { pending: live, step: null }
+    live[code] = { ...p, replies: replies + 1 }
+    return { pending: live, step: { code, senderId, chatId, kind: 'again' } }
+  }
+  if (Object.keys(live).length >= MAX_WAITING) return { pending: live, step: null }
+  let code = newCode()
+  for (let i = 0; i < 5 && Object.hasOwn(live, code); i++) code = newCode()
+  if (!/^[0-9a-f]{6}$/.test(code) || Object.hasOwn(live, code)) return { pending: live, step: null }
+  live[code] = { senderId, chatId, createdAt: now, expiresAt: now + REQUEST_MS, replies: 1 }
+  return { pending: live, step: { code, senderId, chatId, kind: 'new' } }
 }
 
-// The owners are told about a new request, a few times an hour at most: a stranger must not be able
-// to make the bot DM them without end (the plugin holds three requests at a time as well).
-const OWNER_NOTICES_PER_HOUR = 3
-const told: number[] = []
-function mayTellOwners(now: number): boolean {
-  while (told.length && told[0] <= now - 3600_000) told.shift()
-  if (told.length >= OWNER_NOTICES_PER_HOUR) return false
-  told.push(now)
-  return true
+// Whether the app takes a request from this DM itself. Pure. It does when the owner switched that on
+// and the plugin is set to say nothing to strangers ("allowlist"); with "pairing" the plugin takes the
+// request, and with "disabled" nobody is answered. Not for someone on the list (the plugin's to
+// answer), and not for someone an owner refused within the last day.
+export type Asked = { requests: boolean; dmPolicy: string; allowFrom: readonly string[]; denied: Record<string, number>; pending: Pending }
+export function requestDecision(a: Asked, authorId: string, channelId: string, now: number, newCode: () => string): { pending: Record<string, any>; step: Step } | null {
+  if (!a.requests || a.dmPolicy !== 'allowlist' || !SNOWFLAKE.test(authorId) || !SNOWFLAKE.test(channelId)) return null
+  if (a.allowFrom.includes(authorId) || (a.denied[authorId] ?? 0) > now) return null
+  const r = takeRequest(a.pending, authorId, channelId, now, newCode)
+  return r.step ? { pending: r.pending, step: r.step } : null
+}
+
+// The owners are told about a new request a few times an hour and a few times a day at most: a
+// stranger, or several, must not be able to make the bot DM them without end. Pure.
+export const OWNER_NOTICES = { perHour: 3, perDay: 8 }
+export function mayTell(told: readonly number[], now: number): { ok: boolean; told: number[] } {
+  const day = told.filter(t => t > now - 86_400_000 && t <= now)
+  const ok = day.length < OWNER_NOTICES.perDay && day.filter(t => t > now - 3600_000).length < OWNER_NOTICES.perHour
+  return { ok, told: ok ? [...day, now] : day }
+}
+
+// What this file remembers between starts: which requests were answered, who was refused and until
+// when, and when the owners were told.
+const DENIED_MS = 86_400_000
+const STATE_FILE = join(LOCAL_DIR, 'pairing-handled.json')
+type State = { handled: Handled; denied: Record<string, number>; told: number[] }
+function readState(): State {
+  const raw = readJson<any>(STATE_FILE, {})
+  // The first version of this file was the handled list alone.
+  const list = raw && typeof raw.handled === 'object' && raw.handled ? raw.handled : raw
+  const handled: Handled = {}
+  for (const [code, h] of Object.entries<any>(list ?? {})) if (/^[0-9a-f]{6}$/.test(code) && typeof h?.senderId === 'string' && typeof h.replies === 'number') handled[code] = { senderId: h.senderId, replies: h.replies }
+  const denied: Record<string, number> = {}
+  for (const [id, until] of Object.entries<any>(raw?.denied ?? {})) if (SNOWFLAKE.test(id) && typeof until === 'number') denied[id] = until
+  return { handled, denied, told: Array.isArray(raw?.told) ? raw.told.filter((t: unknown): t is number => typeof t === 'number') : [] }
+}
+const writeState = (s: State) => writeJson(STATE_FILE, s)
+
+// An owner refused this person (server.ts): they are not asked about them again for a day.
+export function noteDenied(senderId: string): void {
+  if (!SNOWFLAKE.test(senderId)) return
+  const s = readState()
+  writeState({ ...s, denied: { ...s.denied, [senderId]: Date.now() + DENIED_MS } })
 }
 
 // The plugin's English line, in that one DM. It writes the request to its file before it sends the
@@ -75,15 +128,20 @@ async function clearPrompts(chatId: string, botId: string): Promise<number> {
 // (notifyOwners). This file sends only to the person who asked.
 let tellOwners: (who: string) => Promise<number> = async () => 0
 
-async function handle(step: Step, botId: string): Promise<void> {
+// fromPlugin: the plugin recorded this request and said its own line, which is then taken down.
+async function handle(step: Step, botId: string, fromPlugin = true): Promise<void> {
   const now = Date.now()
   await sendToChannel(step.chatId, requestCard(step.code, step.kind === 'again', now))
-  for (const wait of [1500, 6000]) setTimeout(() => void clearPrompts(step.chatId, botId).catch(() => {}), wait)
+  if (fromPlugin) for (const wait of [1500, 6000]) setTimeout(() => void clearPrompts(step.chatId, botId).catch(() => {}), wait)
   let owners = 0
-  if (step.kind === 'new' && mayTellOwners(now)) {
-    const u = await userInfo(step.senderId).catch(() => null)
-    const who = `${u?.name ?? 'ไม่ทราบชื่อ'}${u?.username ? ` (@${u.username})` : ''} · ID ${step.senderId}`
-    owners = await tellOwners(who).catch(() => 0)
+  if (step.kind === 'new') {
+    const s = readState()
+    const t = mayTell(s.told, now)
+    writeState({ ...s, told: t.told })
+    if (t.ok) {
+      const u = await userInfo(step.senderId).catch(() => null)
+      owners = await tellOwners(`${u?.name ?? 'ไม่ทราบชื่อ'}${u?.username ? ` (@${u.username})` : ''} · ID ${step.senderId}`).catch(() => 0)
+    }
   }
   devlog.info('pairing.request', { result: step.kind, target: step.senderId, owners })
 }
@@ -96,13 +154,25 @@ export async function syncPairing(): Promise<void> {
   try {
     do {
       again = false
-      const access = readAccess()
-      const { steps, gone, next } = pairingSteps(access.pending as Pending, readHandled(), access.allowFrom)
-      if (!steps.length && !gone.length) { if (JSON.stringify(next) !== JSON.stringify(readHandled())) writeJson(HANDLED_FILE, next); continue }
+      // Asked before the files are read: nothing below waits between reading them and writing them,
+      // so a request the app takes at the same moment (strangerWrote) cannot be lost in between.
       const botId = botToken() ? (await botUser())?.id : null
-      if (!botId) return
+      const now = Date.now()
+      const access = readAccess()
+      const state = readState()
+      // Requests past their hour are cleared here, so the plugin finds nothing to clear when a DM
+      // reaches it: its clearing writes its whole copy of the file back, which can be an older one.
+      const all = Object.entries(access.pending ?? {})
+      const live = Object.fromEntries(all.filter(([, p]) => !(typeof p?.expiresAt === 'number' && p.expiresAt < now)))
+      if (Object.keys(live).length !== all.length) writeAccess({ ...access, pending: live as typeof access.pending })
+      const { steps, gone, next } = pairingSteps(live as Pending, state.handled, access.allowFrom)
+      const denied = Object.fromEntries(Object.entries(state.denied).filter(([, until]) => until > now))
+      const told = state.told.filter(t => t > now - 86_400_000)
+      // With no way to send, nothing is marked as answered: the next look tries again.
+      if (!botId && (steps.length || gone.length)) return
       // Recorded before anything is sent: a card sent twice is worse than one not sent.
-      writeJson(HANDLED_FILE, next)
+      if (JSON.stringify({ handled: next, denied, told }) !== JSON.stringify(state)) writeState({ handled: next, denied, told })
+      if (!botId) continue
       for (const step of steps) await handle(step, botId).catch(e => devlog.warn('pairing.request', { result: 'failed', target: step.senderId, error: (e as Error).message }))
       for (const id of gone) void clearRemovedDm(id)
     } while (again)
@@ -110,6 +180,48 @@ export async function syncPairing(): Promise<void> {
     devlog.warn('pairing.request', { result: 'failed', error: (e as Error).message })
   } finally {
     running = false
+  }
+}
+
+// The plugin gets the same DM, reads the same file, and when it finds a request past its hour it
+// writes its copy back, which can be older than the app's write. So the app looks again right after:
+// a request that vanished without being approved or refused is put back.
+function keepRequest(code: string, entry: { senderId: string; expiresAt: number }): void {
+  try {
+    const now = Date.now()
+    const access = readAccess()
+    if (Object.hasOwn(access.pending, code) || access.allowFrom.includes(entry.senderId) || entry.expiresAt < now) return
+    const state = readState()
+    if ((state.denied[entry.senderId] ?? 0) > now || !Object.hasOwn(state.handled, code)) return
+    writeAccess({ ...access, pending: { ...access.pending, [code]: entry } as typeof access.pending })
+    devlog.info('pairing.request', { result: 'put back', target: entry.senderId })
+  } catch { /* the next message from that person starts a new request */ }
+}
+
+// Someone wrote to the bot in a DM (lib/gateway.ts, only while access.requests is on). The bot's id is
+// asked for first, then the files are read and written with nothing awaited in between. The plugin's
+// file is written first: if that fails nothing is marked or sent, and the person's next message
+// tries again. The request is marked as answered before the card goes out, so the watch does not
+// answer it a second time.
+export async function strangerWrote(authorId: string, channelId: string): Promise<void> {
+  try {
+    if (SAFE) return
+    const botId = botToken() ? (await botUser())?.id : null
+    if (!botId) return
+    const now = Date.now()
+    const access = readAccess()
+    const state = readState()
+    const r = requestDecision({ requests: settings().access.requests, dmPolicy: access.dmPolicy, allowFrom: access.allowFrom, denied: state.denied, pending: access.pending as Pending },
+      authorId, channelId, now, () => randomBytes(3).toString('hex'))
+    if (!r) return
+    const entry = r.pending[r.step.code]
+    writeAccess({ ...access, pending: r.pending as typeof access.pending })
+    writeState({ ...state, handled: { ...state.handled, [r.step.code]: { senderId: authorId, replies: entry.replies } } })
+    // Before the watch looks (it waits 400 ms after the last change), and once more a little later.
+    for (const wait of [150, 1200]) setTimeout(() => keepRequest(r.step.code, entry), wait)
+    await handle(r.step, botId, false)
+  } catch (e) {
+    devlog.warn('pairing.request', { result: 'failed', target: authorId, error: (e as Error).message })
   }
 }
 

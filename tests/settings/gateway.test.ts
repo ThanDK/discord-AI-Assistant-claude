@@ -120,6 +120,25 @@ describe('the connection', () => {
     return { gw, file }
   }
 
+  test('with the owner\'s switch on it asks for direct messages only, and passes on who wrote and where', async () => {
+    seed({})
+    const fake = fakeGateway()
+    const wrote: any[] = []
+    const got: any[] = []
+    const rest = { get: async () => ({ url: fake.url, shards: 1, session_start_limit: { total: 1000, remaining: 1000, reset_after: 3600_000, max_concurrency: 1 } }) }
+    const gw = createGateway({ token: 'placeholder', rest, file: join(TMP, `stamps-${Math.random()}.json`), onInteraction: i => got.push(i), onDirectMessage: m => wrote.push(m), limits: FAST })
+    closers.push(() => gw.destroy(), () => fake.stop())
+    void gw.start()
+    await waitFor('READY', () => gw.status().state === 'ready')
+    expect(fake.identifies[0].intents).toBe(4096)
+    fake.send({ op: 0, t: 'MESSAGE_CREATE', s: 2, d: { content: 'in a server', guild_id: '300000000000000001', author: { id: '100000000000000001' }, channel_id: '200000000000000001' } })
+    fake.send({ op: 0, t: 'MESSAGE_CREATE', s: 3, d: { content: 'the bot itself', author: { id: '100000000000000020', bot: true }, channel_id: '200000000000000001' } })
+    fake.send({ op: 0, t: 'MESSAGE_CREATE', s: 4, d: { content: 'words that stay here', author: { id: '100000000000000001' }, channel_id: '200000000000000001' } })
+    fake.send({ op: 0, t: 'INTERACTION_CREATE', s: 5, d: { id: '9', type: 2, data: { name: 'on' } } })
+    await waitFor('the interaction', () => got.length === 1)
+    expect(wrote).toEqual([{ authorId: '100000000000000001', channelId: '200000000000000001' }])
+  })
+
   test('asks for no intents and no presence of its own, and delivers interactions', async () => {
     seed({})
     const fake = fakeGateway()

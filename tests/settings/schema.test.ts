@@ -70,7 +70,8 @@ test('defaults are exactly the values the app used before settings existed', () 
       model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'discord-coordinator',
       resumePolicy: 'fresh', resumeMaxAgeHours: 24, resumeMaxContextTokens: 60_000, autoStartBot: false, claudeConfigDir: '',
     },
-    access: { dmPolicy: 'pairing' },
+    // requests is off until an owner turns it on: the app then takes a stranger's request itself.
+    access: { dmPolicy: 'pairing', requests: false },
     delivery: { ackReaction: '', replyToMode: 'first', textChunkLimit: 2000, chunkMode: 'length' },
     // ADR-004: how long /on opens a room when it names no time.
     listen: { defaultMinutes: 60 },

@@ -38,7 +38,7 @@ import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLo
 import { adminLog, pruneAuditPerSettings, readAdminLog, readAuditLog } from './lib/logs'
 import { loginFrom, loginLinkText, noticeAllowed, noticeCard, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
 import { clearRemovedDm, startDmSweep } from './lib/system-dm'
-import { startPairingWatch, tellApproved } from './lib/pairing'
+import { noteDenied, startPairingWatch, tellApproved } from './lib/pairing'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { routePath } from 'hono/route'
 import {
@@ -541,8 +541,11 @@ function approvePairing(code: string, role: 'viewer' | 'dev'): { senderId: strin
 function denyPairing(code: string): void {
   const a = readAccess()
   if (!Object.hasOwn(a.pending, code)) throw new HttpError(404, 'ไม่พบรหัสนี้')
+  const who = a.pending[code]?.senderId
   delete a.pending[code]
   writeAccess(a)
+  // Refused: that person is not taken as a new request again for a day (lib/pairing.ts).
+  if (typeof who === 'string') noteDenied(who)
 }
 
 // The page keeps who may use a room. It never opens one: that is /on in the room, where people see it.

@@ -123,7 +123,7 @@ export const loginLinkText = (from: string, minutes: number, link: string) => fi
 // The code is in the line of text too, for someone who switched embeds off. lib/system-dm.ts knows
 // these by the footer and by PAIR_LINE, and takes them down after an hour like the plugin's own lines.
 export const PAIR = {
-  request: '📨 ส่งคำขอคุยกับบอตถึงเจ้าของแล้ว',
+  request: '📨 รับคำขอคุยกับบอตแล้ว รอเจ้าของอนุมัติ',
   again: '⏳ คำขอของคุณยังรอเจ้าของอนุมัติ',
   approved: '✅ เจ้าของบอตอนุมัติแล้ว',
 }

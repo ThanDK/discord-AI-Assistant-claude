@@ -3,7 +3,8 @@
 import './setup'
 import { describe, expect, test } from 'bun:test'
 import { FOOTER, NOTICE, PAIR, PAIR_LINE, approvedCard, noticeAllowed, noticeCard, requestCard, type CardMessage } from '../../settings-app/lib/notices'
-import { pairingSteps, type Handled } from '../../settings-app/lib/pairing'
+import { OWNER_NOTICES, mayTell, pairingSteps, requestDecision, takeRequest, type Asked, type Handled } from '../../settings-app/lib/pairing'
+import { DIRECT_MESSAGES, directMessageOf } from '../../settings-app/lib/gateway'
 import { isPairingPrompt, judgeCard, pickDeletions } from '../../settings-app/lib/system-dm'
 
 const A = '100000000000000001'
@@ -92,4 +93,97 @@ describe('the plugin\'s own line', () => {
   test('and nothing else is', () => {
     for (const other of ['Paired! Say hi to Claude.', 'Pairing required', 'Pairing required — run in Claude Code:\n\n/discord:access pair a1b2c3 please', null, 7]) expect(isPairingPrompt(other)).toBe(false)
   })
+})
+
+describe('when the app takes the request itself, by the plugin\'s own rules', () => {
+  const codes = (list: string[]) => () => list.shift() ?? 'ffffff'
+  test('a first message makes a request with a code, good for an hour', () => {
+    const r = takeRequest({}, A, CHAT_A, NOW, codes(['a1b2c3']))
+    expect(r.step).toEqual({ code: 'a1b2c3', senderId: A, chatId: CHAT_A, kind: 'new' })
+    expect(r.pending.a1b2c3).toEqual({ senderId: A, chatId: CHAT_A, createdAt: NOW, expiresAt: NOW + HOUR, replies: 1 })
+  })
+  test('the same person is answered once more, then no more', () => {
+    const first = takeRequest({}, A, CHAT_A, NOW, codes(['a1b2c3']))
+    const second = takeRequest(first.pending, A, CHAT_A, NOW + 1000, codes(['d4e5f6']))
+    expect(second.step).toEqual({ code: 'a1b2c3', senderId: A, chatId: CHAT_A, kind: 'again' })
+    expect(second.pending.a1b2c3.replies).toBe(2)
+    expect(takeRequest(second.pending, A, CHAT_A, NOW + 2000, codes(['d4e5f6'])).step).toBeNull()
+  })
+  test('three people may wait, a fourth gets no answer', () => {
+    let pending: Record<string, any> = {}
+    for (const [i, code] of ['a1b2c3', 'd4e5f6', '0a0b0c'].entries()) pending = takeRequest(pending, `10000000000000010${i}`, `20000000000000010${i}`, NOW, codes([code])).pending
+    expect(Object.keys(pending).length).toBe(3)
+    expect(takeRequest(pending, B, CHAT_B, NOW, codes(['ffffff'])).step).toBeNull()
+  })
+  test('a request past its hour is dropped, and its place is free again', () => {
+    const old = { a1b2c3: { senderId: A, chatId: CHAT_A, createdAt: NOW - 2 * HOUR, expiresAt: NOW - HOUR, replies: 2 } }
+    const r = takeRequest(old, A, CHAT_A, NOW, codes(['d4e5f6']))
+    expect(Object.keys(r.pending)).toEqual(['d4e5f6'])
+    expect(r.step?.kind).toBe('new')
+  })
+  test('a code that is taken or is no code makes no request', () => {
+    const one = takeRequest({}, A, CHAT_A, NOW, codes(['a1b2c3'])).pending
+    expect(takeRequest(one, B, CHAT_B, NOW, () => 'a1b2c3').step).toBeNull()
+    expect(takeRequest({}, B, CHAT_B, NOW, () => 'not-a-code').step).toBeNull()
+  })
+})
+
+describe('whether the app takes a DM as a request', () => {
+  const on: Asked = { requests: true, dmPolicy: 'allowlist', allowFrom: [B], denied: {}, pending: {} }
+  const ask = (a: Partial<Asked>, who = A, chat = CHAT_A) => requestDecision({ ...on, ...a }, who, chat, NOW, () => 'a1b2c3')
+  test('it does for a stranger, with the switch on and the plugin set to say nothing', () => {
+    expect(ask({})?.step).toEqual({ code: 'a1b2c3', senderId: A, chatId: CHAT_A, kind: 'new' })
+  })
+  test('not with the switch off', () => expect(ask({ requests: false })).toBeNull())
+  test('not while the plugin takes the requests, or takes no messages at all', () => {
+    expect(ask({ dmPolicy: 'pairing' })).toBeNull()
+    expect(ask({ dmPolicy: 'disabled' })).toBeNull()
+    expect(ask({ dmPolicy: 'something-new' })).toBeNull()
+  })
+  test('not for someone already on the list: the plugin answers them', () => expect(ask({}, B, CHAT_B)).toBeNull())
+  test('not for someone an owner refused in the last day, and again after it', () => {
+    expect(ask({ denied: { [A]: NOW + 1 } })).toBeNull()
+    expect(ask({ denied: { [A]: NOW - 1 } })?.step.kind).toBe('new')
+  })
+  test('not for ids that are no Discord ids', () => {
+    expect(ask({}, 'someone')).toBeNull()
+    expect(ask({}, A, 'a-channel')).toBeNull()
+  })
+  test('not when the plugin\'s own limits say no', () => {
+    const answeredTwice = { a1b2c3: { senderId: A, chatId: CHAT_A, createdAt: NOW, expiresAt: NOW + HOUR, replies: 2 } }
+    expect(ask({ pending: answeredTwice })).toBeNull()
+  })
+})
+
+describe('how often the owners are told', () => {
+  test('three in an hour, then no more until the hour has passed', () => {
+    let told: number[] = []
+    for (let i = 0; i < OWNER_NOTICES.perHour; i++) { const r = mayTell(told, NOW + i); expect(r.ok).toBe(true); told = r.told }
+    expect(mayTell(told, NOW + 10).ok).toBe(false)
+    expect(mayTell(told, NOW + HOUR + 10).ok).toBe(true)
+  })
+  test('eight in a day, however they are spread', () => {
+    let told: number[] = []
+    for (let i = 0; i < OWNER_NOTICES.perDay; i++) { const r = mayTell(told, NOW + i * 2 * HOUR); expect(r.ok).toBe(true); told = r.told }
+    expect(mayTell(told, NOW + 17 * HOUR).ok).toBe(false)
+    expect(mayTell(told, NOW + 25 * HOUR).ok).toBe(true)
+  })
+  test('a refusal to tell is not counted as a telling', () => {
+    const full = [NOW, NOW + 1, NOW + 2]
+    expect(mayTell(full, NOW + 3).told).toEqual(full)
+  })
+})
+
+describe('what the app takes from a DM', () => {
+  test('who wrote and where, and nothing of what they wrote', () => {
+    const m = directMessageOf({ id: '1', content: 'the words nobody here reads', author: { id: A, username: 'someone' }, channel_id: CHAT_A, attachments: [{ url: 'x' }] })
+    expect(m).toEqual({ authorId: A, channelId: CHAT_A })
+  })
+  test('not a message in a server, not a bot, not a webhook, not a shape it does not know', () => {
+    expect(directMessageOf({ guild_id: '300000000000000001', author: { id: A }, channel_id: CHAT_A })).toBeNull()
+    expect(directMessageOf({ author: { id: BOT, bot: true }, channel_id: CHAT_A })).toBeNull()
+    expect(directMessageOf({ webhook_id: '1', author: { id: A }, channel_id: CHAT_A })).toBeNull()
+    for (const odd of [null, {}, { author: { id: 'me' }, channel_id: CHAT_A }, { author: { id: A }, channel_id: 7 }]) expect(directMessageOf(odd)).toBeNull()
+  })
+  test('the intent is the one for direct messages', () => expect(DIRECT_MESSAGES).toBe(4096))
 })
