@@ -29,7 +29,7 @@ function BunTests([string]$Situation, [string[]]$Files) {
   if ($r.Exit -ne 0) { ($r.Text -split "`n" | Where-Object { $_ -match '\(fail\)' }) | ForEach-Object { Write-Host "  $_" -ForegroundColor Red } }
 }
 
-BunTests 'Someone not on the list asks to talk to the bot: asks, asks again, is refused, a fourth while three wait, a request that runs out, the plugin overwriting the file' @('pairing-flow.test.ts', 'pairing.test.ts')
+BunTests 'Someone not on the list asks to talk to the bot: asks, asks again, is refused, a fourth while three wait, a request that runs out, the plugin overwriting the file, someone already in the app with DM off' @('pairing-flow.test.ts', 'pairing.test.ts')
 BunTests 'What each person may do, judged by the real guard: no role, a folder in the role, Admin, a command, a private address, an unknown tool' @('rights-check.test.ts')
 BunTests 'The guard and the sender: two people in one turn, a message that arrives mid-turn, a forged sender, config planted in a role folder' @('guard-roles.test.ts')
 BunTests 'The roles page: saving a role (built-in ones too), folders, the restart notice, the try-a-right box, the answers the page parses' @('roles.test.ts', 'roles-routes.test.ts', 'role-draft.test.ts')

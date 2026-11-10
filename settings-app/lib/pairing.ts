@@ -13,8 +13,8 @@
 import { randomBytes } from 'node:crypto'
 import { watch } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { approvedCard, requestCard } from './notices'
-import { ACCESS_FILE, LOCAL_DIR, SAFE, SNOWFLAKE, readAccess, readJson, writeAccess, writeJson } from './store'
+import { approvedCard, requestCard, roomOnlyCard } from './notices'
+import { ACCESS_FILE, LOCAL_DIR, SAFE, SNOWFLAKE, readAccess, readConfig, readJson, readRoles, writeAccess, writeJson } from './store'
 import { settings } from './settings/service'
 import { botToken, botUser, discord, sendToChannel, userInfo } from './discord'
 import { clearRemovedDm, isPairingPrompt } from './system-dm'
@@ -28,6 +28,8 @@ const io = {
   now: () => Date.now(),
   code: () => randomBytes(3).toString('hex'),
   requests: () => settings().access.requests,
+  // Someone the owner already put in the app: they hold a role, or a room names them.
+  known: (id: string): boolean => Object.hasOwn(readRoles().users, id) || Object.values(readConfig().roomAccess ?? {}).some(r => r.allowFrom.includes(id)),
   botId: async (): Promise<string | null> => (botToken() ? (await botUser())?.id ?? null : null),
   rest: (path: string, init?: RequestInit): Promise<any> => discord(path, init),
   send: (channelId: string, message: Parameters<typeof sendToChannel>[1]): Promise<void> => sendToChannel(channelId, message),
@@ -104,6 +106,17 @@ export function requestDecision(a: Asked, authorId: string, channelId: string, n
   return r.step ? { pending: r.pending, step: r.step } : null
 }
 
+// Someone the owner already put in the app, with DM off, writes to the bot in a DM (owner, 2026-11-10:
+// the page advises "DM off, use a room" for a person who should not hold the approve buttons, and then
+// each DM from that person became a new request and a notice to every owner). They are no stranger:
+// no code, no place on the waiting list, no notice. They are told once an hour where the bot answers
+// them. null: not this case, the request rules above decide. Pure.
+export const ROOM_NOTE_MS = 3600_000
+export function knownAsks(a: Pick<Asked, 'requests' | 'dmPolicy' | 'allowFrom'>, authorId: string, known: boolean, toldAt: number | undefined, now: number): 'tell' | 'quiet' | null {
+  if (!a.requests || a.dmPolicy !== 'allowlist' || !known || a.allowFrom.includes(authorId)) return null
+  return (toldAt ?? 0) > now - ROOM_NOTE_MS ? 'quiet' : 'tell'
+}
+
 // The owners are told about a new request a few times an hour and a few times a day at most: a
 // stranger, or several, must not be able to make the bot DM them without end. Pure.
 export const OWNER_NOTICES = { perHour: 3, perDay: 8 }
@@ -117,7 +130,7 @@ export function mayTell(told: readonly number[], now: number): { ok: boolean; to
 // when, and when the owners were told.
 const DENIED_MS = 86_400_000
 const STATE_FILE = join(LOCAL_DIR, 'pairing-handled.json')
-type State = { handled: Handled; denied: Record<string, number>; told: number[] }
+type State = { handled: Handled; denied: Record<string, number>; told: number[]; roomTold: Record<string, number> }
 function readState(): State {
   const raw = readJson<any>(STATE_FILE, {})
   // The first version of this file was the handled list alone.
@@ -126,7 +139,9 @@ function readState(): State {
   for (const [code, h] of Object.entries<any>(list ?? {})) if (/^[0-9a-f]{6}$/.test(code) && typeof h?.senderId === 'string' && typeof h.replies === 'number') handled[code] = { senderId: h.senderId, replies: h.replies }
   const denied: Record<string, number> = {}
   for (const [id, until] of Object.entries<any>(raw?.denied ?? {})) if (SNOWFLAKE.test(id) && typeof until === 'number') denied[id] = until
-  return { handled, denied, told: Array.isArray(raw?.told) ? raw.told.filter((t: unknown): t is number => typeof t === 'number') : [] }
+  const roomTold: Record<string, number> = {}
+  for (const [id, at] of Object.entries<any>(raw?.roomTold ?? {})) if (SNOWFLAKE.test(id) && typeof at === 'number') roomTold[id] = at
+  return { handled, denied, told: Array.isArray(raw?.told) ? raw.told.filter((t: unknown): t is number => typeof t === 'number') : [], roomTold }
 }
 const writeState = (s: State) => writeJson(STATE_FILE, s)
 
@@ -197,7 +212,8 @@ export async function syncPairing(): Promise<void> {
       // With no way to send, nothing is marked as answered: the next look tries again.
       if (!botId && (steps.length || gone.length)) return
       // Recorded before anything is sent: a card sent twice is worse than one not sent.
-      if (JSON.stringify({ handled: next, denied, told }) !== JSON.stringify(state)) writeState({ handled: next, denied, told })
+      const roomTold = Object.fromEntries(Object.entries(state.roomTold).filter(([, at]) => at > now - ROOM_NOTE_MS))
+      if (JSON.stringify({ handled: next, denied, told, roomTold }) !== JSON.stringify(state)) writeState({ handled: next, denied, told, roomTold })
       if (!botId) continue
       for (const step of steps) await handle(step, botId).catch(e => devlog.warn('pairing.request', { result: 'failed', target: step.senderId, error: (e as Error).message }))
       for (const id of gone) void io.clear(id)
@@ -237,6 +253,16 @@ export async function strangerWrote(authorId: string, channelId: string): Promis
     const now = io.now()
     const access = readAccess()
     const state = readState()
+    const known = knownAsks({ requests: io.requests(), dmPolicy: access.dmPolicy, allowFrom: access.allowFrom }, authorId,
+      SNOWFLAKE.test(authorId) && SNOWFLAKE.test(channelId) && io.known(authorId), state.roomTold[authorId], now)
+    if (known) {
+      if (known === 'quiet') return
+      // Recorded before it is sent: a card sent twice is worse than one not sent.
+      writeState({ ...state, roomTold: { ...Object.fromEntries(Object.entries(state.roomTold).filter(([, at]) => at > now - ROOM_NOTE_MS)), [authorId]: now } })
+      await io.send(channelId, roomOnlyCard(now))
+      devlog.info('pairing.request', { result: 'room only', target: authorId })
+      return
+    }
     const r = requestDecision({ requests: io.requests(), dmPolicy: access.dmPolicy, allowFrom: access.allowFrom, denied: state.denied, pending: access.pending as Pending },
       authorId, channelId, now, io.code)
     if (!r) return

@@ -139,8 +139,9 @@ export const PAIR = {
   request: '📨 รับคำขอคุยกับบอตแล้ว รอเจ้าของอนุมัติ',
   again: '⏳ คำขอของคุณยังรอเจ้าของอนุมัติ',
   approved: '✅ เจ้าของบอตอนุมัติแล้ว',
+  room: '💬 บัญชีนี้ใช้บอตได้ในห้อง ไม่ใช่ทาง DM',
 }
-export const PAIR_LINE = new RegExp(`^(?:(?:${PAIR.request}|${PAIR.again}) · รหัสของคุณ [0-9a-f]{6}|${PAIR.approved}|${NOTICE.request.content})$`)
+export const PAIR_LINE = new RegExp(`^(?:(?:${PAIR.request}|${PAIR.again}) · รหัสของคุณ [0-9a-f]{6}|${PAIR.approved}|${PAIR.room}|${NOTICE.request.content})$`)
 export function requestCard(code: string, again: boolean, now: number): CardMessage {
   const title = again ? PAIR.again : PAIR.request
   return card({
@@ -152,5 +153,16 @@ export function requestCard(code: string, again: boolean, now: number): CardMess
     ],
   })
 }
+// To someone the owner already put in the app with DM off (owner, 2026-11-10): they are no stranger, so
+// they get no code and the owners get no notice. The card says where the bot does answer them.
+export const roomOnlyCard = (now: number): CardMessage =>
+  card({
+    content: PAIR.room, title: PAIR.room, color: 'info', footer: 'request', now,
+    description: 'เจ้าของบอตเปิดให้บัญชีนี้ใช้บอตในห้องของเซิร์ฟเวอร์',
+    fields: [
+      { name: 'ต้องทำอะไรต่อ', value: 'ไปที่ห้องที่เจ้าของเพิ่มคุณไว้ แล้วสั่ง /on เพื่อเริ่มคุยกับบอต' },
+      { name: 'อยากคุยทาง DM', value: 'แจ้งเจ้าของบอตให้เปิด DM ของบัญชีนี้' },
+    ],
+  })
 export const approvedCard = (now: number): CardMessage =>
   card({ content: PAIR.approved, title: PAIR.approved, description: 'พิมพ์ข้อความถึงบอตในแชตนี้ได้เลย', color: 'good', footer: 'request', now })

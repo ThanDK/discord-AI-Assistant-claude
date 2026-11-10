@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PAIR } from '../../settings-app/lib/notices'
-import { keepRequest, noteDenied, pairingIoForTests, setOwnersNotice, strangerWrote, syncPairing } from '../../settings-app/lib/pairing'
+import { PAIR_LINE, roomOnlyCard } from '../../settings-app/lib/notices'
+import { ROOM_NOTE_MS, keepRequest, knownAsks, noteDenied, pairingIoForTests, setOwnersNotice, strangerWrote, syncPairing } from '../../settings-app/lib/pairing'
 
 const OWNER = '100000000000000001'
 const BOT = '100000000000000020'
@@ -17,9 +18,9 @@ const chat = (n: number) => `20000000000000010${n}`
 const HOUR = 3600_000
 const START = 1_800_000_000_000
 
-const config = (requests: boolean) => ({
+const config = (requests: boolean, roomAccess: Record<string, { allowFrom: string[] }> = {}) => ({
   $schemaVersion: 6, owners: [OWNER], model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'discord-coordinator',
-  settingsPort: 7878, remoteAccess: false, autoStartBot: false, workspace: 'bot', clientId: '42', roomAccess: {},
+  settingsPort: 7878, remoteAccess: false, autoStartBot: false, workspace: 'bot', clientId: '42', roomAccess,
   notify: { online: true, offline: true, url: true }, workspaces: { coordinator: { label: 'Coordinator', home: 'bot' } }, activeWorkspace: 'coordinator',
   dmRequests: requests,
 })
@@ -36,8 +37,9 @@ let timers: (() => void)[] = []
 let codes = 0
 let restore = () => {}
 
-function start(o: { requests?: boolean; dmPolicy?: string; allowFrom?: string[] } = {}): void {
-  seed({ config: config(o.requests ?? true), access: { dmPolicy: o.dmPolicy ?? 'allowlist', allowFrom: o.allowFrom ?? [OWNER], groups: {}, pending: {} }, roles: { users: {} } })
+function start(o: { requests?: boolean; dmPolicy?: string; allowFrom?: string[]; people?: string[]; roomAccess?: Record<string, { allowFrom: string[] }> } = {}): void {
+  const users = Object.fromEntries((o.people ?? []).map(id => [id, { role: 'viewer', commands: null, topics: [] }]))
+  seed({ config: config(o.requests ?? true, o.roomAccess), access: { dmPolicy: o.dmPolicy ?? 'allowlist', allowFrom: o.allowFrom ?? [OWNER], groups: {}, pending: {} }, roles: { users } })
   now = START
   sent = []; told = []; cleared = []; deleted = []; lines = {}; timers = []; codes = 0
   setOwnersNotice(async name => { told.push(name); return 1 })
@@ -80,6 +82,75 @@ describe('a person who is not on the list writes to the bot', () => {
     await syncPairing()
     expect(sent.length).toBe(1)
     expect(told.length).toBe(1)
+  })
+})
+
+// The owner's own case (2026-11-10): the page advises "DM off, use a room" for a person who should not hold
+// the approve buttons, and then each DM from that person became a new request and a notice to every owner.
+describe('someone the owner already put in the app, with DM off, writes to the bot', () => {
+  test('holds a role: told that the bot answers in a room, with no code, no place on the waiting list and no notice to the owners', async () => {
+    start({ people: [who(1)] })
+    await strangerWrote(who(1), chat(1))
+    expect(sent).toEqual([{ channel: chat(1), line: PAIR.room }])
+    expect(waiting()).toEqual([])
+    expect(told).toEqual([])
+  })
+  test('writes again and again: one card an hour, never more', async () => {
+    start({ people: [who(1)] })
+    for (let i = 0; i < 5; i++) await strangerWrote(who(1), chat(1))
+    expect(sent.length).toBe(1)
+    now += HOUR - 1
+    await strangerWrote(who(1), chat(1))
+    expect(sent.length).toBe(1)
+    now += 2
+    await strangerWrote(who(1), chat(1))
+    expect(sent.map(s => s.line)).toEqual([PAIR.room, PAIR.room])
+    expect(told).toEqual([])
+  })
+  test('is named by a room and holds no role: the same', async () => {
+    start({ roomAccess: { '300000000000000001': { allowFrom: [who(2)] } } })
+    await strangerWrote(who(2), chat(2))
+    expect(sent).toEqual([{ channel: chat(2), line: PAIR.room }])
+    expect(waiting()).toEqual([])
+  })
+  test('a stranger beside them still gets a code, and the owners still hear of the stranger only', async () => {
+    start({ people: [who(1)] })
+    await strangerWrote(who(1), chat(1))
+    await strangerWrote(who(3), chat(3))
+    expect(sent.map(s => s.line)).toEqual([PAIR.room, PAIR.request + ' · รหัสของคุณ a00000'])
+    expect(waiting()).toEqual([who(3)])
+    expect(told).toEqual(['Someone · ID ' + who(3)])
+  })
+  test('the watch that follows the file keeps what was told, so the hour holds across it', async () => {
+    start({ people: [who(1)] })
+    await strangerWrote(who(1), chat(1))
+    await syncPairing()
+    await strangerWrote(who(1), chat(1))
+    expect(sent.length).toBe(1)
+  })
+  test('with DM open the plugin answers them; with the switch off or another DM policy the app says nothing', async () => {
+    start({ people: [who(1)], allowFrom: [OWNER, who(1)] })
+    await strangerWrote(who(1), chat(1))
+    start({ people: [who(1)], requests: false })
+    await strangerWrote(who(1), chat(1))
+    start({ people: [who(1)], dmPolicy: 'pairing' })
+    await strangerWrote(who(1), chat(1))
+    expect(sent).toEqual([])
+    expect(waiting()).toEqual([])
+  })
+  test('the rule by itself, and the card is one the clean-up of old notices knows', () => {
+    const on = { requests: true, dmPolicy: 'allowlist', allowFrom: [OWNER] }
+    expect(knownAsks(on, who(1), true, undefined, START)).toBe('tell')
+    expect(knownAsks(on, who(1), true, START - ROOM_NOTE_MS + 1, START)).toBe('quiet')
+    expect(knownAsks(on, who(1), true, START - ROOM_NOTE_MS, START)).toBe('tell')
+    expect(knownAsks(on, who(1), false, undefined, START)).toBeNull()
+    expect(knownAsks(on, OWNER, true, undefined, START)).toBeNull()
+    expect(knownAsks({ ...on, requests: false }, who(1), true, undefined, START)).toBeNull()
+    expect(knownAsks({ ...on, dmPolicy: 'disabled' }, who(1), true, undefined, START)).toBeNull()
+    const card = roomOnlyCard(START)
+    expect(card.content).toBe(PAIR.room)
+    expect(PAIR_LINE.test(card.content)).toBe(true)
+    expect(JSON.stringify(card)).not.toContain('รหัสของคุณ')
   })
 })
 

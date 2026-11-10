@@ -824,7 +824,8 @@ app.post('/auth/dm', async c => {
   authEvent(ctx, 'auth.dm-request', 'dm', sending ? 'ok' : match ? 'owner rate-limited' : 'no owner by that name', match ? { target: match } : {})
   if (match && sending) {
     const link = `${baseUrl(ctx)}/auth/link?t=${auth.mintLink(match)}`
-    await sendDM(match, loginLinkText(loginFrom(ctx.local, ctx.ip), auth.linkMinutes(), link))
+    // Not waited for: the answer below goes out at once either way, so how long it takes says nothing.
+    void sendDM(match, loginLinkText(loginFrom(ctx.local, ctx.ip), auth.linkMinutes(), link))
       .catch(e => console.error(`login dm -> ${match}: ${(e as Error).message}`))
   }
   // Same answer either way, so the page can't be used to find out who the owners are.

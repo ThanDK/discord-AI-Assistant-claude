@@ -15,9 +15,13 @@ $id = [guid]::NewGuid().ToString('N')
 $out = Join-Path ([IO.Path]::GetTempPath()) "detached-$id.txt"
 $code = Join-Path ([IO.Path]::GetTempPath()) "detached-$id.exit"
 # The script's own text is built here and passed encoded, so no quoting of the command line can change it.
-$inner = "& '" + $target.Replace("'", "''") + "' " + ($ScriptArgs -join ' ') + " *> '" + $out + "'; [IO.File]::WriteAllText('" + $code + "', [string]`$LASTEXITCODE)"
+$q = { param($s) "'" + $s.Replace("'", "''") + "'" }
+$inner = '& ' + (& $q $target) + ' ' + ($ScriptArgs -join ' ') + ' *> ' + (& $q $out) + '; [IO.File]::WriteAllText(' + (& $q $code) + ', [string]$LASTEXITCODE)'
 $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($inner))
-$made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc"; CurrentDirectory = $repo }
+# The system's own PowerShell by its full path, never a name looked up (the rule for the launchers, audit R-21).
+$powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+  CommandLine = ('"' + $powershell + '" -NoProfile -ExecutionPolicy Bypass -EncodedCommand ' + $enc); CurrentDirectory = $repo }
 if ($made.ReturnValue -ne 0) { throw "could not start it (WMI return $($made.ReturnValue))" }
 $end = (Get-Date).AddSeconds($TimeoutSec)
 while (-not (Test-Path -LiteralPath $code)) {
