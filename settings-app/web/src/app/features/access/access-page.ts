@@ -19,12 +19,6 @@ import { RemoteCard } from './remote-card';
   imports: [Help, Icon, MatButtonModule, MatSlideToggleModule, RemoteCard, SettingsGroup],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './access-page.html',
-  styles: [`
-    .notify-table { display: grid; grid-template-columns: minmax(120px, 1fr) repeat(4, minmax(64px, auto)); align-items: center; gap: 6px 12px; margin-top: var(--app-gap-small); }
-    .notify-table .head { font-size: 12.5px; color: var(--app-muted); text-align: center; }
-    .notify-table .cell { display: flex; justify-content: center; }
-    .notify-table .who { min-width: 0; overflow-wrap: anywhere; }
-  `],
 })
 export class AccessPage implements OnInit {
   private readonly app = inject(AppStore);
