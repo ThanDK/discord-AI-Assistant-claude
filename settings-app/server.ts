@@ -33,7 +33,7 @@ import { offCard, slashStatus, startSlash } from './lib/slash'
 import * as auth from './lib/auth'
 import { botUser, guildChannels, postToChannel, sendDM, userInfo, usersInfo } from './lib/discord'
 import { disableTunnel, enableTunnel, publicHost, publicOrigin, rotateTunnel, tunnelState } from './lib/tunnel'
-import { runScript } from './lib/script'
+import { runScript, socketWaitSec } from './lib/script'
 import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
 import { adminLog, pruneAuditPerSettings, readAdminLog, readAuditLog } from './lib/logs'
 import { loginFrom, loginLinkText, noticeAllowed, noticeCard, noticeRecipients, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
@@ -634,7 +634,8 @@ async function handleInternal(ctx: Ctx, body: any): Promise<Response> {
 
 // Each listener passes its own `viaPublic` into app.fetch: trust comes from the socket a request
 // arrived on, never from anything inside the request.
-type Env = { Bindings: { viaPublic: boolean }; Variables: { ctx: Ctx; body: any } }
+// `waitFor` sets how long this request's connection may carry nothing (Bun's server.timeout).
+type Env = { Bindings: { viaPublic: boolean; waitFor: (seconds: number) => void }; Variables: { ctx: Ctx; body: any } }
 const app = new Hono<Env>()
 
 // devlog: every request (but /health, which the scripts poll), first in the chain so a 421 or a
@@ -859,6 +860,9 @@ app.post('/internal/shutdown', c => {
 app.use('/api/*', async (c, next) => {
   const ctx = c.var.ctx
   if (!ctx.session) return json({ error: 'กรุณาเข้าสู่ระบบ' }, 401)
+  // Signed in: the connection waits as long as a script may run. Bun's 10 seconds would cut a slow
+  // `discord-bot.ps1 state` off and the page would see a reset, not the answer (lib/script.ts).
+  c.env.waitFor(socketWaitSec(settings().system.scriptTimeoutSec))
   const method = c.req.method
   if (method !== 'GET' && !mutationAllowed(ctx)) { authEvent(ctx, 'auth.refused', routePath(c, -1), 'csrf check failed'); return json({ error: 'คำขอไม่ถูกต้อง' }, 403) }
   c.set('body', method === 'GET' || method === 'DELETE' ? {} : await jsonBody(c.req.raw))
@@ -1203,10 +1207,10 @@ const PUBLIC_PORT = Number(process.env.SETTINGS_PUBLIC_PORT ?? readConfig().publ
 // The public listener is optional: if its port is taken, the app still runs on this PC and the
 // Funnel card shows the error instead of the whole app failing to start.
 let publicError: string | null = null
-try { Bun.serve({ ...SERVE_OPTIONS, port: PUBLIC_PORT, fetch: (req: Request) => app.fetch(req, { viaPublic: true }) }) }
+try { Bun.serve({ ...SERVE_OPTIONS, port: PUBLIC_PORT, fetch: (req, srv) => app.fetch(req, { viaPublic: true, waitFor: seconds => srv.timeout(req, seconds) }) }) }
 catch (e) { publicError = `พอร์ต ${PUBLIC_PORT}: ${(e as Error).message}`; console.error(`public listener: ${publicError}`) }
 
-const server = Bun.serve({ ...SERVE_OPTIONS, port: PORT, fetch: (req: Request) => app.fetch(req, { viaPublic: false }) })
+const server = Bun.serve({ ...SERVE_OPTIONS, port: PORT, fetch: (req, srv) => app.fetch(req, { viaPublic: false, waitFor: seconds => srv.timeout(req, seconds) }) })
 
 if (readConfig().remoteAccess) enableTunnel(onTunnelUrl)
 startRooms()

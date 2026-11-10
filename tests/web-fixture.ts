@@ -12,7 +12,8 @@ const FRIEND = '100000000000000002'
 const NEWBIE = '100000000000000003'
 const STRANGER = '100000000000000004'
 
-export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inherit', config: Record<string, unknown> = {}) {
+// `env` adds to the app's environment, for a test that stands in for a program the app starts.
+export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inherit', config: Record<string, unknown> = {}, env: Record<string, string> = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'web-preview-'))
   const root = join(tmp, 'root')
   const state = join(tmp, 'state')
@@ -45,7 +46,7 @@ export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inher
 
   const server = Bun.spawn(['bun', join(REPO, 'settings-app', 'server.ts')], {
     cwd: join(REPO, 'settings-app'),
-    env: { ...process.env, SETTINGS_SAFE: '1', SETTINGS_ROOT: root, DISCORD_STATE_DIR: state, SETTINGS_PORT: String(port) },
+    env: { ...process.env, ...env, SETTINGS_SAFE: '1', SETTINGS_ROOT: root, DISCORD_STATE_DIR: state, SETTINGS_PORT: String(port) },
     stdout: output,
     stderr: output,
   })

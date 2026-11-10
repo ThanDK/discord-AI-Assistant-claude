@@ -1,0 +1,75 @@
+// A page waits for the bot script as long as the app itself does. Bun closes a connection that carried
+// nothing for 10 seconds, also while a handler is still working, and the page then sees a reset in place
+// of the app's answer. GitHub's machine showed it on 2026-11-10: `discord-bot.ps1 state` took over 10
+// seconds there. Here a stand-in for PowerShell that answers after 13 seconds does the same on any PC.
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import * as C from '../../settings-app/lib/contract/app'
+import { socketWaitSec } from '../../settings-app/lib/script'
+import { startFixture } from '../web-fixture'
+
+const SLOW_MS = 13_000
+const PORT = 8100 + (process.pid % 800)
+const dir = mkdtempSync(join(tmpdir(), 'slow-script-'))
+let app: ReturnType<typeof startFixture> | null = null
+let cookie = ''
+
+beforeAll(async () => {
+  // The app starts `powershell.exe` by name, so a program of that name earlier on the path stands in.
+  const source = join(dir, 'slow.ts')
+  writeFileSync(source, `await Bun.sleep(${SLOW_MS})\nconsole.log(JSON.stringify({ running: false, serverUp: false, claudePids: [], serverPids: [], orphans: 0, since: null, tokenSet: false }))\n`)
+  const built = Bun.spawnSync(['bun', 'build', '--compile', source, '--outfile', join(dir, 'powershell.exe')], { cwd: dir, stdout: 'ignore', stderr: 'pipe' })
+  expect(built.exitCode, built.stderr.toString().slice(0, 300)).toBe(0)
+  const pathKey = Object.keys(process.env).find(k => k.toLowerCase() === 'path') ?? 'Path'
+  app = startFixture(PORT, 'ignore', {}, { [pathKey]: dir + delimiter + (process.env[pathKey] ?? '') })
+  for (let i = 0; i < 100; i++) {
+    try {
+      if ((await fetch(`${app.base}/health`)).ok) break
+    } catch { /* not up yet */ }
+    await Bun.sleep(100)
+  }
+  const r = await fetch(app.base + C.AUTH.key, {
+    method: 'POST',
+    headers: { 'x-requested-with': 'settings-app', 'content-type': 'application/json', origin: app.base },
+    body: JSON.stringify({ key: app.key }),
+  })
+  expect(r.status).toBe(200)
+  cookie = r.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
+}, 60_000)
+afterAll(() => {
+  app?.stop()
+  try {
+    rmSync(dir, { recursive: true, force: true })
+  } catch { /* the stand-in may still be running: the temp folder goes with the next clean-up */ }
+})
+
+describe('a script slower than 10 seconds', () => {
+  test('the page still gets the app\'s answer', async () => {
+    const t0 = performance.now()
+    const r = await fetch(`${app!.base}/api/status`, { headers: { 'x-requested-with': 'settings-app', cookie } })
+    expect(r.status).toBe(200)
+    // Proof that the wait really was longer than Bun's 10 seconds, so the row cannot pass by being fast.
+    expect(performance.now() - t0).toBeGreaterThan(10_500)
+  }, 45_000)
+
+  test('someone not signed in is still answered at once', async () => {
+    const t0 = performance.now()
+    const r = await fetch(`${app!.base}/api/status`)
+    expect(r.status).toBe(401)
+    expect(performance.now() - t0).toBeLessThan(5_000)
+  })
+})
+
+describe('how long a connection may wait for the app', () => {
+  test('the script limit and a little more', () => {
+    expect(socketWaitSec(60)).toBe(75)
+    expect(socketWaitSec(30)).toBe(45)
+    expect(socketWaitSec(240)).toBe(255)
+  })
+  test('over Bun\'s ceiling of 255 seconds the connection waits for the handler, which has its own limit', () => {
+    expect(socketWaitSec(241)).toBe(0)
+    expect(socketWaitSec(300)).toBe(0)
+  })
+})

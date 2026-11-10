@@ -24,6 +24,16 @@ export function childEnv(src: Record<string, string | undefined> = process.env):
   return out
 }
 
+// How many seconds a connection may carry nothing while the app works on its answer. Bun closes an idle
+// connection after 10 seconds, also when the handler is still waiting for a script, and the page then gets
+// a reset in place of the answer or the 504 below. So a signed-in request waits as long as a script may
+// run, and a little more for the answer to be written. 255 is Bun's ceiling; over it, 0 switches the
+// connection's own limit off for that request, and the script limit below still ends the handler.
+export function socketWaitSec(scriptTimeoutSec: number): number {
+  const wait = scriptTimeoutSec + 15
+  return wait > 255 ? 0 : wait
+}
+
 // Every run in the devlog: debug when it worked, warn when it failed or timed out (always written).
 // Only the command, exit code and time: the script's output may hold anything.
 export async function runScript(command: string, capture = true, flags: string[] = []): Promise<string> {

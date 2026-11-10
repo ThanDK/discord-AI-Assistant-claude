@@ -51,7 +51,10 @@ describe('what the pages read', () => {
     [C.API.usage(14), C.Usage], [C.API.funnel, C.Funnel], [C.API.workspaces, C.Workspaces], [C.API.botctl, C.Botctl], [C.API.memory, C.Memory],
     [C.API.claudeMd('coordinator'), C.ClaudeMd], [C.API.preflight('coordinator'), C.Preflight], [C.API.claudeAccount, C.ClaudeAccount], ['/api/roles', RolesView],
   ]
-  for (const [path, schema] of cases) test(path, () => fits(path, schema), 30_000)
+  // Some of these wait for discord-bot.ps1, which took over 12 seconds on GitHub's machine (2026-11-10).
+  // The limit here is longer than the app's own script limit (60 s), so a slow PC shows the app's answer,
+  // a 504 that names the command included, and not a test that ran out of time.
+  for (const [path, schema] of cases) test(path, () => fits(path, schema), 90_000)
 })
 
 describe('what the pages get back from a change', () => {
