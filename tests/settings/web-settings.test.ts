@@ -280,10 +280,25 @@ describe('the usage chart', () => {
   test('a day with no spending has no bar, and the last day always has its label', () => {
     const days = Array.from({ length: 30 }, (_, i) => day(`2026-10-${String(i + 1).padStart(2, '0')}`, i === 4 ? 0 : 1))
     const c = chartModel(days)
-    expect(c.bars[4].path).toBe('')
-    expect(c.bars[5].path).not.toBe('')
-    expect(c.labels.length).toBeLessThanOrEqual(8)
-    expect(c.labels.at(-1)?.anchor).toBe('end')
+    expect(c.bars[4].height).toBe(0)
+    expect(c.bars[5].height).toBe(100)
+    expect(c.labels.filter(l => l.wide).length).toBeLessThanOrEqual(8)
+    expect(c.labels.filter(l => l.narrow).length).toBeLessThanOrEqual(5)
+    expect(c.labels.at(-1)).toMatchObject({ end: true, wide: true, narrow: true })
+  })
+  // The page draws boxes in per cent of the plot, so it fits a phone without shrinking its words.
+  test('everything is a share of the plot, and a label never sits beside the last one', () => {
+    for (const n of [7, 14, 30, 90]) {
+      const c = chartModel(Array.from({ length: n }, (_, i) => day(`d${i}`, i + 1)))
+      expect(c.ticks.length).toBe(3)
+      expect(c.bars.every(b => b.height >= 0 && b.height <= 100)).toBe(true)
+      expect(c.labels.every(l => l.at > 0 && l.at < 100)).toBe(true)
+      for (const size of ['wide', 'narrow'] as const) {
+        const shown = c.labels.filter(l => l[size])
+        const gap = 100 / (size === 'wide' ? 7 : 4)
+        expect(shown.at(-1)!.at - shown.at(-2)!.at).toBeGreaterThanOrEqual(gap - 0.001)
+      }
+    }
   })
 })
 

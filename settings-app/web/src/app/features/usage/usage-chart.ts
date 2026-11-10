@@ -20,37 +20,26 @@ export function niceTop(max: number): number {
   return [1, 2, 2.5, 5, 10].map(m => m * p).find(v => v >= max) ?? 10 * p;
 }
 
-const W = 720, H = 210, L = 56, R = 8, T = 12, B = 28;
-
-// One series (estimated USD per day): bars rounded only at the data end, 2px apart; each bar's whole
-// column is its hover target. About 7 date labels, always the last day, none crowding it.
+// One series (estimated USD per day). Everything is a share of the plot (0 to 100), never a pixel: the page
+// draws plain boxes that fit any width, and the words keep their real size on a phone. A wide plot shows
+// about 7 date labels and a narrow one about 4; the last day always has its label, and none crowds it.
 export function chartModel(perDay: Day[]) {
-  const pw = W - L - R, ph = H - T - B;
   const max = Math.max(...perDay.map(d => d.usd), 0);
   const top = niceTop(max);
-  const y = (v: number) => T + ph - (v / top) * ph;
-  const slot = pw / perDay.length;
-  const bw = Math.max(1, slot - 2);
-  const every = Math.ceil(perDay.length / 7);
   const last = perDay.length - 1;
-  const base = T + ph;
+  // A label is left out when it would sit less than a full step from the last one, which ends at the edge.
+  const labelled = (every: number) => new Set(perDay.flatMap((_, i) => (i === last || (i % every === 0 && last - i >= every) ? [i] : [])));
+  const wide = labelled(Math.ceil(perDay.length / 7));
+  const narrow = labelled(Math.ceil(perDay.length / 4));
   return {
-    viewBox: `0 0 ${W} ${H}`, aria: USAGE.chartLabel(perDay.length, usd(max)), left: L, right: W - R, top: T, plotHeight: ph, slot, labelY: H - 8,
-    ticks: [0, top / 2, top].map(t => ({ y: y(t), label: usdTick(t), textY: y(t) + 4 })),
-    bars: perDay.map((d, i) => {
-      const x = L + i * slot + (slot - bw) / 2;
-      const h = (d.usd / top) * ph;
-      const r = Math.min(4, bw / 2, h);
-      return {
-        day: d.day, column: L + i * slot,
-        path: h > 0 ? `M${x},${base}V${base - h + r}Q${x},${base - h} ${x + r},${base - h}H${x + bw - r}Q${x + bw},${base - h} ${x + bw},${base - h + r}V${base}Z` : '',
-        tip: USAGE.tip(dayLabel(d.day), usd(d.usd), n0(d.turns), d.subagentTurns ? n0(d.subagentTurns) : '', compact(tokensOf(d))),
-      };
-    }),
-    // The last label ends at the plot's right edge, so it is never cut off.
-    labels: perDay.flatMap((d, i) => {
-      if (i === last) return [{ x: W - R, anchor: 'end', text: dayLabel(d.day) }];
-      return i % every === 0 && last - i >= Math.ceil(every / 2) ? [{ x: L + i * slot + slot / 2, anchor: 'middle', text: dayLabel(d.day) }] : [];
-    }),
+    aria: USAGE.chartLabel(perDay.length, usd(max)),
+    // From the top line down to the base line.
+    ticks: [top, top / 2, 0].map(usdTick),
+    bars: perDay.map(d => ({
+      day: d.day, height: (d.usd / top) * 100,
+      tip: USAGE.tip(dayLabel(d.day), usd(d.usd), n0(d.turns), d.subagentTurns ? n0(d.subagentTurns) : '', compact(tokensOf(d))),
+    })),
+    // `at` is the middle of the day's column. The last label ends at the plot's right edge instead.
+    labels: perDay.flatMap((d, i) => (wide.has(i) || narrow.has(i) ? [{ text: dayLabel(d.day), at: ((i + 0.5) / perDay.length) * 100, end: i === last, wide: wide.has(i), narrow: narrow.has(i) }] : [])),
   };
 }

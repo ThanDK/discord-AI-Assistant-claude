@@ -77,9 +77,9 @@ import { listedRooms, otherRooms } from './room-view';
       <details>
         <summary><b>{{ t.commandsTitle }}</b></summary>
         <p class="hint">{{ t.commandsLead }}</p>
-        @for (c of commands(); track c.name) {
-          <div class="row"><b class="mono">{{ c.name }}</b><span class="main-text hint">{{ c.what }}</span></div>
-        }
+        <dl class="cmd-list">
+          @for (c of commands(); track c.name) { <dt class="mono">{{ c.name }}</dt><dd>{{ c.what }}</dd> }
+        </dl>
         @for (n of t.commandsNotes; track n) { <p class="hint">{{ n }}</p> }
       </details>
     </section>

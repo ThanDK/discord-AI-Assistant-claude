@@ -106,7 +106,9 @@ body { margin: 0; background: var(--mat-sys-surface); color: var(--mat-sys-on-su
 a { color: var(--mat-sys-primary); }
 h1 { font-size: 22px; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; margin: 0; }
 h2 { font-size: 16px; font-weight: 650; line-height: 1.35; margin: 0; }
-h3 { font-size: 12px; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--app-muted); margin: var(--app-gap) 0 var(--app-gap-small); }
+// A small heading inside a card. No capitals and no spread letters: most of these are Thai, which has
+// neither, and an English word in the middle of one (such as "workspace") only shouted.
+h3 { font-size: 13px; font-weight: 650; line-height: 1.5; color: var(--app-muted); margin: var(--app-gap) 0 var(--app-gap-small); }
 :focus-visible { outline: 2px solid var(--mat-sys-primary); outline-offset: 2px; }
 // A part that opens: one line with an arrow that turns, the same on every page.
 details > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-radius: var(--app-radius-small); }
@@ -156,10 +158,15 @@ app-remote-card, app-settings-group, app-setting-field { display: block; min-wid
 .card > .field-head:first-child > b, .card > .card-head b:first-child, .card > b:first-child { font-size: 16px; font-weight: 650; }
 .card details > summary { padding: 2px 0; min-height: 28px; }
 .card details[open] > summary { margin-bottom: var(--app-gap-small); }
+// A line of explanation inside a part that opens keeps its distance from the list or table beside it.
+details > p.hint { margin: var(--app-gap-small) 0; }
+// Columns of a card each start with their own small heading: it sits at the top, not a gap below it.
+.grid > div > h3:first-child { margin-top: 0; }
 // The foot of a card: what the card's buttons do, on the right.
 .card-foot { display: flex; align-items: center; gap: var(--app-gap-small); flex-wrap: wrap; padding-top: 14px; margin-top: 4px; border-top: 1px solid var(--app-line); }
 .stack-label { display: flex; flex-direction: column; gap: 6px; margin: var(--app-gap-small) 0; font-size: 13.5px; font-weight: 500; }
 
+app-help { display: inline-flex; vertical-align: middle; }
 .help-button { all: unset; cursor: pointer; display: inline-flex; color: var(--app-muted); opacity: 0.7; border-radius: 50%; padding: 2px; }
 .help-button .ic { width: 16px; height: 16px; }
 .help-button:hover, .help-button.on, .help-button:focus-visible { opacity: 1; color: var(--mat-sys-primary); }
@@ -170,12 +177,14 @@ app-remote-card, app-settings-group, app-setting-field { display: block; min-wid
 .icon-action:focus-visible { outline: 2px solid var(--mat-sys-primary); }
 .icon-action.danger:hover { color: var(--app-warn); background: var(--app-note-danger); }
 
-// A number on the overview: what it counts, the number, and its icon. The whole tile is a link.
+// A number: what it counts, the number, a line about it, and on the overview its icon. Everything a tile
+// says goes inside .tile-text, which takes the width the icon leaves. A tile that is a link shows it.
 .tile { padding: 16px 18px; text-decoration: none; color: inherit; flex-direction: row; align-items: center; gap: 12px; transition: border-color 0.12s, background 0.12s; }
-.tile:hover { border-color: var(--mat-sys-primary); background: var(--mat-sys-surface-container-low); }
-.tile .tile-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.tile .label { color: var(--app-muted); font-size: 13px; line-height: 1.35; }
-.tile .value { font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+a.tile:hover { border-color: var(--mat-sys-primary); background: var(--mat-sys-surface-container-low); }
+.tile .tile-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; align-self: flex-start; }
+.tile .label { color: var(--app-muted); font-size: 13px; line-height: 1.45; }
+.tile .value { font-size: 26px; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; }
+.tile .hint { font-size: 12.5px; margin-top: 2px; }
 
 .hero { flex-direction: row; align-items: center; gap: 16px; flex-wrap: wrap; }
 .hero .who { flex: 1; min-width: 180px; }
@@ -192,16 +201,20 @@ app-remote-card, app-settings-group, app-setting-field { display: block; min-wid
 .row .title { font-weight: 600; }
 .row .sub { color: var(--app-muted); font-size: 13px; overflow-wrap: anywhere; }
 .row .sub.one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+// What a row does (its buttons, its state) stays on the right, also when a narrow screen drops it under the name.
+.row > :last-child:not(.main-text) { margin-left: auto; }
 .actions, .btn-row, .tags { display: flex; gap: var(--app-gap-small); flex-wrap: wrap; align-items: center; }
 .actions { gap: 2px; }
 .tags { gap: 6px; }
 
 .notice { display: flex; gap: var(--app-gap-small) 12px; align-items: center; padding: 10px 14px; border-radius: var(--app-radius-small); background: var(--mat-sys-surface-container); border-left: 3px solid var(--mat-sys-outline); flex-wrap: wrap; font-size: 14px; }
-.notice .grow { min-width: 200px; }
+// The words give way before the button drops under them: every note keeps its button on the right.
+.notice .grow { min-width: min(200px, 55%); }
 .notice.warn { background: var(--app-note-warn); border-left-color: var(--app-caution); }
 .notice.danger { background: var(--app-note-danger); border-left-color: var(--app-warn); }
 .notice.ok { background: var(--app-note-ok); border-left-color: var(--app-ok); }
-.notice .text-row { display: flex; gap: 6px; align-items: center; }
+// The ? runs on after the last word, so a sentence that wraps does not leave it floating beside the block.
+.notice .text-row > app-help { margin-left: 6px; }
 .checks { display: flex; flex-direction: column; gap: 8px; }
 // Steps to do in order, each on its own line with room to read.
 ol.steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
@@ -246,7 +259,11 @@ td.when { white-space: nowrap; }
 .field.dirty { box-shadow: inset 2px 0 0 var(--mat-sys-primary); padding-left: 10px; }
 .field-line { display: flex; align-items: center; gap: var(--app-gap-small) var(--app-gap); flex-wrap: wrap; }
 .field-text { flex: 1 1 260px; min-width: 0; }
-.field-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+// A name and what sits beside it (the ?, "not saved yet", undo) run on as one line of words: when a long
+// name wraps, the ? follows its last word instead of dropping to a line of its own.
+.field-head > * { vertical-align: middle; }
+.field-head > * + * { margin-left: 6px; }
+.field-head > h3 { display: inline; }
 .field-title { font-weight: 600; }
 .field-control { flex: 0 1 auto; max-width: 100%; display: flex; align-items: center; justify-content: flex-end; gap: var(--app-gap-small); }
 .field-error { color: var(--app-warn); font-size: 13px; }
@@ -265,6 +282,10 @@ select.plain-input { cursor: pointer; appearance: none; padding-right: 34px; bac
 select.plain-input option { background: var(--mat-sys-surface-container); color: var(--mat-sys-on-surface); }
 .narrow, .field-control .plain-input.narrow { width: 110px; flex: none; min-width: 0; }
 .filter { max-width: 200px; }
+// A row of choices never runs past its card: when the words are wider than the screen it scrolls sideways
+// in place, and nothing is cut off for good.
+mat-button-toggle-group { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+mat-button-toggle-group > mat-button-toggle { flex: none; }
 // "mat-select" in the selector: Material's own width for it loads later and would win over a class alone.
 mat-select.plain-select, .plain-select { display: block; width: var(--app-control-width); max-width: 100%; min-height: var(--app-control); padding: 8px 12px; border-radius: var(--app-radius-small); border: 1px solid var(--mat-sys-outline-variant); background: var(--mat-sys-surface-container-lowest); box-sizing: border-box; transition: border-color 0.12s, box-shadow 0.12s; --mat-select-trigger-text-size: 14px; --mat-select-trigger-text-line-height: 20px; }
 mat-select.plain-select:hover { border-color: var(--mat-sys-outline); }
@@ -370,11 +391,26 @@ main:focus { outline: none; }
   .shell { grid-template-columns: minmax(0, 1fr); }
   .sidebar { display: none; position: fixed; z-index: 20; width: min(82vw, 270px); left: 0; box-shadow: 0 8px 24px var(--app-shadow-pop); }
   .sidebar.open { display: flex; }
-  // On a phone the bar scrolls away with the page, and the status sits on the title's line.
+  // On a phone the bar scrolls away with the page. The page's name has the first line; the bot's state and
+  // its buttons have the second, state on the left and buttons on the right, the same on every page.
   .topbar { position: static; }
   .topbar-inner { padding: 10px 14px; }
-  .topbar .bot-controls { display: contents; }
+  .topbar .bot-controls { flex: 1 1 100%; }
+  .topbar .bot-controls > button:first-of-type { margin-left: auto; }
   .topbar .page-title app-chip { display: none; }
+  // A box to filter by takes the line it wraps onto, up to the button beside it (the spacer before it is
+  // left with next to nothing).
+  .card-head > .filter { flex: 999 1 140px; max-width: none; }
+  .card-head > .grow:empty:has(+ .filter) { display: none; }
+  // Choices in a row sit a little closer, so three Thai words fit a phone before the row has to scroll.
+  .mat-button-toggle-group .mat-button-toggle .mat-button-toggle-label-content { padding: 0 7px; }
+  mat-button-toggle-group { --mat-button-toggle-label-text-size: 13.5px; }
+  table.table th, table.table td { padding: 9px 9px; }
+  // A person's name takes a line of its own, and the four switches share the line under it.
+  .notify-table { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; }
+  .notify-table .head:first-child, .notify-table .who { grid-column: 1 / -1; }
+  .notify-table .who { margin-top: 6px; }
+  .try-row .try-who, .try-row .try-what { flex: 1 1 100%; }
   // A switch is small enough to stay beside its name.
   .field-text { flex-basis: 170px; }
   .field-control:has(> mat-slide-toggle) { width: auto; }
@@ -434,12 +470,49 @@ div.mat-mdc-select-panel .mat-mdc-option { border-radius: 8px; }
 .danger { --mat-button-text-label-text-color: var(--mat-sys-error); --mat-button-outlined-label-text-color: var(--mat-sys-error); --mat-button-filled-container-color: var(--app-danger-fill); --mat-button-filled-label-text-color: var(--app-on-danger-fill); }
 .toast-danger { --mat-snack-bar-container-color: var(--mat-sys-error-container); --mat-snack-bar-supporting-text-color: var(--mat-sys-on-error-container); --mat-snack-bar-button-color: var(--mat-sys-on-error-container); }
 
-.chart-wrap { overflow-x: auto; }
-.usage-chart { width: 100%; min-width: 480px; height: auto; display: block; }
-.usage-chart text { fill: var(--app-muted); font-size: 11px; }
-.usage-chart line { stroke: var(--app-line); }
-.usage-chart .bar path { fill: var(--mat-sys-primary); }
-.usage-chart .bar:hover path { fill: var(--mat-sys-tertiary); }
+// The bar chart of the usage page. Plain boxes sized in per cent of the plot, so it fits any width without
+// scaling: the words on its axes keep their real size on a phone. One series, one colour; the column under
+// the pointer or the finger lifts, and its numbers are read out in words above the plot.
+.chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; container-type: inline-size; }
+// Each amount sits on its own line of the plot: the top, the middle and the base.
+.chart-y { display: flex; flex-direction: column; justify-content: space-between; text-align: right; margin: -6px 0; font-size: 12px; line-height: 12px; color: var(--app-muted); font-variant-numeric: tabular-nums; }
+.chart-plot { display: flex; align-items: flex-end; height: 200px; border-bottom: 1px solid var(--mat-sys-outline); background: linear-gradient(var(--app-line), var(--app-line)) top / 100% 1px no-repeat, linear-gradient(var(--app-line), var(--app-line)) center / 100% 1px no-repeat; }
+// A day's whole column is its target, not only the painted bar. Bars keep a gap and never grow fat.
+// The gap narrows with the plot (cqi is a share of the chart's own width), so 90 days on a phone still
+// show as bars and not as hairlines.
+.chart-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding: 0 min(1px, 0.15cqi); box-sizing: border-box; border-radius: 6px 6px 0 0; }
+.chart-col.on { background: var(--mat-sys-surface-container-high); }
+.chart-bar { width: 100%; max-width: 40px; background: var(--mat-sys-primary); opacity: 0.7; border-radius: 4px 4px 0 0; }
+.chart-bar.has { min-height: 2px; }
+.chart-col.on .chart-bar { opacity: 1; }
+.chart-x { grid-column: 2; position: relative; height: 18px; font-size: 12px; line-height: 18px; color: var(--app-muted); }
+.chart-x span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.chart-x span.end { right: 0; transform: none; }
+.chart-x span:not(.on-wide) { display: none; }
+.readout { margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+// A table of numbers: the name on the left stays in view while the numbers scroll, and numbers line up
+// on the right so they can be compared down a column.
+table.nums th:not(:first-child), table.nums td:not(:first-child) { text-align: right; white-space: nowrap; }
+table.nums th:first-child, table.nums td:first-child { position: sticky; left: 0; white-space: nowrap; }
+table.nums td:first-child { background: var(--mat-sys-surface-container-low); }
+// What is on the screen while its newer numbers load: still there, dimmed, so nothing jumps.
+.busy { opacity: 0.55; pointer-events: none; }
+// The commands of a room: every name in one column, every explanation in the next.
+.cmd-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 18px; margin: var(--app-gap-small) 0; }
+.cmd-list dt { font-weight: 700; }
+.cmd-list dd { margin: 0; color: var(--app-muted); font-size: 13.5px; line-height: 1.55; }
+// Fewer dates under a narrow plot, by the plot's own width: a wide phone and a card in a column both count.
+@container (max-width: 560px) {
+  .chart-x span.on-wide { display: none; }
+  .chart-x span.on-narrow { display: block; }
+}
+@media (max-width: 760px) {
+  .chart-plot { height: 170px; }
+  // Two lines are kept for the read-out, so the plot does not move as a finger goes from day to day.
+  .readout { min-height: 3.2em; }
+  .cmd-list { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .cmd-list dd { margin-bottom: 10px; }
+}
 
 // Shown inside app-root until Angular starts, so a slow first load is not a white page (docs/ADR-006).
 .boot {
