@@ -91,7 +91,7 @@
               <table class="table nums">
                 <thead><tr>@for (h of t.toolHead; track h) { <th>{{ h }}</th> }</tr></thead>
                 <tbody>
-                  @for (x of u.topTools; track x.tool) { <tr><td class="mono">{{ x.tool }}</td><td>{{ n0(x.calls) }}</td></tr> }
+                  @for (x of u.topTools; track x.tool) { <tr><td [title]="x.tool">{{ toolName(x.tool) }}</td><td>{{ n0(x.calls) }}</td></tr> }
                 </tbody>
               </table>
             </div>

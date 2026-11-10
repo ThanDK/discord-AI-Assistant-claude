@@ -201,8 +201,13 @@ a.tile:hover { border-color: var(--mat-sys-primary); background: var(--mat-sys-s
 .row .title { font-weight: 600; }
 .row .sub { color: var(--app-muted); font-size: 13px; overflow-wrap: anywhere; }
 .row .sub.one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+// An id or a path in a row's small line: one size wherever it sits, not a share of a share.
+.row .sub .mono, .row .sub.mono { font-size: 12.5px; }
 // What a row does (its buttons, its state) stays on the right, also when a narrow screen drops it under the name.
 .row > :last-child:not(.main-text) { margin-left: auto; }
+// A row that opens with its state (the readiness check): every state takes the same room, so the words
+// after it start on one line down the list.
+.row > .badge:first-child { min-width: 52px; box-sizing: border-box; text-align: center; }
 .actions, .btn-row, .tags { display: flex; gap: var(--app-gap-small); flex-wrap: wrap; align-items: center; }
 .actions { gap: 2px; }
 .tags { gap: 6px; }
@@ -220,7 +225,9 @@ a.tile:hover { border-color: var(--mat-sys-primary); background: var(--mat-sys-s
 ol.steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
 ol.steps li::marker { color: var(--app-muted); font-weight: 600; }
 
-.badge { display: inline-block; font-size: 12px; font-weight: 600; line-height: 1.6; padding: 1px 9px; border-radius: 99px; background: var(--mat-sys-surface-container-high); color: var(--app-muted); white-space: nowrap; }
+// The smallest words in the app are 12.5px and never heavier than 600: Thai letters are full of small
+// loops and joins, and a heavy weight at 12px fills them in.
+.badge { display: inline-block; font-size: 12.5px; font-weight: 550; line-height: 1.6; padding: 1px 9px; border-radius: 99px; background: var(--mat-sys-surface-container-high); color: var(--app-muted); white-space: nowrap; }
 .badge.warn, .badge.owner { color: var(--app-caution); background: var(--app-note-warn); }
 .badge.danger { color: var(--app-warn); background: var(--app-note-danger); }
 .badge.dev { color: var(--app-ok); background: var(--app-note-ok); }
@@ -240,7 +247,7 @@ ol.steps li::marker { color: var(--app-muted); font-weight: 600; }
 
 .table-wrap { overflow-x: auto; border: 1px solid var(--app-line); border-radius: var(--app-radius-small); }
 table.table { border-collapse: collapse; width: 100%; font-size: 14px; }
-table.table th { text-align: left; font-size: 12px; font-weight: 650; letter-spacing: 0.04em; color: var(--app-muted); white-space: nowrap; background: var(--mat-sys-surface-container); }
+table.table th { text-align: left; font-size: 12.5px; font-weight: 600; color: var(--app-muted); white-space: nowrap; background: var(--mat-sys-surface-container); }
 table.table tbody tr:hover td { background: var(--mat-sys-surface-container); }
 table.table th, table.table td { padding: 10px 14px; border-bottom: 1px solid var(--app-line); vertical-align: top; }
 table.table tr:last-child td { border-bottom: 0; }
@@ -267,7 +274,9 @@ td.when { white-space: nowrap; }
 .field-title { font-weight: 600; }
 .field-control { flex: 0 1 auto; max-width: 100%; display: flex; align-items: center; justify-content: flex-end; gap: var(--app-gap-small); }
 .field-error { color: var(--app-warn); font-size: 13px; }
-.dirty-mark { color: var(--mat-sys-primary); font-size: 11.5px; font-weight: 600; }
+.dirty-mark { color: var(--mat-sys-primary); font-size: 12.5px; font-weight: 550; }
+// Undo and reset sit in the name's line without making that line taller.
+.field-head > .icon-action { margin-top: -6px; margin-bottom: -6px; }
 .input-row { display: flex; gap: var(--app-gap-small); align-items: center; flex-wrap: wrap; }
 .plain-input { flex: 1; min-width: 120px; min-height: var(--app-control); padding: 8px 12px; border-radius: var(--app-radius-small); border: 1px solid var(--mat-sys-outline-variant); background: var(--mat-sys-surface-container-lowest); color: inherit; font: inherit; box-sizing: border-box; transition: border-color 0.12s, box-shadow 0.12s; }
 .plain-input::placeholder { color: var(--app-muted); opacity: 1; }
@@ -365,7 +374,7 @@ main:focus { outline: none; }
 .sidebar { padding: 18px 14px 14px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--app-line); position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; background: var(--mat-sys-surface-container-lowest); }
 .brand { display: flex; align-items: center; gap: 12px; padding: 2px 8px 16px; margin-bottom: 8px; border-bottom: 1px solid var(--app-line); }
 .brand b { display: block; line-height: 1.3; }
-.nav-section { padding: 18px 12px 6px; font-size: 11.5px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--app-muted); }
+.nav-section { padding: 18px 12px 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--app-muted); }
 .nav-item { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: var(--app-radius-small); text-decoration: none; color: var(--mat-sys-on-surface-variant); font-size: 14.5px; transition: background 0.12s, color 0.12s; }
 .nav-item span { flex: 1; }
 .nav-item:hover { background: var(--mat-sys-surface-container); color: var(--mat-sys-on-surface); }
@@ -411,6 +420,9 @@ main:focus { outline: none; }
   .notify-table .head:first-child, .notify-table .who { grid-column: 1 / -1; }
   .notify-table .who { margin-top: 6px; }
   .try-row .try-who, .try-row .try-what { flex: 1 1 100%; }
+  // A row with labels: its words take the first line, the labels and buttons the second, on every row
+  // alike (a short label no longer floats beside words that wrap).
+  .row:has(> .tags) > .main-text:first-child { flex-basis: 100%; }
   // A switch is small enough to stay beside its name.
   .field-text { flex-basis: 170px; }
   .field-control:has(> mat-slide-toggle) { width: auto; }

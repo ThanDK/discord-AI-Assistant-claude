@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { API, Usage } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
-import { SHELL } from '../../core/i18n/text';
+import { SHELL, toolName } from '../../core/i18n/text';
 import { USAGE } from '../../core/i18n/usage';
 import { Notify } from '../../core/ui/notify';
 import { Empty, Help } from '../../core/ui/pieces';
@@ -26,6 +26,7 @@ export class UsagePage implements OnInit {
   protected readonly usd = usd;
   protected readonly tokensOf = tokensOf;
   protected readonly dayLabel = dayLabel;
+  protected readonly toolName = toolName;
 
   protected readonly days = signal(14);
   protected readonly loading = signal(true);
