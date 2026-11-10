@@ -2,7 +2,7 @@
 
 ระบบควบคุมบอต Discord ที่ตัวบอตคือ Claude Code ผ่าน plugin ทางการ `discord@claude-plugins-official` รันบน Windows ด้วย subscription ของ Claude ไม่ใช้ API แบบคิดเงินต่อ token owner คุมบอตผ่านเว็บภาษาไทยและคำสั่ง slash ใน Discord เป้าหมายระยะยาวคือให้บอตเป็น director ที่สั่งงาน dev session อื่นได้ ([VISION](docs/VISION.md))
 
-> **สถานะ ณ 2026-11-10:** **v0.6.0** อยู่ใน `main` มี tag `v0.6.0`: ระบบ role, หน้าเว็บ Angular ชุดใหม่, แอปรับคำขอคุยเอง, ย้ายเครื่องด้วยไฟล์ดับเบิลคลิก, ตรวจใหญ่และลองเจาะจริง · สรุปและตัวเลขอยู่ใน [VERSIONS](docs/VERSIONS.md) · สิ่งที่ยังค้างหรือยังไม่ได้ทดสอบอยู่ใน [HANDOFF](docs/HANDOFF.md) และ [GAPS](docs/GAPS.md)
+> **สถานะ ณ 2026-11-10:** **v0.6.1** อยู่ใน `main` มี tag `v0.6.1` (v0.6.0 กับตัวแก้หนึ่งข้อ): ระบบ role, หน้าเว็บ Angular ชุดใหม่, แอปรับคำขอคุยเอง, ย้ายเครื่องด้วยไฟล์ดับเบิลคลิก, ตรวจใหญ่และลองเจาะจริง · สรุปและตัวเลขอยู่ใน [VERSIONS](docs/VERSIONS.md) · สิ่งที่ยังค้างหรือยังไม่ได้ทดสอบอยู่ใน [HANDOFF](docs/HANDOFF.md) และ [GAPS](docs/GAPS.md)
 >
 > **ANKIDUN:** อ่าน [HANDOFF](docs/HANDOFF.md) หัวข้อ "อัปเดตถึง ANKIDUN" ก่อนเปิดอะไรบนเครื่องคุณ
 >
