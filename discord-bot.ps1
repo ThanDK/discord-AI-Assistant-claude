@@ -727,6 +727,8 @@ function Start-BotLocked([switch]$Foreground) {
   # Discord senders can steer this session, so it never gets the user's Chrome, and
   # every tool call outside the allowlist waits for an owner's approval (manual mode).
   # -Consume takes the app's launch request: one request, one start.
+  # The plugin makes its inbox at the first download, too late to name it at launch (Get-LaunchSpec).
+  [void][IO.Directory]::CreateDirectory((Join-Path $StateDir 'inbox'))
   $spec = Get-LaunchSpec -Consume
   foreach ($w in $spec.Warnings) { Write-Warning $w }
 
@@ -777,6 +779,16 @@ function Get-LaunchSpec([string]$File = $LaunchJson, [switch]$Consume) {
   if ($Config.sessionName) { $botArgs += '-n', $Config.sessionName }
   $resume = $null
   $warnings = @()
+  # The plugin saves Discord attachments in its inbox, outside this folder. The file tools' own read
+  # limit (permissions.blockReadsOutsideWorkingDirectories) does not count a folder listed under
+  # permissions.additionalDirectories in the folder's settings.json, so no attachment could be read:
+  # measured on Claude Code 2.1.302 and seen on the real bot (docs/research/attachment-inbox-2026-11-10.md).
+  # A folder named at launch does count. Only the inbox is named, and from the state folder, not from
+  # a file: the guard lets every sender read it and nobody write it. A role's folders are not named:
+  # Claude Code loads skills from a folder named this way, and the guard does not cover .claude there yet.
+  $inbox = Join-Path $StateDir 'inbox'
+  if ($inbox.IndexOfAny([char[]]'"%') -ge 0) { throw "The plugin's inbox has a quote or % in its path: $inbox" }
+  $botArgs += '--add-dir', ('"' + $inbox + '"')
   if (Test-Path -LiteralPath $File) {
     $l = $null
     try { $l = [IO.File]::ReadAllText($File) | ConvertFrom-Json } catch { $warnings += 'launch.json is not valid JSON: starting a fresh session' }

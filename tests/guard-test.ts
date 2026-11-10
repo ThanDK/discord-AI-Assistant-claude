@@ -276,6 +276,10 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['policy: read roles.json', 'Read', { file_path: join(BOT, 'roles.json') }, 'allow', BOT, P],
   ['policy: read bot token', 'Read', { file_path: `${HOME}/.claude/channels/discord/.env` }, 'block', BOT, P],
   ['policy: read inbox file', 'Read', { file_path: join(INBOX, 'a.png') }, 'allow', BOT, P],
+  // The inbox is named at launch with --add-dir (discord-bot.ps1 Get-ExtraDirs), so Claude Code itself
+  // would let the file tools write there. It stays a place to read from only.
+  ['policy: write into the inbox', 'Write', { file_path: join(INBOX, 'a.md'), content: 'x' }, 'block', BOT, P],
+  ['policy: edit an inbox file', 'Edit', { file_path: join(INBOX, 'a.md'), old_string: 'a', new_string: 'b' }, 'block', BOT, P],
   ['policy: write progress note', 'Write', { file_path: join(BOT, 'progress', 'note.md') }, 'allow', BOT, P],
   ['policy: write own settings', 'Write', { file_path: '.claude/settings.local.json' }, 'block', BOT, P],
   ['policy: git log in project', 'Bash', { command: 'git log --oneline -n 5' }, 'allow', GAME, P],

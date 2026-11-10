@@ -262,7 +262,7 @@ Research by subagent `aa7e434150ec1523b`.
 |---|---|
 | `--setting-sources` | Not used today; possible option. |
 | `--append-system-prompt` / `--append-system-prompt-file` | Not used today; possible option. |
-| `--add-dir` | **No.** It widens access past what the guard checks. |
+| `--add-dir` | Only what `discord-bot.ps1` adds itself since 2026-11-10: the plugin's inbox, see [attachment-inbox-2026-11-10.md](attachment-inbox-2026-11-10.md). Nothing else: it widens file access. |
 | `--strict-mcp-config` | Lockdown option. |
 | `--disable-slash-commands` | Help says "Disable all skills"; lockdown option. |
 

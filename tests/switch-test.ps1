@@ -64,7 +64,18 @@ try {
   SetConfig @{}
   $r = LaunchArgs $tmp
   Check 'launch-args: the workspace in use, full path' ($r.Exit -eq 0 -and $r.Json.workspace -eq 'art' -and $r.Json.cwd -eq $art -and $null -eq $r.Json.resume) "$($r.Exit) $($r.Json.workspace) $($r.Json.cwd)"
-  Check 'launch-args: the fixed argument list' (($r.Json.args -join ' ') -ceq '--channels plugin:discord@claude-plugins-official --no-chrome --permission-mode manual --model sonnet --effort medium -n discord-coordinator') ($r.Json.args -join ' ')
+  # The plugin's inbox is the one folder named at launch: the read limit does not count it otherwise,
+  # and no Discord attachment could be read (2026-11-10). In safe mode the state folder is in the data copy.
+  $fixedArgs = '--channels plugin:discord@claude-plugins-official --no-chrome --permission-mode manual --model sonnet --effort medium -n discord-coordinator --add-dir "' + "$tmp\.local\safe-state\inbox" + '"'
+  Check 'launch-args: the fixed argument list, with the inbox named once and quoted' (($r.Json.args -join ' ') -ceq $fixedArgs) ($r.Json.args -join ' ')
+
+  # A folder listed in the workspace's settings.json is never named at launch: only the inbox is, and
+  # a hand edit of that file must not widen what the file tools reach.
+  [void][IO.Directory]::CreateDirectory("$art\.claude")
+  PutJson "$art\.claude\settings.json" @{ permissions = @{ blockReadsOutsideWorkingDirectories = $true; additionalDirectories = @("$tmp\elsewhere", 'C:/Windows') } }
+  $r = LaunchArgs $tmp
+  Check 'launch-args: a folder listed in settings.json adds nothing' ($r.Exit -eq 0 -and ($r.Json.args -join ' ') -ceq $fixedArgs -and @($r.Json.warnings).Count -eq 0) ($r.Json.args -join ' ')
+  Remove-Item -LiteralPath "$art\.claude" -Recurse -Force
 
   SetConfig @{ workspaces = [ordered]@{ coordinator = @{ label = 'C'; home = 'bot' }; art = @{ label = 'A'; home = 'C:\Windows' } } }
   $r = LaunchArgs $tmp
