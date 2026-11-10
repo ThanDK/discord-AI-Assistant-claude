@@ -33,7 +33,7 @@ BunTests 'Someone not on the list asks to talk to the bot: asks, asks again, is 
 BunTests 'What each person may do, judged by the real guard: no role, a folder in the role, Admin, a command, a private address, an unknown tool' @('rights-check.test.ts')
 BunTests 'The guard and the sender: two people in one turn, a message that arrives mid-turn, a forged sender, config planted in a role folder' @('guard-roles.test.ts')
 BunTests 'The roles page: saving a role (built-in ones too), folders, the restart notice, the try-a-right box, the answers the page parses' @('roles.test.ts', 'roles-routes.test.ts', 'role-draft.test.ts')
-BunTests 'The clean-up of the bot''s own notices, and a removed person''s DM' @('system-dm.test.ts', 'notify-switch.test.ts')
+BunTests 'Notices: which owner gets which (the switch for everyone, then each owner''s own), the clean-up of the bot''s own notices, a removed person''s DM' @('notify-for.test.ts', 'notify-switch.test.ts', 'system-dm.test.ts')
 
 if ($Real) {
   $t0 = Get-Date
