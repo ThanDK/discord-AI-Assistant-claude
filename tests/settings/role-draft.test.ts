@@ -1,8 +1,10 @@
 // What the role form does to its data (settings-app/web). No Angular in it, so it runs here.
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { BUILTIN_ROLES } from '../../settings-app/lib/settings/schema/roles'
 import { GROUP_IDS, GUARD_GROUPS } from '../../settings-app/hooks/guard-rules'
-import { blankRole, folderKey, folderRows, foldersFrom, holdersOf, linesOf, problemsOf, rolesFor, sameRole, strongGroups, toggled } from '../../settings-app/web/src/app/features/roles/role-draft'
+import { blankModes, blankRole, folderKey, folderRows, foldersFrom, holdersOf, linesOf, problemsOf, rolesFor, sameRole, strongGroups, toggled } from '../../settings-app/web/src/app/features/roles/role-draft'
 
 const groups = GROUP_IDS.map(id => ({ id, risk: GUARD_GROUPS[id].risk, rules: [...GUARD_GROUPS[id].rules] as string[] }))
 
@@ -67,4 +69,19 @@ describe('folders as rows', () => {
     expect(foldersFrom(folderRows(def))).toEqual({ read: ['C:/Games/Project', 'C:/Docs'], write: ['C:/Games/Project', 'C:/Out'] })
   })
   test('the same folder spelled two ways is one folder', () => expect(folderKey('C:\\Games\\Project\\')).toBe(folderKey('c:/games/project')))
+  // The owner added a folder row, saw the choice stuck on "read" and took it for a limit of the role
+  // (2026-11-10): the choice was shut until a path was typed. It is open from the start now.
+  test('a new row keeps the read-or-write choice made before its path is typed', () => {
+    const rows = [{ path: 'C:/a', mode: 'read' }, { path: '', mode: 'both' }, { path: '  ', mode: 'write' }] as const
+    expect(blankModes(rows)).toEqual(['both', 'write'])
+    expect(foldersFrom(rows)).toEqual({ read: ['C:/a'], write: [] })
+    // The path arrives: the row is a folder with the choice it already had.
+    expect(foldersFrom([rows[0], { path: 'C:/b', mode: rows[1].mode }])).toEqual({ read: ['C:/a', 'C:/b'], write: ['C:/b'] })
+  })
+  test('the page never shuts that choice', () => {
+    const html = readFileSync(join(import.meta.dir, '..', '..', 'settings-app', 'web', 'src', 'app', 'features', 'roles', 'roles-page.html'), 'utf8')
+    const select = html.match(/<select class="plain-input folder-mode"[^>]*>/)?.[0] ?? ''
+    expect(select).toContain('(change)="setFolderMode($index, $event)"')
+    expect(select).not.toContain('disabled')
+  })
 })

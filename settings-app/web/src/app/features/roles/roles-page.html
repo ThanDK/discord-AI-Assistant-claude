@@ -98,7 +98,7 @@
               <div class="folder-row">
                 <app-icon name="folder" />
                 <input class="plain-input mono" type="text" spellcheck="false" [value]="row.path" [placeholder]="t.folderPlaceholder" [attr.aria-label]="t.folderPath" (change)="setFolderPath($index, $event)" />
-                <select class="plain-input folder-mode" [attr.aria-label]="t.folderMode" [disabled]="!row.path" (change)="setFolderMode($index, $event)">
+                <select class="plain-input folder-mode" [attr.aria-label]="t.folderMode" (change)="setFolderMode($index, $event)">
                   <option value="read" [selected]="row.mode === 'read'">{{ t.modeRead }}</option>
                   <option value="both" [selected]="row.mode === 'both'">{{ t.modeBoth }}</option>
                   <option value="write" [selected]="row.mode === 'write'">{{ t.modeWrite }}</option>

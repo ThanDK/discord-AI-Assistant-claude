@@ -41,6 +41,10 @@ export function foldersFrom(rows: readonly FolderRow[]): Pick<RoleDef, 'read' | 
   return { read: once(filled.filter(r => r.mode !== 'write').map(r => r.path)), write: once(filled.filter(r => r.mode !== 'read').map(r => r.path)) };
 }
 
+// The rows with no path yet, by what was picked for each. The page keeps these beside the draft, so a
+// row's read-or-write choice holds while its path is still being typed.
+export const blankModes = (rows: readonly FolderRow[]): FolderMode[] => rows.filter(r => !r.path.trim()).map(r => r.mode);
+
 // What to say before saving. The words live in core/i18n: this only says which.
 export type DraftProblem = 'badId' | 'badLabel';
 export function problemsOf(draft: Draft, taken: readonly string[]): DraftProblem[] {

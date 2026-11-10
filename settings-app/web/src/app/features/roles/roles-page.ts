@@ -10,7 +10,7 @@ import { CHECK_ACTIONS } from '../../../../../lib/contract/roles';
 import { GROUP_TEXT, RISK_TEXT, ROLES, RULE_TEXT } from '../../core/i18n/roles';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Empty, Help, Icon } from '../../core/ui/pieces';
-import { folderKey, folderRows, foldersFrom, holdersOf, linesOf, rightsOf, rolesFor, toggled, type FolderMode, type FolderRow } from './role-draft';
+import { blankModes, folderKey, folderRows, foldersFrom, holdersOf, linesOf, rightsOf, rolesFor, toggled, type FolderMode, type FolderRow } from './role-draft';
 import { RolesStore } from './roles.store';
 
 type Command = RoleDef['commands'][number];
@@ -53,8 +53,9 @@ export class RolesPage implements OnInit {
   protected readonly tryTarget = signal('');
   protected readonly canTry = computed(() => !!this.tryWho() && !!this.tryTarget().trim() && !this.store.busy());
 
-  // Rows the owner added and has not typed a path in yet, for the role being edited.
-  private readonly blank = signal<{ id: string; n: number }>({ id: '', n: 0 });
+  // Rows the owner added and has not typed a path in yet, for the role being edited. Each keeps what was
+  // picked for it, so the order does not matter: pick read or write first, type the path after.
+  private readonly blank = signal<{ id: string; modes: FolderMode[] }>({ id: '', modes: [] });
   protected readonly folders = computed(() => {
     const d = this.store.draft();
     if (!d) return [];
@@ -62,7 +63,7 @@ export class RolesPage implements OnInit {
     const b = this.blank();
     return [
       ...folderRows(d.def).map(r => ({ ...r, missing: missing.has(folderKey(r.path)) })),
-      ...Array.from({ length: b.id === d.id ? b.n : 0 }, () => ({ path: '', mode: 'read' as FolderMode, missing: false })),
+      ...(b.id === d.id ? b.modes : []).map(mode => ({ path: '', mode, missing: false })),
     ];
   });
 
@@ -134,7 +135,7 @@ export class RolesPage implements OnInit {
     const rows: FolderRow[] = this.folders().map(r => ({ path: r.path, mode: r.mode }));
     change(rows);
     this.store.change(foldersFrom(rows));
-    this.blank.set({ id: d.id, n: rows.filter(r => !r.path.trim()).length });
+    this.blank.set({ id: d.id, modes: blankModes(rows) });
   }
 
   protected setFolderPath(i: number, e: Event): void {

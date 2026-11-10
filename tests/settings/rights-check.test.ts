@@ -9,6 +9,8 @@ import { join, resolve } from 'node:path'
 import { GROUP_IDS, GUARD_GROUPS, RULE_IDS } from '../../settings-app/hooks/guard-rules'
 import { CHECK_ACTIONS } from '../../settings-app/lib/contract/roles'
 import { callOf, checkRights, groupOfRule, judgeCall } from '../../settings-app/lib/roles/check'
+import { compilePeople, rulesOf } from '../../settings-app/lib/roles/compile'
+import type { RoleDef } from '../../settings-app/lib/settings/schema/roles'
 import { HttpError } from '../../settings-app/lib/store'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
@@ -60,6 +62,45 @@ describe('what the guard says to one person', () => {
     expect(ask(ADMIN, 'attach', 'notes.md')).toEqual({ allowed: false, rule: null, group: null })
   })
   test('asking writes no log line', () => expect(readdirSync(LOGS)).toEqual([]))
+})
+
+// The "advanced" part of a role on the page: tool names, and rules ticked one by one. From what the
+// page saves (a role, and who holds it), through the same compile step the app uses, to the real guard.
+describe('the advanced part of a role, from what the page saves to the real guard', () => {
+  const NAMED = '100000000000000014'
+  const ONE_RULE = '100000000000000015'
+  const def = (over: Partial<RoleDef>): RoleDef => ({ label: 'x', commands: ['chat'], groups: [], rules: [], tools: [], read: [], write: [], approval: 'ask', ...over })
+  const defs = { named: def({ tools: ['Skill', 'mcp__github__*'] }), one: def({ rules: ['web.private'] }), model: def({ rules: ['agents.model'] }) }
+  const advanced = join(TMP, 'advanced.json')
+  writeFileSync(advanced, JSON.stringify({ v: 1, home: BOT, logs: LOGS, tools: [], models: ['sonnet'], people: compilePeople(defs, { [NAMED]: { role: 'named' }, [ONE_RULE]: { role: 'one' } }) }))
+  const say = (who: string, action: (typeof CHECK_ACTIONS)[number], target: string) => judgeCall(advanced, BOT, who, action, target)
+
+  test('a tool named in the role passes, by its name or by its server', () => {
+    expect(say(NAMED, 'tool', 'Skill').allowed).toBe(true)
+    expect(say(NAMED, 'tool', 'mcp__github__create_pr').allowed).toBe(true)
+  })
+  test('a tool the role does not name stays shut, and so does everything else', () => {
+    expect(say(NAMED, 'tool', 'mcp__gitlab__create_mr')).toEqual({ allowed: false, rule: 'tools.unknown', group: 'tools.other' })
+    expect(say(NAMED, 'shell', 'echo hi').allowed).toBe(false)
+    expect(say(NAMED, 'read', `${OUT_DIR}/a.txt`).rule).toBe('read.outside')
+  })
+  test('the same tool for someone whose role does not name it is refused', () => {
+    expect(say(ONE_RULE, 'tool', 'Skill')).toEqual({ allowed: false, rule: 'tools.unknown', group: 'tools.other' })
+    expect(say(NOBODY, 'tool', 'Skill').allowed).toBe(false)
+  })
+  test('one rule ticked alone opens that rule', () => {
+    expect(say(ONE_RULE, 'web', 'http://192.168.1.10/').allowed).toBe(true)
+    expect(say(NAMED, 'web', 'http://192.168.1.10/')).toEqual({ allowed: false, rule: 'web.private', group: 'web.private' })
+  })
+  test('and no other rule: files, commands and other tools stay shut', () => {
+    expect(say(ONE_RULE, 'read', `${OUT_DIR}/a.txt`).rule).toBe('read.outside')
+    expect(say(ONE_RULE, 'write', `${OUT_DIR}/a.txt`).rule).toBe('write.outside')
+    expect(say(ONE_RULE, 'shell', 'echo hi').rule).toBe('shell.any')
+  })
+  test('a rule ticked alone does not bring the rest of its group', () => {
+    expect(rulesOf(defs.model)).toEqual(['agents.model'])
+    expect(GUARD_GROUPS.agents.rules.length).toBeGreaterThan(1)
+  })
 })
 
 describe('the request', () => {
