@@ -155,6 +155,21 @@ describe('what the pages cost to load', () => {
       expect([f, (await as(`/app/${f}`, 'gzip')).headers.get('cache-control')]).toEqual([f, expected])
     }
   })
+  // The app's own typeface (docs/ADR-007). It is not in the 200 KB above on purpose: a page never waits
+  // for it (font-display: swap), and a browser fetches it once. This holds what it may cost that once.
+  test('the typeface comes from the build, as a font, kept a year, and stays small', async () => {
+    const fonts = built().filter(f => /^media\/noto-sans-thai-(thai|latin)-wght-normal-[A-Za-z0-9_-]{8}\.woff2$/.test(f))
+    expect(fonts.length).toBe(2)
+    let total = 0
+    for (const f of fonts) {
+      const r = await as(`/app/${f}`, 'gzip')
+      expect([f, r.status, r.headers.get('content-type'), r.headers.get('cache-control'), r.headers.get('content-encoding')]).toEqual([f, 200, 'font/woff2', YEAR, null])
+      total += (await r.arrayBuffer()).byteLength
+    }
+    expect(total).toBeLessThan(64 * 1024)
+    const css = built().find(f => /^styles-.*\.css$/.test(f))!
+    expect(await (await fetch(`${app.base}/app/${css}`)).text()).toContain('font-display:swap')
+  })
   test('the icons come from the build, with a hash in their name', async () => {
     const icons = built().find(f => /^media\/icons-[A-Za-z0-9_-]{8}\.svg$/.test(f))
     expect(icons).toBeDefined()

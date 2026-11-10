@@ -71,6 +71,29 @@ describe('one look for every page', () => {
       expect(css).toMatch(new RegExp(`${token} light-dark\\(#[0-9a-f]{6}, #[0-9a-f]{6}\\)`))
     }
   })
+  test('one typeface, shipped with the app and named first, with the system\'s fonts behind it', () => {
+    const css = text('styles.scss')
+    expect(css).toContain("@import '@fontsource-variable/noto-sans-thai/wght.css';")
+    expect(css).toMatch(/typography: "'Noto Sans Thai Variable', system-ui, /)
+    expect(JSON.parse(readFileSync(join(WEB, 'package.json'), 'utf8')).dependencies['@fontsource-variable/noto-sans-thai']).toMatch(/^\d+\.\d+\.\d+$/)
+  })
+  // Keyboard and screen reader (docs/ADR-007, stage 3).
+  test('the frame has a way past the menu, one main landmark, and Escape closes the phone menu', () => {
+    const shell = text('app/shell/shell.html')
+    expect(shell).toMatch(/<button type="button" class="skip-link" \(click\)="main\.focus\(\)">/)
+    expect(shell.indexOf('class="skip-link"')).toBeLessThan(shell.indexOf('<aside'))
+    expect(shell).toContain('<main #main class="content page" tabindex="-1">')
+    expect(shell).toContain('(keydown.escape)="navOpen.set(false)"')
+  })
+  test('a grid that is a table to a screen reader has rows that hold its cells', () => {
+    for (const f of files.filter(x => x.path.startsWith('app/') && x.text.includes('role="table"'))) {
+      expect([f.path, f.text.includes('role="row"')]).toEqual([f.path, true])
+    }
+  })
+  test('a button that shows only an icon says what it does', () => {
+    const bare = files.filter(f => f.path.startsWith('app/')).flatMap(f => [...f.text.matchAll(/<(?:button|a)\b[^>]*class="icon-action[^"]*"[^>]*>/g)].filter(m => !/aria-label/.test(m[0])).map(m => `${f.path}: ${m[0].slice(0, 80)}`))
+    expect(bare).toEqual([])
+  })
   test('every control has one size and one corner, set once', () => {
     const css = text('styles.scss')
     for (const token of ['--app-control: 40px', '--app-control-width:', '--mat-button-toggle-shape: var(--app-radius-small)', '--mat-button-toggle-height:', '--mat-button-filled-container-shape: var(--app-radius-small)', '--mat-dialog-container-shape: var(--app-radius)']) expect(css).toContain(token)

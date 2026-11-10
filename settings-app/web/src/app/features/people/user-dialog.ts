@@ -3,6 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { RouterLink } from '@angular/router';
 import * as z from 'zod';
 import { API, Lookup, Ok, UserDeleted } from '../../../../../lib/contract/app';
 import type { AppUser } from '../../../../../lib/contract/app';
@@ -19,7 +20,7 @@ type Found = z.output<typeof Lookup>;
 
 @Component({
   selector: 'app-user-dialog',
-  imports: [Avatar, Chip, Help, MatButtonModule, MatButtonToggleModule, MatDialogModule, MatSlideToggleModule],
+  imports: [Avatar, Chip, Help, MatButtonModule, MatButtonToggleModule, MatDialogModule, MatSlideToggleModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title class="dialog-title"><app-chip [icon]="user ? 'edit' : 'plus'" />{{ user ? t.editTitle(user.name || user.id) : t.addTitle }}</h2>
@@ -60,6 +61,15 @@ type Found = z.output<typeof Lookup>;
         <div class="field-control"><mat-slide-toggle [checked]="dm()" [disabled]="role() === 'owner'" [aria-label]="t.dmLabel" (change)="dm.set($event.checked)" /></div>
       </div>
       @if (dmHelp.open()) { <p class="help-text">{{ t.dmHelp }}</p> }
+      <!-- The plugin has one list for both (its server.ts sends the buttons to everyone it takes DMs from), so
+           the page cannot offer them apart. It says so here, with the way that gives the same result. -->
+      @if (role() !== 'owner') {
+        @if (dm()) {
+          <div class="notice warn"><span class="grow">{{ t.dmOnNote }}</span><a matButton="outlined" routerLink="/channels" (click)="ref.close()">{{ t.toRooms }}</a></div>
+        } @else {
+          <p class="hint">{{ t.dmOffNote }}</p>
+        }
+      }
       <p class="hint">{{ t.rolesPage }}</p>
     </mat-dialog-content>
     <mat-dialog-actions align="end">

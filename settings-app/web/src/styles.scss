@@ -2,13 +2,16 @@
 // The look (docs/ADR-007-ui-rework.md, stage 3): quiet neutral surfaces in three clear layers, one accent
 // colour, one corner for controls and one for cards. Nothing here loads a file or animates more than a hover.
 @use '@angular/material' as mat;
+// The app's own typeface, shipped with the app (the CSP loads nothing from outside): Noto Sans Thai, one
+// file for Thai and one for Latin, every weight in each. A browser fetches them once and keeps them a year;
+// until they arrive the page shows in the system's font (font-display: swap), so they never hold a page up.
+@import '@fontsource-variable/noto-sans-thai/wght.css';
 
 html {
   color-scheme: light dark;
-  // No web font: the app's CSP loads nothing from outside.
   @include mat.theme((
     color: (primary: mat.$azure-palette, tertiary: mat.$blue-palette),
-    typography: "system-ui, -apple-system, 'Segoe UI', 'Noto Sans Thai', 'Leelawadee UI', sans-serif",
+    typography: "'Noto Sans Thai Variable', system-ui, -apple-system, 'Segoe UI', 'Noto Sans Thai', 'Leelawadee UI', sans-serif",
     density: -1,
   ));
 
@@ -250,7 +253,7 @@ td.when { white-space: nowrap; }
 .dirty-mark { color: var(--mat-sys-primary); font-size: 11.5px; font-weight: 600; }
 .input-row { display: flex; gap: var(--app-gap-small); align-items: center; flex-wrap: wrap; }
 .plain-input { flex: 1; min-width: 120px; min-height: var(--app-control); padding: 8px 12px; border-radius: var(--app-radius-small); border: 1px solid var(--mat-sys-outline-variant); background: var(--mat-sys-surface-container-lowest); color: inherit; font: inherit; box-sizing: border-box; transition: border-color 0.12s, box-shadow 0.12s; }
-.plain-input::placeholder { color: var(--app-muted); opacity: 0.75; }
+.plain-input::placeholder { color: var(--app-muted); opacity: 1; }
 .plain-input:hover:not(:disabled) { border-color: var(--mat-sys-outline); }
 .plain-input:focus { outline: none; border-color: var(--mat-sys-primary); box-shadow: 0 0 0 3px var(--app-tint); }
 .plain-input:disabled { opacity: 0.6; }
@@ -280,6 +283,8 @@ mat-select.plain-select:focus { border-color: var(--mat-sys-primary); box-shadow
 // on a narrow screen and never widens the page.
 .row > .plain-select, .row > select.plain-input { flex: 0 0 var(--app-control-width); }
 .notify-table { overflow-y: hidden; padding: 4px 0; display: grid; grid-template-columns: minmax(110px, 1fr) repeat(4, minmax(64px, auto)); align-items: center; gap: 8px 14px; margin-top: var(--app-gap-small); overflow-x: auto; max-width: 100%; }
+// Each row is a row to a screen reader and takes no box of its own, so the grid's columns still line up.
+.notify-table .table-row { display: contents; }
 .notify-table .head { font-size: 12.5px; color: var(--app-muted); text-align: center; white-space: nowrap; }
 .notify-table .cell { display: flex; justify-content: center; }
 .notify-table .who { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
@@ -329,6 +334,12 @@ app-save-bar, .savebar.sticky { display: block; position: sticky; bottom: var(--
 .savebar .names { font-size: 12.5px; }
 .savebar .names a { color: var(--mat-sys-primary); margin-right: var(--app-gap-small); }
 
+// For a screen reader only.
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+// The first stop of the Tab key: past the menu, to the page. It shows only while it has the focus.
+.skip-link { position: fixed; top: 8px; left: 8px; z-index: 30; padding: 8px 14px; border: 0; border-radius: var(--app-radius-small); background: var(--mat-sys-primary); color: var(--mat-sys-on-primary); font: inherit; font-weight: 600; cursor: pointer; transform: translateY(-200%); }
+.skip-link:focus { transform: none; outline: 2px solid var(--mat-sys-on-surface); outline-offset: 2px; }
+main:focus { outline: none; }
 .shell { display: grid; grid-template-columns: var(--app-sidebar) minmax(0, 1fr); min-height: 100vh; }
 .sidebar { padding: 18px 14px 14px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--app-line); position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; background: var(--mat-sys-surface-container-lowest); }
 .brand { display: flex; align-items: center; gap: 12px; padding: 2px 8px 16px; margin-bottom: 8px; border-bottom: 1px solid var(--app-line); }

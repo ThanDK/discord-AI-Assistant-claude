@@ -99,7 +99,7 @@ if (existsSync(WEB_DIR)) for (const f of new Bun.Glob('**/*').scanSync(WEB_DIR))
   // Weak: one tag stands for the plain and the compressed answer alike.
   WEB_ETAGS.set(file, `W/"${new Bun.CryptoHasher('sha256').update(readFileSync(file)).digest('hex').slice(0, 32)}"`)
 }
-const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml' }
+const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2' }
 
 const MAX_BODY = 64 * 1024 // every request body here is a small JSON object
 

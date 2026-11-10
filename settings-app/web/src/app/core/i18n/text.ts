@@ -95,7 +95,7 @@ export const NAV: { id: string; label: string; section?: string; icon: string; s
 export const SHELL = {
   panel: 'แผงควบคุมของ owner', botFallback: 'บอต', online: 'ออนไลน์', starting: 'กำลังเริ่ม', offline: 'ออฟไลน์',
   safe: 'โหมดทดสอบ: แอปตัวนี้ไม่ส่งอะไรเข้า Discord ไม่เปิด/ปิดบอต และไม่เปิด tunnel',
-  safeShort: 'โหมดทดสอบ',
+  safeShort: 'โหมดทดสอบ', skip: 'ข้ามไปที่เนื้อหา',
   needsRestart: 'มีการตั้งค่าที่จะมีผลหลังรีสตาร์ตบอต', restartNow: 'รีสตาร์ตเพื่อใช้ค่าใหม่',
   start: 'เปิดบอต', restart: 'รีสตาร์ต', stop: 'ปิดบอต', theme: 'สลับโหมดสี', logout: 'ออกจากระบบ', menu: 'เมนู',
   stopTitle: 'ปิดบอต?', stopText: 'บอตจะออฟไลน์ใน Discord จนกว่าจะกดเปิดอีกครั้ง',

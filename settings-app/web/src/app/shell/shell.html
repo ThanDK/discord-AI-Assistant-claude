@@ -1,5 +1,6 @@
 @if (shown() && s(); as s) {
-  <div class="shell">
+  <div class="shell" (keydown.escape)="navOpen.set(false)">
+    <button type="button" class="skip-link" (click)="main.focus()">{{ t.skip }}</button>
     <aside class="sidebar" [class.open]="navOpen()">
       <div class="brand">
         <app-avatar [url]="s.bot?.avatar" [name]="s.bot?.name" />
@@ -52,11 +53,11 @@
           </div>
         </div>
       </header>
-      <div class="content page">
+      <main #main class="content page" tabindex="-1">
         @if (h.open()) { <p class="help-text">{{ page().lead }}</p> }
         <router-outlet />
         <app-save-bar />
-      </div>
+      </main>
     </div>
   </div>
 } @else if (failed(); as message) {

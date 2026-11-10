@@ -14,7 +14,7 @@ export const ACCESS = {
   closeFunnel: 'ปิด Funnel', openFunnel: 'เปิด Funnel', secretFirst: 'ตั้ง Client Secret ก่อน',
   notifyLead: 'สวิตช์ชุดนี้มีผลกับ owner ทุกคน · ปิดแล้วจะไม่ส่งข้อความนั้นให้ใครเลย · ถ้าจะปิดเฉพาะบางคนใช้ตารางรายคนด้านล่าง · ลิงก์เข้าสู่ระบบที่กดขอเองส่งเสมอ',
   notifyTitle: 'แจ้งเตือนทาง DM', thisPc: 'แอปบนคอมนี้',
-  personal: 'รายคน',
+  personal: 'รายคน', personalWho: 'owner',
   personalHelp: 'owner แต่ละคนปิดเรื่องที่ไม่อยากได้เองได้ · สวิตช์รวมด้านบนมาก่อนเสมอ ถ้าปิดไว้จะไม่มีใครได้เรื่องนั้น · ลิงก์เข้าสู่ระบบที่กดขอเองส่งเสมอ',
   personalKinds: { online: 'บอตออนไลน์', offline: 'บอตออฟไลน์', url: 'ที่อยู่ใหม่', request: 'คำขอคุย' },
   personalSaved: 'บันทึกการแจ้งเตือนแล้ว',

@@ -8,7 +8,7 @@ Rules for changing anything under `settings-app/web`. `tests/settings/web-rules.
 - **State:** a page's state lives in one store (`*.store.ts`) with signals. What a form does to its data goes in a plain file with no Angular in it (like `role-draft.ts`), with its tests in `tests/settings/`.
 - **Rules live on the server.** A page may warn early, but the service decides. Never add a rule only here.
 - **Design values:** colours and sizes only in `src/styles.scss`, as CSS variables. Pages use those and Material's `--mat-sys-*` tokens.
-- **Nothing from outside the app at run time.** The app's CSP blocks it: no web fonts, no icon fonts, no CDN. Icons are in `src/app/core/ui/icons.svg`, imported through the build (`loader` in `angular.json`) so the file name holds a hash and browsers keep it.
+- **Nothing from outside the app at run time.** The app's CSP blocks it: no font or icon font from another site, no CDN. The app's own typeface (Noto Sans Thai, docs/ADR-007) is a pinned package whose two files the build puts in `media/` with a hash in their names; a page never waits for it. Icons are in `src/app/core/ui/icons.svg`, imported through the build (`loader` in `angular.json`) so the file name holds a hash and browsers keep it.
 - **Nothing inline.** The same CSP blocks inline scripts, and that includes the `onload` of Angular's critical CSS, so `inlineCritical` stays off.
 - **No folder named `logs`, `data` or anything else `.gitignore` names.** Git skips it without a word, every test passes here, and the deploy, which builds from what is committed, cannot build. `web-rules.test.ts` checks this.
 - **An `effect()` never reads the signal it sets.** Read it inside `untracked()`, or it runs for ever and hangs the tab.
