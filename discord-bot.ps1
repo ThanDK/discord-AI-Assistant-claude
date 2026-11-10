@@ -40,6 +40,9 @@ param(
   [switch]$Quiet,
   # dm-clean: really delete. Without it the command only counts.
   [switch]$Apply,
+  # dm-clean: the Discord user ID of one person who was removed from the app. Every system notice in
+  # their DM counts (the app clears a DM when it removes someone; this is for those removed before).
+  [string]$Removed = '',
   # launch-args in safe mode only: read this file instead of .local\launch.json (tests).
   [string]$LaunchFile = ''
 )
@@ -1592,7 +1595,10 @@ switch ($Command) {
   'funnel-status' { Get-FunnelInfo | Select-Object -Property * -ExcludeProperty exe | ConvertTo-Json -Compress } # JSON only (parsed by the settings app)
   'env-check'     { Test-CleanEnv } # names only: what the bot and the settings app would receive; exit 1 = a name outside the allowlist (audit R-2, OPS-1)
   'auth-status'   { Get-AuthStatus } # JSON only: the overview's check of the Claude account, no e-mail; allowed in safe mode
-  'dm-clean'      { Invoke-AppCli 'dm-clean.ts' $(if ($Apply) { @('--apply') } else { @() }) }
+  'dm-clean'      {
+    if ($Removed -and $Removed -notmatch '^\d{17,20}\z') { throw '-Removed takes a Discord user ID (17 to 20 digits)' }
+    Invoke-AppCli 'dm-clean.ts' @(@($(if ($Apply) { '--apply' }), $(if ($Removed) { "--removed=$Removed" })) | Where-Object { $_ })
+  }
   'slash-remove'  {
     if (-not $Safe -and (Test-SettingsApp)) { throw 'Stop the settings app first (settings-stop): it would register the commands again at its next start.' }
     Invoke-AppCli 'slash-remove.ts'

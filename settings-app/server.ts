@@ -37,7 +37,7 @@ import { runScript } from './lib/script'
 import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
 import { adminLog, pruneAuditPerSettings, readAdminLog, readAuditLog } from './lib/logs'
 import { loginFrom, loginLinkText, noticeAllowed, noticeCard, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
-import { startDmSweep } from './lib/system-dm'
+import { clearRemovedDm, startDmSweep } from './lib/system-dm'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { routePath } from 'hono/route'
 import {
@@ -961,6 +961,7 @@ api('PUT', 'users/:id', ({ id, body, log }) => {
 })
 api('DELETE', 'users/:id', ({ id, actor, log }) => {
   const closed = deleteUser(id)
+  void clearRemovedDm(id)
   log('ลบผู้ใช้', id + (closed.length ? ` · ปิดห้องที่ไม่เหลือใคร: ${closed.join(', ')}` : ''))
   return json({ ok: true, closedChannels: closed, signedOut: id === actor })
 })

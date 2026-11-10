@@ -93,6 +93,15 @@ describe('what may go now', () => {
     expect(r.byKind).toEqual({ online: 2, offline: 2, url: 1, login: 0, pairing: 0 })
   })
 
+  test('for a person who was removed every notice goes: the newest of a kind, a live login link, a fresh pairing message', () => {
+    const notices = [say(ONLINE), say(OFFLINE), say(URL_DM), say(LOGIN), say('Pairing required — run in Claude Code:\n\n/discord:access pair a1b2c3', { flags: 0 })]
+    const kept = [say('คำตอบของ AI'), say(OFFLINE, { components: [{}] }), say(OFFLINE, { pinned: true }), say(OFFLINE, { author: USER })]
+    expect(ids([...notices, ...kept])).toEqual([])
+    const r = pickDeletions([...notices, ...kept], BOT, NOW, true)
+    expect(r.ids.sort()).toEqual(notices.map(m => m.id).sort())
+    expect(r.byKind).toEqual({ online: 1, offline: 1, url: 1, login: 1, pairing: 1 })
+  })
+
   test('one of a kind stays, however old', () => {
     expect(ids([say(ONLINE, { ago: 900 * HOUR })])).toEqual([])
   })
@@ -316,6 +325,14 @@ describe('dm-clean', () => {
     const r = await cleanDm('100000000000000106', BOT, f.rest, { apply: true, now: NOW, pauseMs: 0 })
     expect(r).toMatchObject({ found: 1, deleted: 1, failed: 0 })
     expect(f.deleted()).toEqual([old.id])
+  })
+
+  test('for a removed person it deletes every notice and nothing else', async () => {
+    const notices = [say(ONLINE), say(OFFLINE), say(LOGIN)]
+    const f = fakeDiscord([[...notices, say('คำตอบของ AI'), say('สวัสดี', { author: USER })]])
+    const r = await cleanDm('100000000000000108', BOT, f.rest, { apply: true, everything: true, now: NOW, pauseMs: 0 })
+    expect(r).toMatchObject({ read: 5, found: 3, deleted: 3, failed: 0 })
+    expect(f.deleted().sort()).toEqual(notices.map(m => m.id).sort())
   })
 
   test('reads back through the whole DM, a page at a time, and keeps the newest of a kind across pages', async () => {

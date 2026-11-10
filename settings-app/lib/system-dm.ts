@@ -89,7 +89,8 @@ function judgeMessage(m: any): Judged | null {
 
 // What may go now, of these messages of one DM. Pure. Online, offline and address notices keep the
 // newest of each kind; a login link goes when it has expired; pairing messages after an hour.
-export function pickDeletions(msgs: any[], botId: string, now: number): { ids: string[]; byKind: Record<DmKind, number> } {
+// `everything`: the person was removed from the app, so no notice in their DM is theirs to keep.
+export function pickDeletions(msgs: any[], botId: string, now: number, everything = false): { ids: string[]; byKind: Record<DmKind, number> } {
   const byKind: Record<DmKind, number> = { online: 0, offline: 0, url: 0, login: 0, pairing: 0 }
   const ids: string[] = []
   const newest = new Map<DmKind, string>()
@@ -106,7 +107,7 @@ export function pickDeletions(msgs: any[], botId: string, now: number): { ids: s
   }
   for (const { id, j } of judged) {
     let due = false
-    if (j.old) due = true
+    if (everything || j.old) due = true
     else if (j.kind === 'login') due = timeOf(id) + j.minutes! * 60_000 <= now
     else if (j.kind === 'pairing') due = timeOf(id) + PAIRING_MS <= now
     else due = newest.get(j.kind) !== id
@@ -175,7 +176,7 @@ export function startDmSweep(): void {
 // page at a time, up to a limit. Only counts unless `apply`.
 export const CLEAN_PAGE = 100
 const CLEAN_MAX_PAGES = 50
-export async function cleanDm(user: string, botId: string, rest: Rest, o: { apply: boolean; now?: number; pauseMs?: number }): Promise<{ read: number; found: number; byKind: Record<DmKind, number>; deleted: number; failed: number }> {
+export async function cleanDm(user: string, botId: string, rest: Rest, o: { apply: boolean; everything?: boolean; now?: number; pauseMs?: number }): Promise<{ read: number; found: number; byKind: Record<DmKind, number>; deleted: number; failed: number }> {
   const channel = await dmChannelOf(user, rest)
   const all: any[] = []
   let before = ''
@@ -185,7 +186,20 @@ export async function cleanDm(user: string, botId: string, rest: Rest, o: { appl
     if (msgs.length < CLEAN_PAGE) break
     before = msgs.reduce((low, m) => (!low || BigInt(m.id) < BigInt(low) ? m.id : low), '')
   }
-  const { ids, byKind } = pickDeletions(all, botId, o.now ?? Date.now())
+  const { ids, byKind } = pickDeletions(all, botId, o.now ?? Date.now(), o.everything)
   const done = o.apply ? await deleteAll(channel, ids, rest, o.pauseMs ?? 1200) : { deleted: 0, failed: 0 }
   return { read: all.length, found: ids.length, byKind, ...done }
+}
+
+// A person removed from the app drops out of dmPeople, so no sweep reads their DM again and its notices
+// would stay for good, with addresses and login links that stopped working long ago. Removing them is
+// the one moment to clear those: every system notice goes, what a person or an AI wrote stays.
+export async function clearRemovedDm(user: string): Promise<void> {
+  if (SAFE || !botToken()) return
+  try {
+    const botId = (await botUser())?.id
+    if (!botId) return
+    const r = await cleanDm(user, botId, discord, { apply: true, everything: true })
+    if (r.deleted || r.failed) devlog.info('dm.sweep', { result: r.failed ? 'partly' : 'ok', why: 'removed', target: user, deleted: r.deleted, failed: r.failed })
+  } catch (e) { devlog.warn('dm.sweep', { result: 'failed', why: 'removed', target: user, error: (e as Error).message }) }
 }
