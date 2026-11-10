@@ -121,7 +121,8 @@ async function runImport(source: string): Promise<void> {
   }
   say(`วางค่าตั้งแล้ว ${names.length} ไฟล์ (จากเครื่องเดิมเมื่อ ${m.made.slice(0, 10)})`)
   // What the owner should recognise: a file that was changed on the way shows here.
-  say(`  owner ${fitted.config.owners.length} คน: ${fitted.config.owners.join(', ')}`)
+  const owners = Array.isArray(fitted.config.owners) ? fitted.config.owners.map(String) : []
+  say(`  owner ${owners.length} คน: ${owners.join(', ')}`)
   if (kept) say(`ของเดิมบนเครื่องนี้ ${kept} ไฟล์ เก็บไว้ที่ ${backup}`)
   for (const note of fitted.notes) say(`  ปรับให้เข้าเครื่องนี้: ${NOTE_TEXT[note.code](note)}`)
   const left = m.files.length - names.length

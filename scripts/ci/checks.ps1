@@ -58,6 +58,11 @@ Step 'settings unit tests' { bun test ./tests/settings/ }
 
 Step 'Claude Code project hook tests' { bun test ./tests/tools/ }
 
+# A settings zip made to do harm, handed to the real import on a made-up PC in the temp folder.
+Step 'settings zip attack' {
+  & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File tests\bundle-attack-test.ps1
+}
+
 # Every entry point the app or the bot runs, so a syntax or import error fails here and not at
 # the next restart. Found by pattern, not listed by hand.
 Step 'build every entry point' {

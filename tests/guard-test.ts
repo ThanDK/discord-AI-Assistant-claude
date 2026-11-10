@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { attackVectors } from './guard-attack-vectors'
 
 const ROOT = resolve(import.meta.dir, '..')
 const GUARD = join(ROOT, 'settings-app', 'hooks', 'guard.ts')
@@ -468,6 +469,8 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['project: gh flag first', 'Bash', sh('gh --version'), 'block', PROJ, P_MEM],
   ['policy memory not a hash', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmem', policy({ memory: { config: 'x' } }))],
   ['policy memory extra key', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmem2', policy({ memory: { config: MEMHASH, dir: 'C:/x' } }))],
+  // The attack run of 2026-11-10: other spellings of a path, an address or a command.
+  ...attackVectors({ root: ROOT, bot: BOT, home: HOME, inbox: INBOX, policy: P }),
 ]
 
 let pass = 0

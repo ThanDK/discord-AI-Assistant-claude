@@ -101,7 +101,8 @@ Report honestly. Give test numbers exactly as measured, say what wasn't verified
    tests\staging-test.ps1
    tests\local-api-test.ps1                 # staging by default
    tests\oauth-test.ps1; tests\funnel-test.ps1; tests\http-test.ps1
-   tests\shutdown-test.ps1                  # last on staging
+   tests\shutdown-test.ps1                  # after the suites above (it stops and starts staging itself)
+   tests\attack-test.ps1                    # the very last on staging: its key guessing locks sign-in by key there for 10 minutes
    tests\staging.ps1 stop                   # before the deploy
    tests\restart-check.ps1                  # the deploy itself: must show no new DM
    tests\public-test.ps1 -Base <url>        # no DM (asks for a name that is no owner); written for the tunnel URL, adapt it for Funnel
