@@ -119,8 +119,8 @@
                   <h3>{{ t.rules }}</h3>
                   @for (group of view.groups; track group.id) {
                     @for (rule of group.rules; track rule) {
-                      <mat-checkbox class="choice" [checked]="hasRule(rule) || draft.def.groups.includes(group.id)" [disabled]="draft.def.groups.includes(group.id)" (change)="toggleRule(rule, $event.checked)">
-                        <code>{{ rule }}</code>
+                      <mat-checkbox class="rule-line" [checked]="hasRule(rule) || draft.def.groups.includes(group.id)" [disabled]="draft.def.groups.includes(group.id)" (change)="toggleRule(rule, $event.checked)">
+                        {{ ruleLabel(rule) }} <code class="rule-id">{{ rule }}</code>
                       </mat-checkbox>
                     }
                   }
@@ -143,6 +143,9 @@
             <span class="note">{{ t.unsaved }}</span>
           }
           <span class="grow"></span>
+          @if (!draft.isNew && !isOwner() && !store.dirty()) {
+            <button matButton (click)="store.copy(t.copyLabel(draft.def.label))">{{ t.copy }}</button>
+          }
           @if (!draft.isNew && !isBuiltin()) {
             <button matButton (click)="remove()">{{ t.remove }}</button>
           }
@@ -167,6 +170,7 @@
               <span class="badge owner">{{ t.owner }}</span>
             }
             <div class="hint mono">{{ row.id }}</div>
+            @if (row.opens) { <div class="hint">{{ row.opens }}</div> }
           </div>
           <mat-select class="plain-select pick" hideSingleSelectionIndicator [value]="row.role" [placeholder]="t.noRole" [aria-label]="t.role" [disabled]="store.busy()" (selectionChange)="store.assign(row.id, $event.value)">
             @for (id of row.options; track id) {
@@ -174,6 +178,43 @@
             }
           </mat-select>
         </div>
+      }
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card appearance="outlined" class="people">
+    <mat-card-header><mat-card-title><span class="field-head">{{ t.tryTitle }}<app-help #th /></span></mat-card-title></mat-card-header>
+    <mat-card-content>
+      @if (th.open()) { <p class="help-text">{{ t.tryHelp }}</p> }
+      <div class="try-row">
+        <select class="plain-input try-who" [attr.aria-label]="t.tryWho" (change)="setTry('who', $event)">
+          <option value="" [selected]="!tryWho()">{{ t.tryWho }}</option>
+          @for (row of rows(); track row.id) {
+            <option [value]="row.id" [selected]="tryWho() === row.id">{{ row.name ?? row.id }} · {{ row.role ? labelOf(row.role) : t.noRole }}</option>
+          }
+        </select>
+        <select class="plain-input try-what" [attr.aria-label]="t.tryWhat" (change)="setTry('action', $event)">
+          @for (a of actions; track a) {
+            <option [value]="a" [selected]="tryAction() === a">{{ t.tryActions[a] }}</option>
+          }
+        </select>
+        <input class="plain-input mono" type="text" spellcheck="false" [value]="tryTarget()" [placeholder]="t.tryHints[tryAction()]" [attr.aria-label]="t.tryHints[tryAction()]" (input)="setTry('target', $event)" (keydown.enter)="runTry()" />
+        <button matButton="filled" type="button" [disabled]="!canTry()" (click)="runTry()">{{ t.tryRun }}</button>
+      </div>
+      @if (store.checked(); as answer) {
+        <p class="try-answer" role="status" [class.ok]="answer.allowed" [class.no]="!answer.allowed">
+          @if (answer.allowed) {
+            <b>{{ t.tryPass }}</b> <span class="hint">{{ t.tryPassNote }}</span>
+          } @else {
+            <b>{{ t.tryBlocked }}</b>
+            @if (answer.rule) {
+              <span>{{ ruleLabel(answer.rule) }} <code class="rule-id">{{ answer.rule }}</code></span>
+              @if (answer.group) { <span class="hint">{{ t.tryUnlock(groupLabel(answer.group)) }}@if (answer.group === 'files.read' || answer.group === 'files.write') { · {{ t.tryFolderHint }} }</span> }
+            } @else {
+              <span class="hint">{{ t.tryNever }}</span>
+            }
+          }
+        </p>
       }
     </mat-card-content>
   </mat-card>

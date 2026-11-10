@@ -1,6 +1,6 @@
 // The Thai words of the role page. Typed by the guard's own catalog: a new group with no text here does not
 // compile. Apart from th.ts, which every page loads, so these load only with the role page (docs/ADR-006).
-import type { GroupId } from '../../../../../hooks/guard-rules';
+import type { GroupId, RuleId } from '../../../../../hooks/guard-rules';
 
 type Risk = 'low' | 'medium' | 'high' | 'critical';
 
@@ -15,6 +15,26 @@ export const GROUP_TEXT: Record<GroupId, { label: string; help: string }> = {
   'git.projects': { label: 'git ใน repo โปรเจกต์', help: 'รวม commit และ push เฉพาะใน repos/ ที่มี .git จริง ห้าม force push และห้าม push เข้า main' },
   'gh.projects': { label: 'GitHub CLI ใน repo โปรเจกต์', help: 'เปิด PR และ Issue ได้ แต่ merge ไม่ได้' },
   'shell.any': { label: 'รันคำสั่งอะไรก็ได้', help: 'การ์ดมองไม่เห็นข้างในคำสั่ง จึงแรงเท่า Admin' },
+};
+
+// One line per refusal a role can unlock, so the list under "ขั้นสูง" reads as what it lets through.
+export const RULE_TEXT: Record<RuleId, string> = {
+  'read.outside': 'อ่านไฟล์นอกโฟลเดอร์บอต',
+  'write.outside': 'เขียนไฟล์นอกโฟลเดอร์บอต',
+  'read.protected': 'อ่านไฟล์ระบบและไฟล์รหัส',
+  'read.climb': 'ค้นไฟล์ด้วย pattern ที่ปีนออกนอกโฟลเดอร์ (..)',
+  'write.protected': 'เขียนไฟล์ระบบ ไฟล์ตั้งค่า และไฟล์ที่เครื่องมือโหลดหรือรันเอง',
+  'attach.outside': 'แนบไฟล์จากนอกโฟลเดอร์บอตเข้า Discord',
+  'web.private': 'เปิดเว็บในเครื่องนี้และในวง LAN',
+  'agents.option': 'ตั้งค่าเพิ่มให้ subagent',
+  'agents.background': 'ให้ subagent ทำงานเบื้องหลัง',
+  'agents.type': 'ใช้ subagent ชนิดที่ไม่ได้มากับ Claude Code',
+  'agents.model': 'ให้ subagent ใช้โมเดลที่แพงกว่าบอต',
+  'tools.unknown': 'ใช้เครื่องมือที่การ์ดไม่รู้จัก',
+  'git.projects': 'git ใน repo โปรเจกต์',
+  'gh.projects': 'GitHub CLI ใน repo โปรเจกต์',
+  'shell.any': 'รันคำสั่ง shell อะไรก็ได้',
+  'agents.mode': 'ให้ subagent เปลี่ยนโหมดอนุมัติ',
 };
 
 export const RISK_TEXT: Record<Risk, string> = { low: '', medium: 'กินโควตา', high: 'เสี่ยงสูง', critical: 'แรงเท่า Admin' };
@@ -69,4 +89,24 @@ export const ROLES = {
   warnAuto: 'Role นี้ไม่ถามก่อนทำ ถ้า AI โดนหน้าเว็บหลอก จะไม่มีใครเห็นก่อนคำสั่งทำงาน',
   badId: 'ชื่อภายในใช้ได้เฉพาะ a-z, 0-9 และ - ขึ้นต้นด้วยตัวอักษร และต้องไม่ซ้ำ',
   badLabel: 'ใส่ชื่อที่แสดง',
+  copy: 'คัดลอกเป็น role ใหม่',
+  copyLabel: (name: string) => `${name} (สำเนา)`.slice(0, 40),
+  rightsNone: 'ไม่ปลดการ์ด',
+  rightsAll: 'ปลดทุกหมวด',
+  rightsFolders: (n: number) => `โฟลเดอร์ ${n}`,
+  rightsTools: (n: number) => `เครื่องมือ ${n}`,
+  rightsAuto: 'ไม่ถามก่อนทำ',
+  tryTitle: 'ลองสิทธิ์',
+  tryHelp: 'ถามการ์ดตัวจริงว่าถ้าคนนี้สั่งแบบนี้จะผ่านไหม ใช้ค่าที่บันทึกแล้ว · ไม่มีอะไรถูกรัน และไม่มีอะไรส่งเข้า Discord',
+  tryWho: 'ใคร',
+  tryWhat: 'ทำอะไร',
+  tryRun: 'ลอง',
+  tryActions: { read: 'อ่านไฟล์', write: 'เขียนไฟล์', attach: 'แนบไฟล์เข้า Discord', web: 'เปิดเว็บ', shell: 'รันคำสั่ง', tool: 'ใช้เครื่องมือ' },
+  tryHints: { read: 'path เต็มของไฟล์', write: 'path เต็มของไฟล์', attach: 'path เต็มของไฟล์', web: 'ที่อยู่เว็บ', shell: 'คำสั่ง', tool: 'ชื่อเครื่องมือ' },
+  tryPass: 'ผ่านการ์ด',
+  tryPassNote: 'ถ้าคำสั่งไม่อยู่ในรายการอนุญาต บอตยังถามปุ่ม Allow ก่อนทำ',
+  tryBlocked: 'ถูกปฏิเสธ',
+  tryUnlock: (group: string) => `ปลดได้ด้วยหมวด "${group}"`,
+  tryFolderHint: 'หรือเพิ่มโฟลเดอร์นั้นใน role ของคนนี้',
+  tryNever: 'ข้อนี้ไม่มี role ไหนปลดได้ หรือการ์ดอ่าน policy ไม่ได้',
 } as const;

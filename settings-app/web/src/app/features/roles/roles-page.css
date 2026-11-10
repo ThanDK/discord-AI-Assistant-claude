@@ -39,3 +39,12 @@ mat-card-title { font-size: 15px; font-weight: 600; }
   .folder-row { flex-wrap: wrap; }
   .folder-row .plain-input:not(.folder-mode) { flex-basis: calc(100% - 32px); }
 }
+
+.rule-id { font-size: 11px; color: var(--app-muted); }
+.rule-line { display: block; }
+.try-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.try-row .try-who { flex: 0 1 240px; }
+.try-row .try-what { flex: 0 1 190px; }
+.try-answer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: var(--app-gap) 0 0; padding: 8px 12px; border-radius: var(--app-radius-small); background: var(--mat-sys-surface-container-high); }
+.try-answer.ok b { color: var(--app-ok); }
+.try-answer.no b { color: var(--app-warn); }

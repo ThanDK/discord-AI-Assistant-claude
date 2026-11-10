@@ -9,10 +9,11 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import type { GroupId } from '../../../../../hooks/guard-rules';
 import type { RoleDef } from '../../../../../lib/settings/schema/roles';
-import { GROUP_TEXT, RISK_TEXT, ROLES } from '../../core/i18n/roles';
+import { CHECK_ACTIONS } from '../../../../../lib/contract/roles';
+import { GROUP_TEXT, RISK_TEXT, ROLES, RULE_TEXT } from '../../core/i18n/roles';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Help, Icon } from '../../core/ui/pieces';
-import { folderKey, folderRows, foldersFrom, holdersOf, linesOf, rolesFor, toggled, type FolderMode, type FolderRow } from './role-draft';
+import { folderKey, folderRows, foldersFrom, holdersOf, linesOf, rightsOf, rolesFor, toggled, type FolderMode, type FolderRow } from './role-draft';
 import { RolesStore } from './roles.store';
 
 type Command = RoleDef['commands'][number];
@@ -46,8 +47,15 @@ export class RolesPage implements OnInit {
     if (!v || !p) return [];
     // A new key redraws the row, so its dropdown shows what is true after a save, a refusal or a cancel.
     const drawn = this.store.peopleDrawn();
-    return p.users.map(u => ({ ...u, key: `${u.id}/${drawn}`, role: v.people[u.id] ?? '', options: rolesFor(Object.keys(v.roles), u.owner, v.ownerRoles) }));
+    return p.users.map(u => ({ ...u, key: `${u.id}/${drawn}`, role: v.people[u.id] ?? '', opens: this.opens(v.people[u.id]), options: rolesFor(Object.keys(v.roles), u.owner, v.ownerRoles) }));
   });
+
+  // The box that asks the guard: who, what, and with what.
+  protected readonly actions = CHECK_ACTIONS;
+  protected readonly tryWho = signal('');
+  protected readonly tryAction = signal<(typeof CHECK_ACTIONS)[number]>('read');
+  protected readonly tryTarget = signal('');
+  protected readonly canTry = computed(() => !!this.tryWho() && !!this.tryTarget().trim() && !this.store.busy());
 
   // Rows the owner added and has not typed a path in yet, for the role being edited.
   private readonly blank = signal<{ id: string; n: number }>({ id: '', n: 0 });
@@ -64,6 +72,37 @@ export class RolesPage implements OnInit {
 
   ngOnInit(): void {
     void this.store.load();
+  }
+
+  // What a person's role opens, in a few words.
+  private opens(roleId: string | undefined): string {
+    const v = this.store.view();
+    const def = roleId ? v?.roles[roleId] : undefined;
+    if (!v || !def) return '';
+    const r = rightsOf(def, v.groups);
+    if (r.all) return this.t.rightsAll;
+    const parts = [...r.groups.map(g => GROUP_TEXT[g].label), ...(r.folders ? [this.t.rightsFolders(r.folders)] : []), ...(r.tools ? [this.t.rightsTools(r.tools)] : []), ...(r.auto ? [this.t.rightsAuto] : [])];
+    return parts.length ? parts.join(' · ') : this.t.rightsNone;
+  }
+
+  protected ruleLabel(rule: string): string {
+    return (RULE_TEXT as Record<string, string>)[rule] ?? rule;
+  }
+
+  protected groupLabel(id: string | null): string {
+    return id ? ((GROUP_TEXT as Record<string, { label: string }>)[id]?.label ?? id) : '';
+  }
+
+  protected setTry(field: 'who' | 'action' | 'target', e: Event): void {
+    const value = this.valueOf(e);
+    this.store.checked.set(null);
+    if (field === 'who') this.tryWho.set(value);
+    else if (field === 'action') this.tryAction.set(value as (typeof CHECK_ACTIONS)[number]);
+    else this.tryTarget.set(value);
+  }
+
+  protected async runTry(): Promise<void> {
+    if (this.canTry()) await this.store.check(this.tryWho(), this.tryAction(), this.tryTarget().trim());
   }
 
   protected holders(id: string): string {

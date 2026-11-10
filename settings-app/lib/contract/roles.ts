@@ -8,6 +8,7 @@ import { Role } from '../settings/schema/roles'
 export const API_PATHS = {
   state: '/api/state',
   roles: '/api/roles',
+  rolesCheck: '/api/roles/check',
   role: (id: string) => `/api/roles/${encodeURIComponent(id)}`,
   personRole: (userId: string) => `/api/roles/people/${encodeURIComponent(userId)}`,
 } as const
@@ -23,6 +24,12 @@ export const RolesView = z.object({
   folders: z.object({ inbox: z.string(), missing: z.array(z.string()) }),
 })
 export type RolesView = z.output<typeof RolesView>
+
+// What the guard says to a made-up call from one person (lib/roles/check.ts). rule: the refusal's name
+// when a role could unlock it; group: the group that holds that rule.
+export const CHECK_ACTIONS = ['read', 'write', 'attach', 'web', 'shell', 'tool'] as const
+export const RightsCheck = z.object({ allowed: z.boolean(), rule: z.string().nullable(), group: z.enum(GROUP_IDS).nullable() })
+export type RightsCheck = z.output<typeof RightsCheck>
 
 // The part of GET /api/state the role page uses.
 export const PeopleState = z.object({

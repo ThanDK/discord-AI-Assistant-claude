@@ -57,6 +57,13 @@ export function strongGroups(def: RoleDef, groups: readonly GroupInfo[]): GroupI
     .map(g => g.id);
 }
 
+// What a role opens, for one line beside a person: the groups it holds whole, and how many folders
+// and named tools it lists.
+export function rightsOf(def: RoleDef, groups: readonly GroupInfo[]): { all: boolean; groups: GroupInfo['id'][]; folders: number; tools: number; auto: boolean } {
+  const held = groups.filter(g => def.groups.includes(g.id) || g.rules.every(r => (def.rules as string[]).includes(r))).map(g => g.id);
+  return { all: groups.length > 0 && held.length === groups.length, groups: held, folders: folderRows(def).length, tools: def.tools.length, auto: def.approval === 'auto' };
+}
+
 export const holdersOf = (people: Record<string, string>, roleId: string) => Object.values(people).filter(r => r === roleId).length;
 
 // An owner may only hold these roles; everyone else may hold any role but Owner, which the people page

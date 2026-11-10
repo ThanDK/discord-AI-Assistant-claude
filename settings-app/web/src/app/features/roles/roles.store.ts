@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { API_PATHS, PeopleState, RolesView } from '../../../../../lib/contract/roles';
+import { API_PATHS, PeopleState, RightsCheck, RolesView } from '../../../../../lib/contract/roles';
 import type { RoleDef } from '../../../../../lib/settings/schema/roles';
 import { ApiClient, ApiError } from '../../core/api/api-client';
 import { AppStore } from '../../core/state/app.store';
@@ -24,6 +24,7 @@ export class RolesStore {
   readonly conflict = signal(false);
   readonly savedAt = signal(0);
   readonly peopleDrawn = signal(0);
+  readonly checked = signal<RightsCheck | null>(null);
 
   private readonly original = computed<RoleDef | null>(() => {
     const d = this.draft();
@@ -64,6 +65,23 @@ export class RolesStore {
     this.error.set(null);
     this.conflict.set(false);
     this.draft.set({ id, isNew: false, def: copyOf(v.roles[id]) });
+  }
+
+  // A new role that starts as this one.
+  copy(label: string): void {
+    const d = this.draft();
+    if (!d) return;
+    this.error.set(null);
+    this.conflict.set(false);
+    this.draft.set({ id: '', isNew: true, def: { ...copyOf(d.def), label } });
+  }
+
+  // Asks the guard what it would say to this person. The answer is for the saved roles, not the draft.
+  async check(userId: string, action: string, target: string): Promise<void> {
+    this.checked.set(null);
+    await this.run(async () => {
+      this.checked.set(await this.api.send('POST', API_PATHS.rolesCheck, RightsCheck, { userId, action, target }));
+    });
   }
 
   startNew(): void {

@@ -1,9 +1,10 @@
 // The HTTP face of the role service: read the request, call lib/roles/service.ts, log what changed.
 // No rule lives here.
+import { checkRights } from './check'
 import { assignRole, deleteRole, rolesView, saveRole, type RoleOptions } from './service'
 
 type Req = { ctx: { local: boolean }; body: any; id: string; actor: string; log: (action: string, detail?: string) => void }
-type Register = (method: 'GET' | 'PUT' | 'DELETE', path: string, fn: (r: Req) => Response) => void
+type Register = (method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, fn: (r: Req) => Response) => void
 type Json = (data: unknown, status?: number) => Response
 
 const optionsOf = ({ ctx, body, actor }: Req): RoleOptions => ({
@@ -13,6 +14,8 @@ const optionsOf = ({ ctx, body, actor }: Req): RoleOptions => ({
 
 export function registerRoleRoutes(api: Register, json: Json): void {
   api('GET', 'roles', () => json(rolesView()))
+  // Read only: asks the guard, changes nothing, so it is not in the admin log.
+  api('POST', 'roles/check', req => json(checkRights(req.body?.userId, req.body?.action, req.body?.target)))
   api('PUT', 'roles/:id', req => {
     const view = saveRole(req.id, req.body?.role, req.body?.from, optionsOf(req))
     req.log('แก้ role', `${req.id}: ${JSON.stringify(req.body?.role)}`)
