@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { BUILTIN_ROLES } from '../../settings-app/lib/settings/schema/roles'
 import { GROUP_IDS, GUARD_GROUPS } from '../../settings-app/hooks/guard-rules'
-import { blankRole, holdersOf, linesOf, problemsOf, rolesFor, sameRole, strongGroups, toggled } from '../../settings-app/web/src/app/features/roles/role-draft'
+import { blankRole, folderKey, folderRows, foldersFrom, holdersOf, linesOf, problemsOf, rolesFor, sameRole, strongGroups, toggled } from '../../settings-app/web/src/app/features/roles/role-draft'
 
 const groups = GROUP_IDS.map(id => ({ id, risk: GUARD_GROUPS[id].risk, rules: [...GUARD_GROUPS[id].rules] as string[] }))
 
@@ -52,4 +52,19 @@ describe('who may hold what', () => {
     expect(holdersOf({ a: 'dev', b: 'dev', c: 'viewer' }, 'dev')).toBe(2)
     expect(holdersOf({}, 'dev')).toBe(0)
   })
+})
+
+describe('folders as rows', () => {
+  test('one row per folder, with what the role may do there', () => {
+    expect(folderRows({ read: ['C:/a', 'C:/b'], write: ['C:\\B\\', 'C:/c'] })).toEqual([{ path: 'C:/a', mode: 'read' }, { path: 'C:/b', mode: 'both' }, { path: 'C:/c', mode: 'write' }])
+  })
+  test('and back to the two lists: a row with no path is no folder, and each folder is there once', () => {
+    const rows = [{ path: ' C:/a ', mode: 'read' }, { path: 'C:/b', mode: 'both' }, { path: '  ', mode: 'read' }, { path: 'C:/c', mode: 'write' }, { path: 'C:/a', mode: 'read' }] as const
+    expect(foldersFrom(rows)).toEqual({ read: ['C:/a', 'C:/b'], write: ['C:/b', 'C:/c'] })
+  })
+  test('a round trip keeps what a role may do', () => {
+    const def = { read: ['C:/Games/Project', 'C:/Docs'], write: ['C:/Games/Project', 'C:/Out'] }
+    expect(foldersFrom(folderRows(def))).toEqual({ read: ['C:/Games/Project', 'C:/Docs'], write: ['C:/Games/Project', 'C:/Out'] })
+  })
+  test('the same folder spelled two ways is one folder', () => expect(folderKey('C:\\Games\\Project\\')).toBe(folderKey('c:/games/project')))
 })

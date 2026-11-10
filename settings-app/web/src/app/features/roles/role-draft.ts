@@ -19,6 +19,28 @@ export function toggled<T>(list: readonly T[], item: T, on: boolean): T[] {
 // One entry per line, blank lines dropped, each once.
 export const linesOf = (text: string): string[] => [...new Set(text.split(/\r?\n/).map(l => l.trim()).filter(Boolean))];
 
+// A role keeps two lists, folders it may read and folders it may write. The page shows one row per
+// folder with what the role may do there, which is how an owner thinks of it.
+export type FolderMode = 'read' | 'write' | 'both';
+export type FolderRow = { path: string; mode: FolderMode };
+export const folderKey = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+
+export function folderRows(def: Pick<RoleDef, 'read' | 'write'>): FolderRow[] {
+  const reads = new Set(def.read.map(folderKey));
+  const writes = new Set(def.write.map(folderKey));
+  return [
+    ...def.read.map((path): FolderRow => ({ path, mode: writes.has(folderKey(path)) ? 'both' : 'read' })),
+    ...def.write.filter(path => !reads.has(folderKey(path))).map((path): FolderRow => ({ path, mode: 'write' })),
+  ];
+}
+
+// Back to the two lists. A row with no path yet is not a folder.
+export function foldersFrom(rows: readonly FolderRow[]): Pick<RoleDef, 'read' | 'write'> {
+  const filled = rows.map(r => ({ path: r.path.trim(), mode: r.mode })).filter(r => r.path);
+  const once = (list: string[]) => [...new Set(list)];
+  return { read: once(filled.filter(r => r.mode !== 'write').map(r => r.path)), write: once(filled.filter(r => r.mode !== 'read').map(r => r.path)) };
+}
+
 // What to say before saving. The words live in core/i18n: this only says which.
 export type DraftProblem = 'badId' | 'badLabel';
 export function problemsOf(draft: Draft, taken: readonly string[]): DraftProblem[] {

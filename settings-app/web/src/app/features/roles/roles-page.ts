@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -11,8 +11,8 @@ import type { GroupId } from '../../../../../hooks/guard-rules';
 import type { RoleDef } from '../../../../../lib/settings/schema/roles';
 import { GROUP_TEXT, RISK_TEXT, ROLES } from '../../core/i18n/roles';
 import { Dialogs } from '../../core/ui/dialogs';
-import { Help } from '../../core/ui/pieces';
-import { holdersOf, linesOf, rolesFor, toggled } from './role-draft';
+import { Help, Icon } from '../../core/ui/pieces';
+import { folderKey, folderRows, foldersFrom, holdersOf, linesOf, rolesFor, toggled, type FolderMode, type FolderRow } from './role-draft';
 import { RolesStore } from './roles.store';
 
 type Command = RoleDef['commands'][number];
@@ -20,7 +20,7 @@ type Rule = RoleDef['rules'][number];
 
 @Component({
   selector: 'app-roles-page',
-  imports: [Help, MatButtonModule, MatCardModule, MatCheckboxModule, MatExpansionModule, MatListModule, MatProgressBarModule, MatSelectModule, MatSlideToggleModule],
+  imports: [Help, Icon, MatButtonModule, MatCardModule, MatCheckboxModule, MatExpansionModule, MatListModule, MatProgressBarModule, MatSelectModule, MatSlideToggleModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './roles-page.html',
   styleUrl: './roles-page.css',
@@ -49,6 +49,19 @@ export class RolesPage implements OnInit {
     return p.users.map(u => ({ ...u, key: `${u.id}/${drawn}`, role: v.people[u.id] ?? '', options: rolesFor(Object.keys(v.roles), u.owner, v.ownerRoles) }));
   });
 
+  // Rows the owner added and has not typed a path in yet, for the role being edited.
+  private readonly blank = signal<{ id: string; n: number }>({ id: '', n: 0 });
+  protected readonly folders = computed(() => {
+    const d = this.store.draft();
+    if (!d) return [];
+    const missing = new Set((this.store.view()?.folders.missing ?? []).map(folderKey));
+    const b = this.blank();
+    return [
+      ...folderRows(d.def).map(r => ({ ...r, missing: missing.has(folderKey(r.path)) })),
+      ...Array.from({ length: b.id === d.id ? b.n : 0 }, () => ({ path: '', mode: 'read' as FolderMode, missing: false })),
+    ];
+  });
+
   ngOnInit(): void {
     void this.store.load();
   }
@@ -62,7 +75,7 @@ export class RolesPage implements OnInit {
   }
 
   protected valueOf(e: Event): string {
-    return (e.target as HTMLInputElement | HTMLTextAreaElement).value;
+    return (e.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
   }
 
   protected toggleGroup(id: GroupId, on: boolean): void {
@@ -80,7 +93,32 @@ export class RolesPage implements OnInit {
     if (d) this.store.change({ commands: toggled(d.def.commands, id as Command, on) });
   }
 
-  protected setLines(field: 'read' | 'write' | 'tools', e: Event): void {
+  private setFolders(change: (rows: FolderRow[]) => void): void {
+    const d = this.store.draft();
+    if (!d) return;
+    const rows: FolderRow[] = this.folders().map(r => ({ path: r.path, mode: r.mode }));
+    change(rows);
+    this.store.change(foldersFrom(rows));
+    this.blank.set({ id: d.id, n: rows.filter(r => !r.path.trim()).length });
+  }
+
+  protected setFolderPath(i: number, e: Event): void {
+    this.setFolders(rows => { rows[i].path = this.valueOf(e).trim(); });
+  }
+
+  protected setFolderMode(i: number, e: Event): void {
+    this.setFolders(rows => { rows[i].mode = this.valueOf(e) as FolderMode; });
+  }
+
+  protected removeFolder(i: number): void {
+    this.setFolders(rows => { rows.splice(i, 1); });
+  }
+
+  protected addFolder(): void {
+    this.setFolders(rows => { rows.push({ path: '', mode: 'read' }); });
+  }
+
+  protected setLines(field: 'tools', e: Event): void {
     this.store.change({ [field]: linesOf(this.valueOf(e)) });
   }
 

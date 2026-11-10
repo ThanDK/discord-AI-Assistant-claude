@@ -7,7 +7,7 @@ import { applyChanges } from '../settings/service'
 import { BUILTIN_ROLES, OWNER_ROLES, ROLE_COMMANDS, ROLE_ID, Role, type RoleDef } from '../settings/schema/roles'
 import { HttpError, readBotSettings, readConfig, readRoles, refreshGuardPolicies, roleDefs, snowflake, writeBotSettings, writeRoles } from '../store'
 import { addedRisk } from './compile'
-import { foldersRoleMayNotList } from './folders'
+import { foldersRoleMayNotList, foldersView } from './folders'
 import type { Risk } from '../settings/meta'
 
 // local: the request came from this PC. confirm: what the owner has already confirmed (428).
@@ -22,6 +22,7 @@ export function rolesView(): RolesView {
     ownerRoles: [...OWNER_ROLES],
     groups: GROUP_IDS.map(id => ({ id, risk: GUARD_GROUPS[id].risk, rules: [...GUARD_GROUPS[id].rules] })),
     commands: [...ROLE_COMMANDS],
+    folders: foldersView(),
   }
 }
 
@@ -34,7 +35,12 @@ function gate(risk: Risk, path: string, title: string, text: string, o: RoleOpti
   }
 }
 
-const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+// The order of the keys is no difference. The page sends a role back in the order the schema gives,
+// and the built-in roles are written in another, so every save of Admin, Owner, Dev or Viewer was
+// refused as changed by someone else (seen on screen, 2026-11-10).
+const canon = (v: unknown): unknown => Array.isArray(v) ? v.map(canon)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon((v as Record<string, unknown>)[k])])) : v
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(canon(a)) === JSON.stringify(canon(b))
 function checkFrom(current: unknown, from: unknown, what: string): void {
   if (from !== undefined && !sameJson(current ?? null, from ?? null)) throw new HttpError(409, `มีคนแก้${what}ไปก่อนแล้ว โหลดค่าล่าสุดแล้วลองใหม่`, { current: current ?? null })
 }

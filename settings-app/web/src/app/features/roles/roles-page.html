@@ -84,16 +84,34 @@
             @if (auto.open()) { <p class="help-text">{{ t.autoHelp }}</p> }
           }
 
+          @if (!isOwner()) {
+            <div class="field-head folders-head"><b>{{ t.folders }}</b><app-help #fh /></div>
+            @if (fh.open()) { <p class="help-text">{{ t.foldersHelp }}</p> }
+            <div class="folder-row">
+              <app-icon name="lock" />
+              <span class="folder-fixed"><span>{{ t.inbox }}</span><code>{{ view.folders.inbox }}</code></span>
+              <span class="badge">{{ t.inboxNote }}</span>
+            </div>
+            @for (row of folders(); track $index) {
+              <div class="folder-row">
+                <app-icon name="folder" />
+                <input class="plain-input mono" type="text" spellcheck="false" [value]="row.path" [placeholder]="t.folderPlaceholder" [attr.aria-label]="t.folderPath" (change)="setFolderPath($index, $event)" />
+                <select class="plain-input folder-mode" [attr.aria-label]="t.folderMode" [disabled]="!row.path" (change)="setFolderMode($index, $event)">
+                  <option value="read" [selected]="row.mode === 'read'">{{ t.modeRead }}</option>
+                  <option value="both" [selected]="row.mode === 'both'">{{ t.modeBoth }}</option>
+                  <option value="write" [selected]="row.mode === 'write'">{{ t.modeWrite }}</option>
+                </select>
+                <button type="button" class="icon-action danger" [title]="t.removeFolder" [attr.aria-label]="t.removeFolder + ' ' + row.path" (click)="removeFolder($index)"><app-icon name="trash" /></button>
+              </div>
+              @if (row.missing) { <p class="folder-note" role="status">{{ t.folderMissing }}</p> }
+            }
+            <button matButton type="button" class="folder-add" (click)="addFolder()"><span class="with-icon"><app-icon name="plus" />{{ t.addFolder }}</span></button>
+          }
+
           <mat-accordion>
             <mat-expansion-panel>
               <mat-expansion-panel-header><mat-panel-title>{{ t.advanced }}</mat-panel-title></mat-expansion-panel-header>
               @if (!isOwner()) {
-                <label class="stack-label">{{ t.readFolders }}
-                  <textarea class="plain-input mono" rows="2" spellcheck="false" [value]="draft.def.read.join('\n')" (change)="setLines('read', $event)"></textarea>
-                </label>
-                <label class="stack-label">{{ t.writeFolders }}
-                  <textarea class="plain-input mono" rows="2" spellcheck="false" [value]="draft.def.write.join('\n')" (change)="setLines('write', $event)"></textarea>
-                </label>
                 <label class="stack-label">{{ t.tools }}
                   <textarea class="plain-input mono" rows="2" spellcheck="false" [value]="draft.def.tools.join('\n')" (change)="setLines('tools', $event)"></textarea>
                 </label>

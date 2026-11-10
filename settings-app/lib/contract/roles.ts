@@ -20,6 +20,7 @@ export const RolesView = z.object({
   ownerRoles: z.array(z.string()),
   groups: z.array(z.object({ id: z.enum(GROUP_IDS), risk: z.enum(['low', 'medium', 'high', 'critical']), rules: z.array(z.string()) })),
   commands: z.array(z.string()),
+  folders: z.object({ inbox: z.string(), missing: z.array(z.string()) }),
 })
 export type RolesView = z.output<typeof RolesView>
 

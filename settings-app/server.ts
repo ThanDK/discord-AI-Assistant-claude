@@ -14,7 +14,7 @@ import {
   lockdownState, presetState, readAccess, readBotSettings, readConfig, readRoles,
   savePermissions, snowflake, snowflakes, syncOwners, validateRules, writeAccess, writeConfig, writeRoles,
   SAFE, APPROVED_DIR, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
-  readCache, syncHooks, writeJson, remoteEmails,
+  readCache, syncHooks, writeJson, remoteEmails, RESTART_FILE, markRestartNeeded,
   workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, CODE_ROOT, RELEASE, quietActive,
 } from './lib/store'
 import { runMigrations } from './lib/settings/migrations'
@@ -244,10 +244,7 @@ async function botRunningNow(): Promise<boolean | null> {
   return !st || st.error ? null : st.running === true
 }
 
-// Settings that only reach the bot when it restarts. The browser can't remember this across
-// reloads and devices, so the change time is kept here and compared with the bot's start time.
-const RESTART_FILE = join(LOCAL_DIR, 'restart.json')
-const markRestartNeeded = () => writeJson(RESTART_FILE, { changedAt: Date.now() })
+// The change time lib/store.ts keeps (markRestartNeeded), compared with the bot's start time.
 function needsRestart(status: any): boolean {
   const changedAt = readCache<{ changedAt?: number }>(RESTART_FILE, {}).changedAt ?? 0
   const since = Date.parse(status?.since ?? '')

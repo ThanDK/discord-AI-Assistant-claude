@@ -468,7 +468,20 @@ export function applyLockdown(s: any): any {
   for (const tool of DISCORD_TOOLS) if (!(perms.allow ??= []).includes(tool)) perms.allow.unshift(tool)
   return s
 }
-export const writeBotSettings = (s: any) => writeJson(botSettingsFile(), applyLockdown(s))
+// Settings that only reach the bot when it restarts. The browser can't remember this across reloads
+// and devices, so the change time is kept here and compared with the bot's start time (server.ts).
+export const RESTART_FILE = join(LOCAL_DIR, 'restart.json')
+export const markRestartNeeded = () => writeJson(RESTART_FILE, { changedAt: Date.now() })
+// The bot reads this file, and through the launcher the folders its file tools may read, at its start.
+// So a write that really changes it asks for a restart, whoever makes it: the role page, the people
+// page, the permissions page (audit R-44). On 2026-11-10 an owner became Admin on the role page,
+// nothing said a restart was needed, and the bot kept refusing until one happened.
+export function writeBotSettings(s: any): void {
+  const before = JSON.stringify(readBotSettings())
+  const next = applyLockdown(s)
+  writeJson(botSettingsFile(), next)
+  if (JSON.stringify(next) !== before) markRestartNeeded()
+}
 
 export function ensureLockdown(): void {
   mkdirSync(INBOX_DIR, { recursive: true })

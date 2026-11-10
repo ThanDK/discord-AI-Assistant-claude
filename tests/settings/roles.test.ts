@@ -3,10 +3,10 @@
 // and Claude Code's settings come to afterwards.
 import { ACCESS, ROLES, ROOT, seed } from './setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { HttpError, guardPolicyFile, readRoles, syncOwners, writeRoles } from '../../settings-app/lib/store'
+import { HttpError, RESTART_FILE, guardPolicyFile, readRoles, syncOwners, writeRoles } from '../../settings-app/lib/store'
 import { applyChanges, settings } from '../../settings-app/lib/settings/service'
 import { BUILTIN_ROLES, parseRoleDefs, type RoleDef } from '../../settings-app/lib/settings/schema/roles'
 import { addedRisk, compilePeople, rulesOf, settingsNeeds } from '../../settings-app/lib/roles/compile'
@@ -251,6 +251,41 @@ describe('what the guard and Claude Code get', () => {
     assignRole(OTHER, 'dev', 'tester', PC)
     expect(dirs()).not.toContain('C:/Games/Project')
     expect(dirs().some((d: string) => d.endsWith('/inbox'))).toBe(true)
+  })
+  // What Claude Code reads only when the bot starts. On 2026-11-10 an owner became Admin here, nothing
+  // asked for a restart, and the bot kept refusing.
+  const restartAsked = (work: () => void) => { rmSync(RESTART_FILE, { force: true }); work(); return existsSync(RESTART_FILE) }
+  test('a role given to someone asks for a bot restart when it opens the whole disk to Claude Code', () => {
+    expect(restartAsked(() => assignRole(OWNER, 'admin', undefined, yes(ADMIN_PATH)))).toBe(true)
+    expect(restartAsked(() => assignRole(OWNER, 'owner', 'admin', PC))).toBe(true)
+  })
+  test('so does a folder added to a role that someone holds, and taking it away', () => {
+    saveRole('tester', role(), undefined, PC)
+    assignRole(OTHER, 'tester', undefined, PC)
+    expect(restartAsked(() => saveRole('tester', role({ read: ['C:/Games/Project'] }), undefined, yes('roles.defs.tester')))).toBe(true)
+    expect(restartAsked(() => saveRole('tester', role(), undefined, PC))).toBe(true)
+  })
+  test('a change only the guard reads asks for none: it holds from the next call', () => {
+    saveRole('tester', role(), undefined, PC)
+    assignRole(OTHER, 'tester', undefined, PC)
+    expect(restartAsked(() => saveRole('tester', role({ groups: ['agents'] }), undefined, yes('roles.defs.tester')))).toBe(false)
+    expect(restartAsked(() => saveRole('nobody-holds-this', role({ read: ['C:/Games/Project'] }), undefined, yes('roles.defs.nobody-holds-this')))).toBe(false)
+  })
+  test('a built-in role saves from the page: the page sends it back in the schema\x27s key order, which is not the order it is written in', () => {
+    const fromPage = RolesView.parse(rolesView()).roles.dev
+    expect(Object.keys(fromPage)).not.toEqual(Object.keys(BUILTIN_ROLES.dev))
+    saveRole('dev', { ...fromPage, label: 'Developer' }, fromPage, PC)
+    expect(rolesView().roles.dev.label).toBe('Developer')
+    const stale = fails(() => saveRole('dev', { ...fromPage, label: 'Again' }, fromPage, PC))
+    expect(stale.status).toBe(409)
+  })
+  test('the view names the attachment inbox, and the folders in any role that the bot cannot open', () => {
+    const there = (process.env.SystemRoot ?? 'C:\\Windows').replace(/\\/g, '/')
+    saveRole('finder', role({ read: [there, 'C:/no-such-folder-here'], write: ['C:/50%off'] }), undefined, yes('roles.defs.finder'))
+    const { inbox, missing } = rolesView().folders
+    expect(inbox.endsWith('/inbox')).toBe(true)
+    expect(inbox).not.toContain('\\')
+    expect([...missing].sort()).toEqual(['C:/50%off', 'C:/no-such-folder-here'])
   })
   test('the rule against reading the token is there whatever the roles', () => {
     assignRole(OWNER, 'admin', undefined, yes(ADMIN_PATH))
