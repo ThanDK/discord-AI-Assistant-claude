@@ -20,6 +20,31 @@ import { botToken, botUser, discord, sendToChannel, userInfo } from './discord'
 import { clearRemovedDm, isPairingPrompt } from './system-dm'
 import { devlog } from './devlog'
 
+// Everything this file reaches outside itself, in one place: tests/settings/pairing-flow.test.ts
+// swaps these for a made-up Discord and a made-up clock and runs the whole flow, so nobody has to
+// write to the real bot to know it works.
+const io = {
+  safe: SAFE,
+  now: () => Date.now(),
+  code: () => randomBytes(3).toString('hex'),
+  requests: () => settings().access.requests,
+  botId: async (): Promise<string | null> => (botToken() ? (await botUser())?.id ?? null : null),
+  rest: (path: string, init?: RequestInit): Promise<any> => discord(path, init),
+  send: (channelId: string, message: Parameters<typeof sendToChannel>[1]): Promise<void> => sendToChannel(channelId, message),
+  who: async (id: string): Promise<string> => {
+    const u = await userInfo(id).catch(() => null)
+    return `${u?.name ?? 'ไม่ทราบชื่อ'}${u?.username ? ` (@${u.username})` : ''} · ID ${id}`
+  },
+  clear: (userId: string): Promise<void> => clearRemovedDm(userId),
+  later: (work: () => void, ms: number): void => { setTimeout(work, ms) },
+}
+// For tests only: returns the way back.
+export function pairingIoForTests(over: Partial<typeof io>): () => void {
+  const before = { ...io }
+  Object.assign(io, over)
+  return () => { Object.assign(io, before) }
+}
+
 type Pending = Record<string, { senderId?: unknown; chatId?: unknown; replies?: unknown; expiresAt?: unknown }>
 // What has been answered already, by code: who asked, and how many of the plugin's replies were replaced.
 export type Handled = Record<string, { senderId: string; replies: number }>
@@ -109,17 +134,17 @@ const writeState = (s: State) => writeJson(STATE_FILE, s)
 export function noteDenied(senderId: string): void {
   if (!SNOWFLAKE.test(senderId)) return
   const s = readState()
-  writeState({ ...s, denied: { ...s.denied, [senderId]: Date.now() + DENIED_MS } })
+  writeState({ ...s, denied: { ...s.denied, [senderId]: io.now() + DENIED_MS } })
 }
 
 // The plugin's English line, in that one DM. It writes the request to its file before it sends the
 // line, so this looks twice: soon, and once more a little later.
 async function clearPrompts(chatId: string, botId: string): Promise<number> {
-  const msgs: any[] = await discord(`/channels/${chatId}/messages?limit=20`)
+  const msgs: any[] = await io.rest(`/channels/${chatId}/messages?limit=20`)
   let n = 0
   for (const m of msgs) {
     if (m?.author?.id !== botId || m.embeds?.length || !isPairingPrompt(m.content)) continue
-    await discord(`/channels/${chatId}/messages/${m.id}`, { method: 'DELETE' }).then(() => { n++ }).catch(() => {})
+    await io.rest(`/channels/${chatId}/messages/${m.id}`, { method: 'DELETE' }).then(() => { n++ }).catch(() => {})
   }
   return n
 }
@@ -127,20 +152,21 @@ async function clearPrompts(chatId: string, botId: string): Promise<number> {
 // How the owners are told: server.ts gives this, so the notice goes the one way every notice goes
 // (notifyOwners). This file sends only to the person who asked.
 let tellOwners: (who: string) => Promise<number> = async () => 0
+// For tests, and for server.ts through startPairingWatch.
+export function setOwnersNotice(fn: (who: string) => Promise<number>): void { tellOwners = fn }
 
 // fromPlugin: the plugin recorded this request and said its own line, which is then taken down.
 async function handle(step: Step, botId: string, fromPlugin = true): Promise<void> {
-  const now = Date.now()
-  await sendToChannel(step.chatId, requestCard(step.code, step.kind === 'again', now))
-  if (fromPlugin) for (const wait of [1500, 6000]) setTimeout(() => void clearPrompts(step.chatId, botId).catch(() => {}), wait)
+  const now = io.now()
+  await io.send(step.chatId, requestCard(step.code, step.kind === 'again', now))
+  if (fromPlugin) for (const wait of [1500, 6000]) io.later(() => void clearPrompts(step.chatId, botId).catch(() => {}), wait)
   let owners = 0
   if (step.kind === 'new') {
     const s = readState()
     const t = mayTell(s.told, now)
     writeState({ ...s, told: t.told })
     if (t.ok) {
-      const u = await userInfo(step.senderId).catch(() => null)
-      owners = await tellOwners(`${u?.name ?? 'ไม่ทราบชื่อ'}${u?.username ? ` (@${u.username})` : ''} · ID ${step.senderId}`).catch(() => 0)
+      owners = await tellOwners(await io.who(step.senderId)).catch(() => 0)
     }
   }
   devlog.info('pairing.request', { result: step.kind, target: step.senderId, owners })
@@ -156,8 +182,8 @@ export async function syncPairing(): Promise<void> {
       again = false
       // Asked before the files are read: nothing below waits between reading them and writing them,
       // so a request the app takes at the same moment (strangerWrote) cannot be lost in between.
-      const botId = botToken() ? (await botUser())?.id : null
-      const now = Date.now()
+      const botId = await io.botId()
+      const now = io.now()
       const access = readAccess()
       const state = readState()
       // Requests past their hour are cleared here, so the plugin finds nothing to clear when a DM
@@ -174,7 +200,7 @@ export async function syncPairing(): Promise<void> {
       if (JSON.stringify({ handled: next, denied, told }) !== JSON.stringify(state)) writeState({ handled: next, denied, told })
       if (!botId) continue
       for (const step of steps) await handle(step, botId).catch(e => devlog.warn('pairing.request', { result: 'failed', target: step.senderId, error: (e as Error).message }))
-      for (const id of gone) void clearRemovedDm(id)
+      for (const id of gone) void io.clear(id)
     } while (again)
   } catch (e) {
     devlog.warn('pairing.request', { result: 'failed', error: (e as Error).message })
@@ -186,9 +212,9 @@ export async function syncPairing(): Promise<void> {
 // The plugin gets the same DM, reads the same file, and when it finds a request past its hour it
 // writes its copy back, which can be older than the app's write. So the app looks again right after:
 // a request that vanished without being approved or refused is put back.
-function keepRequest(code: string, entry: { senderId: string; expiresAt: number }): void {
+export function keepRequest(code: string, entry: { senderId: string; expiresAt: number }): void {
   try {
-    const now = Date.now()
+    const now = io.now()
     const access = readAccess()
     if (Object.hasOwn(access.pending, code) || access.allowFrom.includes(entry.senderId) || entry.expiresAt < now) return
     const state = readState()
@@ -205,20 +231,20 @@ function keepRequest(code: string, entry: { senderId: string; expiresAt: number 
 // answer it a second time.
 export async function strangerWrote(authorId: string, channelId: string): Promise<void> {
   try {
-    if (SAFE) return
-    const botId = botToken() ? (await botUser())?.id : null
+    if (io.safe) return
+    const botId = await io.botId()
     if (!botId) return
-    const now = Date.now()
+    const now = io.now()
     const access = readAccess()
     const state = readState()
-    const r = requestDecision({ requests: settings().access.requests, dmPolicy: access.dmPolicy, allowFrom: access.allowFrom, denied: state.denied, pending: access.pending as Pending },
-      authorId, channelId, now, () => randomBytes(3).toString('hex'))
+    const r = requestDecision({ requests: io.requests(), dmPolicy: access.dmPolicy, allowFrom: access.allowFrom, denied: state.denied, pending: access.pending as Pending },
+      authorId, channelId, now, io.code)
     if (!r) return
     const entry = r.pending[r.step.code]
     writeAccess({ ...access, pending: r.pending as typeof access.pending })
     writeState({ ...state, handled: { ...state.handled, [r.step.code]: { senderId: authorId, replies: entry.replies } } })
     // Before the watch looks (it waits 400 ms after the last change), and once more a little later.
-    for (const wait of [150, 1200]) setTimeout(() => keepRequest(r.step.code, entry), wait)
+    for (const wait of [150, 1200]) io.later(() => keepRequest(r.step.code, entry), wait)
     await handle(r.step, botId, false)
   } catch (e) {
     devlog.warn('pairing.request', { result: 'failed', target: authorId, error: (e as Error).message })
@@ -227,13 +253,13 @@ export async function strangerWrote(authorId: string, channelId: string): Promis
 
 // On approval (server.ts): the person hears it from the app, in the DM their request came from.
 export const tellApproved = (chatId: string): Promise<void> =>
-  sendToChannel(chatId, approvedCard(Date.now())).catch(e => { devlog.warn('pairing.request', { result: 'approved card failed', error: (e as Error).message }) })
+  io.send(chatId, approvedCard(io.now())).catch(e => { devlog.warn('pairing.request', { result: 'approved card failed', error: (e as Error).message }) })
 
 let started = false
 export function startPairingWatch(ownersNotice: (who: string) => Promise<number>): void {
   if (started || SAFE) return
   started = true
-  tellOwners = ownersNotice
+  setOwnersNotice(ownersNotice)
   let timer: ReturnType<typeof setTimeout> | null = null
   const soon = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => void syncPairing(), 400) }
   // The plugin replaces the file, so the folder is watched, not the file. A check every minute covers

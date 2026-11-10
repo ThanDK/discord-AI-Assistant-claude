@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Hono } from '../../settings-app/node_modules/hono/dist/index.js'
-import { API_PATHS, RolesView } from '../../settings-app/lib/contract/roles'
+import { API_PATHS, RightsCheck, RolesView } from '../../settings-app/lib/contract/roles'
 import { registerRoleRoutes } from '../../settings-app/lib/roles/routes'
 import { HttpError } from '../../settings-app/lib/store'
 
@@ -45,6 +45,20 @@ describe('the routes', () => {
     const r = await call(true, 'GET', API_PATHS.roles)
     expect(r.status).toBe(200)
     expect(RolesView.safeParse(r.data).success).toBe(true)
+  })
+  test('the view names the attachment inbox, for the first row of the folder list', async () => {
+    const r = await call(true, 'GET', API_PATHS.roles)
+    expect(r.data.folders.inbox.endsWith('/inbox')).toBe(true)
+    expect(r.data.folders.missing).toEqual([])
+  })
+  test('POST check asks the guard, answers in the contract\'s shape, changes nothing and logs nothing', async () => {
+    const r = await call(true, 'POST', API_PATHS.rolesCheck, { userId: OTHER, action: 'read', target: 'C:/somewhere-else/a.txt' })
+    expect(r.status).toBe(200)
+    expect(RightsCheck.safeParse(r.data).success).toBe(true)
+    expect(r.data.allowed).toBe(false)
+    expect((await call(true, 'POST', API_PATHS.rolesCheck, { userId: 'me', action: 'read', target: 'x' })).status).toBe(400)
+    expect((await call(true, 'POST', API_PATHS.rolesCheck, { userId: OTHER, action: 'delete', target: 'x' })).status).toBe(400)
+    expect(logged).toEqual([])
   })
   test('PUT creates, and says so in the log', async () => {
     const r = await call(true, 'PUT', API_PATHS.role('tester'), { role })

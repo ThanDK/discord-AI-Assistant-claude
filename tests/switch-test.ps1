@@ -87,6 +87,8 @@ try {
   Check 'launch-args: the folders of every person in the policy, each once, a space in a name included' ($r.Exit -eq 0 -and $got -eq $want) $got
   Check 'launch-args: a folder that is missing or has a character a command line could take another way is left out, with one warning' (@($r.Json.warnings).Count -eq 1 -and "$($r.Json.warnings)" -match '^2 folder\(s\) of the roles in use') "$($r.Json.warnings)"
   Check 'launch-args: the arguments do not change with the folders' (($r.Json.args -join ' ') -ceq $fixedArgs) ($r.Json.args -join ' ')
+  $written = $null; try { $written = "$($r.Json.settingsJson)" | ConvertFrom-Json } catch {}
+  Check 'launch-args: the text for the --settings file holds one key, with those folders' ("$($r.Json.settingsJson)" -cmatch '^\{"permissions":\{"additionalDirectories":\[' -and ((@($written.permissions.additionalDirectories) | Sort-Object) -join '|') -eq $want) "$($r.Json.settingsJson)"
   # What the guard refuses, the launcher refuses the same way: nobody unlocks anything, so only the inbox.
   $refused = [ordered]@{
     'a whole drive' = 'C:\'; 'a drive as a dot' = 'C:\.'; 'a relative folder' = 'relative\folder'; 'a climbing folder' = "$tmp\elsewhere\..\elsewhere"

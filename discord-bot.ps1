@@ -735,7 +735,7 @@ function Start-BotLocked([switch]$Foreground) {
   $spec = Get-LaunchSpec -Consume
   foreach ($w in $spec.Warnings) { Write-Warning $w }
   # No BOM, and only this key: what --settings carries outranks the folder's own settings.json.
-  [IO.File]::WriteAllText($LaunchDirsFile, (ConvertTo-Json -Compress -Depth 4 -InputObject @{ permissions = @{ additionalDirectories = @($spec.ReadDirs) } }), (New-Object Text.UTF8Encoding $false))
+  [IO.File]::WriteAllText($LaunchDirsFile, (Get-LaunchDirsJson $spec.ReadDirs), (New-Object Text.UTF8Encoding $false))
 
   # ROADMAP 2.2: the director's memory token, to the bot only (never the settings app or a probe):
   # gh reads GH_TOKEN, and the memory clone's credential helper hands it to git.
@@ -823,6 +823,11 @@ function Get-LaunchSpec([string]$File = $LaunchJson, [switch]$Consume) {
 # exists, not a whole drive, with nothing to climb out and no character a command line or a JSON
 # reader could take another way: the app's own rule (schema/roles.ts), checked again here because
 # this list is what widens the file tools. The guard still decides every call, per person.
+# The text of the file Start-Bot writes for --settings: one key, the folders the file tools may read.
+# launch-args shows the same text, so a test can hand it to a real Claude Code without starting the
+# bot (tests\real-read-test.ps1).
+function Get-LaunchDirsJson($Dirs) { ConvertTo-Json -Compress -Depth 4 -InputObject @{ permissions = @{ additionalDirectories = @($Dirs) } } }
+
 function Test-RoleFolder($v) {
   # hooks/guard.ts roleFolder, so both read the list the same way: a folder below a drive, spelled one
   # way only ("C:\." is the whole drive, and Windows drops a trailing dot or space from a name).
@@ -896,7 +901,7 @@ function Show-LaunchArgs {
     $file = $LaunchFile
   }
   $s = Get-LaunchSpec $file
-  ConvertTo-Json -Compress -InputObject ([ordered]@{ workspace = $s.Workspace; cwd = $s.Dir; args = @($s.Args); resume = $s.Resume; warnings = @($s.Warnings); configDir = $BotConfigDir; readDirs = @($s.ReadDirs) })
+  ConvertTo-Json -Compress -InputObject ([ordered]@{ workspace = $s.Workspace; cwd = $s.Dir; args = @($s.Args); resume = $s.Resume; warnings = @($s.Warnings); configDir = $BotConfigDir; readDirs = @($s.ReadDirs); settingsJson = (Get-LaunchDirsJson $s.ReadDirs) })
 }
 
 function Enter-BotLock([int]$WaitMs) {

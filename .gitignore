@@ -15,6 +15,8 @@ bot/data/
 tests/staging/
 tests/staging-state/
 tests/*.out
+# tests\real-read-test.ps1 works here and removes it at the end
+.readtest-tmp/
 tests/*.err
 
 node_modules/
