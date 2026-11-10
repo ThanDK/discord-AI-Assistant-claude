@@ -51,14 +51,18 @@ Decisions and phases are in [ADR-005](ADR-005-roles-and-angular-web.md). R0 to R
 
 **`/progress-*` must be replanned ([ADR-004](ADR-004-slash-commands-and-system-dms.md)):** the Discord plugin passes no slash command on to Claude (plugin `server.ts:748`, `:806`), so a real slash command can only do what the settings app does itself. It cannot hand text to the bot. These commands need another way in before Stage 3 starts.
 
+**Replanned on 2026-11-10 with the creator:** the locked steps, the report format, what the real bot can do today and the build order for `/progress-record` and `/status` are in [HANDOFF-progress-record.md](HANDOFF-progress-record.md). `/status` is a real slash command that the app answers by itself; how `/progress-record` reaches Claude is still open there (D1). Nothing is built yet.
+
 ## งานส่งต่อให้ผู้สร้าง (hand-over to the creator)
 
 **ANKIDUN decided on 2026-11-05 to hand each item below to the creator to continue. None of them is done, and none may be described as done.** The same list is in HANDOFF §6.
 
+**Update 2026-11-10 (creator):** two things changed. Bot personality and behaviour is ANKIDUN's again, as a whole section: he decides how it is done. The creator works on `/progress-record` and `/status` only, from [HANDOFF-progress-record.md](HANDOFF-progress-record.md). The guard is parked until the creator reopens it. The list that was in HANDOFF §6 is now in [archive/HANDOFF-2026-11-05-to-11-10.md](archive/HANDOFF-2026-11-05-to-11-10.md).
+
 | Item | Where it stands | Why it is not built | What the creator decides |
 |---|---|---|---|
 | The creator's new `/active` | **Not built.** The name is free: the old text command is gone | The meaning is not settled, it has never been tested against the real system, and a slash command cannot pass text into Claude (plugin `server.ts:748`, `:806`) | Which PC the brain runs on and whose subscription it uses · whether `/active` opens a session, changes a mode, or sends work to a dev's PC · if it sends work to a dev's PC, whether the dev still confirms each task as in [ADR-003](ADR-003-director-workers-and-memory.md) #3 |
-| Bot personality and behaviour | **Preview only, not connected to the bot:** a foldable card at the end of the Bot page (`dc8fc6c`), every box disabled, nothing saved. Where to start: [research/bot-persona.md](research/bot-persona.md) | ANKIDUN initiated the preview and approved its structure, and left the real thing to the creator. The details came from the coordinator AI's proposal, and the creator has not reviewed it | What a real version stores and how it reaches the bot |
+| Bot personality and behaviour · **ANKIDUN's since 2026-11-10, he decides how** | **Preview only, not connected to the bot:** a foldable card at the end of the Bot page (`dc8fc6c`), every box disabled, nothing saved. Where to start: [research/bot-persona.md](research/bot-persona.md) | ANKIDUN initiated the preview and approved its structure, and left the real thing to the creator. The details came from the coordinator AI's proposal, and the creator has not reviewed it | What a real version stores and how it reaches the bot |
 | The notification system the creator proposed | **Per person: built by the creator on 2026-11-10** (each owner switches off kinds for themself, card on the access page, [ADR-004](ADR-004-slash-commands-and-system-dms.md)). **Channels other than DM: not built** | ANKIDUN kept two layers only; the creator added the per-person layer | Whether notices should also go anywhere but DM |
 
 Also for both owners, as a question and not a conclusion: Anthropic's `legal-and-compliance` page says subscription sign-in is meant for the plan's purchasers and ordinary use, and does not name a bot that several people talk to. Worth asking Anthropic Support before more people use it.

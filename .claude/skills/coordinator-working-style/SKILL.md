@@ -78,7 +78,9 @@ description: How to work on the Discord coordinator bot project (repo ThanDK/dis
 
 | File | What it holds |
 |---|---|
-| `docs/HANDOFF.md` | The single hand-off: rules, state, owner steps, tests (§7), traps. Read it first |
+| `docs/HANDOFF.md` | The single hand-off: rules, state, who does what next, owner steps, tests (§7), traps. Read it first |
+| `docs/HANDOFF-progress-record.md` | The whole brief for `/progress-record` and `/status`: decided, limits, locked steps, build order, open questions |
+| `docs/archive/` | History moved out of HANDOFF and PROGRESS on 2026-11-10. Not the current state |
 | `docs/ROADMAP.md` | The agreed task order; the next step is here |
 | `docs/PROGRESS.md` | Where to resume, and the next steps |
 | `docs/FEATURES.md` | Every capability: done / partial / missing, with its next ROADMAP step. The status artifact is built from it |

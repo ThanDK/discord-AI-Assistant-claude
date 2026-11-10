@@ -11,7 +11,7 @@ This project spans many sessions, and each one runs out of context. Everything t
 
 Always reply to the owner in Thai. Code, identifiers and commit messages stay in English. This follows the `reply-in-thai` memory.
 
-**When the creator asks for a summary of this branch, this PR or the handed-over work, build a slide artifact instead of a long chat report.** The slides, language and limits are in `docs/HANDOFF.md`, section "วิธีสรุปให้ผู้สร้าง". ANKIDUN asked for this on 2026-11-05, and it applies until the branch is merged. If the creator asks for another form in that message, follow the creator.
+**Summaries for the creator.** The slide rule for the `claude/ankidun-v0.5` hand-over ended when that work reached `main` (v0.5.6, then v0.6.x on 2026-11-10); its text is in `docs/archive/HANDOFF-2026-11-05-to-11-10.md`. Answer a summary request in the form the creator asks for. With no form given, lead with the answer in plain Thai.
 
 ## 1. At the start of a session (before touching code)
 
@@ -68,7 +68,7 @@ Do these in order and commit them. A hand-off that exists only in chat is lost.
 
 1. **Update `docs/HANDOFF.md`:**
    - the header (date and newest commit);
-   - §4 state;
+   - the section "ตอนนี้" at the top (state, who does what next), which §4 points to;
    - §5 owner steps (remove the done ones);
    - §6 tasks and `docs/ROADMAP.md`: mark what is done, add what you learned, and put the next concrete action first;
    - §9 traps and §10 open questions.

@@ -189,7 +189,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\staging.ps1 start
 
 | เอกสาร | ใช้เมื่อ |
 |---|---|
-| [HANDOFF](docs/HANDOFF.md) | ทำงานต่อ: สถานะ กฎ งานค้าง ชุดทดสอบ และกับดักที่เคยเจอ |
+| [HANDOFF](docs/HANDOFF.md) | ทำงานต่อ: สถานะ กฎ ใครทำอะไรต่อ ชุดทดสอบ และกับดักที่เคยเจอ |
+| [HANDOFF-progress-record](docs/HANDOFF-progress-record.md) | งานถัดไป: `/progress-record` และ `/status` ครบในไฟล์เดียว (ออกแบบแล้ว ยังไม่ได้สร้าง) |
 | [VERSIONS](docs/VERSIONS.md) | อะไรเปลี่ยนในแต่ละรุ่น พร้อมผลทดสอบ |
 | [FEATURES](docs/FEATURES.md) · [GAPS](docs/GAPS.md) | ทำแล้ว / บางส่วน / ยังขาด |
 | [ROADMAP](docs/ROADMAP.md) · [VISION](docs/VISION.md) · [PROGRESS](docs/PROGRESS.md) | ลำดับงาน เป้าหมาย และจุดที่ค้างอยู่ |
@@ -197,6 +198,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\staging.ps1 start
 | [LOCAL-RUN](docs/LOCAL-RUN.md) · [PRODUCTION-CHECK](docs/PRODUCTION-CHECK.md) | ทดสอบกับ Discord จริงบนเครื่อง dev · สิ่งที่ต้องตรวจบนเครื่องจริง (เขียนสำหรับ v0.5.6) |
 | [docs/review/](docs/review/) | ผลตรวจโค้ดทุกรอบ · ล่าสุด [2026-11-10](docs/review/2026-11-10-audit/REPORT.md) |
 | [RESEARCH](docs/RESEARCH.md) · [docs/research/](docs/research/) | เครื่องมือที่ประเมินแล้ว และงานค้นคว้า |
+| [docs/archive/](docs/archive/) | ประวัติที่ย้ายออกจาก HANDOFF และ PROGRESS เมื่อ 2026-11-10 ไม่ใช่สถานะปัจจุบัน |
 
 **การตัดสินใจด้านออกแบบ (ADR)**
 
