@@ -7,14 +7,14 @@ import { NAV, SHELL } from '../core/i18n/text';
 import { SaveBar } from '../core/settings/save-bar';
 import { AppStore } from '../core/state/app.store';
 import { Notify } from '../core/ui/notify';
-import { Avatar, Help, Icon } from '../core/ui/pieces';
+import { Avatar, Chip, Help, Icon } from '../core/ui/pieces';
 import { readTheme, setTheme } from '../core/ui/theme';
 
 // The frame around every page once signed in: menu, who is signed in, the bot's status and the buttons
 // that start and stop it.
 @Component({
   selector: 'app-shell',
-  imports: [Avatar, Help, Icon, MatButtonModule, RouterLink, RouterLinkActive, RouterOutlet, SaveBar],
+  imports: [Avatar, Chip, Help, Icon, MatButtonModule, RouterLink, RouterLinkActive, RouterOutlet, SaveBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',
 })

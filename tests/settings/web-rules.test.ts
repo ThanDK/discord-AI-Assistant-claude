@@ -59,9 +59,21 @@ describe('one look for every page', () => {
   test('"nothing here yet" is the shared piece, which says what to do next', () => {
     expect(inPages(/class="empty"/, p => p === 'app/core/ui/pieces.ts')).toEqual([])
   })
+  test('every pop-up has the same head: an icon square that says what kind of question it is', () => {
+    const titles = files.filter(f => f.path.startsWith('app/')).flatMap(f => [...f.text.matchAll(/<h2 mat-dialog-title[^>]*>.{0,40}/g)].map(m => `${f.path}: ${m[0]}`))
+    expect(titles.length).toBeGreaterThanOrEqual(7)
+    expect(titles.filter(t => !/<h2 mat-dialog-title class="dialog-title"><app-chip /.test(t))).toEqual([])
+  })
+  test('the palette is set once, for light and dark together', () => {
+    const css = text('styles.scss')
+    for (const token of ['--mat-sys-surface:', '--mat-sys-surface-container-low:', '--mat-sys-primary:', '--mat-sys-on-surface:', '--mat-sys-outline-variant:']) {
+      expect(css.split(token).length - 1).toBe(1)
+      expect(css).toMatch(new RegExp(`${token} light-dark\\(#[0-9a-f]{6}, #[0-9a-f]{6}\\)`))
+    }
+  })
   test('every control has one size and one corner, set once', () => {
     const css = text('styles.scss')
-    for (const token of ['--app-control: 40px', '--app-control-width:', '--mat-button-toggle-shape: var(--app-radius-small)', '--mat-button-toggle-height:']) expect(css).toContain(token)
+    for (const token of ['--app-control: 40px', '--app-control-width:', '--mat-button-toggle-shape: var(--app-radius-small)', '--mat-button-toggle-height:', '--mat-button-filled-container-shape: var(--app-radius-small)', '--mat-dialog-container-shape: var(--app-radius)']) expect(css).toContain(token)
     expect(css).toMatch(/mat-select\.plain-select[^{]*\{[^}]*width: var\(--app-control-width\)/)
   })
 })

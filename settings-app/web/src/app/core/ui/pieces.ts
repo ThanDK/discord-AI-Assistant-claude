@@ -33,6 +33,20 @@ export class Icon {
   protected readonly href = computed(() => `${ICONS}#${this.name()}`);
 }
 
+// An icon in a tinted square: what a page, a number or a pop-up is about. `kind` colours it (warn, danger,
+// ok, plain), `large` is for the pages before signing in.
+@Component({
+  selector: 'app-chip',
+  imports: [Icon],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<span class="chip-icon" [class]="kind()" [class.lg]="large()"><app-icon [name]="icon()" /></span>`,
+})
+export class Chip {
+  readonly icon = input.required<string>();
+  readonly kind = input('');
+  readonly large = input(false);
+}
+
 // The ? beside a title. Long explanations stay out of the way until someone asks: the page says where the
 // text goes, with <app-help #h /> and @if (h.open()) { ... }.
 @Component({
@@ -49,12 +63,14 @@ export class Help {
 // Nothing to show yet: what is missing, in one line, then what to do about it. Buttons go inside.
 @Component({
   selector: 'app-empty',
+  imports: [Chip],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<div class="empty"><b>{{ title() }}</b>@if (hint()) { <span class="hint">{{ hint() }}</span> }<ng-content /></div>`,
+  template: `<div class="empty"><app-chip [icon]="icon()" kind="plain" /><b>{{ title() }}</b>@if (hint()) { <span class="hint">{{ hint() }}</span> }<ng-content /></div>`,
 })
 export class Empty {
   readonly title = input.required<string>();
   readonly hint = input<string | undefined>();
+  readonly icon = input('info');
 }
 
 // A text box that follows a value, except while someone is typing in it: a poll or another owner's save

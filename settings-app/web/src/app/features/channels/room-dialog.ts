@@ -11,15 +11,15 @@ import { ROOMS } from '../../core/i18n/rooms';
 import { AppStore } from '../../core/state/app.store';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Notify } from '../../core/ui/notify';
-import { Avatar, Empty } from '../../core/ui/pieces';
+import { Avatar, Chip, Empty } from '../../core/ui/pieces';
 
 // Who may use one room. It is opened with /on in the room, where people see it, so nothing here opens it.
 @Component({
   selector: 'app-room-dialog',
-  imports: [Avatar, Empty, MatButtonModule, MatButtonToggleModule, MatCheckboxModule, MatDialogModule],
+  imports: [Avatar, Chip, Empty, MatButtonModule, MatButtonToggleModule, MatCheckboxModule, MatDialogModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>#{{ room.name }}</h2>
+    <h2 mat-dialog-title class="dialog-title"><app-chip icon="hash" />{{ room.name }}</h2>
     <mat-dialog-content>
       <h3>{{ t.whoLabel }}</h3>
       <mat-button-toggle-group hideSingleSelectionIndicator [value]="everyone() ? 'everyone' : 'some'" [attr.aria-label]="t.whoLabel" (change)="everyone.set($event.value === 'everyone')">
@@ -28,15 +28,17 @@ import { Avatar, Empty } from '../../core/ui/pieces';
       </mat-button-toggle-group>
       <p class="hint">{{ everyone() ? t.everyoneHelp : t.someHelp }}</p>
       @if (!everyone()) {
-        @for (u of users(); track u.id) {
-          <div>
-            <mat-checkbox [checked]="picked().has(u.id)" (change)="toggle(u.id, $event.checked)">
-              <span class="input-row"><app-avatar [url]="u.avatar" [name]="u.name" />{{ u.name || u.id }}</span>
-            </mat-checkbox>
-          </div>
-        } @empty {
-          <app-empty [title]="t.noUsers" />
-        }
+        <div class="pick-rows">
+          @for (u of users(); track u.id) {
+            <div>
+              <mat-checkbox [checked]="picked().has(u.id)" (change)="toggle(u.id, $event.checked)">
+                <span class="input-row"><app-avatar [url]="u.avatar" [name]="u.name" />{{ u.name || u.id }}</span>
+              </mat-checkbox>
+            </div>
+          } @empty {
+            <app-empty [title]="t.noUsers" icon="users" />
+          }
+        </div>
       }
     </mat-dialog-content>
     <mat-dialog-actions align="end">

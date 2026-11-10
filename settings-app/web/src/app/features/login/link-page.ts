@@ -4,16 +4,18 @@ import { Router } from '@angular/router';
 import { AUTH, Ok } from '../../../../../lib/contract/app';
 import { ApiClient, ApiError } from '../../core/api/api-client';
 import { LOGIN } from '../../core/i18n/login';
+import { Chip } from '../../core/ui/pieces';
 
 // A login link opens this page first. The token is only spent when the owner presses the button, so
 // Discord's link preview, which fetches but never clicks, can't use it up.
 @Component({
   selector: 'app-link-page',
-  imports: [MatButtonModule],
+  imports: [Chip, MatButtonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="login">
       <section class="card login-card">
+        <app-chip icon="key" [large]="true" />
         <h1>{{ t.linkTitle }}</h1>
         <p class="lead">{{ t.linkLead }}</p>
         @if (error(); as e) { <div class="notice warn">{{ t.linkRetry(e) }}</div> }

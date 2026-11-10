@@ -7,16 +7,17 @@ import { ApiClient } from '../../core/api/api-client';
 import { SHELL } from '../../core/i18n/text';
 import { WORKSPACES } from '../../core/i18n/workspaces';
 import { Notify } from '../../core/ui/notify';
+import { Chip } from '../../core/ui/pieces';
 
 export type MdData = { id: string; label: string; md: z.output<typeof ClaudeMd> };
 
 // The bot's standing instructions in one workspace. One inside the repo is read-only: it changes by commit.
 @Component({
   selector: 'app-md-dialog',
-  imports: [MatButtonModule, MatDialogModule],
+  imports: [Chip, MatButtonModule, MatDialogModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ t.mdTitle(d.label) }}</h2>
+    <h2 mat-dialog-title class="dialog-title"><app-chip icon="edit" />{{ t.mdTitle(d.label) }}</h2>
     <mat-dialog-content>
       @if (d.md.editable) { <p class="hint">{{ t.mdHelp((d.md.max ?? 0) / 1024) }}</p> } @else { <div class="notice">{{ t.mdReadonly }}</div> }
       <textarea class="plain-input mono" rows="18" aria-label="CLAUDE.md" [value]="text()" [attr.maxlength]="d.md.max" [readOnly]="!d.md.editable" (input)="text.set($any($event.target).value)"></textarea>
@@ -49,10 +50,10 @@ export type PreflightData = { label: string; result: z.output<typeof Preflight> 
 
 @Component({
   selector: 'app-preflight-dialog',
-  imports: [MatButtonModule, MatDialogModule],
+  imports: [Chip, MatButtonModule, MatDialogModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ t.preflightTitle(d.label) }}</h2>
+    <h2 mat-dialog-title class="dialog-title"><app-chip [icon]="d.result.ready ? 'check' : 'alert'" [kind]="d.result.ready ? 'ok' : 'danger'" />{{ t.preflightTitle(d.label) }}</h2>
     <mat-dialog-content>
       <div class="notice" [class]="d.result.ready ? 'ok' : 'danger'">{{ d.result.ready ? t.ready : t.notReady }}</div>
       @for (c of d.result.checks; track c.text) {

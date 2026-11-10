@@ -3,16 +3,18 @@ import { MatButtonModule } from '@angular/material/button';
 import { AUTH, AuthMethods, Ok } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
 import { LOGIN } from '../../core/i18n/login';
+import { Chip } from '../../core/ui/pieces';
 
 // "Login with Discord" when this address is registered for it. The DM link stays as the fallback until
 // OAuth is set up everywhere, and the Funnel door is Discord-only.
 @Component({
   selector: 'app-login-page',
-  imports: [MatButtonModule],
+  imports: [Chip, MatButtonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="login">
       <section class="card login-card">
+        <app-chip icon="bot" [large]="true" />
         <h1>{{ t.title }}</h1>
         <p class="lead">{{ t.lead }}</p>
         @if (message(); as text) { <div class="notice" [class.warn]="login() !== 'out'">{{ text }}</div> }

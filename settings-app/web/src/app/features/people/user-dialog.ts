@@ -12,20 +12,20 @@ import { PEOPLE } from '../../core/i18n/people';
 import { AppStore } from '../../core/state/app.store';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Notify } from '../../core/ui/notify';
-import { Avatar, Help } from '../../core/ui/pieces';
+import { Avatar, Chip, Help } from '../../core/ui/pieces';
 import { BASE_ROLES, BaseRole, baseRole, dmAfterRole, isCustomRole, userBody, validUserId } from './people-draft';
 
 type Found = z.output<typeof Lookup>;
 
 @Component({
   selector: 'app-user-dialog',
-  imports: [Avatar, Help, MatButtonModule, MatButtonToggleModule, MatDialogModule, MatSlideToggleModule],
+  imports: [Avatar, Chip, Help, MatButtonModule, MatButtonToggleModule, MatDialogModule, MatSlideToggleModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ user ? t.editTitle(user.name || user.id) : t.addTitle }}</h2>
+    <h2 mat-dialog-title class="dialog-title"><app-chip [icon]="user ? 'edit' : 'plus'" />{{ user ? t.editTitle(user.name || user.id) : t.addTitle }}</h2>
     <mat-dialog-content>
       @if (user; as u) {
-        <div class="input-row">
+        <div class="person-box">
           <app-avatar [url]="u.avatar" [name]="u.name" />
           <div class="grow"><b>{{ u.name || t.noName }}</b><div class="mono hint">{{ u.id }}</div></div>
         </div>
@@ -39,7 +39,7 @@ type Found = z.output<typeof Lookup>;
         </label>
         @if (idHelp.open()) { <p class="help-text">{{ t.idHelp }}</p> }
         @if (found(); as f) {
-          <div class="input-row">
+          <div class="person-box">
             <app-avatar [url]="f.avatar" [name]="f.name" />
             <div class="grow"><b>{{ f.name }}</b><div class="hint">{{ t.atHandle(f.username ?? '') }}</div></div>
             <span class="badge dev">{{ t.found }}</span>
@@ -55,9 +55,9 @@ type Found = z.output<typeof Lookup>;
       <p class="hint">{{ t.roleHelp[role()] }}</p>
       @if (customRole(); as c) { <div class="notice">{{ t.customRole(c) }}</div> }
 
-      <div class="field-line">
-        <div class="field-text"><div class="field-head"><b>{{ t.dmLabel }}</b><app-help #dmHelp /></div></div>
-        <mat-slide-toggle [checked]="dm()" [disabled]="role() === 'owner'" [aria-label]="t.dmLabel" (change)="dm.set($event.checked)" />
+      <div class="field-line sub-head">
+        <div class="field-text"><div class="field-head"><span class="field-title">{{ t.dmLabel }}</span><app-help #dmHelp /></div></div>
+        <div class="field-control"><mat-slide-toggle [checked]="dm()" [disabled]="role() === 'owner'" [aria-label]="t.dmLabel" (change)="dm.set($event.checked)" /></div>
       </div>
       @if (dmHelp.open()) { <p class="help-text">{{ t.dmHelp }}</p> }
       <p class="hint">{{ t.rolesPage }}</p>

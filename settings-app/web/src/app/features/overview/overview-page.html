@@ -1,5 +1,5 @@
 @let state = s();
-<section class="card hero">
+<section class="card hero" [class]="app.botClass()">
   <app-avatar [large]="true" [url]="state.bot?.avatar" [name]="state.bot?.name" />
   <div class="who">
     <b>{{ state.bot?.name ?? botFallback }}</b>
@@ -14,7 +14,10 @@
 
 <div class="grid cols-4">
   @for (tile of tiles(); track tile.label) {
-    <a class="card tile" [routerLink]="tile.to"><span class="label">{{ tile.label }}</span><span class="value">{{ tile.value }}</span></a>
+    <a class="card tile" [routerLink]="tile.to">
+      <span class="tile-text"><span class="label">{{ tile.label }}</span><span class="value">{{ tile.value }}</span></span>
+      <app-chip [icon]="tile.icon" [kind]="tile.kind" />
+    </a>
   }
 </div>
 

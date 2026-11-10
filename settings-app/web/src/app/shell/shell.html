@@ -30,6 +30,7 @@
         <div class="topbar-inner">
           <button matIconButton class="menu-button" type="button" [attr.aria-label]="t.menu" [attr.aria-expanded]="navOpen()" (click)="navOpen.set(!navOpen())"><app-icon name="menu" /></button>
           <div class="page-title">
+            <app-chip [icon]="page().icon" />
             <h1>{{ page().label }}</h1>
             <app-help #h />
             <span class="page-short">{{ page().short }}</span>

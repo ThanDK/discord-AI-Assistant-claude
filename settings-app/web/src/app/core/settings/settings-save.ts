@@ -9,6 +9,7 @@ import { FIELD_TEXT, saveMessage } from '../i18n/text';
 import { SHELL } from '../i18n/text';
 import { AppStore } from '../state/app.store';
 import { Notify } from '../ui/notify';
+import { Chip } from '../ui/pieces';
 import { show } from './schema';
 import { SettingsStore } from './settings.store';
 
@@ -17,10 +18,10 @@ type ConflictRow = { path: string; title: string; theirs: string; mine: string }
 // A 409: per field, keep my edit or take the value saved meanwhile.
 @Component({
   selector: 'app-conflict-dialog',
-  imports: [MatButtonModule, MatDialogModule, MatRadioModule],
+  imports: [Chip, MatButtonModule, MatDialogModule, MatRadioModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ t.conflictTitle }}</h2>
+    <h2 mat-dialog-title class="dialog-title"><app-chip icon="users" kind="warn" />{{ t.conflictTitle }}</h2>
     <mat-dialog-content>
       <p>{{ t.conflictLead }}</p>
       @for (row of rows; track row.path) {

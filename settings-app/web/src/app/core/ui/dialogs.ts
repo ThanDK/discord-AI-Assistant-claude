@@ -4,6 +4,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 import { SHELL } from '../i18n/text';
+import { Chip } from './pieces';
 
 export type AskData = {
   title: string; text?: string; notes?: string[]; okLabel?: string; danger?: boolean; cancelLabel?: string;
@@ -18,10 +19,10 @@ export type AskAnswer = { checked: boolean; value: string };
 // (a user, a room) are their own components.
 @Component({
   selector: 'app-ask-dialog',
-  imports: [MatButtonModule, MatCheckboxModule, MatDialogModule],
+  imports: [Chip, MatButtonModule, MatCheckboxModule, MatDialogModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ d.title }}</h2>
+    <h2 mat-dialog-title class="dialog-title"><app-chip [icon]="d.danger ? 'alert' : 'help'" [kind]="d.danger ? 'danger' : ''" />{{ d.title }}</h2>
     <mat-dialog-content>
       @if (d.text) { <p>{{ d.text }}</p> }
       @for (note of d.notes ?? []; track note) { <p class="hint">{{ note }}</p> }
@@ -33,8 +34,8 @@ export type AskAnswer = { checked: boolean; value: string };
       @if (d.check; as c) { <mat-checkbox [checked]="checked()" (change)="checked.set($event.checked)">{{ c.label }}</mat-checkbox> }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button matButton (click)="ref.close()">{{ d.cancelLabel ?? t.cancel }}</button>
-      <button matButton="filled" [class.danger]="d.danger" (click)="ok()">{{ d.okLabel ?? t.confirm }}</button>
+      <button matButton type="button" (click)="ref.close()">{{ d.cancelLabel ?? t.cancel }}</button>
+      <button matButton="filled" type="button" [class.danger]="d.danger" (click)="ok()">{{ d.okLabel ?? t.confirm }}</button>
     </mat-dialog-actions>
   `,
 })

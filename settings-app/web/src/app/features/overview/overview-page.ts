@@ -11,12 +11,12 @@ import { SettingsSave } from '../../core/settings/settings-save';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { AppStore } from '../../core/state/app.store';
 import { Notify } from '../../core/ui/notify';
-import { Avatar, Empty, Help } from '../../core/ui/pieces';
+import { Avatar, Chip, Empty, Help } from '../../core/ui/pieces';
 import { RemoteCard } from '../access/remote-card';
 
 @Component({
   selector: 'app-overview-page',
-  imports: [Avatar, Empty, Help, MatButtonModule, RemoteCard, RouterLink],
+  imports: [Avatar, Chip, Empty, Help, MatButtonModule, RemoteCard, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './overview-page.html',
 })
@@ -43,10 +43,11 @@ export class OverviewPage implements OnInit {
     const s = this.s();
     const now = this.app.now();
     return [
-      { label: OVERVIEW.dmPeople, value: s.users.filter(u => u.dm).length, to: '/people' },
-      { label: OVERVIEW.owners, value: s.owners.length, to: '/people' },
-      { label: OVERVIEW.openRooms, value: s.channels.filter(c => !!c.openUntil && c.openUntil > now).length, to: '/channels' },
-      { label: OVERVIEW.pairing, value: s.pending.length, to: '/people' },
+      { label: OVERVIEW.dmPeople, value: s.users.filter(u => u.dm).length, to: '/people', icon: 'message', kind: '' },
+      { label: OVERVIEW.owners, value: s.owners.length, to: '/people', icon: 'badge', kind: '' },
+      { label: OVERVIEW.openRooms, value: s.channels.filter(c => !!c.openUntil && c.openUntil > now).length, to: '/channels', icon: 'hash', kind: '' },
+      // A request that waits is the one number that asks for something.
+      { label: OVERVIEW.pairing, value: s.pending.length, to: '/people', icon: 'users', kind: s.pending.length ? 'warn' : '' },
     ];
   });
   protected readonly checks = computed(() => {
