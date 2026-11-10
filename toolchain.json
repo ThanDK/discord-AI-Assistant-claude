@@ -32,12 +32,14 @@
   "lockfiles": [
     { "path": "settings-app/bun.lock", "type": "bun.lock" },
     { "path": "bun.lock", "type": "bun.lock" },
+    { "path": "settings-app/web/bun.lock", "type": "bun.lock" },
     { "path": "docs/graphify-requirements.lock.txt", "type": "requirements.txt" }
   ],
   "local": {
     "$comment": "Security floors for the owner's PC, checked by scripts/check-toolchain.ps1 (no network). Raise a floor when an advisory lands; the reason goes in docs/VERSIONS.md.",
     "bun": { "min": "1.4.4", "why": "1.4.4 fixes GHSA-663w, GHSA-26q8, GHSA-cf8x" },
     "claude": { "min": "2.1.295", "why": "no advisory: the guard hook's onFailure: block needs it (official hooks reference); below it a guard that cannot run lets every tool through. discord-bot.ps1 refuses to start the bot below this floor (docs/research/hook-failure-2026-11-05.md)" },
+    "node": { "min": "22.22.3", "why": "no advisory: the build of the web pages needs it (@angular/build engines: ^22.22.3, ^24.15.0 or 26 and up), and every deploy runs that build" },
     "git": { "min": "2.56.0.4", "why": "Git for Windows 2.56.0(3)/(4) security releases (audit F-6)" },
     "cloudflared": { "min": "2026.9.3", "why": "--allowed-mail email gate" },
     "tailscale": { "min": "1.104.4", "why": "TS-2026-010..017 fixed by 1.104.4" }

@@ -104,10 +104,14 @@ function New-TempDir {
 function Expand-Bundle([string]$Zip, [string]$Target) {
   $root = [IO.Path]::GetFullPath($Target).TrimEnd('\') + '\'
   $archive = [IO.Compression.ZipFile]::OpenRead($Zip)
+  $total = 0; $count = 0
   try {
     foreach ($entry in $archive.Entries) {
       $name = $entry.FullName -replace '\\', '/'
       if ($name.EndsWith('/') -or $entry.Length -gt 5MB) { continue }
+      # A real settings file is a few hundred small files at most.
+      $total += $entry.Length; $count++
+      if ($total -gt 100MB -or $count -gt 5000) { throw 'too large to be a settings file' }
       if ($name -notmatch '^[^/:*?"<>|]+(/[^/:*?"<>|]+)*$' -or @($name -split '/' | Where-Object { $_ -eq '..' -or $_ -eq '.' }).Count) { continue }
       $to = [IO.Path]::GetFullPath((Join-Path $Target ($name -replace '/', '\')))
       if (-not $to.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { continue }
@@ -130,7 +134,8 @@ function Compress-Bundle([string]$Source, [string]$Zip) {
 }
 
 function Find-Bundle {
-  $places = @([Environment]::GetFolderPath('Desktop'), (Join-Path $env:USERPROFILE 'Downloads'), (Split-Path $Repo), $Repo) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+  # The Desktop and this folder only: where the owner puts it. Not Downloads, where a file a web page sent lands.
+  $places = @([Environment]::GetFolderPath('Desktop'), $Repo) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
   $found = foreach ($p in $places) { Get-ChildItem -LiteralPath $p -Filter 'DiscordBot-settings-*.zip' -File -ErrorAction SilentlyContinue }
   $found | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 }

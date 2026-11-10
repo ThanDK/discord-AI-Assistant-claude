@@ -21,6 +21,7 @@ function Find-Exe([string]$Name, [string[]]$Fallbacks) {
 $probes = [ordered]@{
   bun         = @{ exe = Find-Exe 'bun' @(); args = @('--version'); re = '(\d+\.\d+\.\d+)' }
   claude      = @{ exe = Find-Exe 'claude' @(); args = @('--version'); re = '(\d+\.\d+\.\d+)' }
+  node        = @{ exe = Find-Exe 'node' @(); args = @('--version'); re = '(\d+\.\d+\.\d+)' }
   git         = @{ exe = Find-Exe 'git' @(); args = @('--version'); re = '(\d+\.\d+\.\d+)(?:\.windows\.(\d+))?' }
   cloudflared = @{ exe = Find-Exe 'cloudflared' @('C:\Program Files (x86)\cloudflared\cloudflared.exe', 'C:\Program Files\cloudflared\cloudflared.exe'); args = @('--version'); re = '(\d+\.\d+\.\d+)' }
   tailscale   = @{ exe = Find-Exe 'tailscale' @('C:\Program Files\Tailscale\tailscale.exe'); args = @('version'); re = '(\d+\.\d+\.\d+)' }

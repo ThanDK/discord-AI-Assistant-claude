@@ -61,6 +61,8 @@ try {
     $prompt = "Call the Read tool once on the file $($File -replace '\\', '/') with limit 1. If it worked reply with exactly: READ-OK. If it failed reply with the first 200 characters of the error text."
     $a = New-Object Diagnostics.ProcessStartInfo $claude, ('-p "' + $prompt + '" --model haiku --allowedTools Read --settings "' + $settingsFile + '"')
     $a.UseShellExecute = $false; $a.RedirectStandardOutput = $true; $a.RedirectStandardError = $true; $a.CreateNoWindow = $true
+    # The subscription login only: a key or another endpoint left in this shell would be billed by use.
+    foreach ($name in @($a.EnvironmentVariables.Keys | Where-Object { $_ -match '^(ANTHROPIC_|CLAUDE_CODE_USE_|AWS_BEARER_TOKEN_BEDROCK)' })) { $a.EnvironmentVariables.Remove($name) }
     $a.WorkingDirectory = $bot
     $q = [Diagnostics.Process]::Start($a)
     $e = $q.StandardError.ReadToEndAsync()

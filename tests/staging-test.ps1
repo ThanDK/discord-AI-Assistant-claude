@@ -31,7 +31,11 @@ $st = (Req GET '/api/state').Json
 # remote.enabled is high risk: the old endpoint answers 428 until the path is in `confirm` (audit R-12, R-48).
 if (-not $st.config.remoteAccess) { [void](Req PUT '/api/remote' @{ enabled = $true; confirm = @('remote.enabled') }); $st = (Req GET '/api/state').Json }
 Check 'state says safe mode' ($st.safe -eq $true) "safe=$($st.safe)"
-Check 'notify defaults all on' ($st.notify.online -and $st.notify.offline -and $st.notify.url) ($st.notify | ConvertTo-Json -Compress)
+# The staging copy starts from this PC's own settings when it has any (tests\staging.ps1 setup), so the
+# switches are whatever the owner chose; a switch the file does not name is on.
+$src = [IO.File]::ReadAllText("$root\bot.config.source.json") | ConvertFrom-Json
+$want = @{}; foreach ($k in 'online', 'offline', 'url') { $want[$k] = -not ($src.notify -and $src.notify.$k -eq $false) }
+Check 'notify is what the settings say (on when not named)' ($st.notify.online -eq $want.online -and $st.notify.offline -eq $want.offline -and $st.notify.url -eq $want.url) ($st.notify | ConvertTo-Json -Compress)
 Check 'safe mode never opens a tunnel' ($st.remote.status -eq 'error' -and $st.remote.error -match '^\S') "status=$($st.remote.status)"
 $r = Req GET '/health'
 Check 'HSTS header present' ($r.Headers['Strict-Transport-Security'] -eq 'max-age=31536000') $r.Headers['Strict-Transport-Security']

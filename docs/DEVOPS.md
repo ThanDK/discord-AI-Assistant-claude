@@ -112,3 +112,4 @@ Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser
 - **ผลตรวจเครื่องมือตอนเริ่มใช้ (2026-11-04):** `scripts\check-toolchain.ps1` ขึ้น FAIL ที่ **git 2.55.0.windows.5** (ขั้นต่ำ 2.56.0.windows.4, audit R-28)
   - วิธีแก้: owner รัน `winget upgrade Git.Git`
 - **ผลสแกนตอนเริ่มใช้:** ไม่มีช่องโหว่ใน lockfile ทั้ง 2 ไฟล์ (59 package) และไม่มีความลับในประวัติ git
+- **ผลสแกน 2026-11-10 (ตอนตรวจใหญ่):** lockfile 4 ไฟล์ รวมของหน้าเว็บ `settings-app/web/bun.lock` ที่ก่อนหน้านี้ไม่อยู่ในรายการสแกน (603 package: 18 + 169 + 360 + 56) ไม่มีช่องโหว่ · gitleaks 174 commit ไม่มีความลับ · Dependabot ดู `/settings-app/web` แล้ว

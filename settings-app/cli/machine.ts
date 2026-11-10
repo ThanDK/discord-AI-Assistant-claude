@@ -6,7 +6,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { BUNDLE_VERSION, NOTE_TEXT, accessForBundle, bundleEntry, fitConfig, machineRows, namedFolders, type Facts, type Manifest, type Place, type Tool } from '../lib/machine'
+import { BUNDLE_VERSION, NOTE_TEXT, accessForBundle, bundleEntry, fitConfig, machineRows, namedFolders, settingsForBundle, settingsOnImport, type Facts, type Manifest, type Place, type Tool } from '../lib/machine'
 
 // A test names its own folders. Only in safe mode: a variable left in a normal shell never moves the real ones.
 const SAFE = process.env.SETTINGS_SAFE === '1'
@@ -65,6 +65,7 @@ function runExport(target: string): void {
     if (size > MAX_FILE || total + size > MAX_TOTAL) { skipped.push(`${name} (ใหญ่เกิน)`); continue }
     total += size
     if (name === 'plugin/access.json') put(join(target, name), JSON.stringify(accessForBundle(json(from)), null, 2))
+    else if (name.endsWith('.claude/settings.json')) put(join(target, name), JSON.stringify(settingsForBundle(json(from)), null, 2))
     else { mkdirSync(dirname(join(target, name)), { recursive: true }); copyFileSync(from, join(target, name)) }
     files.push(name)
   }
@@ -74,6 +75,7 @@ function runExport(target: string): void {
   say(`เก็บค่าตั้งแล้ว ${files.length} ไฟล์ (${(total / 1024).toFixed(0)} KB)`)
   for (const s of skipped) say(`  ข้าม: ${s}`)
   say('ไม่มี token หรือรหัสใดอยู่ในไฟล์นี้ · ข้างในมี Discord ID ของคนในรายชื่อและค่าตั้งของบอต จึงไม่ควรแชร์ในที่สาธารณะ')
+  say('ไฟล์นี้คือค่าตั้งของบอต: ใครแก้ไฟล์นี้ได้ก็ตั้ง owner ได้ · วางลงเครื่องใหม่เฉพาะไฟล์ที่คุณสร้างเอง ไม่รับจากคนอื่น')
   say('ไม่ได้เก็บ: โฟลเดอร์ repos ของบอต (clone ใหม่ได้) และโฟลเดอร์งานที่ role ชี้ไป (ก๊อปเองถ้าต้องใช้)')
 }
 
@@ -113,9 +115,13 @@ async function runImport(source: string): Promise<void> {
   for (const n of names) {
     const to = placeOf(n)!
     if (n === 'bot.config.json') put(to, JSON.stringify(fitted.config, null, 2) + '\n')
+    // Only the permission rules come out of a bundle's Claude Code settings, into what this PC already has.
+    else if (n.endsWith('.claude/settings.json')) put(to, JSON.stringify(settingsOnImport(existsSync(to) ? tryJson(to) : null, json(join(source, n))), null, 2) + '\n')
     else { mkdirSync(dirname(to), { recursive: true }); copyFileSync(join(source, n), to) }
   }
   say(`วางค่าตั้งแล้ว ${names.length} ไฟล์ (จากเครื่องเดิมเมื่อ ${m.made.slice(0, 10)})`)
+  // What the owner should recognise: a file that was changed on the way shows here.
+  say(`  owner ${fitted.config.owners.length} คน: ${fitted.config.owners.join(', ')}`)
   if (kept) say(`ของเดิมบนเครื่องนี้ ${kept} ไฟล์ เก็บไว้ที่ ${backup}`)
   for (const note of fitted.notes) say(`  ปรับให้เข้าเครื่องนี้: ${NOTE_TEXT[note.code](note)}`)
   const left = m.files.length - names.length

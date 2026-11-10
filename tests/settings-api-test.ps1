@@ -67,7 +67,9 @@ Check 'login to staging' ($r.Status -eq 200) $r.Status
 $r = Send GET '/api/schema'
 $js = $r.Json
 Check 'schema: JSON Schema with Thai titles and x-* metadata' ($r.Status -eq 200 -and $js.jsonSchema.properties.bot.properties.model.'x-risk' -eq 'medium' -and $js.groups.Count -ge 10) "$($r.Status) groups=$($js.groups.Count)"
-Check 'schema: ETag is the hash' ($r.Headers['ETag'] -eq "`"$($js.hash)`"") $r.Headers['ETag']
+# Weak (W/) when the answer went out compressed: /api/schema is compressed since ADR-006, and the
+# compressing layer marks the tag that way. The hash inside is what a browser sends back.
+Check 'schema: ETag is the hash' (("$($r.Headers['ETag'])" -replace '^W/', '') -eq "`"$($js.hash)`"") $r.Headers['ETag']
 Check 'schema: defaults included, an internal setting marked and still with its default' ($js.defaults.bot.model -eq 'sonnet' -and $js.jsonSchema.properties.listen.properties.defaultMinutes.'x-internal' -eq $true -and $js.defaults.listen.defaultMinutes -eq 60) "minutes=$($js.defaults.listen.defaultMinutes)"
 $s = (Send GET '/api/settings').Json
 Check 'settings: values match the files' ($s.values.bot.model -eq $prod.model -and $s.values.bot.effort -eq $prod.effort) "model=$($s.values.bot.model) effort=$($s.values.bot.effort)"

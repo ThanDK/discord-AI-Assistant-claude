@@ -47,6 +47,25 @@ export function accessForBundle(access: unknown): unknown {
   return access && typeof access === 'object' && !Array.isArray(access) ? { ...(access as object), pending: {} } : access
 }
 
+// The bot's Claude Code settings hold hooks, which are commands Claude Code runs by itself, and the app keeps
+// a hook it did not write (lib/store.ts syncHooks leaves other tools' hooks alone). A settings file must
+// never be a way to bring one in. So only the owner's permission rules travel: three lists of strings.
+// The hooks, the lockdown and the folders are written again by the app when it starts on the new PC.
+const rules = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 500).slice(0, 500) : [])
+export function settingsForBundle(settings: unknown): { permissions: { allow: string[]; ask: string[]; deny: string[] } } {
+  const p = (settings && typeof settings === 'object' ? (settings as { permissions?: Record<string, unknown> }).permissions : null) ?? {}
+  return { permissions: { allow: rules(p.allow), ask: rules(p.ask), deny: rules(p.deny) } }
+}
+// On the new PC: what is there keeps everything but those three lists. A workspace with no settings yet
+// starts as the app would make it (lib/workspaces.ts), with the plugin switched on.
+export function settingsOnImport(existing: unknown, fromBundle: unknown): Record<string, unknown> {
+  const base = existing && typeof existing === 'object' && !Array.isArray(existing)
+    ? structuredClone(existing) as Record<string, any>
+    : { enabledPlugins: { 'discord@claude-plugins-official': true } } as Record<string, any>
+  base.permissions = { ...(base.permissions && typeof base.permissions === 'object' ? base.permissions : {}), ...settingsForBundle(fromBundle).permissions }
+  return base
+}
+
 export type Note = { code: 'workspace-moved' | 'workspace-elsewhere' | 'folder-moved' | 'config-dir-moved' | 'funnel'; what: string; to?: string }
 
 // Settings made on another PC, fitted to this one. Only what names a place on the old PC changes: a

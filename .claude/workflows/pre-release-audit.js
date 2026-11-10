@@ -25,7 +25,8 @@ Already known, do not re-report unless you show it is worse: docs/GAPS.md and th
 Read-only:
 - Do not edit files, start the app, use the network, or open .local/, logs/ or ~/.claude/channels/discord/.env.
 - Static analysis only. Describe a bypass as a concrete input; never execute an attack payload.
-- graphify-out/ (if present) maps callers and callees; use it and Grep instead of reading whole large files.
+- graphify-out/ (if present) maps callers and callees; use it and Grep instead of reading whole large files. Run "graphify query <words>" before reading a source file: a hook in this repo asks for it.
+- Budget (owner, 2026-11-06: a review spent the week's quota): at most 45 tool calls. Read line ranges, not whole files. When the budget is reached, answer with what you have.
 Return at most 8 findings, most severe first. Each needs file, line, a one-sentence summary, a concrete failure scenario (input or state -> wrong result), severity (high / medium / low) and a short category.`
 
 const LENSES = [
