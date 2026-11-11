@@ -1,10 +1,10 @@
 // Cleaning up system DMs (lib/system-dm.ts, the second layer in docs/ADR-004). A message goes only
 // when the bot wrote it, it has no buttons, it is a fixed form, and it is due. Discord is a fake here.
 // The forms come from the same templates the app sends with (lib/notices.ts).
-import './setup'
+import { seed } from './setup'
 import { describe, expect, test } from 'bun:test'
 import { FOOTER, HOW, TEXT, loginFrom, loginLinkText, noticeCard, offlineCard, onlineFallbackCard, type CardMessage, type Door, type NoticeKind } from '../../settings-app/lib/notices'
-import { SWEEP_LOOK, cleanDm, judge, judgeCard, pickDeletions, sweepDm } from '../../settings-app/lib/system-dm'
+import { SWEEP_LOOK, cleanDm, clearRemovedDm, dmPeople, judge, judgeCard, pickDeletions, startDmSweep, sweepDm, sweepPeople } from '../../settings-app/lib/system-dm'
 import { DiscordError } from '../../settings-app/lib/discord'
 
 const bot = { model: 'sonnet', effort: 'medium', permissionMode: 'manual' }
@@ -307,6 +307,47 @@ describe('a sweep of one person', () => {
     const c = say(OFFLINE, { ago: 2 * HOUR })
     const f = fakeDiscord([[say(OFFLINE), a, b, c]], p => (p.endsWith(a.id) ? new DiscordError(404, 'x') : p.endsWith(b.id) ? new DiscordError(403, 'x') : null))
     expect(await sweepDm('100000000000000104', BOT, f.rest, NOW)).toEqual({ deleted: 2, failed: 1 })
+  })
+})
+
+describe('the sweep of everyone', () => {
+  const OWNER = '100000000000000201'
+  const DEV = '100000000000000202'
+  const people = () => seed({ config: { $schemaVersion: 6, owners: [OWNER] }, access: { dmPolicy: 'allowlist', allowFrom: [OWNER, DEV], groups: {}, pending: {} } })
+
+  test('covers each person who can DM the bot once: the owners, then the others', () => {
+    people()
+    expect(dmPeople()).toEqual([OWNER, DEV])
+  })
+
+  test('a DM that cannot be opened does not stop the sweep of the next person', async () => {
+    people()
+    const calls: string[] = []
+    const rest = async (path: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET'
+      calls.push(`${method} ${path}`)
+      if (method === 'POST') {
+        const to = JSON.parse(String(init?.body)).recipient_id
+        if (to === OWNER) throw new DiscordError(403, 'Cannot send messages to this user')
+        return { id: '200000000000000077' }
+      }
+      return []
+    }
+    await sweepPeople(BOT, rest)
+    expect(calls).toEqual(['POST /users/@me/channels', 'POST /users/@me/channels', `GET /channels/200000000000000077/messages?limit=${SWEEP_LOOK}`])
+  })
+
+  test('a test instance never reads or clears a DM: nothing is sent to Discord', async () => {
+    people()
+    const real = globalThis.fetch
+    let sent = 0
+    globalThis.fetch = (async () => { sent++; return new Response('{}') }) as unknown as typeof fetch
+    try {
+      startDmSweep()
+      await clearRemovedDm(DEV)
+      await Bun.sleep(30)
+    } finally { globalThis.fetch = real }
+    expect(sent).toBe(0)
   })
 })
 

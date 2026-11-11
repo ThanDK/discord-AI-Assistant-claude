@@ -1,0 +1,14 @@
+{
+  "source": "settings-app/lib/script.ts",
+  "test": "./tests/settings/script.test.ts",
+  "changes": [
+    { "from": "env: { ...childEnv(), DISCORD_BOT_NONINTERACTIVE: '1' }", "to": "env: { ...process.env, DISCORD_BOT_NONINTERACTIVE: '1' }" },
+    { "from": "env: { ...childEnv(), DISCORD_BOT_NONINTERACTIVE: '1' }", "to": "env: { ...childEnv() }" },
+    { "from": "timedOut = true; proc.kill()", "to": "timedOut = true" },
+    { "from": "if (timedOut) throw new HttpError(504,", "to": "if (false) throw new HttpError(504," },
+    { "from": "(err || out).trim().slice(0, 500)", "to": "(err || out).trim()" },
+    { "from": "(err || out).trim().slice(0, 500)", "to": "out.trim().slice(0, 500)" },
+    { "from": "    if (proc.exitCode !== 0) throw new HttpError(500, `คำสั่ง ${command} ไม่สำเร็จ", "to": "    if (false) throw new HttpError(500, `คำสั่ง ${command} ไม่สำเร็จ" },
+    { "from": "'-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, command, ...flags]", "to": "'-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, command]" }
+  ]
+}

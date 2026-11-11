@@ -36,7 +36,8 @@ export function socketWaitSec(scriptTimeoutSec: number): number {
 
 // Every run in the devlog: debug when it worked, warn when it failed or timed out (always written).
 // Only the command, exit code and time: the script's output may hold anything.
-export async function runScript(command: string, capture = true, flags: string[] = []): Promise<string> {
+// limitMs is the owner's setting; a test names a short one to see a hung script ended.
+export async function runScript(command: string, capture = true, flags: string[] = [], limitMs = settings().system.scriptTimeoutSec * 1000): Promise<string> {
   const t0 = performance.now()
   const info = { exit: null as number | null }
   const done = (result: string, exit: number | null, error?: string) => {
@@ -45,7 +46,7 @@ export async function runScript(command: string, capture = true, flags: string[]
     else devlog.warn('script.run', fields)
   }
   try {
-    const out = await run(command, capture, info, flags)
+    const out = await run(command, capture, info, flags, limitMs)
     done('ok', 0)
     return out
   } catch (e) {
@@ -55,7 +56,7 @@ export async function runScript(command: string, capture = true, flags: string[]
   }
 }
 
-async function run(command: string, capture: boolean, info: { exit: number | null }, flags: string[]): Promise<string> {
+async function run(command: string, capture: boolean, info: { exit: number | null }, flags: string[], limitMs: number): Promise<string> {
   if (SAFE && !SAFE_COMMANDS.has(command)) throw new HttpError(409, `โหมดทดสอบ: ไม่รันคำสั่ง ${command}`)
   if (flags.some(f => !FLAGS.has(f))) throw new HttpError(500, `ไม่รู้จักตัวเลือก ${flags.join(' ')}`)
   const proc = Bun.spawn(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, command, ...flags], {
@@ -69,7 +70,7 @@ async function run(command: string, capture: boolean, info: { exit: number | nul
   // A hung script is killed rather than left running: a late "start" would launch the bot
   // after the owner was already told it failed.
   let timedOut = false
-  const timer = setTimeout(() => { timedOut = true; proc.kill() }, settings().system.scriptTimeoutSec * 1000)
+  const timer = setTimeout(() => { timedOut = true; proc.kill() }, limitMs)
   try { await proc.exited } finally { clearTimeout(timer) }
   info.exit = proc.exitCode
   if (timedOut) throw new HttpError(504, `${command} ใช้เวลานานเกินไป`)

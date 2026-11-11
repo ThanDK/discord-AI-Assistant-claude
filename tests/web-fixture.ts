@@ -2,7 +2,7 @@
 // starts, no tunnel opens, and it answers on this PC only. tests/web-preview.ts looks at it with a browser,
 // and tests/settings/web-contract.test.ts holds the shared contract to what it really sends.
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -15,7 +15,10 @@ const STRANGER = '100000000000000004'
 // `env` adds to the app's environment, for a test that stands in for a program the app starts. `key` is for
 // a caller that must know the key before the app prints it (tests/look): 48 hex digits, or one is made up.
 export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inherit', config: Record<string, unknown> = {}, env: Record<string, string> = {}, wantedKey?: string) {
-  const tmp = mkdtempSync(join(tmpdir(), 'web-preview-'))
+  // The real path, as in tests/settings/setup.ts: on a GitHub runner TEMP is spelled with an 8.3 name
+  // (RUNNER~1), and the app refuses a workspace home whose real path is spelled another way. The flow
+  // check's first run there showed it: the page could not make a workspace (docs/ADR-010).
+  const tmp = mkdtempSync(join(realpathSync.native(tmpdir()), 'web-preview-'))
   const root = join(tmp, 'root')
   const state = join(tmp, 'state')
   for (const dir of [join(root, 'bot'), join(root, '.local'), join(root, 'logs'), state]) mkdirSync(dir, { recursive: true })

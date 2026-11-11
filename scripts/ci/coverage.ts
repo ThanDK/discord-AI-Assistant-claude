@@ -3,7 +3,8 @@
 // every file. This reads the lcov report and holds three things:
 //   1. every code file in the watched folders is loaded by some test, or is listed in tests/coverage.json
 //      with the reason it is tested another way;
-//   2. each file keeps the share of its lines it has reached (its floor in tests/coverage.json, else the default);
+//   2. each file has the default share of its lines tested; one that cannot is in tests/coverage.json with its
+//      own lower floor and the reason, and the list holds no file that needs no exception;
 //   3. the list does not outlive what it lists.
 // A floor only goes up: when a file passes its floor by a wide margin this says so, and the number is raised by hand.
 //
@@ -13,7 +14,7 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
-const rules: { watched: string[]; defaultFloor: number; floors: Record<string, number>; testedAnotherWay: Record<string, string> } =
+const rules: { watched: string[]; defaultFloor: number; floors: Record<string, { floor: number; why: string }>; testedAnotherWay: Record<string, string> } =
   JSON.parse(readFileSync(join(ROOT, 'tests', 'coverage.json'), 'utf8'))
 const lcov = process.argv[2]
 if (!lcov) throw new Error('usage: bun scripts/ci/coverage.ts <lcov.info>')
@@ -47,9 +48,13 @@ for (const path of watched) {
   }
   if (reason) { problems.push(`${path}: listed as tested another way, but a unit test loads it now: take it off the list`); continue }
   const share = got.lines ? (got.hit / got.lines) * 100 : 100
-  const floor = rules.floors[path] ?? rules.defaultFloor
-  if (share + 0.005 < floor) problems.push(`${path}: ${share.toFixed(1)}% of its lines are tested, under its floor of ${floor}%`)
-  else if (path in rules.floors && share - floor >= 5) notes.push(`${path}: ${share.toFixed(1)}% now, floor ${floor}% (raise it)`)
+  const own = rules.floors[path]
+  const floor = own?.floor ?? rules.defaultFloor
+  if (own && !(typeof own.floor === 'number' && own.floor < rules.defaultFloor && typeof own.why === 'string' && own.why.trim().length >= 20)) {
+    problems.push(`${path}: its entry in tests/coverage.json needs a floor under ${rules.defaultFloor} and the reason it cannot reach ${rules.defaultFloor}`)
+  } else if (share + 0.005 < floor) problems.push(`${path}: ${share.toFixed(1)}% of its lines are tested, under its floor of ${floor}%`)
+  else if (own && share + 0.005 >= rules.defaultFloor) problems.push(`${path}: ${share.toFixed(1)}% now, which needs no exception: take it out of "floors" in tests/coverage.json`)
+  else if (own && share - floor >= 3) notes.push(`${path}: ${share.toFixed(1)}% now, floor ${floor}% (raise it)`)
 }
 for (const path of [...Object.keys(rules.floors), ...Object.keys(rules.testedAnotherWay)]) {
   if (!watched.includes(path)) problems.push(`${path}: named in tests/coverage.json but not a watched file any more`)

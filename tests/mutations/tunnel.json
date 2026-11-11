@@ -1,0 +1,18 @@
+{
+  "source": "settings-app/lib/tunnel.ts",
+  "test": "./tests/settings/tunnel.test.ts",
+  "changes": [
+    { "from": "https:\\/\\/(?!api\\.)[a-z0-9-]+", "to": "https:\\/\\/[a-z0-9-]+" },
+    { "from": "return all ? all[all.length - 1] : null", "to": "return all ? all[0] : null" },
+    { "from": "const gateMatches = () => (recorded()?.mails ?? '') === remoteEmails().join(',')", "to": "const gateMatches = () => true" },
+    { "from": ".alive === true } catch { return null }", "to": ".alive === true } catch { return false }" },
+    { "from": ".alive === true } catch { return null }", "to": ".alive !== undefined } catch { return null }" },
+    { "from": "  if (!wanted) { if (!SAFE) await runScript('tunnel-stop')", "to": "  if (false) { if (!SAFE) await runScript('tunnel-stop')" },
+    { "from": "  if (readCache<{ url?: string }>(NOTIFIED_FILE, {}).url === url) return\n", "to": "" },
+    { "from": "if (await onUrl(url).catch(() => false)) writeJson(NOTIFIED_FILE", "to": "await onUrl(url).catch(() => false); if (true) writeJson(NOTIFIED_FILE" },
+    { "from": "++checks % VERIFY_EVERY !== 0 || (state.url", "to": "true || (state.url" },
+    { "from": "(state.url && (await healthy(state.url))) || (await ours()) !== false)) return", "to": "(state.url && (await healthy(state.url))) || true)) return" },
+    { "from": "  if (SAFE) { setState({ status: 'error', url: null, error: 'โหมดทดสอบ: ไม่เปิด tunnel', since: null }); return }", "to": "  if (SAFE) { return }" },
+    { "from": "  setState({ status: 'off', url: null, error: null, since: null })\n  if (!SAFE) await runScript('tunnel-stop')\n}", "to": "  if (!SAFE) await runScript('tunnel-stop')\n}" }
+  ]
+}

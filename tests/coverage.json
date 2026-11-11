@@ -1,13 +1,20 @@
 {
-  "watched": ["settings-app/lib/**/*.ts", "settings-app/hooks/*.ts", "settings-app/cli/*.ts", "settings-app/web/src/app/**/*.ts"],
+  "watched": [
+    "settings-app/lib/**/*.ts",
+    "settings-app/hooks/*.ts",
+    "settings-app/cli/*.ts",
+    "settings-app/web/src/app/**/*.ts"
+  ],
   "defaultFloor": 90,
   "floors": {
-    "settings-app/lib/botctl.ts": 81,
-    "settings-app/lib/script.ts": 63,
-    "settings-app/lib/slash.ts": 89,
-    "settings-app/lib/store.ts": 89,
-    "settings-app/lib/system-dm.ts": 84,
-    "settings-app/lib/tunnel.ts": 59
+    "settings-app/lib/system-dm.ts": {
+      "floor": 89,
+      "why": "the timer that reads real DMs and the clearing of a removed person's DM run only outside a test instance, which never reaches Discord; the sweep and the clean they call are tested with a made-up Discord"
+    },
+    "settings-app/lib/tunnel.ts": {
+      "floor": 87,
+      "why": "starting a real cloudflared and waiting for its address run only outside a test instance (tests\\staging-test.ps1, by hand); taking over, checking and giving up a tunnel are tested with a stand-in for the script"
+    }
   },
   "testedAnotherWay": {
     "settings-app/hooks/guard.ts": "tests/guard-test.ts runs it as the program Claude Code starts, 490 cases, in checks.ps1",

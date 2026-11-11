@@ -157,6 +157,15 @@ export async function sweepDm(user: string, botId: string, rest: Rest, now = Dat
 
 export const dmPeople = (): string[] => [...new Set([...readConfig().owners, ...readAccess().allowFrom])]
 
+// Everyone who can DM the bot, one after the other. A DM that cannot be read (the person blocked the bot,
+// Discord answered with an error) is logged, and the others are still swept.
+export async function sweepPeople(botId: string, rest: Rest): Promise<void> {
+  for (const user of dmPeople()) {
+    const r = await sweepDm(user, botId, rest).catch(e => { devlog.warn('dm.sweep', { result: 'failed', target: user, error: (e as Error).message }); return null })
+    if (r?.deleted || r?.failed) devlog.info('dm.sweep', { result: r.failed ? 'partly' : 'ok', target: user, deleted: r.deleted, failed: r.failed })
+  }
+}
+
 let started = false
 export function startDmSweep(): void {
   if (started || SAFE) return
@@ -165,12 +174,7 @@ export function startDmSweep(): void {
     try {
       // No token, no bot: nothing to read with, and nothing to warn about here (the overview does).
       const botId = botToken() ? (await botUser())?.id : null
-      if (botId) {
-        for (const user of dmPeople()) {
-          const r = await sweepDm(user, botId, discord).catch(e => { devlog.warn('dm.sweep', { result: 'failed', target: user, error: (e as Error).message }); return null })
-          if (r?.deleted || r?.failed) devlog.info('dm.sweep', { result: r.failed ? 'partly' : 'ok', target: user, deleted: r.deleted, failed: r.failed })
-        }
-      }
+      if (botId) await sweepPeople(botId, discord)
     } catch (e) { devlog.warn('dm.sweep', { result: 'failed', error: (e as Error).message }) }
     setTimeout(loop, SWEEP_MS)
   }

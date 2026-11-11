@@ -1,0 +1,15 @@
+{
+  "source": "settings-app/lib/botctl.ts",
+  "test": "./tests/settings/botctl.test.ts",
+  "changes": [
+    { "from": "    if (action === 'continue') throw new HttpError(409, 'การย้ายที่ค้างทำต่อไม่ได้", "to": "    if (false) throw new HttpError(409, 'การย้ายที่ค้างทำต่อไม่ได้" },
+    { "from": "  if ((await exec.state()).running) throw new HttpError(409, 'ปิดบอตก่อนย้อนการย้าย')", "to": "  if (false) throw new HttpError(409, 'ปิดบอตก่อนย้อนการย้าย')" },
+    { "from": "  if (!op.home || !validWorkspaceDir(op.home)) throw new HttpError(409,", "to": "  if (!op.home) throw new HttpError(409," },
+    { "from": "  if (st.isSymbolicLink() || !st.isDirectory()) throw new Error(", "to": "  if (false) throw new Error(" },
+    { "from": "    await step(next, 'rollback-remove-copy', () => removeCopy(target))\n    finish(next, 'rolled-back', 'ย้อนการย้ายที่ค้าง')", "to": "    finish(next, 'rolled-back', 'ย้อนการย้ายที่ค้าง')" },
+    { "from": "    return { running: s.running === true, serverUp: s.serverUp === true }", "to": "    return { running: s.running === true, serverUp: !!s.serverUp }" },
+    { "from": "        return out\n      } finally {\n        rmSync(LAUNCH_FILE, { force: true })\n      }", "to": "        return out\n      } finally {\n      }" },
+    { "from": "      if (read().failStop) throw new Error('dry-run: stop failed (botctl-dry.json)')\n", "to": "" },
+    { "from": "    return `cwd ${l.cwd}${l.resume ? ' · --resume' : ''}", "to": "    return `cwd ${l.cwd}${l.resume ? '' : ''}" }
+  ]
+}

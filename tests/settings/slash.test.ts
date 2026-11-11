@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { ACCESS, LOCAL, ROOT, seed, withinDiscordLimits } from './setup'
 import { closeRoom, drainingRooms, loadRooms, openRoom, openRooms, roomExpiredCard } from '../../settings-app/lib/rooms'
-import { CLEAR_LOOK, COMMANDS, clearMessages, clearSummary, decide, helpCard, offCard, registerCommands, removeCommands, runInteraction, type SlashDeps, type View } from '../../settings-app/lib/slash'
+import { CLEAR_LOOK, COMMANDS, clearMessages, clearSummary, decide, helpCard, offCard, registerCommands, removeCommands, runInteraction, slashStatus, startSlash, type SlashDeps, type View } from '../../settings-app/lib/slash'
 import { DiscordError } from '../../settings-app/lib/discord'
 import { COLOR, FOOTER } from '../../settings-app/lib/notices'
 
@@ -635,5 +635,23 @@ describe('running a command', () => {
     openRoom(ROOM, 30, DEV, NOW)
     closeRoom(ROOM, 'test', NOW)
     expect(JSON.parse(readFileSync(join(LOCAL, 'rooms.json'), 'utf8')).open).toEqual({})
+  })
+})
+
+describe('the connection that receives commands', () => {
+  test('a test instance never connects to Discord, and says so', async () => {
+    const real = globalThis.fetch
+    let sent = 0
+    globalThis.fetch = (async () => { sent++; return new Response('{}') }) as unknown as typeof fetch
+    try {
+      startSlash({ botRunning: async () => false })
+      await Bun.sleep(30)
+    } finally { globalThis.fetch = real }
+    expect(sent).toBe(0)
+    const status = slashStatus()
+    expect(status.gateway).toMatchObject({ state: 'safe', reason: null, identifies: 0 })
+    expect(status.gateway.ceiling).toBeGreaterThan(0)
+    // Whether the commands are on Discord is not known, and not claimed.
+    expect(status.commands).toEqual({ registered: null, error: null })
   })
 })

@@ -1,0 +1,19 @@
+{
+  "source": "settings-app/lib/store.ts",
+  "test": "./tests/settings/permissions.test.ts",
+  "changes": [
+    { "from": "if (p.rules.every(r => (perms.allow ?? []).includes(r))) out[k] = 'allow'", "to": "if (p.rules.some(r => (perms.allow ?? []).includes(r))) out[k] = 'allow'" },
+    { "from": "else if (p.rules.every(r => (perms.deny ?? []).includes(r))) out[k] = 'deny'", "to": "else if (false) out[k] = 'deny'" },
+    { "from": "const pick = (list?: string[]) => (list ?? []).filter(r => !MANAGED_RULES.has(r))", "to": "const pick = (list?: string[]) => (list ?? [])" },
+    { "from": "    if (MANAGED_RULES.has(r)) throw new HttpError(400,", "to": "    if (false) throw new HttpError(400," },
+    { "from": "const RULE = /^[A-Za-z][\\w-]*(\\(.{1,300}\\))?$/", "to": "const RULE = /^[A-Za-z][\\w-]*(\\(.{1,3000}\\))?$/" },
+    { "from": "const RULE = /^[A-Za-z][\\w-]*(\\(.{1,300}\\))?$/", "to": "const RULE = /^[A-Za-z][\\w-]*(\\(.{0,300}\\))?$/" },
+    { "from": "const out = [...new Set(list.map(r => String(r).trim()).filter(Boolean))]", "to": "const out = list.map(r => String(r).trim()).filter(Boolean)" },
+    { "from": "  const deny = [...ALWAYS_DENY, ...custom.deny]", "to": "  const deny = [...custom.deny]" },
+    { "from": "  const allow = [...DISCORD_TOOLS, ...custom.allow]", "to": "  const allow = [...custom.allow]" },
+    { "from": "    const mode = presets[k] ?? PRESET_DEFAULTS[k]\n    if (!['allow', 'ask', 'deny'].includes(mode)) throw", "to": "    const mode = presets[k] ?? PRESET_DEFAULTS[k]\n    if (false) throw" },
+    { "from": "  s.permissions = { ...(s.permissions ?? {}), ...permissionsFor(presets, custom) }", "to": "  s.permissions = permissionsFor(presets, custom)" },
+    { "from": "export const SNOWFLAKE = /^\\d{17,20}$/", "to": "export const SNOWFLAKE = /^\\d{16,21}$/" },
+    { "from": "  return [...new Set(v.map(x => snowflake(x)))]", "to": "  return v.map(x => snowflake(x))" }
+  ]
+}

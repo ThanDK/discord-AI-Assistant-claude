@@ -3,8 +3,8 @@
 // resume choice and the transcript reader it uses. The bot is a fake executor: nothing here
 // starts a process. Runs on the throwaway data folder of setup.ts (safe mode).
 import './setup'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOCAL, ROOT, seed } from './setup'
 import {
@@ -12,10 +12,11 @@ import {
 } from '../../settings-app/lib/store'
 import { createWorkspace } from '../../settings-app/lib/workspaces'
 import {
-  JOURNAL_FILE, LAUNCH_FILE, LIMIT_PER_HOUR, botctlStatus, manual, recoverJournal, requestMove, requestSwitch, resolveInterrupted, resumeCandidate,
-  timing, useExecutor, type BotState, type Executor,
+  JOURNAL_FILE, LAUNCH_FILE, LIMIT_PER_HOUR, botctlStatus, dryRunExecutor, manual, realExecutor, recoverJournal, requestMove, requestSwitch, resolveInterrupted,
+  resumeCandidate, timing, useExecutor, type BotState, type Executor,
 } from '../../settings-app/lib/botctl'
 import { lastTurn, latestTranscript, projectDirOf, projectsDir } from '../../settings-app/lib/transcripts'
+import { standIn } from './stand-in'
 
 const OWNER = '100000000000000001'
 function fresh(extra: Record<string, unknown> = {}) {
@@ -415,5 +416,110 @@ describe('notices and the application id', () => {
     expect(discordClientId()).toBe('100000000000000020')
     writeJson(join(LOCAL, 'discord-app.json'), { clientId: 'not an id' })
     expect(discordClientId()).toBe('100000000000000010')
+  })
+})
+
+describe('a move the app did not finish', () => {
+  // The coordinator is moved for real, then the journal is set to what a cut-off move leaves behind.
+  async function cutOffMove(home: unknown = 'bot') {
+    fresh()
+    const bot = fakeBot({ running: false })
+    await requestMove('coordinator', OWNER)
+    expect((await settled()).state).toBe('done')
+    writeJson(JOURNAL_FILE, { v: 1, current: { id: 'cut', kind: 'move', actor: OWNER, from: 'coordinator', to: 'coordinator', resume: 'fresh', wasRunning: false, flipped: true, home, state: 'interrupted', startedAt: 1, updatedAt: 1, steps: [] }, recent: [], limited: [] })
+    return bot
+  }
+  const target = () => join(WORKSPACES_ROOT, 'coordinator')
+
+  test('cannot be continued, only taken back: the old folder is the home again and the copy is removed', async () => {
+    await cutOffMove()
+    expect(botDir()).toBe(target())
+    expect(await status(resolveInterrupted('continue', OWNER))).toBe(409)
+    const back = await resolveInterrupted('rollback', OWNER)
+    expect(back).toMatchObject({ kind: 'move', state: 'rolled-back' })
+    expect(stepsOf(back!)).toEqual(['rollback-flip', 'rollback-generate', 'rollback-remove-copy'])
+    expect(botDir()).toBe(join(ROOT, 'bot'))
+    expect(existsSync(target())).toBe(false)
+    expect(existsSync(join(ROOT, 'bot', 'CLAUDE.md'))).toBe(true)
+  })
+
+  test('is not taken back while the bot runs, or when the journal does not say where it came from', async () => {
+    await cutOffMove()
+    fakeBot({ running: true })
+    expect(await status(resolveInterrupted('rollback', OWNER))).toBe(409)
+    expect(botDir()).toBe(target())
+    await cutOffMove('C:\\somewhere\\else')
+    expect(await status(resolveInterrupted('rollback', OWNER))).toBe(409)
+    expect(botDir()).toBe(target())
+  })
+
+  test('a copy that is no longer a plain folder is left for the owner, and the journal says the way back failed', async () => {
+    await cutOffMove()
+    // Something replaced the copy with a file: the app only removes a folder it made.
+    rmSync(target(), { recursive: true, force: true })
+    writeFileSync(target(), 'not a folder')
+    const back = await resolveInterrupted('rollback', OWNER)
+    expect(back?.state).toBe('failed')
+    expect(existsSync(target())).toBe(true)
+    // The home itself did go back before that.
+    expect(botDir()).toBe(join(ROOT, 'bot'))
+  })
+})
+
+// A test instance never controls a process: its start and stop run on a simulated bot whose state is a
+// file, and its start asks the script (here a stand-in, tests/settings/stand-in.ts) what a real start would run.
+describe('the simulated bot of a test instance', () => {
+  const DRY = join(LOCAL, 'botctl-dry.json')
+  let ps: ReturnType<typeof standIn>
+  beforeAll(() => { ps = standIn() })
+  afterAll(() => ps.restore())
+
+  test('a start records what the real start would run and uses up the launch file; a stop is remembered', async () => {
+    fresh()
+    const bot = dryRunExecutor()
+    ps.answers({ 'launch-args': { out: JSON.stringify({ cwd: 'C:\\the\\folder', resume: null, warnings: [] }) } })
+    expect(await bot.state()).toEqual({ running: false, serverUp: false })
+    writeJson(LAUNCH_FILE, { v: 1, workspace: 'coordinator', resume: 'fresh', created: Date.now() })
+    await bot.start()
+    expect(await bot.state()).toEqual({ running: true, serverUp: true })
+    expect(JSON.parse(readFileSync(DRY, 'utf8')).lastLaunch).toMatchObject({ cwd: 'C:\\the\\folder' })
+    expect(existsSync(LAUNCH_FILE)).toBe(false)
+    await bot.stop(true)
+    expect(await bot.state()).toEqual({ running: false, serverUp: false })
+  })
+
+  test('the failures a test asks for: a start that fails still uses up the launch file, and a stop can fail', async () => {
+    fresh()
+    const bot = dryRunExecutor()
+    ps.answers({ 'launch-args': { out: '{}' } })
+    writeJson(DRY, { running: true, failStart: ['coordinator'], failStop: true })
+    writeJson(LAUNCH_FILE, { v: 1, workspace: 'coordinator', resume: 'fresh', created: Date.now() })
+    await expect(bot.start()).rejects.toThrow('coordinator')
+    expect(existsSync(LAUNCH_FILE)).toBe(false)
+    expect(ps.calls().length).toBe(0)
+    await expect(bot.stop(true)).rejects.toThrow('stop failed')
+    expect((await bot.state()).running).toBe(true)
+  })
+
+  test('a switch on it: the journal notes the folder the bot would start in, and what the script warned about', async () => {
+    fresh()
+    createWorkspace({ id: 'art', template: 'blank' })
+    useExecutor(dryRunExecutor())
+    writeJson(DRY, { running: true })
+    ps.answers({ 'launch-args': { out: JSON.stringify({ cwd: 'C:\\art', resume: 'C:\\s.jsonl', warnings: ['a hook is missing'] }) } })
+    await requestSwitch('art', { force: true }, OWNER)
+    const done = await settled()
+    expect(done.state).toBe('done')
+    expect(done.steps.find(s => s.step === 'start')?.note).toBe('cwd C:\\art · --resume · a hook is missing')
+  })
+
+  test('the real bot is asked through the script: a state it prints is read strictly, and a test instance never starts or stops it', async () => {
+    fresh()
+    ps.answers({ state: { out: JSON.stringify({ running: true, serverUp: 'yes', tokenSet: true }) } })
+    expect(await realExecutor.state()).toEqual({ running: true, serverUp: false })
+    expect(await status(realExecutor.start() as Promise<unknown>)).toBe(409)
+    expect(await status(realExecutor.stop(false))).toBe(409)
+    expect(await status(realExecutor.stop(true))).toBe(409)
+    expect(ps.calls().map(c => c.command)).toEqual(['state'])
   })
 })
