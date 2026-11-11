@@ -4,8 +4,9 @@
 
   It only reads the repo and writes to a temp folder, plus short-lived .hook-failure-test-* and
   .guard-check-test-* folders in the profile, because the guard refuses a home under AppData (a run
-  that is killed can leave them; they are safe to delete). It never starts the settings app or the bot,
-  never contacts Discord and never reads .local/, logs/ or the plugin's .env (docs/DEVOPS.md).
+  that is killed can leave them; they are safe to delete). It never starts the real settings app or the
+  bot, never contacts Discord and never reads .local/, logs/ or the plugin's .env (docs/DEVOPS.md). The
+  look check and web-contract.test.ts start the settings app in safe mode on made-up data in a temp folder.
   tests/tools/hook-failure.test.ts does run the installed claude, with a throwaway config folder and
   a local stand-in for the model API: no account, no quota. It adds about 36 seconds.
   Suites that need a running app (tests\staging*.ps1, oauth/funnel/http/settings-api tests) or
@@ -54,6 +55,20 @@ Step 'web pages build' {
   } finally { Pop-Location }
 }
 
+# The look check (docs/ADR-009): a real browser opens every page of the made-up preview at a phone's
+# width and a wide screen's, and fails on what a person would see as broken. It needs the developer tools
+# at the repo root and Playwright's own browser. CI installs neither yet, so there it is skipped, and the
+# table below says so.
+$lookName = 'look check (every page, two screen sizes)'
+$lookBrowser = $env:LOCALAPPDATA -and @(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'ms-playwright') -Directory -Filter 'chromium_headless_shell-*' -ErrorAction SilentlyContinue).Count -gt 0
+if ((Test-Path node_modules/@playwright/test) -and $lookBrowser) {
+  Step $lookName { bun run look }
+} else {
+  Write-Host "`n=== $lookName" -ForegroundColor Cyan
+  Write-Host 'skipped: set it up once with "bun install" at the repo root, then "node node_modules/@playwright/test/cli.js install --only-shell chromium"' -ForegroundColor Yellow
+  $results.Add([pscustomobject]@{ Result = 'SKIP'; Check = $lookName; Seconds = 0 })
+}
+
 Step 'settings unit tests' { bun test ./tests/settings/ }
 
 Step 'Claude Code project hook tests' { bun test ./tests/tools/ }
@@ -100,5 +115,6 @@ Step 'tracked JSON files parse' {
 Remove-Item -Recurse -Force $Out -ErrorAction SilentlyContinue
 $results | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
 $failed = @($results | Where-Object Result -eq 'FAIL').Count
-Write-Host "pass: $($results.Count - $failed) / $($results.Count)"
+$skipped = @($results | Where-Object Result -eq 'SKIP').Count
+Write-Host "pass: $($results.Count - $failed - $skipped) / $($results.Count - $skipped)$(if ($skipped) { " (skipped: $skipped)" })"
 if ($failed) { exit 1 }

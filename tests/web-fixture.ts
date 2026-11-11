@@ -12,8 +12,9 @@ const FRIEND = '100000000000000002'
 const NEWBIE = '100000000000000003'
 const STRANGER = '100000000000000004'
 
-// `env` adds to the app's environment, for a test that stands in for a program the app starts.
-export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inherit', config: Record<string, unknown> = {}, env: Record<string, string> = {}) {
+// `env` adds to the app's environment, for a test that stands in for a program the app starts. `key` is for
+// a caller that must know the key before the app prints it (tests/look): 48 hex digits, or one is made up.
+export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inherit', config: Record<string, unknown> = {}, env: Record<string, string> = {}, wantedKey?: string) {
   const tmp = mkdtempSync(join(tmpdir(), 'web-preview-'))
   const root = join(tmp, 'root')
   const state = join(tmp, 'state')
@@ -41,7 +42,22 @@ export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inher
   ]))
   writeFileSync(join(root, 'logs', `admin-${now.toISOString().slice(0, 7)}.jsonl`), lines([{ ts: at(20), actor: 'local', action: 'บันทึกผู้ใช้', detail: `${FRIEND} → dev` }]))
 
-  const key = randomBytes(24).toString('hex')
+  // What the usage page counts (lib/usage.ts): made-up answers over the last two weeks, a few of them from
+  // subagents, with two days of nothing. Without these the page showed "nothing yet" in every preview, and
+  // its chart and tables were never looked at.
+  const home = join(root, 'bot')
+  const sessions = join(root, 'claude-projects', resolve(home).replace(/[^A-Za-z0-9]/g, '-'))
+  mkdirSync(sessions, { recursive: true })
+  const busy = [4, 18, 0, 32, 21, 7, 56, 44, 2, 11, 29, 0, 63, 38]
+  writeFileSync(join(sessions, 'made-up.jsonl'), lines(busy.flatMap((n, day) => Array.from({ length: Math.ceil(n / 8) }, (_, k) => ({
+    type: 'assistant', timestamp: at((busy.length - 1 - day) * 1440 + k), sessionId: `made-up-${day}`, isSidechain: k % 4 === 3, cwd: home,
+    message: {
+      id: `made-up-${day}-${k}`, model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'made-up' }],
+      usage: { input_tokens: 900 * n, output_tokens: 600 * n, cache_read_input_tokens: 70_000 * n, cache_creation_input_tokens: 4_000 * n, cache_creation: { ephemeral_5m_input_tokens: 4_000 * n, ephemeral_1h_input_tokens: 0 } },
+    },
+  })))))
+
+  const key = wantedKey && /^[0-9a-f]{48}$/.test(wantedKey) ? wantedKey : randomBytes(24).toString('hex')
   writeFileSync(join(root, '.local', 'settings.key'), key)
 
   const server = Bun.spawn(['bun', join(REPO, 'settings-app', 'server.ts')], {

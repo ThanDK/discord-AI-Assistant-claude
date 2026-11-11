@@ -18,6 +18,9 @@ tests/*.out
 # tests\real-read-test.ps1 works here and removes it at the end
 .readtest-tmp/
 tests/*.err
+# The look check's pictures and its runner's output (bun run look): made again on every run
+tests/look/shots/
+tests/look/results/
 
 node_modules/
 # The Angular pages' build output and cache (built at deploy and in CI).

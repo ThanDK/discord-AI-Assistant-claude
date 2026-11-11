@@ -8,7 +8,7 @@ import { startFixture } from './web-fixture'
 
 if (!existsSync(join(resolve(import.meta.dir, '..'), 'settings-app', 'web', 'dist', 'browser'))) throw new Error('build the pages first')
 
-const app = startFixture(Number(process.env.PREVIEW_PORT ?? 7980))
+const app = startFixture(Number(process.env.PREVIEW_PORT ?? 7980), 'inherit', {}, {}, process.env.PREVIEW_KEY)
 const stop = () => {
   app.stop()
   process.exit(0)
