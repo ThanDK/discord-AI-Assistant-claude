@@ -26,7 +26,7 @@ function check(payload: Record<string, unknown>, projectDir = ROOT, input?: stri
 
 // What a session is told before anything else, and the skills it can reach (docs/ADR-012). A rule that must
 // hold in every session is printed by the SessionStart hook; a skill's description is a pointer the model
-// sees all the time, so it stays short; a skill only the owner starts keeps its description out of context.
+// sees all the time, so it stays short.
 describe('skills and the session-start text', () => {
   const SKILLS = join(ROOT, '.claude', 'skills')
   const skills = readdirSync(SKILLS).map(name => {
@@ -35,6 +35,9 @@ describe('skills and the session-start text', () => {
     const field = (key: string) => new RegExp(`^${key}: (.*)$`, 'm').exec(head)?.[1] ?? ''
     return { name, text, head, named: field('name'), description: field('description'), ownerOnly: field('disable-model-invocation') === 'true' }
   })
+  // Needed in every session, so the start text names them. The release audit is asked for by the owner.
+  const ALWAYS = ['best-practice-first', 'coordinator-working-style', 'project-handoff']
+  const ON_REQUEST = ['pre-release-audit']
   const start = readFileSync(join(ROOT, '.claude', 'hooks', 'session-start.txt'), 'utf8')
 
   test('the SessionStart hook prints the standing rules, well under the size Claude Code cuts off', () => {
@@ -52,8 +55,11 @@ describe('skills and the session-start text', () => {
       expect(`${name} ${skill ? 'exists' : 'is missing'}`).toBe(`${name} exists`)
       expect(`${name} owner-only: ${skill!.ownerOnly}`).toBe(`${name} owner-only: false`)
     }
-    // Every skill the model can start is named there: none waits to be remembered.
-    expect(skills.filter(s => !s.ownerOnly).map(s => s.name).sort()).toEqual([...named].sort())
+    // Every skill a session always needs is named there, and a new skill is put in one list or the other.
+    expect([...named].sort()).toEqual(ALWAYS)
+    expect(skills.map(s => s.name).sort()).toEqual([...ALWAYS, ...ON_REQUEST].sort())
+    // A compaction runs the same hook: the text says the task goes on.
+    expect(start).toContain('After a compaction')
   })
 
   test('each skill has a name that matches its folder and a short description that parses', () => {
@@ -65,8 +71,12 @@ describe('skills and the session-start text', () => {
     }
   })
 
-  test('the release audit is started by the owner, so its description stays out of every session', () => {
-    expect(skills.find(s => s.name === 'pre-release-audit')?.ownerOnly).toBe(true)
+  // Hidden from the model (disable-model-invocation), the saved workflow of the same name took its place in
+  // the skills list with its own, older text (seen 2026-11-11). It stays a model-invoked skill, described briefly.
+  test('the release audit stays reachable by the model, with a description of one line', () => {
+    const audit = skills.find(s => s.name === 'pre-release-audit')!
+    expect(audit.ownerOnly).toBe(false)
+    expect(audit.description.length).toBeLessThan(220)
   })
 
   test('a file a skill points to is there', () => {

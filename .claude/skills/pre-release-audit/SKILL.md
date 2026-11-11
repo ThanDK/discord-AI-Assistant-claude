@@ -1,12 +1,11 @@
 ---
 name: pre-release-audit
-description: The one full audit of a version, run by the owner at the release step.
-disable-model-invocation: true
+description: The one full audit of a version, at the release step. Use when the owner asks for the release audit (full audit, pre-release, ตรวจก่อนออกเวอร์ชัน) or a ROADMAP release step starts.
 ---
 
 # Pre-release audit (preset)
 
-**Who starts this.** The owner, by typing `/pre-release-audit` at a release step (ROADMAP 1.6). The model cannot start it.
+**When.** Once per version, when the owner asks for the release audit or a ROADMAP release step starts (1.6). Feature work gets tests.
 
 **Owner's later rule (2026-11-10): "อย่าให้หลายตัว audit มันกินเยอะเกิน".** The audit runs in the main session alone: the suites first, then the bundled review. Two agent runs hit the usage limit that day. Step 3, the 8-agent workflow, runs only when the owner asks for it in this request.
 

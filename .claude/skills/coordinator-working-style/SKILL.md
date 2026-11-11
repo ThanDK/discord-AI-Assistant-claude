@@ -13,7 +13,7 @@ description: How changes are made in this repo; root cause first, vetted parts, 
    Done when you can say which file and function the change belongs in.
 2. **Find the root cause.** Say in one sentence why it fails. A special case, a retry, a sleep, a skipped test or a widened regex hides the symptom: that is a band-aid. Fix the mechanism. When that cannot be done now, ship the band-aid and record it in `docs/GAPS.md`.
    Done when the one sentence names a mechanism you have seen in the code or measured.
-3. **Build from vetted, maintained, free parts.** Most of all for auth, OAuth, sessions, cookies, CSRF and parsing; hand-write the glue. Current picks: `oauth4webapi`, Hono with zod, Tailscale Funnel, Anthropic's bundled `/code-review` for the release audit.
+3. **Build from vetted, maintained, free parts.** Most of all for auth, OAuth, sessions, cookies, CSRF and parsing; hand-write the glue. Current picks: `oauth4webapi` (Arctic is deprecated), Hono with zod, Tailscale Funnel (Cloudflare is off), Anthropic's bundled `/code-review` for the release audit.
 4. **Test on the safe copy, deploy once, then verify.** The feature gets its own tests, and a new guard rule gets attack vectors in its test file. `scripts\ci\checks.ps1` runs once before a commit or a deploy (the same set as CI). The commands and their latest numbers: `docs/TESTING.md`.
    Done when the checks pass and you have said what they did not cover.
 5. **Commit each coherent step with its docs.** A quota cut-off then loses nothing. Pushing waits for the owner's word. Which doc holds what: [../project-handoff/DOCS.md](../project-handoff/DOCS.md).
@@ -43,9 +43,9 @@ Report as measured: test numbers exactly, what was not verified, what failed and
 
 - **During feature work: tests.** A feature does not wait for an audit, and a review workflow or a full UI walk-through belongs to the release step.
 - **A change to the guard or the login code** also gets one focused verifier agent on its diff before deploy: production runs that code, and Discord input reaches it, long before the release audit.
-- **The full audit is once per version, at the release step.** Tell the owner to run `/pre-release-audit` (the owner starts it; the model cannot). The steps of closing a version: [RELEASE.md](RELEASE.md).
+- **The full audit is once per version, at the release step:** call the Skill tool with "pre-release-audit" when the owner asks for it. It runs in the main session alone unless the owner asks for its agents (owner, 2026-11-10). The steps of closing a version: [RELEASE.md](RELEASE.md).
 - **Check each finding against the real code**, rank them, and fix root causes first.
-- **`/code-review ultra` is the owner's to start, and it is billed.** Mention it at the release step.
+- **`/code-review ultra` (once `/ultrareview`) is the owner's to start, and it is billed.** Mention it at the release step.
 
 ## Token budget (owner, 2026-11-04: "optimize, same quality, drop or postpone what is not needed")
 
@@ -53,6 +53,7 @@ Report as measured: test numbers exactly, what was not verified, what failed and
 - One agent at most, and only when the work needs it (owner, 2026-11-10 and 2026-11-11). An agent writes its full report to a file and returns a short summary.
 - Batch: edit everything, run all the suites once in one command, deploy once, commit once.
 - Use lower effort for mechanical steps. Wait for another session's notification; it arrives by itself.
+- A workflow is one pipeline per item, so a step waits only on its own item (2026-11-04: three verifiers sat idle behind a long ops review). Keep each reviewer's scope small: its context, and the cost of every call, stays small.
 - Keep replies short: tables over prose, one recap.
 - Postponed to the release step: LOW and INFO findings, the toolchain table, Graphify lock hashes, the artifact update from `docs/FEATURES.md`, the clickable code map.
 

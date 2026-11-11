@@ -1,5 +1,5 @@
 Standing rules of this repo (the Discord coordinator bot), printed at every session start:
-1. First, call the Skill tool with "project-handoff": the session start steps. docs/HANDOFF.md is the hand-off.
+1. When a session starts or resumes: first call the Skill tool with "project-handoff" (the session start steps; docs/HANDOFF.md is the hand-off). After a compaction the task is already under way: these rules still hold, continue the task, and call a skill again when you need its steps.
 2. Before you edit code, install, deploy, review or investigate: call the Skill tool with "coordinator-working-style".
 3. When the owner floats an idea or asks which way to go (ดีไหม, ได้ไหม, คิดว่าไง): call the Skill tool with "best-practice-first" before forming a view.
 4. Reply to the owner in Thai, in plain words. Code, identifiers, commit messages and skill text are English.

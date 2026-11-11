@@ -2,7 +2,7 @@
 
 Reached from the `coordinator-working-style` skill, when a version is being closed.
 
-0. Tell the owner to run `/pre-release-audit`. It includes step 1 below, and it is the only full audit of the version.
+0. Call the Skill tool with "pre-release-audit". It includes step 1 below, and it is the only full audit of the version.
 1. Run the tests (the full list with the latest numbers: `docs/TESTING.md`):
    ```
    scripts\ci\checks.ps1                    # the same set as CI and pre-push
@@ -28,4 +28,4 @@ Reached from the `coordinator-working-style` skill, when a version is being clos
 
 - Rerun the suites once.
 - A fix in security code (guard, auth, login) gets one focused verifier agent on its diff: v0.4.0's first guard rewrite had two bypasses that only a second look found.
-- If quota runs out mid-audit, rerun only what is missing.
+- If quota runs out mid-audit, resume a workflow with `resumeFromRunId` in the same session; otherwise rerun only what is missing.
