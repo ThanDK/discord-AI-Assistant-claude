@@ -2,7 +2,7 @@
 // these tests stop the rules being dropped and cover the script's own decisions.
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { checkoutOf, checkoutOfFile } from '../../.claude/hooks/work-root.mjs'
@@ -130,8 +130,15 @@ describe('check-edited-file', () => {
     // The hook remembers what it said per session in a file that outlives this run, and Windows hands
     // process ids out again: with the pid alone as the name, a later run found an earlier run's memory
     // and the first report came out empty (seen 2026-11-10).
-    const edit = { session_id: `test-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}-repeat`, tool_input: { file_path: join(ROOT, 'settings-app', 'lib', 'auth.ts') } }
-    expect(check(edit).text).toContain('ESLint on auth.ts')
-    expect(check(edit).text).toBe('')
+    // A file of its own with one known finding. Until 2026-11-11 this used lib/auth.ts, which had lint
+    // problems then; the linter became a gate and they were fixed (docs/ADR-010).
+    const unique = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const sample = join(ROOT, 'tests', 'tools', `lint-sample-${unique}.ts`)
+    writeFileSync(sample, 'let never = 1\nexport const twice = never * 2\n')
+    try {
+      const edit = { session_id: `test-${unique}-repeat`, tool_input: { file_path: sample } }
+      expect(check(edit).text).toContain(`ESLint on lint-sample-${unique}.ts`)
+      expect(check(edit).text).toBe('')
+    } finally { rmSync(sample, { force: true }) }
   })
 })

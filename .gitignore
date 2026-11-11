@@ -22,6 +22,8 @@ tests/*.err
 tests/look/shots/
 tests/look/results/
 tests/flow/results/
+# Written and removed by tests/tools/claude-settings.test.ts; one left by a killed run is deleted by hand
+tests/tools/lint-sample-*.ts
 
 node_modules/
 # The Angular pages' build output and cache (built at deploy and in CI).
