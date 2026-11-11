@@ -193,7 +193,7 @@
   - **ไม่อ่าน `.ps1`:** `discord-bot.ps1` และ `tests\*.ps1` ต้องใช้ Graphify หรือ Grep
   - ใช้แค่ `init` ห้ามรัน installer ของมัน เพราะเขียน `CLAUDE.md` และ config ของ agent (§2)
   - ตรวจ 2026-11-05: ออกเมื่อ 2026-10-03, repo `colbymchenry/codegraph`, OSV ไม่พบรายการ · ไม่ใช่ของทางการ เครื่องอื่นต้องผ่านกฎ §2 ข้อ 7 ก่อนติดตั้ง
-- **Grep ก่อน Read:** เช่น `case 'PUT ` ใน server.ts, `function ` ใน ps1
+- **Grep ก่อน Read:** เช่น `api('PUT'` ใน `settings-app/routes/` (เส้นทางย้ายออกจาก `server.ts` เมื่อ 2026-11-11), `function ` ใน ps1
 - **subagent สำหรับงานอ่านกว้าง**
   - สั่งให้ "เขียนผลลงไฟล์ `docs/research/<ชื่อ>.md`" แทนการส่งกลับมาใน context อย่างเดียว
   - ถ้า context เต็ม ผลยังอยู่
@@ -213,8 +213,8 @@
 3. **guard ยังไม่เคยโดนโจมตีแบบอิสระ:** agent ที่ตั้งเป็นผู้โจมตีถูก classifier หยุดก่อน probe รายการ bypass ที่ว่างจึงแปลว่า "ยังไม่ได้ทดสอบ" · owner รับผลเทสต์ไว้ก่อนและจะรัน `/code-review ultra` ตอนปิด v0.5 (ROADMAP 1.7)
 4. **`memory` repo:** ออกแบบและสร้างฝั่ง director แล้ว (ADR-003, ROADMAP 2.1-2.2) · ที่ยังไม่รู้คือการทำงานกับ GitHub จริง เพราะ repo และ token ยังไม่มี (PRODUCTION-CHECK G1-G4)
 5. **ช่องทาง director ↔ worker:** ตัดสินแล้วว่าใช้ GitHub Issues ใน `ThanDK/memory` (ADR-003 ข้อ 1) · ฝั่งสั่งงานจาก Discord ยังไม่มี และ plugin ไม่ส่ง slash ให้ Claude จึงต้องออกแบบทางเข้าใหม่ (ROADMAP Stage 3) · backend แบบ "Claude API + Agent SDK" ในภาพร่าง ChatGPT **ไม่ใช่แผน** (คิดเงินต่อ token)
-6. **บอต (cwd `bot/`) โหลด `.claude/skills/` ที่ root ของ repo หรือไม่**
-   - ถ้าโหลด บอตจะเห็น skill ของ coordinator ซึ่งไม่ลับแต่เปลือง token
+6. ~~บอต (cwd `bot/`) โหลด `.claude/skills/` ที่ root ของ repo หรือไม่~~ **ตอบแล้วจากเอกสารทางการ (2026-11-11): โหลด** · Claude Code โหลด skill "in the directory where you start it and in every parent directory up to the repository root" ([skills](https://code.claude.com/docs/en/skills)) · บอตจึงเห็นคำอธิบายของ skill ที่รากทั้ง 8 ตัว (รวมราว 2,800 ตัวอักษร) การ์ดปฏิเสธเครื่องมือ Skill อยู่แล้ว บอตจึงเรียกไม่ได้ · ยังไม่ได้ดูกับบอตจริง ([ADR-012](ADR-012-skills-and-docs-for-agents.md))
+   - skill ของ coordinator ไม่ลับแต่เปลือง token ของบอต
    - ทางแก้ระยะยาว = ย้าย workspace ของบอตออกนอก repo (W2, ROADMAP 1.4)
 7. Discord รองรับ public client (PKCE ไม่ใช้ secret) สำหรับแอปนี้หรือไม่ (ตอนนี้ใช้ `client_secret_basic` ตาม metadata)
 8. hook `UserPromptSubmit` ใช้นับหรือจำกัดข้อความที่มาจาก channel ได้หรือไม่ (คุมค่าใช้จ่าย C2/C3)
@@ -222,7 +222,7 @@
 
 ## 11. ที่เก็บความรู้
 
-- **memory ของ Claude (โหลดอัตโนมัติ):** `C:\Users\potat\.claude\projects\C--Discord-Project\memory\`
+- **memory ของ Claude (โหลดอัตโนมัติ):** `C:\Users\potat\.claude\projects\C--Discord-Project\memory\` · สารบัญคือ `MEMORY.md` (29 ไฟล์ ณ 2026-11-11) · สถานะของ branch และการ deploy อยู่ใน `develop-branch.md` · สามไฟล์ด้านล่างคือรายการเมื่อ 2026-11-04
   - `discord-bot-setup.md`: สถานะโปรเจกต์
   - `reply-in-thai.md`
   - `no-discord-side-effects-in-tests.md`
@@ -231,4 +231,4 @@
 - **artifact สถานะ v0.5** (ความสามารถ, ผลตรวจ 3 รอบ, งานถัดไป, สิ่งที่ owner ต้องทำ; อัปเดต 2026-11-04 จาก `FEATURES.md`, version 4: ลำดับใหม่ของ 1.1 + นโยบายเทสต์ + hook เปิดแล้ว): https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy · อัปเดตครั้งถัดไปตอน release (ROADMAP 1.6) ให้ตรงกับ `FEATURES.md` เสมอ
 - **ผลรีวิว v0.4.0:** `docs/review/FIXED-SO-FAR.md`, มุมมองรีวิว `docs/review/ANGLES.md`
 - **งานวิจัยเก่า:** `docs/RESEARCH.md` (Quick Tunnel, Funnel, plugin)
-- **transcript ของ session นี้** (ถ้าต้องการรายละเอียดเก่า ใช้ Grep ห้ามอ่านทั้งไฟล์): `C:\Users\potat\.claude\projects\C--Discord-Project\c99e4404-90da-423a-9527-14d22c3924fd.jsonl`
+- **transcript ของ session เก่า** (ถ้าต้องการรายละเอียดเก่า ใช้ Grep ห้ามอ่านทั้งไฟล์): ไฟล์ `.jsonl` ใน `C:\Users\potat\.claude\projects\C--Discord-Project\` · ไฟล์ `c99e4404-90da-423a-9527-14d22c3924fd.jsonl` ที่เคยระบุไว้ตรงนี้ไม่มีแล้ว (ตรวจ 2026-11-11)
