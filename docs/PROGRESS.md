@@ -10,13 +10,14 @@
 - แอปบนเครื่องจริงรันงานของ 2026-11-11 ครบ (deploy สองครั้งวันนั้น รวมตัวแก้ของ v0.6.1 และ Angular รุ่นย่อยใหม่) · หน้าการใช้งานตรวจกับตัวเลขจริงของบอตแล้ว ([ADR-009](ADR-009-look-check-and-styles.md))
 - 2026-11-11 (ช่วงหลัง): เทสต์ครอบคลุมขึ้น CI ตรวจ 15 อย่าง ต้นเหตุที่ CI ช้าถูกแก้ และ `server.ts` ถูกแยกไฟล์ ([ADR-010](ADR-010-test-coverage-and-ci.md), [ADR-011](ADR-011-server-file-split.md)) อยู่ใน `main` (`eae8e64`, PR #11) และแอปจริงรันจาก commit นั้น · การจัด skill และเอกสารใหม่ ([ADR-012](ADR-012-skills-and-docs-for-agents.md)) push เข้า `main` แล้วเช่นกัน ไม่มีโค้ดของแอปในนั้น จึงไม่ได้ deploy ซ้ำ
 - 2026-11-11 (ช่วงค่ำ): role Owner ตั้งสิทธิ์ได้ และการให้ role กับคนผ่านด่านเดียวทุกหน้า ([ADR-005](ADR-005-roles-and-angular-web.md) ข้อสุดท้ายของ "ข้อมูลและ service") · ผู้สร้างสั่ง push และ deploy: `main` = `develop` = `8528f28` และแอปจริงรันจาก commit นั้น · ขั้นเตรียมของ `/progress-record` (repo `memory`, token, clone, กฎ git) ทำแล้ว ขั้นถัดไปคือลองกับบอตจริง (เฟส 0): แถว "`/progress-record` ขั้นเตรียม" ใน [HANDOFF](HANDOFF.md)
+- 2026-11-11 (ช่วงค่ำ ต่อ): `/progress-record` และ `/status` สร้างแล้วบน `develop` **ยังไม่ push ยังไม่ deploy ยังไม่เคยลองกับบอตจริง** · สิ่งที่ผู้สร้างต้องทำก่อนลองและวิธีลอง: แถว "`/progress-record` และ `/status`" ใน [HANDOFF](HANDOFF.md)
 - สิ่งที่เปลี่ยนในแต่ละรุ่นและผลทดสอบ: [VERSIONS](VERSIONS.md) · สถานะและกฎ: [HANDOFF](HANDOFF.md)
 
 ## ทำต่อจากตรงไหน
 
 | ใคร | งาน | เริ่มอ่านที่ | ขั้นแรก |
 |---|---|---|---|
-| ผู้สร้างและ AI ของผู้สร้าง | `/progress-record` และ `/status` | [HANDOFF-progress-record.md](HANDOFF-progress-record.md) | owner สร้าง repo `memory` กับ token และตอบข้อ D1-D7 แล้วทำเฟส 0 (พิสูจน์กับบอตตัวจริง) ก่อนเขียนโค้ด |
+| ผู้สร้างและ AI ของผู้สร้าง | `/progress-record` และ `/status` | [HANDOFF-progress-record.md](HANDOFF-progress-record.md) | สร้างแล้ว 2026-11-11 · ขั้นถัดไป: ผู้สร้างสั่ง push, deploy และรีสตาร์ตบอต เพิ่มกฎเขียน `notes/` ที่หน้าสิทธิ์ แล้วลองรอบแรกกับบอตจริง |
 | ANKIDUN | ตัวตนและบุคลิกของบอต | [HANDOFF](HANDOFF.md) หัวข้อ "ถึง ANKIDUN" | เขาตัดสินเองว่าจะทำอย่างไร |
 | พักไว้ | guard | — | รอผู้สร้างเปิดเรื่อง ห้ามแก้ระหว่างนี้ |
 
@@ -26,4 +27,4 @@
 
 ## ที่เหลือของแผนใหญ่
 
-[ROADMAP](ROADMAP.md): 2.4 คุมงบ · 2.5 รายงานตามเวลาและความจำระยะยาว · Stage 3 คำสั่งของ director (เริ่มด้วย `/progress-record`) · [FEATURES](FEATURES.md) รวม ✅ 24 · 🟡 19 · ❌ 9 · สิ่งที่ยังขาดทั้งหมดอยู่ใน [GAPS](GAPS.md)
+[ROADMAP](ROADMAP.md): 2.4 คุมงบ · 2.5 รายงานตามเวลาและความจำระยะยาว · Stage 3 คำสั่งของ director (เริ่มด้วย `/progress-record`) · [FEATURES](FEATURES.md) รวม ✅ 24 · 🟡 20 · ❌ 9 · สิ่งที่ยังขาดทั้งหมดอยู่ใน [GAPS](GAPS.md)

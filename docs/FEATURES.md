@@ -1,9 +1,9 @@
 # FEATURES: ทำแล้ว / บางส่วน / ยังขาด (ปรับล่าสุด 2026-11-10 · v0.6.1)
 
 หน้านี้รวบรวมความสามารถทั้งหมดไว้ที่เดียว เทียบกับเป้าหมายใน [VISION.md](VISION.md) ลำดับงานที่ต้องทำดูได้ที่ [ROADMAP.md](ROADMAP.md) และ artifact สรุปอยู่ที่ https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy
-**รวม: ✅ 24 · 🟡 19 · ❌ 9** (autonomous run บน `claude/ankidun-v0.5`: 1.1-1.6 และ 2.1-2.3 เสร็จ, 1.6 = audit v0.5.0 ขั้น 0-5 · ต่อมา ANKIDUN ตัดสินใจลดหน้าเว็บ และเปลี่ยนเป็นคำสั่ง slash · ข้อที่ขึ้น 🟡 เพราะยังไม่เคยทดสอบกับ Discord จริง จะขึ้น ✅ หลังทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md))
+**รวม: ✅ 24 · 🟡 20 · ❌ 9** (autonomous run บน `claude/ankidun-v0.5`: 1.1-1.6 และ 2.1-2.3 เสร็จ, 1.6 = audit v0.5.0 ขั้น 0-5 · ต่อมา ANKIDUN ตัดสินใจลดหน้าเว็บ และเปลี่ยนเป็นคำสั่ง slash · ข้อที่ขึ้น 🟡 เพราะยังไม่เคยทดสอบกับ Discord จริง จะขึ้น ✅ หลังทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md))
 
-**งานถัดไป (2026-11-10):** `/progress-record` และ `/status` ออกแบบและล็อกขั้นตอนแล้ว ยังไม่ได้สร้าง ([HANDOFF-progress-record.md](HANDOFF-progress-record.md)) · บุคลิกของบอตเป็นงานของ ANKIDUN
+**งานถัดไป (2026-11-10):** `/progress-record` และ `/status` สร้างแล้วเมื่อ 2026-11-11 ตามแบบที่ล็อก ยังไม่ได้ลองกับบอตจริงและยังไม่ deploy ([HANDOFF-progress-record.md](HANDOFF-progress-record.md) · สถานะ: แถว "`/progress-record`" ใน [HANDOFF](HANDOFF.md)) · บุคลิกของบอตเป็นงานของ ANKIDUN
 
 ## Director (บอต)
 
@@ -23,7 +23,8 @@
 | 🟡 | MCP แยกตาม workspace | policy ต่อ workspace รองรับแล้ว (1.2 `10b250e`) · หน้า "คลัง MCP" (2.3) เอาออกแล้วโดยการตัดสินใจของ ANKIDUN (`42e5d6b`) | การเพิ่ม server: owner ตรวจก่อน (ADR-002 ข้อ 5) · หน้ากลับมาพร้อมกัน |
 | 🟡 | push ความจำลง repo `memory` | 2.2 `e98aca2`: clone ใน workspace, credential helper ของ clone, กฎ guard (push/commit/Issue เฉพาะใน clone), `setup-memory-token.cmd`, template + gitleaks | owner สร้าง repo, token และเพิ่มกฎสิทธิ์ (check list 2.2) · ความจำระยะยาวจริง: 2.5 |
 | ❌ | สั่งงาน worker dev A/B แล้วรับผลและรูปกลับ | 2.1 `f5780bb`: ออกแบบรูปแบบ Issue รายงาน token และกฎ guard (ADR-003) + worker kit `/director-inbox` สำหรับเครื่อง dev | ฝั่ง director: 2.2 (repo memory) · สั่งงานจาก Discord: Stage 3 |
-| ❌ | คำสั่ง Director `/progress-record` `/progress-next` `/conflicts` | — | Stage 3 **ต้องวางแผนใหม่:** plugin ไม่ส่ง slash ให้ Claude (ADR-004) |
+| 🟡 | `/progress-record` (บอตอ่านความจำ แชต และโค้ด ถามถ้างง แล้วบันทึกลง repo `memory`) และ `/status` (แอปตอบจากไฟล์ในเครื่อง) | รูปแบบไฟล์และ `/status`: `progress.test.ts`, `slash.test.ts` · ขั้นตอนของบอต: ทุกคำสั่งในไฟล์ขั้นตอนถาม guard ตัวจริงสำหรับคนที่มีแค่หมวด git (`progress-steps.test.ts`) · **ยังไม่เคยลองกับบอตจริง** และยังไม่ deploy | ผู้สร้างสั่ง push deploy และรีสตาร์ตบอต แล้วลองตามแถว "`/progress-record`" ใน [HANDOFF](HANDOFF.md) · สั่งด้วยข้อความ `/progress-record` ไม่ใช่คำสั่งในเมนู (plugin ไม่ส่ง slash ให้ Claude, ADR-004) |
+| ❌ | คำสั่ง Director `/progress-next` `/conflicts` | — | Stage 3 · ผู้สร้างตัดสินว่ายังไม่ทำ ([HANDOFF-progress-record.md](HANDOFF-progress-record.md) หัวข้อ 3) |
 | ❌ | `/active` แบบใหม่ของผู้สร้าง | ยังไม่ได้สร้าง · ANKIDUN ตัดสินใจยกให้ผู้สร้างทำต่อ | HANDOFF §6 "งานส่งต่อให้ผู้สร้าง" |
 | ❌ | บุคลิกและพฤติกรรมบอต (**ของ ANKIDUN ตั้งแต่ 2026-11-10 เขาตัดสินเองว่าทำอย่างไร**) | มีเฉพาะการ์ดพรีวิวท้ายหน้าบอต (`dc8fc6c`) ทุกช่อง disabled **ยังไม่เชื่อมกับบอต** · ANKIDUN ตัดสินใจยกของจริงให้ผู้สร้างทำต่อ | HANDOFF §6 "งานส่งต่อให้ผู้สร้าง" · [research/bot-persona.md](research/bot-persona.md) |
 | 🟡 | ระบบแจ้งเตือนที่ผู้สร้างเสนอ: ปิดรายคน และช่องทางอื่นนอกจาก DM | **ปิดรายคนทำแล้ว 2026-11-10** (`73d4c87`: owner แต่ละคนปิดเรื่องที่ไม่อยากได้ที่หน้า การเข้าถึง, `notify-for.test.ts`) · ช่องทางอื่นนอกจาก DM ยังไม่ได้สร้าง | ผู้สร้างตัดสินว่าจะทำช่องทางอื่นหรือไม่ |
