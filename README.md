@@ -159,7 +159,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\staging.ps1 start
 | `tests\attack-test.ps1` | ลองเจาะประตูของแอปบน staging 82 ข้อ |
 | `bun run typecheck` | ชนิดข้อมูลของ TypeScript |
 
-ชุดทดสอบทั้งหมดและลำดับที่ต้องรันอยู่ใน [HANDOFF](docs/HANDOFF.md) §7 · วิธีตั้ง CI และเครื่องมืออยู่ใน [DEVOPS](docs/DEVOPS.md)
+ชุดทดสอบทั้งหมดและลำดับที่ต้องรันอยู่ใน [TESTING](docs/TESTING.md) (ย้ายมาจาก HANDOFF §7) · เอกสารทุกไฟล์และเปิดเมื่อไร: [INDEX](docs/INDEX.md) · วิธีตั้ง CI และเครื่องมืออยู่ใน [DEVOPS](docs/DEVOPS.md)
 
 **กฎที่ต้องรู้ก่อนแตะโค้ด**
 

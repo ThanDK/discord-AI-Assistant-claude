@@ -69,7 +69,7 @@
 
 | | ความสามารถ | สถานะ / หลักฐาน | ต่อไป |
 |---|---|---|---|
-| ✅ | CI (Windows checks + Linux OSV/gitleaks), Dependabot ที่ cooldown 14 วัน | `f92a7bf` · push แล้ว | ดูผล CI ครั้งแรก |
+| ✅ | CI (Windows checks + Linux OSV/gitleaks), Dependabot ที่ cooldown 14 วัน | `f92a7bf` · push แล้ว · 2026-11-11: ชุดตรวจเพิ่มเป็น 15 อย่างบน CI ([ADR-010](ADR-010-test-coverage-and-ci.md)) | ~~ดูผล CI ครั้งแรก~~ ดูแล้ว เขียวที่ `267586d` |
 | ✅ | hook ก่อน push | owner เปิดแล้ว: รัน checks 6/6 ก่อนทุก push (ตรวจ 2026-11-04) | — |
 | 🟡 | ขั้นต่ำของเวอร์ชันเครื่องมือ | git ต่ำกว่าขั้นต่ำ | **owner** รัน `winget upgrade Git.Git` |
 | ✅ | staging + ชุดเทสต์ (หลังงานคำสั่ง slash, `/help`, การ์ด, สรุป log และพรีวิว `6f9ce88`, และการแก้ห้องในรอบเก็บเอกสาร: unit 707, guard 327, memory 11/11, director 11/11, http 64, local-api 53/54, staging 23, funnel 18, oauth 11, settings-api 37, workspaces 20, switch 47, usage 14, shutdown 12, launcher 5, release 31) · ไม่มีชุดไหนต่อ Discord จริง | — | ทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md) |

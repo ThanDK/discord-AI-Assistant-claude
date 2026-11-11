@@ -21,7 +21,7 @@ const CONTEXT = `Project: repo ThanDK/discord-AI-Assistant-claude (the current w
 - settings-app/hooks/guard.ts is the allowlist PreToolUse guard for everything the bot does. Discord messages can carry prompt injection, so the guard is the boundary.
 - Goals: fewest bugs and holes; nothing free turns into money (Max quota, DM spam); no Discord side effects from tests or deploys.
 Release under audit: ${version}. Changes since ${base}: run git diff ${base}..HEAD --stat to see where the risk moved, but review the current code, not only the diff.
-Already known, do not re-report unless you show it is worse: docs/GAPS.md and the open items in the newest docs/review/*/REPORT.md.
+Already known, do not re-report unless you show it is worse: docs/GAPS.md with the files it lists in docs/gaps/, and the open items in the newest docs/review/*/REPORT.md.
 Read-only:
 - Do not edit files, start the app, use the network, or open .local/, logs/ or ~/.claude/channels/discord/.env.
 - Static analysis only. Describe a bypass as a concrete input; never execute an attack payload.
@@ -33,7 +33,7 @@ const LENSES = [
   {
     key: 'security',
     title: 'Security invariants and guard bypasses',
-    files: 'settings-app/hooks/guard.ts, settings-app/lib/auth*.ts and the OAuth code, settings-app/server.ts route guards (owner checks, viaPublic door, local-only critical settings, x-settings-key), SAFE-mode gates, settings-app/lib/store.ts (WORKSPACE_DIR), settings-app/lib/child-env.json, tests/*vectors*.json',
+    files: 'settings-app/hooks/guard.ts, settings-app/lib/auth*.ts and the OAuth code, settings-app/server.ts route guards and settings-app/routes/*.ts (owner checks, viaPublic door, local-only critical settings, x-settings-key), SAFE-mode gates, settings-app/lib/store.ts (WORKSPACE_DIR), settings-app/lib/child-env.json, tests/*vectors*.json',
     look: 'every security invariant the docs claim (docs/HANDOFF.md section 2 and 3): a route that skips the owner check, the public door reaching local-only actions, a tool shape or git/gh option the guard allows that writes outside the workspace or reaches the network, WebFetch to private or tailnet ranges, secrets reaching logs or the bot environment, session or PKCE mistakes.',
   },
   {
@@ -45,7 +45,7 @@ const LENSES = [
   {
     key: 'contracts',
     title: 'Cross-file contracts and settings',
-    files: 'settings-app/lib/settings/* (schema, meta, migrations, service), settings-app/server.ts API <-> settings-app/lib/contract <-> settings-app/web/src/app/**, settings-app/lib/store.ts <-> the plugin access.json, hooks <-> /internal/* routes, settings-app/lib/devlog.ts',
+    files: 'settings-app/lib/settings/* (schema, meta, migrations, service), the API routes in settings-app/routes/*.ts (declared through settings-app/server.ts) <-> settings-app/lib/contract <-> settings-app/web/src/app/**, settings-app/lib/store.ts <-> the plugin access.json, hooks <-> /internal/* routes, settings-app/lib/devlog.ts',
     look: 'field names or JSON shapes that differ between producer and consumer, migrations that lose or misread a value, writes that are not atomic while the plugin reads, the UI showing a state that is not what was saved (409 / 428 paths, reload), devlog redaction gaps, unhandled rejections, missing timeouts.',
   },
   {

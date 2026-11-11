@@ -59,33 +59,36 @@
 | `logs/audit-*.jsonl` | ทุกเครื่องมือที่บอตใช้ + การบล็อกของ guard | ignore |
 | `logs/app-YYYY-MM-DD.jsonl` | **devlog** ของแอปเอง (เริ่ม/หยุด/ล้ม, login, การเขียนค่า, tunnel/Funnel/listen, debug ทุก request เมื่อ owner เปิด) ไม่มีความลับ อ่านได้ (แท็บ devlog หรือ `Select-Object -Last N`) · `logs/app-stdout.log` `app-stderr.log` (+ `.1` `.2`) = output ดิบของแอป | ignore |
 
-### โค้ด (บรรทัดโดยประมาณ)
+### โค้ด (จำนวนบรรทัดวัดเมื่อ 2026-11-11 ด้วย `wc -l`)
 
 | ไฟล์ | บรรทัด | หน้าที่ |
 |---|---|---|
-| `settings-app/server.ts` | ~1,220 | **Hono** (P2): middleware `secureHeaders` → no-store → host check + `makeCtx` → `bodyLimit`; route `app.get/post(...)` ของ auth, `api(method, path, fn)` ของ `/api/*`; `afterChange`/`saveLegacy` (S1); 2 listener ส่ง `viaPublic` เข้า `app.fetch` |
+| `settings-app/server.ts` | 774 | **Hono** (P2): middleware `secureHeaders` → no-store → host check + `makeCtx` → `bodyLimit`; route `app.get/post(...)` ของ auth, `api(method, path, fn)` ที่ไฟล์เส้นทางใช้ประกาศ `/api/*`; `afterChange`/`saveLegacy` (S1); 2 listener ส่ง `viaPublic` เข้า `app.fetch` |
+| `settings-app/routes/*.ts` | 410 รวม 5 ไฟล์ | **เส้นทาง `/api` ทั้งหมด** ย้ายออกจาก `server.ts` เมื่อ 2026-11-11 ([ADR-011](ADR-011-server-file-split.md)): `app.ts` (ใครล็อกอิน, ข้อมูลรวม, บันทึก, ตั้งค่า, เปิดปิดบอต), `access.ts` (คน, จับคู่, ห้อง, สิทธิ์เครื่องมือ), `remote.ts` (tunnel, Funnel, OAuth, session, key), `workspaces.ts` (workspace, สลับและย้าย, usage, memory), `types.ts` · แต่ละไฟล์รับของที่ต้องใช้จาก `server.ts` เป็นค่า |
+| `lib/people.ts` | 108 | กฎเรื่องคนและห้อง: บันทึกและลบคน (owner คนสุดท้าย, รายชื่อ DM, ออกจากระบบเมื่อเสียสิทธิ์), อนุมัติและปฏิเสธการจับคู่, เก็บและเอาห้องออก (ADR-011) |
+| `lib/requests.ts` | 55 | สิ่งที่เส้นทางตรวจจาก body: ฟิลด์ที่การ์ดเก่าต้องส่ง, `oneOf`, `confirmOf`, กฎเครื่องมือของ owner (ADR-011) |
 | `lib/settings/` | ~1,020 | **S1** schema เดียว: `meta.ts` (`m()`, `SCHEMA_VERSION`, `newerLayout()` กฎเดียวของไฟล์จากแอปที่ใหม่กว่า), `schema/*.ts` (46 ค่า 12 กลุ่ม: 14 ช่องบนเว็บ, 32 ค่า `internal`), `leaves.ts`, `migrations.ts` (v1-v6 โดยขั้น v3 และ v4 เอาออกแล้ว เพราะ v6 ลบสิ่งที่สองขั้นนั้นเพิ่ม), `service.ts` (`settings()`, `applyChanges`, `riskGate`, `schemaInfo`) |
-| `lib/store.ts` | ~500 | อ่าน/เขียนไฟล์ทั้งหมด, defaults (มาจาก schema แล้ว), presets สิทธิ์, HOOKS, roles · import schema ได้ (pure) แต่ห้าม import `settings/service` (วน) |
+| `lib/store.ts` | 614 | อ่าน/เขียนไฟล์ทั้งหมด, defaults (มาจาก schema แล้ว), presets สิทธิ์, HOOKS, roles · import schema ได้ (pure) แต่ห้าม import `settings/service` (วน) |
 | `lib/auth.ts` | 179 | sessions, key, one-time link, rate limit, cookie |
 | `lib/oauth.ts` | 80 | Discord OAuth2 + PKCE (oauth4webapi 3.8.8) |
 | `lib/tunnel.ts` | 165 | คุม cloudflared ผ่านสคริปต์, adopt หลังรีสตาร์ต, backoff |
-| `lib/rooms.ts` | ~215 | **ADR-004** สถานะห้อง (ปิด, เปิด, ช่วงผ่อน) ใครสั่งได้ เวลาหมดอายุ และเขียน `access.groups` |
+| `lib/rooms.ts` | 227 | **ADR-004** สถานะห้อง (ปิด, เปิด, ช่วงผ่อน) ใครสั่งได้ เวลาหมดอายุ และเขียน `access.groups` |
 | `lib/slash.ts` | ~390 | **ADR-004** `/on` `/off` `/clear` `/help`: รายการเดียวของคำสั่ง, ตัดสินจาก payload ทุกครั้ง, ลงทะเบียน, `removeCommands` |
-| `lib/gateway.ts` | ~215 | **ADR-004** การเชื่อมต่อคำสั่งแบบ intents 0 ด้วย `@discordjs/ws`, เพดาน IDENTIFY ข้ามการรีสตาร์ต |
-| `lib/notices.ts` | ~125 | **ADR-004** การ์ดรูปแบบเดียวของทุกข้อความที่แอปส่งเอง (`card`, `FOOTER`), DM แจ้งเตือน, ลิงก์ login แบบข้อความธรรมดา |
-| `lib/system-dm.ts` | ~180 | **ADR-004** จับและกวาด DM ระบบ, `cleanDm` ของ `dm-clean` · การ์ดจับจาก footer ข้อความเก่าจับจากข้อความเดิม ทั้งคู่มาจาก `lib/notices.ts` |
+| `lib/gateway.ts` | 238 | **ADR-004** การเชื่อมต่อคำสั่งแบบ intents 0 ด้วย `@discordjs/ws`, เพดาน IDENTIFY ข้ามการรีสตาร์ต |
+| `lib/notices.ts` | 168 | **ADR-004** การ์ดรูปแบบเดียวของทุกข้อความที่แอปส่งเอง (`card`, `FOOTER`), DM แจ้งเตือน, ลิงก์ login แบบข้อความธรรมดา |
+| `lib/system-dm.ts` | 214 | **ADR-004** จับและกวาด DM ระบบ, `cleanDm` ของ `dm-clean` · การ์ดจับจาก footer ข้อความเก่าจับจากข้อความเดิม ทั้งคู่มาจาก `lib/notices.ts` |
 | `cli/*.ts` | ~45 | คำสั่งบนเครื่องผ่าน `discord-bot.ps1`: `dm-clean.ts`, `slash-remove.ts` · ปฏิเสธใน safe mode |
-| `lib/discord.ts` | 127 | REST ของ Discord (users, channels, DM) |
-| `lib/script.ts` | 68 | `runScript` (safe mode ยอมแค่ `state` `tunnel-status` `funnel-status`) |
+| `lib/discord.ts` | 153 | REST ของ Discord (users, channels, DM) |
+| `lib/script.ts` | 84 | `runScript` (safe mode ยอมแค่คำสั่งที่อ่านอย่างเดียว: `state` `tunnel-status` `funnel-status` `launch-args` `auth-status`) · เวลาจำกัดส่งเข้าเป็นค่าได้เพื่อเทสต์ |
 | `lib/logs.ts` | 71 | admin log, อ่าน audit log, prune audit |
 | `lib/devlog.ts` | ~360 | **devlog** (ROADMAP 1.1): JSON lines `logs/app-YYYY-MM-DD.jsonl`, ระดับ debug/info/warn/error, `redact()`/`scrub()`, เพดานต่อวัน, retention, หน้าต่าง debug ที่ปิดเอง, `previousRun()`, process hooks, จับ `console.error/warn` · เทสต์ `tests/settings/devlog.test.ts` |
-| `hooks/guard.ts` | 371 | allowlist ทุกเครื่องมือของบอต (ไม่พึ่งไฟล์อื่น) |
-| `hooks/audit.ts`, `notify.ts` | 22, 39 | log, DM online/offline |
+| `hooks/guard.ts` | 957 | allowlist ทุกเครื่องมือของบอต (ไม่พึ่งไฟล์อื่น) |
+| `hooks/audit.ts`, `notify.ts` | 23, 42 | log, DM online/offline |
 | `web/src/app/` | Angular ต้อง build (deploy ทำให้) | `core/` (api, i18n, settings = ฟอร์มที่สร้างจาก `GET /api/schema`, state, ui), `features/` (หน้าละโฟลเดอร์), `shell/` · กฎอยู่ใน `settings-app/web/CLAUDE.md` |
-| `discord-bot.ps1` | ~1,300 | ทุกคำสั่งจัดการ (ดู `ValidateSet`) รวม `funnel-*`, `env-check` · env ของ child มาจาก allowlist `lib/child-env.json` (R-2) |
+| `discord-bot.ps1` | 1,699 | ทุกคำสั่งจัดการ (ดู `ValidateSet`) รวม `funnel-*`, `env-check` · env ของ child มาจาก allowlist `lib/child-env.json` (R-2) |
 | `scripts/ci/`, `.github/workflows/ci.yml`, `.githooks/pre-push`, `toolchain.json` | — | DevOps (`f92a7bf`) ดู [DEVOPS.md](DEVOPS.md) |
 
-**route ของ API** (`/api/...`, รายการ ณ S1 · S2 `28f3de5` ใส่ confirm gate ให้ทุกการเขียน setting · ดูของจริงด้วย Grep `api(` ใน server.ts)
+**route ของ API** (`/api/...`, รายการ ณ S1 · S2 `28f3de5` ใส่ confirm gate ให้ทุกการเขียน setting · ดูของจริงด้วย Grep `api(` ใน `settings-app/routes/*.ts`, `server.ts` และ `lib/roles/routes.ts`: 53 เส้นทาง ณ 2026-11-11)
 - **S1:** `GET schema` (JSON Schema + `x-*` + defaults + groups, ETag), `GET settings`, `PATCH settings` `{changes:[{path,from,to}], confirm?}` → 409 (ชนกันรายช่อง) / 428 (ต้องยืนยัน) / 403 (ล็อก หรือ critical จากนอกคอม)
 - `GET` me, state, lookup/:id, status, logs, devlog, funnel
 - `PUT` config, dm-policy, users/:id, channels/:id (`{everyone, allowFrom}`: ใครใช้ห้องได้ ไม่ใช่การเปิดห้อง), delivery, permissions, remote, oauth, funnel, remote-emails, notify, autostart (`hooks` เอาออกแล้ว: hook เปิดเสมอ)
