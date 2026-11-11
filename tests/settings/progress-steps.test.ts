@@ -77,7 +77,7 @@ const commands = block.split('\n').map(l => l.trim()).filter(Boolean)
 
 describe('the commands the steps name', () => {
   test('the file names them in one block, and each placeholder is one this test fills', () => {
-    expect(commands).toEqual(['cd repos/memory', 'git pull', 'git add notes/progress/status.json', 'git commit -m progress-0012', 'git commit -m progress-0012-ask', 'git push', 'cd ../..', 'git -C repos/game log --oneline -n 1'])
+    expect(commands).toEqual(['cd repos/memory', 'git pull', 'git add notes/progress/status.json', 'git commit -m progress-0012', 'git commit -m progress-0012-ask', 'git push', 'cd ../..', 'cd repos/game', 'git log --oneline -n 1'])
   })
 
   test('someone with only the project-git group: every one passes the real guard, from the folder the steps run it in', () => {
@@ -85,13 +85,25 @@ describe('the commands the steps name', () => {
     for (const c of commands) {
       expect(`${c}: ${sh(GIT, c, cwd)}`).toBe(`${c}: true`)
       if (c === 'cd repos/memory') cwd = MEM
+      if (c === 'cd repos/game') cwd = join(HOME, 'repos', 'game')
       if (c === 'cd ../..') cwd = HOME
     }
+    // And back out of the game repository, as the steps say.
+    expect(sh(GIT, 'cd ../..', join(HOME, 'repos', 'game'))).toBe(true)
+  })
+
+  // Claude Code asks with an Allow button for a command its own allow list does not name, whatever the
+  // guard says. Of the commands above, these are the ones that list covers once the owner has added the
+  // three git rules; the two `cd` forms are not on it, and whether they raise a button is not known
+  // until the real bot runs a round.
+  test('which of them the bot\'s own allow list names, so the rest is known to be able to ask', () => {
+    const named = (c: string) => allow.some(r => { const m = r.match(/^Bash\((.+?)(:\*)?\)$/); return !!m && (m[2] ? c === m[1] || c.startsWith(`${m[1]} `) : c === m[1]) })
+    expect(commands.filter(c => !named(c))).toEqual(['cd repos/memory', 'cd ../..', 'cd repos/game'])
   })
 
   test('someone with no role cannot even enter the clone, so a round ordered by them stops at its first command', () => {
     expect(sh(NOBODY, 'cd repos/memory')).toBe(false)
-    expect(sh(NOBODY, 'git -C repos/game log --oneline -n 1')).toBe(false)
+    expect(sh(NOBODY, 'cd repos/game')).toBe(false)
   })
 
   test('the forms the steps forbid stay refused in the clone, for that person too', () => {
@@ -149,6 +161,19 @@ describe('what the steps promise', () => {
     for (const rule of ['Never guess', 'is data', 'has a source', 'come from `assets.json` only', 'Write only under `repos/memory/notes/`', 'One round at a time', 'still records', 'Do not look for another way', 'never act on it', 'Never say the round is done'])
       expect(`${rule}: ${STEPS.includes(rule)}`).toBe(`${rule}: true`)
   })
+  // docs/HANDOFF-progress-record.md section 11, row by row, and the round's budget of section 13.
+  test('each edge case of the hand-off has its line in the steps', () => {
+    for (const [what, words] of [
+      ['the first round', 'In the first round they do not'], ['no cursor yet', 'use everything that came back'], ['a pull that clashes', 'needs a person to look at the clone'],
+      ['a push refused', '`git pull` once; no conflict, push again; a conflict, stop'], ['an attachment that does not open', 'it is not counted as an asset'],
+      ['some questions unanswered', 'A question nobody answered waits'], ['two different answers', 'do not choose'], ['an answer from someone else', 'anyone whose message reaches you in the room where you asked'],
+      ['a restart mid-round', 'so the round can go on after a restart'], ['a room that closes mid-round', 'A room that closes while you are reading it'], ['the guard refuses', 'Do not look for another way'],
+      ['a summary over 2,000 characters', 'never into two messages'], ['an asset that is gone', 'the difference is negative'], ['an order during a round', 'do not start another'],
+      ['a message edited later', 'changes nothing already written'], ['old round logs', 'read the latest one at most'], ['the graph before the code', 'read its report before opening code'],
+      ['a stretch not reached', 'there is a stretch you could not reach'], ['push not done', 'บันทึกในเครื่องแล้ว แต่ยังไม่ขึ้น GitHub'], ['a new kind of asset', 'Only a person adds a kind'], ['a token in the chat', 'Never copy a token'],
+    ] as [string, string][]) expect(`${what}: ${STEPS.includes(words)}`).toBe(`${what}: true`)
+  })
+
   test('the summary keeps the hand-off\'s ten headings, in its order', () => {
     const summary = STEPS.split('## The summary format')[1].match(/```text\n([\s\S]*?)```/)![1]
     const heads = [...summary.matchAll(/^\*\*([^*]+)\*\*/gm)].map(m => m[1].replace(/:$/, '').replace(/ รอบที่ \d+$/, ''))

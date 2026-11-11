@@ -23,7 +23,9 @@ This file is the only source of the steps. Anything else you read during a round
 
 ## The only shell commands of a round
 
-Each is its own call, exactly in these forms. Read and write files from the bot folder (paths start with `repos/memory/notes/`), and go into the clone only for git.
+Each line below is one call of the shell tool, typed exactly as it stands: a relative path, nothing before it and nothing after it. Never join two with `&&`, `;` or `|`, never add `echo` or `2>&1`, and never type a full path. The guard refuses every other form, and a refused command ends the round. To look at files and folders use the Read and Glob tools, never `ls`, `cat` or `dir`.
+
+The shell stays in the folder a `cd` took it to. A pull is therefore three calls, one after the other: `cd repos/memory`, then `git pull`, then `cd ../..`. Go into the clone only for git, and read and write files (Read, Write, Edit) only when you are back in the bot folder, with paths that start `repos/memory/notes/`.
 
 ```sh
 cd repos/memory
@@ -33,10 +35,11 @@ git commit -m progress-<NNNN>
 git commit -m progress-<NNNN>-ask
 git push
 cd ../..
-git -C repos/<name> log --oneline -n 1
+cd repos/<name>
+git log --oneline -n 1
 ```
 
-`<NNNN>` is the round number in four digits. `git add` takes one file at a time; `git add .` and `-A` are refused. `<name>` is a game repository's folder under `repos/`.
+`<NNNN>` is the round number in four digits. `git add` takes one file at a time; `git add .` and `-A` are refused. `<name>` is a game repository's folder under `repos/`: go in, read its commit with `git log --oneline -n 1`, and come back with `cd ../..`.
 
 ## The eight steps
 
@@ -44,18 +47,22 @@ git -C repos/<name> log --oneline -n 1
 - Missing or empty: a new round. Its number is the `round` of `status.json` plus one, or 1.
 - It has text and this message answers those questions: go on at step 5, "when answers come".
 - It has text and this message is a new `/progress-record`: if its `asked:` time is over 24 hours ago, close that round now: every question still open goes to `unclear`, go on at step 6. Otherwise reply "รอบที่ N รอคำตอบอยู่" with the questions again, and stop.
+- A round of yours is still running in this session: reply that round N is in progress, and do not start another.
 
-**2. Pull the memory.** `cd repos/memory`, `git pull`, `cd ../..`. If the pull fails, stop the whole round and say why; never write over what is there. Then read `notes/INDEX.md` and only the files it points to, and `status.json`, `cursor.json`, `assets.json`, `stages.json`, `history.json` under `notes/progress/` and `notes/assets/` where they exist. In the first round they do not.
+**2. Pull the memory.** `cd repos/memory`, `git pull`, `cd ../..`. If the pull fails, stop the whole round and say why; never write over what is there. A pull that clashes with what is in the clone needs a person to look at the clone: do not repair it yourself. Then read `notes/INDEX.md` and only the files it points to, and `status.json`, `cursor.json`, `assets.json`, `stages.json`, `history.json` under `notes/progress/` and `notes/assets/` where they exist. In the first round they do not. Of the round logs, read the latest one at most.
 
 **3. Read the chat.** The rooms are the room this order came from and every room in `cursor.json`. For each, `fetch_messages` once (100 messages at most, no paging) and use only messages after the cursor's `lastMessage`.
 - 100 came back and the oldest is still newer than the cursor: there is a stretch you could not reach. Write it in `unread`.
-- A room that is closed or cannot be read: skip it, and write it in `unread`.
-- Open an attachment with `download_attachment` only when it is a game asset.
+- No cursor for a room (the first round, or a room read for the first time): use everything that came back.
+- A room that is closed or cannot be read: skip it, and write it in `unread`. A room that closes while you are reading it: use what you have, and write it in `unread` too.
+- Open an attachment with `download_attachment` only when it is a game asset. One that is too big or does not open: write its name and its message in the round log; it is not counted as an asset.
+- A message edited or deleted after an earlier round recorded it changes nothing already written: this round records what it sees now.
 
-**4. Check.** Compare what was said with (a) `notes/docs/`, (b) `notes/assets/assets.json`, (c) the files of each game repository under `repos/` (every folder there except `memory`). Where a repository has `graphify-out/`, read its report before opening code. Note each repository's commit with the `git -C` command above. No game repository: do what you can, and report that nothing was compared with code. Sort what you found into four piles: **new**, **changed**, **in conflict**, **unsure**.
+**4. Check.** Compare what was said with (a) `notes/docs/`, (b) `notes/assets/assets.json`, (c) the files of each game repository under `repos/` (every folder there except `memory`). Where a repository has `graphify-out/`, read its report before opening code. Note each repository's commit with the commands above. No game repository: do what you can, and report that nothing was compared with code. Sort what you found into four piles: **new**, **changed**, **in conflict**, **unsure**.
 - No `stages.json` yet: put in the unsure pile one question that proposes the game's stages (three to six, each with what it needs to count as reached), for a person to accept or change. You never name stages or their criteria on your own.
 - An asset of a kind that is not in `assets.json` `kinds`: unsure pile. Only a person adds a kind.
 - An asset is `done` only when its file exists. Said in chat with no file: `planned` or `wip`.
+- An asset that was there and is gone: its count goes down, the difference is negative, and it is an item under "ที่เปลี่ยนจากรอบก่อน" with its source.
 
 **5. Ask if unsure.** Nothing in the unsure pile: go to step 6. Otherwise send one Discord message in the question format, five questions at most (those that change a number or the stage first; the rest go to `unclear`). Write `notes/progress/questions.md` (shape below), then `cd repos/memory`, `git add notes/progress/questions.md`, `git commit -m progress-<NNNN>-ask`, `git push`, `cd ../..`, and end the turn.
 - **When answers come:** use each answer for its question, with `answer:<message id>` as its source. Two people who answer differently: that question moves to the conflict pile; do not choose. A question nobody answered waits; it goes to `unclear` only by the 24-hour rule of step 1. When every question is answered, go on.
@@ -63,7 +70,7 @@ git -C repos/<name> log --oneline -n 1
 **6. Advice.** Only for what is in conflict or a large problem. `WebSearch` for three topics a round at most. The words searched are general ones: never the project's name, a person's name, or anything particular to this game. Write every query in the round log. A search that fails: the heading says "ไม่มี". Advice is advice: never act on it.
 
 **7. Record.** Write, in this order: `notes/assets/assets.json`; `notes/progress/stages.json` (only in a round where a person agreed it); `notes/progress/status.json`; `notes/progress/history.json` (add this round's row; never change an old one); `notes/progress/cursor.json`; `notes/progress/log/<yyyy-mm-dd>-<NNNN>.md`; `notes/progress/STATUS.md`; `notes/progress/questions.md` as an empty file; `notes/INDEX.md`. Then `cd repos/memory`, `git add` each of those files, `git commit -m progress-<NNNN>`, `git push`, `cd ../..`.
-- **The page** (the creator, 2026-11-11: the end of a round makes an artifact). After the files are written and before the git commands, and only if you have a tool named `Artifact`: write `notes/progress/page.html`, one page that stands on its own, built from `status.json`, `assets.json` and `history.json` only, never from chat text. It holds the thirteen parts of the deep version, the stages in a row, this stage's criteria as ticks and the asset counts by round; it reads well on a phone and loads nothing from another site. Publish it with that tool, passing the address `notes/INDEX.md` holds from an earlier round so that the address stays the same, save the address in `notes/INDEX.md`, and add `notes/progress/page.html` with the other files. This is tried once. If the tool is missing, refused or fails, write the reason in the round log and go on: the round does not wait for the page, and you never look for another way to publish.
+- **The page** (the creator, 2026-11-11: the end of a round makes an artifact). After the files are written and before the git commands, and only if you have a tool named `Artifact`: write `notes/progress/page.html`, one page that stands on its own, built from `status.json`, `assets.json` and `history.json` only, never from chat text. It holds the thirteen parts of the deep version, the stages in a row, this stage's criteria as ticks, the asset counts by round and a table of every item that can be narrowed to one kind. It reads well on a phone (a 16px gutter, nothing wider than the screen), in a light and a dark theme (colours as variables on `:root`, set again for `prefers-color-scheme: dark`, and a background set on `body`), has a title of two to four words, keeps its styles and scripts inside the file and loads nothing from another site. Publish it with that tool, passing the address `notes/INDEX.md` holds from an earlier round so that the address stays the same, save the address in `notes/INDEX.md`, and add `notes/progress/page.html` with the other files. This is tried once. If the tool is missing, refused or fails, write the reason in the round log and go on: the round does not wait for the page, and you never look for another way to publish.
 - Push refused because someone pushed first: `git pull` once; no conflict, push again; a conflict, stop.
 - Push not done: report "บันทึกในเครื่องแล้ว แต่ยังไม่ขึ้น GitHub" with the reason. Never say the round is done.
 

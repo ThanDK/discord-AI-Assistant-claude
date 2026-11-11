@@ -73,7 +73,8 @@
 | `lib/oauth.ts` | 80 | Discord OAuth2 + PKCE (oauth4webapi 3.8.8) |
 | `lib/tunnel.ts` | 165 | คุม cloudflared ผ่านสคริปต์, adopt หลังรีสตาร์ต, backoff |
 | `lib/rooms.ts` | 227 | **ADR-004** สถานะห้อง (ปิด, เปิด, ช่วงผ่อน) ใครสั่งได้ เวลาหมดอายุ และเขียน `access.groups` |
-| `lib/slash.ts` | ~390 | **ADR-004** `/on` `/off` `/clear` `/help`: รายการเดียวของคำสั่ง, ตัดสินจาก payload ทุกครั้ง, ลงทะเบียน, `removeCommands` |
+| `lib/slash.ts` | ~405 | **ADR-004** `/on` `/off` `/clear` `/status` `/help`: รายการเดียวของคำสั่ง, ตัดสินจาก payload ทุกครั้ง, ลงทะเบียน, `removeCommands` |
+| `lib/progress.ts` | ~190 | `/progress-record` และ `/status` ([HANDOFF-progress-record.md](HANDOFF-progress-record.md)): รูปแบบไฟล์ใต้ `notes/` ของ repo `memory` (status, history, cursor, assets, stages) และข้อความของ `/status` · ไม่แตะไฟล์หรือเครือข่าย · ตัวอ่านไฟล์จาก clone อยู่ใน `lib/memory.ts` (`progressView`) · ขั้นตอนของบอตเองอยู่ที่ `bot/.claude/progress-record.md` |
 | `lib/gateway.ts` | 238 | **ADR-004** การเชื่อมต่อคำสั่งแบบ intents 0 ด้วย `@discordjs/ws`, เพดาน IDENTIFY ข้ามการรีสตาร์ต |
 | `lib/notices.ts` | 168 | **ADR-004** การ์ดรูปแบบเดียวของทุกข้อความที่แอปส่งเอง (`card`, `FOOTER`), DM แจ้งเตือน, ลิงก์ login แบบข้อความธรรมดา |
 | `lib/system-dm.ts` | 214 | **ADR-004** จับและกวาด DM ระบบ, `cleanDm` ของ `dm-clean` · การ์ดจับจาก footer ข้อความเก่าจับจากข้อความเดิม ทั้งคู่มาจาก `lib/notices.ts` |

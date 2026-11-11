@@ -157,6 +157,8 @@ export function statusCard(v: StatusView, o: { repo: string; now: number }): Car
     return card({
       ...base, content: '📊 ยังไม่เคยบันทึกความคืบหน้า', title: '📊 ยังไม่เคยบันทึกความคืบหน้า',
       description: v.pending ? pendingLine(1) : 'ต้องทำ: คนที่มีสิทธิ์พิมพ์ /progress-record ถึงบอตในห้องที่เปิดอยู่',
+      // The deep version is always pointed at (hand-off 10.3), also before there is one.
+      fields: [{ name: 'ฉบับลึก (มีหลังบันทึกรอบแรก)', value: deepLink(o.repo) }],
     })
   }
   if (v.state === 'broken') {

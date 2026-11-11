@@ -157,6 +157,7 @@ describe('what /status says', () => {
     const never = shown({ state: 'never', pending: false })
     expect(never.embeds[0].title).toContain('ยังไม่เคยบันทึก')
     expect(never.embeds[0].description).toContain('/progress-record')
+    expect(field(never, 'ฉบับลึก (มีหลังบันทึกรอบแรก)')).toBe(deepLink(REPO))
     const none = shown({ state: 'no-memory' })
     expect(none.embeds[0].description).toContain('เตรียม repo memory')
     expect(none.embeds[0].color).toBe(COLOR.warn)
