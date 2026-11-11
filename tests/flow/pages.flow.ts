@@ -2,18 +2,27 @@
 // check (tests/look) says a page is not broken to look at; this says its buttons do what they say. Each test
 // signs in on a fresh browser and reads the result back from the app itself, not from the page.
 // The words on the buttons come from the pages' own word lists, so a renamed button does not need a change here.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { LOGS } from '../../settings-app/web/src/app/core/i18n/log-pages'
 import { PEOPLE } from '../../settings-app/web/src/app/core/i18n/people'
 import { PERMISSIONS } from '../../settings-app/web/src/app/core/i18n/permissions'
+import { ROLES } from '../../settings-app/web/src/app/core/i18n/roles'
+import { ROOMS } from '../../settings-app/web/src/app/core/i18n/rooms'
 import { FIELD_TEXT, SHELL } from '../../settings-app/web/src/app/core/i18n/text'
 import { TH } from '../../settings-app/web/src/app/core/i18n/th'
 import { WORKSPACES } from '../../settings-app/web/src/app/core/i18n/workspaces'
 
 const NEW_PERSON = '100000000000000009'
 
-async function signIn(page: Page, to = 'overview'): Promise<void> {
-  await page.goto(`/app/#k=${process.env.LOOK_KEY}`)
+// One sign-in with the key serves the whole run: the app takes 20 tries of the key from one address in ten
+// minutes, and a sign-in per test used them up at the 21st test. `own` is for a test that ends its session.
+let session: Awaited<ReturnType<BrowserContext['cookies']>> | null = null
+async function signIn(page: Page, to = 'overview', own = false): Promise<void> {
+  const shared = session !== null && !own
+  if (shared) await page.context().addCookies(session!)
+  await page.goto(shared ? '/app/' : `/app/#k=${process.env.LOOK_KEY}`)
   await expect(page.locator('.nav-item').first()).toBeAttached()
+  if (!own) session ??= await page.context().cookies()
   if (to !== 'overview') await page.locator(`.nav-item[href$="/${to}"]`).dispatchEvent('click')
   await expect(page).toHaveURL(new RegExp(`/app/${to}$`))
   await page.waitForLoadState('networkidle')
@@ -206,7 +215,7 @@ test.describe('the frame', () => {
   })
 
   test('signing out ends the session: the pages and the app both ask to sign in again', async ({ page }) => {
-    await signIn(page)
+    await signIn(page, 'overview', true)
     expect((await page.request.get('/api/me')).status()).toBe(200)
     await page.getByRole('button', { name: SHELL.logout }).click()
     await expect(page.locator('.login-card')).toBeVisible()
@@ -245,4 +254,102 @@ test('a per-person notice switch is saved the moment it is flipped', async ({ pa
   const before = JSON.stringify((await api<State>(page, '/api/state')).notifyFor ?? {})
   await page.locator('.notify-table mat-slide-toggle button').first().click()
   await expect.poll(async () => JSON.stringify((await api<State>(page, '/api/state')).notifyFor ?? {})).not.toBe(before)
+})
+
+test.describe('a pairing request', () => {
+  const ASKING = '100000000000000004'
+  type Pending = { pending: { code: string; senderId: string }[] } & State
+
+  test('approved only after a yes: the person then has a role, and the request is gone', async ({ page }) => {
+    await signIn(page, 'people')
+    expect((await api<Pending>(page, '/api/state')).pending.map(p => p.senderId)).toEqual([ASKING])
+    await page.getByRole('button', { name: PEOPLE.approve, exact: true }).click()
+    await popup(page).getByRole('button', { name: TH.confirm.cancel, exact: true }).click()
+    await expect(popup(page)).toHaveCount(0)
+    const untouched = await api<Pending>(page, '/api/state')
+    expect(untouched.pending.length).toBe(1)
+    expect(untouched.users.some(u => u.id === ASKING)).toBe(false)
+
+    await page.getByRole('button', { name: PEOPLE.approve, exact: true }).click()
+    await popup(page).getByRole('button', { name: PEOPLE.approve, exact: true }).click()
+    await expect(page.getByRole('button', { name: PEOPLE.approve, exact: true })).toHaveCount(0)
+    const after = await api<Pending>(page, '/api/state')
+    expect(after.pending).toEqual([])
+    expect(after.users.find(u => u.id === ASKING)?.role).toBe('viewer')
+  })
+})
+
+test.describe('rooms', () => {
+  const ROOM = '300000000000000001'
+  type Rooms = { channels: { id: string; enabled: boolean; missing: boolean }[] }
+  const kept = async (page: Page) => (await api<Rooms>(page, '/api/state')).channels.filter(c => c.enabled).map(c => c.id)
+
+  test('a room that is gone from Discord is taken off the list only after a yes', async ({ page }) => {
+    await signIn(page, 'channels')
+    expect(await kept(page)).toEqual([ROOM])
+    const row = page.locator('main .row').filter({ hasText: ROOMS.goneTitle })
+    await row.getByRole('button', { name: ROOMS.remove, exact: true }).click()
+    await popup(page).getByRole('button', { name: TH.confirm.cancel, exact: true }).click()
+    expect(await kept(page)).toEqual([ROOM])
+    await row.getByRole('button', { name: ROOMS.remove, exact: true }).click()
+    await popup(page).getByRole('button', { name: ROOMS.removeOk, exact: true }).click()
+    await expect(row).toHaveCount(0)
+    expect(await kept(page)).toEqual([])
+  })
+})
+
+test.describe('roles', () => {
+  const roles = async (page: Page) => JSON.stringify(await api<unknown>(page, '/api/roles'))
+
+  test('a role is made, kept by the app, and removed after a yes', async ({ page }) => {
+    await signIn(page, 'roles')
+    expect(await roles(page)).not.toContain('flow-role')
+    await page.getByRole('button', { name: ROLES.add }).click()
+    await page.locator('#role-id').fill('flow-role')
+    await page.locator('#role-label').fill('Flow Role')
+    await page.getByRole('button', { name: ROLES.save, exact: true }).click()
+    await expect.poll(() => roles(page)).toContain('flow-role')
+    // Still there after the page is opened again.
+    await page.reload()
+    await page.locator('.pick-item').filter({ hasText: 'Flow Role' }).click()
+    await page.getByRole('button', { name: ROLES.remove, exact: true }).click()
+    await popup(page).getByRole('button', { name: TH.confirm.cancel, exact: true }).click()
+    expect(await roles(page)).toContain('flow-role')
+    await page.getByRole('button', { name: ROLES.remove, exact: true }).click()
+    await popup(page).getByRole('button', { name: ROLES.remove, exact: true }).click()
+    await expect.poll(() => roles(page)).not.toContain('flow-role')
+  })
+
+  test('a name the app would refuse cannot be saved from the page', async ({ page }) => {
+    await signIn(page, 'roles')
+    await page.getByRole('button', { name: ROLES.add }).click()
+    await page.locator('#role-id').fill('Not A Valid Id!')
+    await page.locator('#role-label').fill('x')
+    await expect(page.getByRole('button', { name: ROLES.save, exact: true })).toBeDisabled()
+    await expect(page.locator('.field-error')).toBeVisible()
+  })
+})
+
+test.describe('the logs', () => {
+  type AdminRow = { action: string; actorName: string }
+
+  test('what was changed in the app is on the page, newest first, with who did it', async ({ page }) => {
+    await signIn(page, 'logs')
+    const rows = await api<AdminRow[]>(page, '/api/logs?kind=admin&limit=100')
+    expect(rows.length).toBeGreaterThan(0)
+    await page.locator('mat-button-toggle').filter({ hasText: LOGS.tabs[1].label }).click()
+    const first = page.locator('main table tbody tr').first()
+    await expect(first).toContainText(rows[0].action)
+    await expect(first).toContainText(rows[0].actorName)
+    await expect(page.locator('main table thead th')).toHaveText([...LOGS.headAdmin])
+  })
+
+  test('each tab shows its own table', async ({ page }) => {
+    await signIn(page, 'logs')
+    await expect(page.locator('main table thead th')).toHaveText([...LOGS.headAudit])
+    await page.locator('mat-button-toggle').filter({ hasText: LOGS.tabs[2].label }).click()
+    await expect(page.locator('main table thead th')).toHaveText([...LOGS.headDev])
+    await page.locator('mat-button-toggle').filter({ hasText: LOGS.tabs[0].label }).click()
+    await expect(page.locator('main table thead th')).toHaveText([...LOGS.headAudit])
+  })
 })

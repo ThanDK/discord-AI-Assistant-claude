@@ -17,6 +17,8 @@ export const SESSION_NAME = /^[A-Za-z0-9._-]{1,40}$/
 // differently. Not a check of the Unicode form: the two languages' tables differ, so the guard
 // compares the NFC form itself (hooks/guard.ts). Get-BotEnv in discord-bot.ps1 repeats this rule, and
 // tests/settings/config-dir.test.ts holds the two to the same answers.
+// The control characters are the point: a folder name may hold none of them.
+// eslint-disable-next-line no-control-regex
 export const CLAUDE_CONFIG_DIR = /^(?!.*[. ]([\\/]|$))[A-Za-z]:[\\/][^"%$`!<>|?*:\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffd]{0,240}$/
 
 const COST_CONFIRM = 'ค่านี้กินโควตามากกว่าปกติหลายเท่า ทุกข้อความที่ปลุกบอตจะใช้ค่านี้ ยืนยันหรือไม่'

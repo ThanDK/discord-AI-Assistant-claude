@@ -160,7 +160,7 @@ export function createGateway(o: GatewayOptions) {
       if (readyAt && now - readyAt >= l.stableMs) failures = 0
       const stamps = readStamps()
       // Discord's own count covers the plugin too. No answer: wait rather than IDENTIFY blind.
-      let limit: { remaining?: unknown; reset_after?: unknown } | null = null
+      let limit: { remaining?: unknown; reset_after?: unknown } | null
       try { limit = (await o.rest.get('/gateway/bot'))?.session_start_limit ?? null } catch { limit = null }
       const remaining = typeof limit?.remaining === 'number' ? limit.remaining : null
       if (remaining === null && inWindow(stamps, now, l).length) {

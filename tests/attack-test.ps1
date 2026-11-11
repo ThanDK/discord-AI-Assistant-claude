@@ -41,7 +41,8 @@ function With([hashtable]$more) { $x = @{}; foreach ($e in $app.GetEnumerator())
 
 # Every owner route, from the code: api('METHOD', 'path'.
 $routes = @()
-foreach ($f in 'settings-app\server.ts', 'settings-app\lib\roles\routes.ts') {
+$routeFiles = @('settings-app\server.ts', 'settings-app\lib\roles\routes.ts') + @(Get-ChildItem (Join-Path $repo 'settings-app\routes') -Filter '*.ts' | ForEach-Object { "settings-app\routes\$($_.Name)" })
+foreach ($f in $routeFiles) {
   foreach ($m in [regex]::Matches([IO.File]::ReadAllText((Join-Path $repo $f)), "(?m)^\s*api\('(GET|PUT|PATCH|POST|DELETE)', '([^']+)'")) {
     $routes += [pscustomobject]@{ Method = $m.Groups[1].Value; Path = '/api/' + ($m.Groups[2].Value -replace ':id', '100000000000000001') }
   }

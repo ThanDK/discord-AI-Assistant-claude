@@ -49,7 +49,7 @@ export type Release = { commit: string; dataRoot: string }
 export function readRelease(codeRoot: string): Release | null {
   const file = join(codeRoot, 'release.json')
   if (!existsSync(file)) return null
-  const r = JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, ''))
+  const r = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
   if (typeof r?.commit !== 'string' || !/^[0-9a-f]{40}$/.test(r.commit) || typeof r.dataRoot !== 'string'
     || !/^[A-Za-z]:[\\/]/.test(r.dataRoot) || !existsSync(r.dataRoot)) {
     throw new Error(`${file}: needs commit (40 hex digits) and dataRoot (an existing folder, full path)`)
@@ -78,7 +78,7 @@ export function readJson<T>(file: string, fallback: T): T {
   for (let attempt = 0; ; attempt++) {
     if (!existsSync(file)) return fallback
     try {
-      return JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, ''))
+      return JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
     } catch (e) {
       if (attempt >= 2) throw new HttpError(503, `อ่านไฟล์ ${file} ไม่ได้ (${(e as Error).message}) แก้ไฟล์ให้เป็น JSON ที่ถูกต้องแล้วลองใหม่`)
       pause(50 * (attempt + 1))

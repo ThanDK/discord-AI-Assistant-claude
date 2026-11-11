@@ -1,0 +1,25 @@
+{
+  "source": "settings-app/web/src/app/features/roles/roles-page.ts",
+  "test": "./tests/flow/pages.flow.ts",
+  "build": {
+    "cmd": [
+      "node",
+      "node_modules/@angular/cli/bin/ng.js",
+      "build"
+    ],
+    "cwd": "settings-app/web"
+  },
+  "run": {
+    "cmd": [
+      "bun",
+      "run",
+      "flow"
+    ]
+  },
+  "changes": [
+    {
+      "from": "if (d && (await this.dialogs.ask({ title: this.t.removeConfirm(d.def.label), okLabel: this.t.remove, danger: true }))) await this.store.remove();",
+      "to": "if (d) await this.store.remove();"
+    }
+  ]
+}

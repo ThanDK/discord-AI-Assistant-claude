@@ -56,6 +56,12 @@ $typeName = 'type check'
 if (Test-Path node_modules/typescript) { Step $typeName { node node_modules/typescript/bin/tsc --noEmit } }
 else { $results.Add([pscustomobject]@{ Result = 'SKIP'; Check = $typeName; Seconds = 0 }) }
 
+# The linter over the whole repo (eslint.config.mjs says why each rule it loosens is loosened). A gate since
+# 2026-11-11: before that it reported 46 problems and was run by hand.
+$lintName = 'lint (eslint)'
+if (Test-Path node_modules/eslint) { Step $lintName { node node_modules/eslint/bin/eslint.js . } }
+else { $results.Add([pscustomobject]@{ Result = 'SKIP'; Check = $lintName; Seconds = 0 }) }
+
 Step 'guard tests' { bun tests/guard-test.ts }
 
 # The Angular pages: this build is what checks their strict templates and the contract with the server.

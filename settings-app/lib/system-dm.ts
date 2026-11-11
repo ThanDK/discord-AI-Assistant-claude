@@ -111,7 +111,7 @@ export function pickDeletions(msgs: any[], botId: string, now: number, everythin
     }
   }
   for (const { id, j } of judged) {
-    let due = false
+    let due: boolean
     if (everything || j.old) due = true
     else if (j.kind === 'login') due = timeOf(id) + j.minutes! * 60_000 <= now
     else if (j.kind === 'pairing') due = timeOf(id) + PAIRING_MS <= now

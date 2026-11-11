@@ -103,7 +103,7 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0
 const clock = (ms: number) => new Date(ms).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
 
 function readJournal(): Journal {
-  let j: Partial<Journal> = {}
+  let j: Partial<Journal>
   // A damaged journal is rebuilt: it records what happened, it never decides what is allowed
   // beyond the hourly count.
   try { j = readJson<Partial<Journal>>(JOURNAL_FILE, {}) } catch { j = {} }

@@ -139,7 +139,7 @@ async function scanSessions(fromMs: number, horizon: string): Promise<SessionFil
   for (const [id, p] of Object.entries(profiles)) {
     if (!p.valid) continue
     const dir = projectDirOf(workspaceHomePath(p.home))
-    let names: string[] = []
+    let names: string[]
     try { names = readdirSync(dir) } catch { continue }
     for (const name of names) {
       if (!SESSION_FILE.test(name)) continue
@@ -163,7 +163,7 @@ async function scanSessions(fromMs: number, horizon: string): Promise<SessionFil
 const AUDIT_FILE = /^audit-(\d{4}-\d{2}-\d{2})\.jsonl$/
 async function scanAudit(fromDay: string): Promise<AuditFile[]> {
   const seen = new Set<string>()
-  let names: string[] = []
+  let names: string[]
   try { names = readdirSync(LOG_DIR) } catch { names = [] }
   const earliest = new Date(Date.parse(`${fromDay}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
   for (const name of names) {

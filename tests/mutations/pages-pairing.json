@@ -1,0 +1,25 @@
+{
+  "source": "settings-app/web/src/app/features/people/people-page.ts",
+  "test": "./tests/flow/pages.flow.ts",
+  "build": {
+    "cmd": [
+      "node",
+      "node_modules/@angular/cli/bin/ng.js",
+      "build"
+    ],
+    "cwd": "settings-app/web"
+  },
+  "run": {
+    "cmd": [
+      "bun",
+      "run",
+      "flow"
+    ]
+  },
+  "changes": [
+    {
+      "from": "okLabel: PEOPLE.approve, danger: c.danger }))) return;",
+      "to": "okLabel: PEOPLE.approve, danger: c.danger })) && false) return;"
+    }
+  ]
+}

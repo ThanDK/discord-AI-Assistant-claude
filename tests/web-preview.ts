@@ -8,7 +8,8 @@ import { startFixture } from './web-fixture'
 
 if (!existsSync(join(resolve(import.meta.dir, '..'), 'settings-app', 'web', 'dist', 'browser'))) throw new Error('build the pages first')
 
-const app = startFixture(Number(process.env.PREVIEW_PORT ?? 7980), 'inherit', {}, {}, process.env.PREVIEW_KEY)
+// PREVIEW_CONFIG: keys of bot.config.json a caller wants on top of the fixture's own (tests/flow adds a room).
+const app = startFixture(Number(process.env.PREVIEW_PORT ?? 7980), 'inherit', JSON.parse(process.env.PREVIEW_CONFIG ?? '{}'), {}, process.env.PREVIEW_KEY)
 const stop = () => {
   app.stop()
   process.exit(0)
