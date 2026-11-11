@@ -6,6 +6,7 @@
 ## ตอนนี้
 
 - **v0.6.1** อยู่ใน `main` และ `develop` (commit เดียวกัน) มี tag `v0.6.1` · ชุดตรวจของ GitHub บน `main` ผ่าน
+- 2026-11-11: งานหน้าเว็บ (หน้ากราฟใหม่, layout บนมือถือ, ตัวตรวจหน้าจอ `bun run look`, สไตล์แยกไฟล์) อยู่ใน `main` แล้ว ไม่มีเลขรุ่นใหม่ · รายละเอียด: [ADR-007](ADR-007-ui-rework.md) ท้ายไฟล์ และ [ADR-009](ADR-009-look-check-and-styles.md)
 - แอปบนเครื่องจริงยังรันจาก `2941e61` · ตัวแก้ของ v0.6.1 และ Angular รุ่นย่อยใหม่รอ owner deploy ด้วย `tests\restart-check.ps1`
 - สิ่งที่เปลี่ยนในแต่ละรุ่นและผลทดสอบ: [VERSIONS](VERSIONS.md) · สถานะและกฎ: [HANDOFF](HANDOFF.md)
 
