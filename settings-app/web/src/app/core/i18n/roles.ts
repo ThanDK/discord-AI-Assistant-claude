@@ -58,6 +58,8 @@ export const ROLES = {
   foldersHelp: 'ตั้งที่นี่ที่เดียว ใช้ทั้งกับการ์ดและกับ Claude Code · มีผลหลังรีสตาร์ตบอต แถบด้านบนจะบอกเมื่อต้องรีสตาร์ต · โฟลเดอร์ที่ให้เขียนได้ก็ยังเขียนไฟล์ที่เครื่องมือโหลดหรือรันเองไม่ได้ เช่น .claude, CLAUDE.md, .git, hook และ workflow เว้นแต่ role มีหมวดไฟล์ระบบ',
   inbox: 'ไฟล์แนบจาก Discord',
   inboxNote: 'ทุกคนอ่านได้ · เขียนไม่ได้',
+  inboxShow: 'ดู path',
+  inboxHide: 'ซ่อน path',
   folderPath: 'path เต็มของโฟลเดอร์',
   folderPlaceholder: 'path เต็ม เริ่มจากชื่อไดรฟ์',
   folderMode: 'สิทธิ์ในโฟลเดอร์นี้',

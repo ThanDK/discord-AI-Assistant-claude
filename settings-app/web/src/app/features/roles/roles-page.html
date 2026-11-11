@@ -88,7 +88,9 @@
           <!-- The inbox is always there and cannot be taken out. Its path is long and the same for everyone: it shows on hover. -->
           <div class="folder-row" [title]="view.folders.inbox">
             <app-icon name="lock" />
-            <span class="folder-fixed"><span>{{ t.inbox }}</span><span class="sub">{{ t.inboxNote }}</span></span>
+            <span class="folder-fixed"><span>{{ t.inbox }}</span><span class="sub">{{ t.inboxNote }}</span>@if (inboxShown()) { <span class="sub mono">{{ view.folders.inbox }}</span> }</span>
+            <!-- A look only: the row stays locked, and the path goes away again on the same button. -->
+            <button matButton type="button" [attr.aria-expanded]="inboxShown()" (click)="inboxShown.set(!inboxShown())">{{ inboxShown() ? t.inboxHide : t.inboxShow }}</button>
           </div>
           @for (row of folders(); track $index) {
             <div class="folder-row">

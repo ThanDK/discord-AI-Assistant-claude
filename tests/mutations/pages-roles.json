@@ -24,6 +24,10 @@
     {
       "from": "if (d) this.store.change({ groups: toggled(d.def.groups, id, on) });",
       "to": "if (d && d.id !== 'owner') this.store.change({ groups: toggled(d.def.groups, id, on) });"
+    },
+    {
+      "from": "protected readonly inboxShown = signal(false);",
+      "to": "protected readonly inboxShown = signal(true);"
     }
   ]
 }

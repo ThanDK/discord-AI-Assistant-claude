@@ -394,6 +394,23 @@ test.describe('roles', () => {
     }
   })
 
+  // The owner, 2026-11-11: show the path so one knows, hide it again on the same button, keep it locked.
+  test('the attachment folder shows its path when asked, hides it again, and stays locked', async ({ page }) => {
+    await signIn(page, 'roles')
+    const inbox = (await api<{ folders: { inbox: string } }>(page, '/api/roles')).folders.inbox
+    expect(inbox.length).toBeGreaterThan(5)
+    await page.locator('.pick-item').nth(2).click()
+    const row = page.locator('.folder-row').first()
+    await expect(row).toContainText(ROLES.inbox)
+    await expect(row.getByText(inbox, { exact: true })).toHaveCount(0)
+    await row.getByRole('button', { name: ROLES.inboxShow, exact: true }).click()
+    await expect(row.getByText(inbox, { exact: true })).toBeVisible()
+    await row.getByRole('button', { name: ROLES.inboxHide, exact: true }).click()
+    await expect(row.getByText(inbox, { exact: true })).toHaveCount(0)
+    // Nothing to type in and nothing to take out: the two buttons are the only controls of the row.
+    await expect(row.locator('input, select, .icon-action')).toHaveCount(0)
+  })
+
   test('a name the app would refuse cannot be saved from the page', async ({ page }) => {
     await signIn(page, 'roles')
     await page.getByRole('button', { name: ROLES.add }).click()

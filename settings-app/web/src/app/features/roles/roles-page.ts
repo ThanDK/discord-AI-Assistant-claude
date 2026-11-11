@@ -53,6 +53,9 @@ export class RolesPage implements OnInit {
   protected readonly tryTarget = signal('');
   protected readonly canTry = computed(() => !!this.tryWho() && !!this.tryTarget().trim() && !this.store.busy());
 
+  // The attachment folder's path is long and the same for every role, so it shows only when asked for.
+  protected readonly inboxShown = signal(false);
+
   // Rows the owner added and has not typed a path in yet, for the role being edited. Each keeps what was
   // picked for it, so the order does not matter: pick read or write first, type the path after.
   private readonly blank = signal<{ id: string; modes: FolderMode[] }>({ id: '', modes: [] });
