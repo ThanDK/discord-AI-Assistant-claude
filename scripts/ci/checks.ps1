@@ -56,10 +56,10 @@ Step 'web pages build' {
 }
 
 # The look check (docs/ADR-009): a real browser opens every page of the made-up preview at a phone's
-# width and a wide screen's, and fails on what a person would see as broken. It needs the developer tools
+# width, a window's and a wide screen's, and fails on what a person would see as broken. It needs the developer tools
 # at the repo root and Playwright's own browser. CI installs neither yet, so there it is skipped, and the
 # table below says so.
-$lookName = 'look check (every page, two screen sizes)'
+$lookName = 'look check (every page, three screen sizes)'
 $lookBrowser = $env:LOCALAPPDATA -and @(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'ms-playwright') -Directory -Filter 'chromium_headless_shell-*' -ErrorAction SilentlyContinue).Count -gt 0
 if ((Test-Path node_modules/@playwright/test) -and $lookBrowser) {
   Step $lookName { bun run look }
