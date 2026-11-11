@@ -5,7 +5,7 @@ import { CONFIG, STATE, seed } from './setup'
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DiscordError, botToken, botUser, discord, dmBody, guildChannels, postToChannel, sendDM, sendToChannel, userInfo, usersInfo } from '../../settings-app/lib/discord'
+import { DiscordError, botToken, botUser, discord, dmBody, guildChannels, guildRooms, postToChannel, sendDM, sendToChannel, userInfo, usersInfo } from '../../settings-app/lib/discord'
 
 const ENV = join(STATE, '.env')
 const realFetch = globalThis.fetch
@@ -138,6 +138,18 @@ describe('rooms and the bot itself', () => {
     answers['/guilds/300000000000000002/channels'] = json([])
     expect(await guildChannels('300000000000000002')).toEqual([]) // another server is asked for
     expect(calls.length).toBe(2)
+  })
+  test('the rooms /progress-record can be told to read: text, announcement, forum and media rooms, in the server\'s order, and no other kind', async () => {
+    answers['/guilds/300000000000000001/channels'] = json([
+      { id: 'c1', type: 4, name: 'Art', position: 1 },
+      { id: 'f1', type: 15, name: 'share-zone', parent_id: 'c1', position: 2 }, { id: 'm1', type: 16, name: 'gallery', parent_id: 'c1', position: 3 },
+      { id: 'r1', type: 0, name: 'general', position: 0 }, { id: 'n1', type: 5, name: 'news', parent_id: 'c1', position: 1 },
+      { id: 'v1', type: 2, name: 'voice', position: 0 }, { id: 's1', type: 13, name: 'stage', position: 0 }, { id: 't1', type: 11, name: 'a-thread', parent_id: 'r1' },
+    ])
+    expect(await guildRooms('300000000000000001')).toEqual([
+      { id: 'r1', name: 'general', category: '', kind: 'text' },
+      { id: 'n1', name: 'news', category: 'Art', kind: 'text' }, { id: 'f1', name: 'share-zone', category: 'Art', kind: 'forum' }, { id: 'm1', name: 'gallery', category: 'Art', kind: 'forum' },
+    ])
   })
   test('the bot shows the name and picture people in the server see, else its own', async () => {
     answers['/users/@me'] = { id: '900000000000000001', username: 'bot', global_name: 'Global Bot', avatar: 'g1' }

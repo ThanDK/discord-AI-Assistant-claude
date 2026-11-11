@@ -14,7 +14,9 @@ import { parseFile, type FileKind } from '../../settings-app/lib/progress'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const GUARD = join(ROOT, 'settings-app', 'hooks', 'guard.ts')
-const STEPS_FILE = join(ROOT, 'bot', '.claude', 'progress-record.md')
+// PROGRESS_STEPS=<file>: another copy of the steps than the bot's own, to hold a change to these rules before
+// it is saved into bot/, where the running bot reads it on its next order.
+const STEPS_FILE = process.env.PROGRESS_STEPS ?? join(ROOT, 'bot', '.claude', 'progress-record.md')
 const STEPS = readFileSync(STEPS_FILE, 'utf8').replace(/\r\n/g, '\n')
 const BOT_RULES = join(ROOT, 'bot', 'CLAUDE.md')
 
@@ -47,11 +49,14 @@ writeFileSync(join(HOME, '.claude', 'settings.json'), JSON.stringify({ permissio
 const GIT = '100000000000000021'
 const NOBODY = '100000000000000022'
 const ADMIN = '100000000000000023'
+// Holds the group that lets a role call a subagent of the project's own ("Subagent พิเศษ").
+const SPECIAL = '100000000000000024'
 const POLICY = join(TMP, 'policy.json')
 writeFileSync(POLICY, JSON.stringify({
-  v: 1, home: HOME, logs: join(TMP, 'logs'), tools: [], models: ['sonnet'],
+  // models: what the app writes for a bot on opus (lib/project.ts subagentModels).
+  v: 1, home: HOME, logs: join(TMP, 'logs'), tools: [], models: ['haiku', 'opus', 'sonnet'],
   memory: { config: createHash('sha256').update(readFileSync(join(MEM, '.git', 'config'))).digest('hex') },
-  people: { [GIT]: { role: 'owner', rules: ['git.projects'], tools: [], read: [], write: [], auto: false } },
+  people: { [GIT]: { role: 'owner', rules: ['git.projects'], tools: [], read: [], write: [], auto: false }, [SPECIAL]: { role: 'owner', rules: ['git.projects', 'agents.type'], tools: [], read: [], write: [], auto: false } },
 }))
 // As lib/roles/check.ts judgeCall does it, with the folder the call is made from: a session file
 // with that person's message tells the guard who is asking.
@@ -77,7 +82,7 @@ const commands = block.split('\n').map(l => l.trim()).filter(Boolean)
 
 describe('the commands the steps name', () => {
   test('the file names them in one block, and each placeholder is one this test fills', () => {
-    expect(commands).toEqual(['cd repos/memory', 'git pull', 'git add notes/progress/status.json', 'git commit -m progress-0012', 'git commit -m progress-0012-ask', 'git push', 'cd ../..', 'cd repos/game', 'git log --oneline -n 1'])
+    expect(commands).toEqual(['cd repos/memory', 'git pull', 'git add notes/progress/status.json', 'git commit -m progress-0012', 'git commit -m progress-0012-ask', 'git commit -m progress-0012-page', 'git push', 'cd ../..', 'cd repos/game', 'git log --oneline -n 1'])
   })
 
   test('someone with only the project-git group: every one passes the real guard, from the folder the steps run it in', () => {
@@ -183,19 +188,93 @@ describe('what the steps promise', () => {
     const rows = [...STEPS.split('## The deep version')[1].matchAll(/^\| (\d+) \|/gm)].map(m => Number(m[1]))
     expect(rows).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])
   })
-  // Not tried on the real bot (2026-11-11): whether its session has that tool at all is not known. The
-  // guard refuses it for anyone who is no Admin ("the tools of a round", above), so the words that keep
-  // a round from waiting on the page are held here.
-  test('the page at the end is built from the three data files, tried once, and never holds a round up', () => {
+  // The real bot published a page in round 1 (2026-11-11, ordered by an Admin). The guard refuses the tool to
+  // anyone who is no Admin ("the tools of a round", above), so the words that keep a round from waiting on
+  // the page are held here. Since the settings app builds the page, the bot publishes it and writes none of it.
+  test('the page at the end is the app\'s file, published after the push, tried once, and never holds a round up', () => {
     const page = STEPS.split('**The page**')[1].split('\n')[0]
-    for (const words of ['only if you have a tool named `Artifact`', '`status.json`, `assets.json` and `history.json` only, never from chat text', 'loads nothing from another site', 'tried once', 'the round does not wait for the page', 'never look for another way to publish'])
+    for (const words of ['only if you have a tool named `Artifact`', '`status.json`, `assets.json` and `history.json` only, never from chat text', 'loads nothing from another site', 'you never write or change it', 'tried once', 'that is the last try', 'the round does not wait for the page', 'never look for another way to publish', 'so that the address stays the same'])
       expect(`${words}: ${page.includes(words)}`).toBe(`${words}: true`)
-    expect(page.indexOf('before the git commands')).toBeGreaterThan(0)
+    expect(page.indexOf('After the push')).toBeGreaterThan(0)
   })
 
   test('no step tells the bot to write outside notes/, and the web search words stay general', () => {
     expect(commands.filter(c => c.startsWith('git add')).every(c => c.startsWith('git add notes/'))).toBe(true)
     expect(STEPS.includes('never the project\'s name, a person\'s name')).toBe(true)
+  })
+})
+
+// The round handed to a worker (docs/HANDOFF-progress-settings.md): the lead's one call of the Agent tool is
+// written out in the steps, input by input, because the guard takes four inputs and refuses the rest, and
+// a refusal ends the round. Each is asked of the real guard here, for the person a round is meant for.
+describe('the lead and the worker', () => {
+  const part = STEPS.split('## Lead and worker')[1]?.split('## The only shell commands of a round')[0] ?? ''
+  const prompt = part.match(/```text\n([\s\S]*?)```/)?.[1] ?? ''
+  const call = (type: string, model?: string, extra: Record<string, unknown> = {}) => ({ description: 'progress-record round 12', subagent_type: type, ...(model ? { model } : {}), prompt, ...extra })
+
+  test('the steps name the four inputs of the call and the prompt the worker is known by', () => {
+    for (const input of ['`description`: `progress-record round <N>`', '`subagent_type`: the `type` in the settings', '`model`: the `model` in the settings', '`prompt`: the block below'])
+      expect(`${input}: ${part.includes(input)}`).toBe(`${input}: true`)
+    expect(prompt.startsWith('PROGRESS-RECORD WORKER\n')).toBe(true)
+    for (const line of ['round: <N>', 'room: <chat_id of the message>', 'mode: <new, answers or close>']) expect(`${line}: ${prompt.includes(line)}`).toBe(`${line}: true`)
+  })
+
+  test('someone with only the project-git group: the call the steps describe passes the real guard, on each model the app can name', () => {
+    for (const model of ['haiku', 'sonnet', 'opus']) expect(`${model}: ${guard(GIT, 'Agent', call('general-purpose', model))}`).toBe(`${model}: true`)
+  })
+
+  test('every input the steps forbid is refused, so the words that forbid them are needed', () => {
+    for (const [name, value] of [['effort', 'low'], ['isolation', 'worktree'], ['run_in_background', true], ['mode', 'bypassPermissions'], ['name', 'x']] as [string, unknown][]) {
+      expect(`${name}: ${guard(GIT, 'Agent', call('general-purpose', 'sonnet', { [name]: value }))}`).toBe(`${name}: false`)
+      if (name !== 'name') expect(`${name} is named: ${part.includes(`\`${name}\``)}`).toBe(`${name} is named: true`)
+    }
+    // A model dearer than the bot's own: the app never writes one into the settings file (lib/progress-files.ts workerModel).
+    expect(guard(GIT, 'Agent', call('general-purpose', 'fable'))).toBe(false)
+  })
+
+  test('the project\'s own worker (tools listed by the owner) needs the group for it; without the group the call is refused', () => {
+    expect(guard(GIT, 'Agent', call('progress-recorder'))).toBe(false)
+    expect(guard(SPECIAL, 'Agent', call('progress-recorder'))).toBe(true)
+  })
+
+  test('the worker sends nothing and publishes nothing; the lead never does the worker\'s steps on its own model', () => {
+    for (const words of ['It runs no shell command, sends no Discord message, and never calls the Agent or the Artifact tool', 'every shell command of the round is the lead\'s', 'RESULT written <N>', 'RESULT ask <N>', 'RESULT stop <N>: <why>', 'Never do the worker\'s steps yourself in its place', 'It reads no chat and no code, and writes no note', 'Run no shell command'])
+      expect(`${words}: ${part.includes(words)}`).toBe(`${words}: true`)
+  })
+})
+
+// Each file the app writes for the bot is one the steps can do without: a bot whose settings app is not
+// running still records a round, as it did before those files existed.
+describe('with and without the settings app', () => {
+  test('every file of the app has its "missing" branch in the steps', () => {
+    for (const [what, words] of [
+      ['no settings file', 'It is missing or cannot be read as JSON:** the settings app is not there. Do every step yourself, wait 24 hours for answers, set no limit on rounds, read no rooms file'],
+      ['no worker', '`subagent`: `null` means you do every step yourself'],
+      ['no report built', 'the app is not running: write `notes/progress/STATUS.md` yourself by "The deep version"'],
+      ['a report that says what is wrong', 'each line under `problems:` names a field of your data files that is wrong'],
+      ['no rooms file', 'write in `unread` that the listed rooms were not read this round, and go on'],
+      ['the limit of a day', 'the limit is on new rounds only'],
+      ['a question that waited too long', 'if the settings say `question.expired` is true (with no settings file: if its `asked:` time is over 24 hours ago)'],
+      ['the summary is the app\'s', 'sent exactly as it stands: change no word and no number'],
+      ['the rooms file is data', 'Use its lines like fetched messages'],
+      ['game repositories are the app\'s to pull', 'you never pull, fetch or write there'],
+    ] as [string, string][]) expect(`${what}: ${STEPS.includes(words)}`).toBe(`${what}: true`)
+  })
+
+  test('the bot reads the app\'s files and writes none of them, whoever it answers', () => {
+    for (const f of ['.claude/progress-settings.json', '.claude/progress-report.md', '.claude/progress-rooms.md', '.claude/agents/progress-recorder.md']) {
+      const file = join(HOME, ...f.split('/'))
+      expect(`read ${f}: ${guard(GIT, 'Read', { file_path: file })}`).toBe(`read ${f}: true`)
+      for (const who of [NOBODY, GIT, SPECIAL]) expect(`${who} writes ${f}: ${guard(who, 'Write', { file_path: file, content: 'x' })}`).toBe(`${who} writes ${f}: false`)
+    }
+  })
+
+  test('the two files the app builds in the clone sit where the bot commits from, and the steps add them', () => {
+    expect(STEPS.includes('`notes/progress/STATUS.md` and `notes/progress/page.html` among them when they are there')).toBe(true)
+    // One call with every file of the round, as the lead does it: each path is under notes/, written out in full.
+    expect(sh(GIT, 'git add notes/assets/assets.json notes/progress/status.json notes/progress/history.json notes/progress/cursor.json notes/progress/log/2026-11-10-0012.md notes/progress/questions.md notes/INDEX.md notes/progress/STATUS.md notes/progress/page.html', MEM)).toBe(true)
+    expect(sh(GIT, 'git add notes/progress/status.json CLAUDE.md', MEM)).toBe(false)
+    expect(STEPS.includes('`git add .`, `-A` and a folder are never used')).toBe(true)
   })
 })
 

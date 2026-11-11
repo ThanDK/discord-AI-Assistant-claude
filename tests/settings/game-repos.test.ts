@@ -96,6 +96,15 @@ describe('clone and pull', () => {
     expect(s.repos[1].error).toContain('ไม่ใช่ clone ของ repo')
     expect(readFileSync(join(HOME(), 'repos', 'tool', 'mine.txt'), 'utf8')).toBe('ของ owner')
   })
+  test('a folder whose .git is a file (a link to a repository somewhere else) is no clone of ours', async () => {
+    remote('acme/game')
+    mkdirSync(join(HOME(), 'repos', 'game'), { recursive: true })
+    writeFileSync(join(HOME(), 'repos', 'game', '.git'), `gitdir: ${gameRemote('acme/game')}\n`)
+    set('director.gameRepos', ['acme/game'])
+    const s = await syncGameRepos('setup')
+    expect(s.repos[0].state).toBe('not-a-clone')
+    expect(s.repos[0].commit).toBe(null)
+  })
   test('a repository that cannot be reached says why, and names the token file for a private one', async () => {
     set('director.gameRepos', ['acme/nowhere'])
     const s = await syncGameRepos('setup')

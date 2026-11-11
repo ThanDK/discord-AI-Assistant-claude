@@ -75,6 +75,11 @@
 | `lib/rooms.ts` | 227 | **ADR-004** สถานะห้อง (ปิด, เปิด, ช่วงผ่อน) ใครสั่งได้ เวลาหมดอายุ และเขียน `access.groups` |
 | `lib/slash.ts` | ~405 | **ADR-004** `/on` `/off` `/clear` `/status` `/help`: รายการเดียวของคำสั่ง, ตัดสินจาก payload ทุกครั้ง, ลงทะเบียน, `removeCommands` |
 | `lib/progress.ts` | ~190 | `/progress-record` และ `/status` ([HANDOFF-progress-record.md](HANDOFF-progress-record.md)): รูปแบบไฟล์ใต้ `notes/` ของ repo `memory` (status, history, cursor, assets, stages) และข้อความของ `/status` · ไม่แตะไฟล์หรือเครือข่าย · ตัวอ่านไฟล์จาก clone อยู่ใน `lib/memory.ts` (`progressView`) · ขั้นตอนของบอตเองอยู่ที่ `bot/.claude/progress-record.md` |
+| `lib/progress-report.ts` | ~240 | **ADR-013** สรุปสำหรับ Discord, ฉบับลึก (`STATUS.md`) และหน้าเว็บ (`page.html`) ของรอบ สร้างจากไฟล์ข้อมูล · ไม่แตะไฟล์หรือเครือข่าย ทุกค่าจากไฟล์ถูกทำให้ไม่มีพิษก่อนใช้ |
+| `lib/progress-files.ts` | ~210 | **ADR-013** ไฟล์ที่แอปวางให้บอต (`.claude/progress-settings.json`, `progress-report.md`, ผู้ช่วยย่อยของโปรเจกต์) และตัวเช็กทุกวินาที (`tick`) ที่สร้างรายงานเมื่อไฟล์ข้อมูลเปลี่ยน และบอกเมื่อบอต pull |
+| `lib/progress-rooms.ts` | ~240 | **ADR-013** อ่านห้องในรายการทาง REST (ทุกหน้า และทุกโพสต์ของฟอรัม) ลงไฟล์ให้บอต · โพสต์แจ้งในห้องหนึ่งครั้งก่อนอ่าน |
+| `lib/game-repos.ts`, `lib/git-head.ts` | ~150 | **ADR-013** clone และ pull repo ของเกมด้วย token ของแอปเอง โดยไม่เขียน `.git/config` ของ clone |
+| `lib/progress-app.ts` | ~50 | คำตอบให้การ์ดของ `/progress-record` ในหน้า Director |
 | `lib/gateway.ts` | 238 | **ADR-004** การเชื่อมต่อคำสั่งแบบ intents 0 ด้วย `@discordjs/ws`, เพดาน IDENTIFY ข้ามการรีสตาร์ต |
 | `lib/notices.ts` | 168 | **ADR-004** การ์ดรูปแบบเดียวของทุกข้อความที่แอปส่งเอง (`card`, `FOOTER`), DM แจ้งเตือน, ลิงก์ login แบบข้อความธรรมดา |
 | `lib/system-dm.ts` | 214 | **ADR-004** จับและกวาด DM ระบบ, `cleanDm` ของ `dm-clean` · การ์ดจับจาก footer ข้อความเก่าจับจากข้อความเดิม ทั้งคู่มาจาก `lib/notices.ts` |

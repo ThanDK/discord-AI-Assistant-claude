@@ -27,4 +27,4 @@
 
 ## ที่เหลือของแผนใหญ่
 
-[ROADMAP](ROADMAP.md): 2.4 คุมงบ · 2.5 รายงานตามเวลาและความจำระยะยาว · Stage 3 คำสั่งของ director (เริ่มด้วย `/progress-record`) · [FEATURES](FEATURES.md) รวม ✅ 24 · 🟡 20 · ❌ 9 · สิ่งที่ยังขาดทั้งหมดอยู่ใน [GAPS](GAPS.md)
+[ROADMAP](ROADMAP.md): 2.4 คุมงบ · 2.5 รายงานตามเวลาและความจำระยะยาว · Stage 3 คำสั่งของ director (เริ่มด้วย `/progress-record`) · [FEATURES](FEATURES.md) รวม ✅ 25 · 🟡 21 · ❌ 9 · สิ่งที่ยังขาดทั้งหมดอยู่ใน [GAPS](GAPS.md)

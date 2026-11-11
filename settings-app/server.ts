@@ -18,7 +18,7 @@ import { runMigrations } from './lib/settings/migrations'
 import { recoverJournal } from './lib/botctl'
 import { reconcileMemory } from './lib/memory'
 import { tick as progressTick, writeAllSettingsFiles } from './lib/progress-files'
-import { dropRoomsFile, notifyRooms, readRooms } from './lib/progress-rooms'
+import { commitRead, dropRoomsFile, notifyRooms, readRooms } from './lib/progress-rooms'
 import { syncGameRepos } from './lib/game-repos'
 import { cutoffText } from './lib/settings/cutoff'
 import { broadRules } from './lib/rules'
@@ -784,7 +784,7 @@ setInterval(() => syncDebug('tick'), 30_000)
 // memory (the start of a round) is when the listed rooms and the game repositories are read for it.
 setInterval(() => progressTick({
   onPull: home => { void syncGameRepos('round').catch(() => {}); void readRooms(home) },
-  onBuilt: home => dropRoomsFile(home),
+  onBuilt: home => { commitRead(home); dropRoomsFile(home) },
   onMinute: (home, now) => dropRoomsFile(home, now),
 }), 1000)
 mkdirSync(LOCAL_DIR, { recursive: true })

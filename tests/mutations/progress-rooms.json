@@ -23,12 +23,12 @@
       "to": "  const add = (t: any) => { if (t && "
     },
     {
-      "from": "      if (out.length > budget) return { list: out.slice(0, budget), cut: true }\n      if (page.length < PAGE) return { list: out, cut: false }",
-      "to": "      return { list: out, cut: false }"
+      "from": "      if (out.length > budget) return done(out.slice(0, budget), true)\n      if (page.length < PAGE) return done(out, false)",
+      "to": "      return done(out, false)"
     },
     {
-      "from": "    if (out.length > budget) return { list: out.slice(0, budget).reverse(), cut: true }",
-      "to": "    if (out.length > budget) return { list: out.slice(0, budget).reverse(), cut: false }"
+      "from": "    if (out.length > budget) return done(out.slice(0, budget).reverse(), true)",
+      "to": "    if (out.length > budget) return done(out.slice(0, budget).reverse(), false)"
     },
     {
       "from": "        if (left <= 0) { cuts.push(",
@@ -47,10 +47,6 @@
       "to": "    if (!listed.length) { return"
     },
     {
-      "from": "    if (!plainFile(file)) { devlog.warn('progress.rooms', { result: 'not a plain file' }); return null }",
-      "to": ""
-    },
-    {
       "from": "    if (onlyOlderThan !== undefined && onlyOlderThan - statSync(file).mtimeMs < KEEP_MS) return\n",
       "to": ""
     },
@@ -65,6 +61,22 @@
     {
       "from": "  if (!text && !files.length) return null\n",
       "to": ""
+    },
+    {
+      "from": "      if (n + 1 >= maxPages) return done(out, true)\n",
+      "to": ""
+    },
+    {
+      "from": "  for (let n = 0; n < maxPages; n++) {",
+      "to": "  for (let n = 0; ; n++) {"
+    },
+    {
+      "from": "blank: seen >= 10 && list.length === 0 })",
+      "to": "blank: false })"
+    },
+    {
+      "from": "blank: seen >= 10 && list.length === 0 })",
+      "to": "blank: list.length === 0 })"
     }
   ]
 }

@@ -46,6 +46,9 @@ function dayOf(iso: string, year = true): string {
 }
 const timeOf = (iso: string) => /T(\d{2}:\d{2})/.exec(iso)?.[1] ?? ''
 const diff = (d: number | null) => (d === null ? '(รอบแรก)' : d === 0 ? '(เท่าเดิม)' : d > 0 ? `(+${d})` : `(${d})`)
+// A count of one kind in a round's row. Asked of the row's own keys only: a kind named `constructor`
+// passes the id shape, and a plain look-up would hand back a function for every round without it.
+const countOf = (assets: Record<string, number>, kind: string): number => (Object.hasOwn(assets, kind) ? assets[kind] : 0)
 const doneOf = (s: Status['stage']) => (s ? s.criteria.filter(c => c.done).length : 0)
 
 // The difference in criteria reached, against the round before. A round before in another stage is
@@ -74,24 +77,26 @@ export function summaryText(d: Data, link: string): string {
   const s = d.status
   const build = (per: number, max: number): string => {
     const h = (t: string, n = max) => harmless(t, n)
+    // No part is wider than the round of cutting allows: a fixed width would keep a long round over the limit.
+    const w = (n: number) => Math.min(n, max)
     const read = `อ่านตั้งแต่ ${s.read.from ? dayOf(s.read.from, false) : 'ต้น'} ถึงตอนนี้ · ${s.read.rooms} ห้อง · ${s.read.messages} ข้อความ · อ่านครบ ${Math.max(0, s.read.rooms - s.unread.length)} จาก ${s.read.rooms} ห้อง`
     let stage: string
     if (!s.stage) stage = '**ตอนนี้เกมอยู่ขั้น:** ยังไม่ได้ตกลงรายการขั้นของเกม'
     else {
-      const missing = s.stage.criteria.filter(c => !c.done).map(c => h(c.text, 60))
+      const missing = s.stage.criteria.filter(c => !c.done).map(c => h(c.text, w(60)))
       const rest = !s.stage.criteria.length ? 'ยังไม่มีเกณฑ์ของขั้นนี้'
         : `ผ่านเกณฑ์ของขั้นนี้ ${doneOf(s.stage)} จาก ${s.stage.criteria.length} ข้อ ${diff(criteriaDelta(d))}${missing.length ? ` · ที่ยังขาด: ${missing.slice(0, per).join(', ')}${missing.length > per ? ` และอีก ${missing.length - per} ข้อ` : ''}` : ' · ครบแล้ว'}`
-      stage = `**ตอนนี้เกมอยู่ขั้น:** ${h(s.stage.name, 80)} (ขั้น ${s.stage.index} จาก ${s.stage.of})\n${rest}`
+      stage = `**ตอนนี้เกมอยู่ขั้น:** ${h(s.stage.name, w(80))} (ขั้น ${s.stage.index} จาก ${s.stage.of})\n${rest}`
     }
     const parts: [string, string[]][] = [
-      ['ของที่มีแล้ว', s.assets.map(a => [`${h(a.label, 40)}: เสร็จ ${a.done} ${h(a.unit, 20)} ${diff(a.delta)}`, ...(a.wip ? [`กำลังทำ ${a.wip}`] : []), ...(a.planned ? [`วางแผนไว้อีก ${a.planned}`] : [])].join(' · '))],
-      ['ที่เปลี่ยนจากรอบก่อน', s.changes.map(c => `${h(c.text)} (${h(c.who, 40)}) → ${h(c.effect)}`)],
-      ['ใครทำอะไรอยู่', s.people.map(p => `${h(p.who, 40)}: ${h(p.doing)} · ${p.blocked ? `ติด: ${h(p.blocked)}` : 'ไม่ติดอะไร'}`)],
-      ['ที่ขัดกัน ต้องมีคนตัดสิน', s.conflicts.map(c => `${h(c.text)}: ${c.sides.map(x => h(x.says, 60)).join(' / ')} → ${h(c.effect)}`)],
+      ['ของที่มีแล้ว', s.assets.map(a => [`${h(a.label, w(40))}: เสร็จ ${a.done} ${h(a.unit, w(20))} ${diff(a.delta)}`, ...(a.wip ? [`กำลังทำ ${a.wip}`] : []), ...(a.planned ? [`วางแผนไว้อีก ${a.planned}`] : [])].join(' · '))],
+      ['ที่เปลี่ยนจากรอบก่อน', s.changes.map(c => `${h(c.text)} (${h(c.who, w(40))}) → ${h(c.effect)}`)],
+      ['ใครทำอะไรอยู่', s.people.map(p => `${h(p.who, w(40))}: ${h(p.doing)} · ${p.blocked ? `ติด: ${h(p.blocked)}` : 'ไม่ติดอะไร'}`)],
+      ['ที่ขัดกัน ต้องมีคนตัดสิน', s.conflicts.map(c => `${h(c.text)}: ${c.sides.map(x => h(x.says, w(60))).join(' / ')} → ${h(c.effect)}`)],
       ['ที่เสี่ยงหรือติดอยู่', s.risks.map(r => h(r.text, max * 2))],
-      ['คำแนะนำ', s.advice.map(a => `${h(a.problem, 60)}: ${h(a.text)} เพราะ${h(a.why)} (ที่มาอยู่ในฉบับลึก)`)],
-      ['อ่านไม่ครบ', s.unread.map(u => `${h(u.room, 40)}: ${h(u.why)}`)],
-      ['ถัดไป', s.next.map(n => `${h(n.who, 40)}: ${h(n.text, max * 2)}`)],
+      ['คำแนะนำ', s.advice.map(a => `${h(a.problem, w(60))}: ${h(a.text)} เพราะ${h(a.why)} (ที่มาอยู่ในฉบับลึก)`)],
+      ['อ่านไม่ครบ', s.unread.map(u => `${h(u.room, w(40))}: ${h(u.why)}`)],
+      ['ถัดไป', s.next.map(n => `${h(n.who, w(40))}: ${h(n.text, max * 2)}`)],
     ]
     return [
       `**บันทึกความคืบหน้า รอบที่ ${s.round}** · ${dayOf(s.recordedAt)}`,
@@ -105,7 +110,16 @@ export function summaryText(d: Data, link: string): string {
     const text = build(per, max)
     if (text.length <= SUMMARY_MAX) return text
   }
-  return build(1, 12)
+  // Still over (hundreds of stage criteria, ten sides to a conflict): the longest item lines are halved
+  // until it fits. A heading and the last line, with its link, are never cut.
+  const out = build(1, 12).split('\n')
+  for (let n = 0; n < 200 && out.join('\n').length > SUMMARY_MAX; n++) {
+    let longest = -1
+    for (let i = 0; i < out.length - 1; i++) if (!out[i].startsWith('**') && (longest < 0 || out[i].length > out[longest].length)) longest = i
+    if (longest < 0 || out[longest].length < 8) break
+    out[longest] = `${out[longest].slice(0, Math.ceil(out[longest].length / 2))}…`
+  }
+  return out.join('\n')
 }
 
 // ---------- the deep version: notes/progress/STATUS.md (hand-off 10.4) ----------
@@ -150,7 +164,7 @@ export function deepText(d: Data, o: { repo: string }): string {
   }
 
   const items = d.assets?.items ?? []
-  const trend = (kind: string) => rounds.map(r => r.assets[kind] ?? 0)
+  const trend = (kind: string) => rounds.map(r => countOf(r.assets, kind))
   part(3, 'ของที่มีแล้ว',
     s.assets.length ? `นับของ ${s.assets.length} ชนิด · เสร็จแล้วรวม ${s.assets.reduce((n, a) => n + a.done, 0)} ชิ้น` : 'ไม่มี · ยังไม่มีของที่นับได้',
     s.assets.flatMap(a => [
@@ -186,7 +200,7 @@ export function deepText(d: Data, o: { repo: string }): string {
     rounds.length ? [
       `| รอบ | วันที่ | ขั้น | เกณฑ์ที่ผ่าน | ${kinds.map(k => md(k.label, 40)).join(' | ') || 'ของ'} |`,
       `|---|---|---|---|${kinds.map(() => '---').join('|') || '---'}|`,
-      ...shown.map(r => `| ${r.round} | ${dayOf(r.at)} | ${r.stage.index ?? '-'} | ${r.criteriaDone} | ${kinds.map(k => r.assets[k.id] ?? 0).join(' | ') || '-'} |`),
+      ...shown.map(r => `| ${r.round} | ${dayOf(r.at)} | ${r.stage.index ?? '-'} | ${r.criteriaDone} | ${kinds.map(k => countOf(r.assets, k.id)).join(' | ') || '-'} |`),
     ] : [])
 
   part(13, 'สำหรับ coder', 'ส่วนนี้ใช้ชื่อไฟล์และคำเทคนิค · ไฟล์ที่เปิดดูและคำค้นเว็บทั้งหมดอยู่ในบันทึกรายรอบ',
@@ -264,7 +278,7 @@ export function pageHtml(d: Data, o: { repo: string }): string {
   ].join('')
 
   const bars = (kind: string) => {
-    const v = rounds.map(r => r.assets[kind] ?? 0)
+    const v = rounds.map(r => countOf(r.assets, kind))
     const top = Math.max(1, ...v)
     return v.length > 1 ? `<div class="bars" title="จำนวนที่เสร็จในแต่ละรอบ">${v.slice(-30).map(n => `<i style="height:${Math.max(4, Math.round((n / top) * 100))}%"></i>`).join('')}</div>` : ''
   }
@@ -278,7 +292,7 @@ export function pageHtml(d: Data, o: { repo: string }): string {
 
   const kinds = d.assets?.kinds ?? s.assets.map(a => ({ id: a.kind, label: a.label, unit: a.unit }))
   const shown = rounds.slice(-HISTORY_ROWS)
-  const history = rounds.length ? `<div class="scroll"><table><tr><th>รอบ</th><th>วันที่</th><th>ขั้น</th><th>เกณฑ์ที่ผ่าน</th>${kinds.map(k => `<th>${text(k.label, 40)}</th>`).join('')}</tr>${shown.map(r => `<tr><td>${r.round}</td><td>${esc(dayOf(r.at))}</td><td>${r.stage.index ?? '-'}</td><td>${r.criteriaDone}</td>${kinds.map(k => `<td>${r.assets[k.id] ?? 0}</td>`).join('')}</tr>`).join('')}</table></div>` : '<p class="dim">ไม่มี</p>'
+  const history = rounds.length ? `<div class="scroll"><table><tr><th>รอบ</th><th>วันที่</th><th>ขั้น</th><th>เกณฑ์ที่ผ่าน</th>${kinds.map(k => `<th>${text(k.label, 40)}</th>`).join('')}</tr>${shown.map(r => `<tr><td>${r.round}</td><td>${esc(dayOf(r.at))}</td><td>${r.stage.index ?? '-'}</td><td>${r.criteriaDone}</td>${kinds.map(k => `<td>${countOf(r.assets, k.id)}</td>`).join('')}</tr>`).join('')}</table></div>` : '<p class="dim">ไม่มี</p>'
 
   const body = [
     `<h1>ความคืบหน้าของเกม</h1><p class="dim">รอบที่ ${s.round} · บันทึกเมื่อ ${esc(dayOf(s.recordedAt))} ${esc(timeOf(s.recordedAt))} · อ่าน ${s.read.rooms} ห้อง ${s.read.messages} ข้อความ · ${s.unread.length ? `อ่านไม่ครบ ${s.unread.length} ห้อง` : 'อ่านครบ'}</p>`,

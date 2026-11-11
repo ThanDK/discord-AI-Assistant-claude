@@ -1,0 +1,30 @@
+{
+  "source": "settings-app/lib/store.ts",
+  "test": "./tests/settings/permissions.test.ts",
+  "changes": [
+    {
+      "from": "  else { delete s.advisorModel; env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL = '1' }",
+      "to": "  else { delete s.advisorModel }"
+    },
+    {
+      "from": "  else { delete s.advisorModel; env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL = '1' }",
+      "to": "  else { env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL = '1' }"
+    },
+    {
+      "from": "  if (advisor) { s.advisorModel = advisor; delete env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL }",
+      "to": "  if (advisor) { s.advisorModel = advisor }"
+    },
+    {
+      "from": "(config?.bot?.advisor === 'sonnet' || config?.bot?.advisor === 'opus' ? config.bot.advisor : null)",
+      "to": "(config?.bot?.advisor ? config.bot.advisor : null)"
+    },
+    {
+      "from": "  if (s.outputStyle === undefined) s.outputStyle = 'default'",
+      "to": "  s.outputStyle = 'default'"
+    },
+    {
+      "from": "  if (s.outputStyle === undefined) s.outputStyle = 'default'",
+      "to": ""
+    }
+  ]
+}

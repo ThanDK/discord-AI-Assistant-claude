@@ -22,7 +22,7 @@
       "to": "      const r = await this.api.send('PUT', API.progressRooms, ProgressRooms, { channels: [...this.picked()], confirm: ['director.progress.channels'] });"
     },
     {
-      "from": "[disabled]=\"busy() || !dirty()\" (click)=\"save()\"",
+      "from": "[disabled]=\"busy() || (!dirty() && !untold(list))\" (click)=\"save()\"",
       "to": "[disabled]=\"busy()\" (click)=\"save()\""
     },
     {

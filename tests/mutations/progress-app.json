@@ -1,0 +1,22 @@
+{
+  "source": "settings-app/lib/git-head.ts",
+  "test": "./tests/settings/progress-app.test.ts",
+  "changes": [
+    {
+      "from": "    if (!ref || ref.split('/').includes('..')) return null",
+      "to": "    if (!ref) return null"
+    },
+    {
+      "from": "const short = (text: string): string | null => (/^[0-9a-f]{40,64}$/.test(text.trim()) ? text.trim().slice(0, 7) : null)",
+      "to": "const short = (text: string): string | null => text.trim().slice(0, 7)"
+    },
+    {
+      "from": "    return line ? short(line.split(' ')[0]) : null",
+      "to": "    return null"
+    },
+    {
+      "from": "    if (short(head)) return short(head)\n",
+      "to": ""
+    }
+  ]
+}

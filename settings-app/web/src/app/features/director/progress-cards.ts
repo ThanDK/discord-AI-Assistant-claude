@@ -149,7 +149,7 @@ export class GameReposCard implements OnInit {
               </div>
             }
           </div>
-          <div class="card-foot"><span class="grow"></span><button matButton="filled" type="button" [disabled]="busy() || !dirty()" (click)="save()">{{ t.roomsSave }}</button></div>
+          <div class="card-foot"><span class="grow"></span><button matButton="filled" type="button" [disabled]="busy() || (!dirty() && !untold(list))" (click)="save()">{{ t.roomsSave }}</button></div>
         } @else {
           <app-empty [title]="t.roomsNone" [hint]="error() || t.roomsNoneHint" />
         }
@@ -185,6 +185,11 @@ export class ProgressRoomsCard implements OnInit {
       this.rooms.set([]);
       this.error.set(message(e));
     }
+  }
+
+  // A listed room the app could not tell yet: saving again, with nothing changed, tries once more.
+  protected untold(list: ProgressRooms['rooms']): boolean {
+    return list.some(r => r.listed && !r.told);
   }
 
   protected toggle(id: string): void {

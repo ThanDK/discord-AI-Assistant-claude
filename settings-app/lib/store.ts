@@ -505,6 +505,11 @@ export function applyLockdown(s: any): any {
   else { delete s.advisorModel; env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL = '1' }
   if (Object.keys(env).length) s.env = env
   else delete s.env
+  // The same leak, measured the same day: the PC user's own outputStyle (Explanatory) reached the bot,
+  // which then wrote "Insight" boxes nobody on Discord sees, on the bot's model. A project file outranks
+  // the user's (docs: output-styles), so the bot gets the default style unless this file already names
+  // one: a style chosen for the bot on purpose stays.
+  if (s.outputStyle === undefined) s.outputStyle = 'default'
   const denied: any[] = s.deniedMcpServers ?? []
   for (const name of DENIED_SERVERS) if (!denied.some(d => d.serverName === name)) denied.push({ serverName: name })
   s.deniedMcpServers = denied

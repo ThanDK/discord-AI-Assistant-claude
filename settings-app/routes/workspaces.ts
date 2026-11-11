@@ -8,6 +8,7 @@ import { usageReport } from '../lib/usage'
 import { memoryStatus, setupMemory } from '../lib/memory'
 import { gameRepos, syncGameRepos } from '../lib/game-repos'
 import { progressRooms, progressState } from '../lib/progress-app'
+import { notifyRooms } from '../lib/progress-rooms'
 import { claudeAccount } from '../lib/account'
 import { confirmOf, need } from '../lib/requests'
 import type { Api, Json, SaveLegacy } from './types'
@@ -78,7 +79,8 @@ export function registerWorkspaceRoutes(api: Api, json: Json, saveLegacy: SaveLe
     // Through the settings themselves, so the list is checked, the confirmation asked and each new room told.
     const { effects } = await saveLegacy(ctx, [{ path: 'director.progress.channels', to: body.channels }], confirmOf(body))
     log('ตั้งห้องที่ /progress-record อ่านทุกรอบ', `${body.channels.length} ห้อง`)
-    return json({ ok: true, ...(await progressRooms()), told: effects.rooms ?? [] })
+    // Saved again with nothing changed: a room that could not be told before is tried again now.
+    return json({ ok: true, ...(await progressRooms()), told: effects.rooms ?? await notifyRooms() })
   })
   api('GET', 'progress', () => json(progressState()))
 

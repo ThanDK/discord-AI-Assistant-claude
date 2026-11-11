@@ -100,6 +100,41 @@ describe('saving into the settings.json of the bot', () => {
     expect(presetState(saved.permissions)).toEqual({ ...PRESET_DEFAULTS, gh: 'deny' })
     expect(customRules(saved.permissions).allow).toEqual(['Bash(npm test:*)'])
   })
+
+  // Measured on 2026-11-11: the bot runs as the PC's own Windows user and took that user's advisor
+  // (Fable) and output style (Explanatory) from ~/.claude/settings.json. This file is where the bot's
+  // own values are set, because a project file outranks the user's.
+  test('the bot takes neither the PC user\'s advisor nor their output style; a style set here on purpose stays', () => {
+    writeJson(FILE, { permissions: {} })
+    savePermissions({}, { allow: [], ask: [], deny: [] })
+    let saved = JSON.parse(readFileSync(FILE, 'utf8'))
+    expect(saved.outputStyle).toBe('default')
+    expect(saved.env).toEqual({ CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' })
+    expect(saved.advisorModel).toBeUndefined()
+    writeJson(FILE, { outputStyle: 'Concise', advisorModel: 'fable', permissions: {} })
+    savePermissions({}, { allow: [], ask: [], deny: [] })
+    saved = JSON.parse(readFileSync(FILE, 'utf8'))
+    expect(saved.outputStyle).toBe('Concise')
+    // An advisor typed into the file by hand is not the setting: the setting says off.
+    expect(saved.advisorModel).toBeUndefined()
+    expect(saved.env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL).toBe('1')
+  })
+
+  test('the advisor the setting names is written, and the switch that would silence it is taken out', () => {
+    seed({ config: { $schemaVersion: 6, owners: ['100000000000000001'], bot: { advisor: 'opus' } } })
+    writeJson(FILE, { env: { CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1', A_SETTING: '1' }, permissions: {} })
+    savePermissions({}, { allow: [], ask: [], deny: [] })
+    let saved = JSON.parse(readFileSync(FILE, 'utf8'))
+    expect(saved.advisorModel).toBe('opus')
+    expect(saved.env).toEqual({ A_SETTING: '1' })
+    // Fable is never the bot's advisor: on some plans it is billed outside the subscription.
+    seed({ config: { $schemaVersion: 6, owners: ['100000000000000001'], bot: { advisor: 'fable' } } })
+    writeJson(FILE, { permissions: {} })
+    savePermissions({}, { allow: [], ask: [], deny: [] })
+    saved = JSON.parse(readFileSync(FILE, 'utf8'))
+    expect(saved.advisorModel).toBeUndefined()
+    expect(saved.env).toEqual({ CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' })
+  })
 })
 
 describe('Discord ids', () => {

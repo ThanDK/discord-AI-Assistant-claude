@@ -1,16 +1,20 @@
 // The commit a clone is at, read from its .git folder and never through git: git obeys whatever the
-// clone's config says, and this is asked of folders the bot can write beside.
+// clone's config says, and this is asked of folders the bot can write beside. What comes back goes
+// into a file the bot reads, so it is seven hex digits or nothing.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+
+const short = (text: string): string | null => (/^[0-9a-f]{40,64}$/.test(text.trim()) ? text.trim().slice(0, 7) : null)
 
 export function headOf(dir: string): string | null {
   try {
     const head = readFileSync(join(dir, '.git', 'HEAD'), 'utf8').trim()
-    if (/^[0-9a-f]{40,64}$/.test(head)) return head.slice(0, 7)
+    if (short(head)) return short(head)
+    // A ref is a path under .git/refs and never climbs out of it.
     const ref = /^ref: (refs\/[\w./-]+)$/.exec(head)?.[1]
-    if (!ref) return null
-    try { return readFileSync(join(dir, '.git', ...ref.split('/')), 'utf8').trim().slice(0, 7) } catch { /* packed */ }
+    if (!ref || ref.split('/').includes('..')) return null
+    try { return short(readFileSync(join(dir, '.git', ...ref.split('/')), 'utf8')) } catch { /* only in packed-refs */ }
     const line = readFileSync(join(dir, '.git', 'packed-refs'), 'utf8').split('\n').find(l => l.endsWith(` ${ref}`))
-    return line ? line.slice(0, 7) : null
+    return line ? short(line.split(' ')[0]) : null
   } catch { return null }
 }

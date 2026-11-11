@@ -25,19 +25,34 @@ export const MAX_POSTS = 100
 export const MAX_TEXT = 1200
 export const MAX_BYTES = 300 * 1024
 const PAGE = 100
-// The file is for the round that is starting. Left behind (a round that never recorded), it goes.
-const KEEP_MS = 2 * 3_600_000
+// The file is for the turn that is starting: the reading of a round happens in its first turn. Left
+// behind (a round that stopped, or a pull that was no round at all), it goes after this long.
+export const KEEP_MS = 20 * 60_000
 
 type Get = (path: string) => Promise<any>
 export type RoomsDeps = { get?: Get; now?: () => number; guildId?: string }
 
-// ---------- which rooms have been told ----------
+// ---------- what the app remembers: which rooms have been told, and how far each post was read ----------
 
+// `posts`: the last message read in each post of a forum. One point for a whole forum would lose
+// messages: a forum is read post by post within a limit, and whatever a round did not get to lies below
+// the newest message it did read. `pending`: the points of the reading that is in the bot's hands now;
+// they become `posts` only when that round is recorded, so a round that stops reads the same again.
 const NOTIFIED_FILE = join(LOCAL_DIR, 'progress-rooms.json')
-type Notified = { v: 1; rooms: Record<string, number> }
+type Notified = { v: 1; rooms: Record<string, number>; posts: Record<string, string>; pending: { home: string; posts: Record<string, string> } | null }
+const ids = (o: unknown): Record<string, string> => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o as Record<string, unknown> : {}).filter(([k, v]) => /^\d{17,20}$/.test(k) && typeof v === 'string' && /^\d{1,20}$/.test(v)) as [string, string][])
 const notified = (): Notified => {
   const n = readJson<Partial<Notified> | null>(NOTIFIED_FILE, null)
-  return { v: 1, rooms: n?.rooms && typeof n.rooms === 'object' ? n.rooms as Record<string, number> : {} }
+  return {
+    v: 1, rooms: n?.rooms && typeof n.rooms === 'object' ? n.rooms as Record<string, number> : {}, posts: ids(n?.posts),
+    pending: n?.pending && typeof n.pending.home === 'string' ? { home: n.pending.home, posts: ids(n.pending.posts) } : null,
+  }
+}
+// The round that was reading is recorded: what it read counts as read.
+export function commitRead(home: string): void {
+  const state = notified()
+  if (!state.pending || state.pending.home !== home) return
+  writeJson(NOTIFIED_FILE, { ...state, posts: { ...state.posts, ...state.pending.posts }, pending: null })
 }
 export const isNotified = (id: string) => Object.hasOwn(notified().rooms, id)
 
@@ -62,7 +77,9 @@ export async function notifyRooms(deps: RoomsDeps = {}): Promise<NoticeResult[]>
       if (!SAFE) {
         const ch = await get(`/channels/${id}`)
         const body = noticeCard(now)
-        if (ch?.type === 15 || ch?.type === 16) await discord(`/channels/${id}/threads`, { method: 'POST', body: JSON.stringify({ name: 'บอตอ่านห้องนี้ตอนบันทึกความคืบหน้า', message: body }) })
+        // A forum that asks every post for a tag (flag 16) gets the first tag anyone may use.
+        const tag = (ch?.flags & 16) ? (Array.isArray(ch?.available_tags) ? ch.available_tags : []).find((x: any) => !x?.moderated)?.id : undefined
+        if (ch?.type === 15 || ch?.type === 16) await discord(`/channels/${id}/threads`, { method: 'POST', body: JSON.stringify({ name: 'บอตอ่านห้องนี้ตอนบันทึกความคืบหน้า', message: body, ...(tag ? { applied_tags: [String(tag)] } : {}) }) })
         else await discord(`/channels/${id}/messages`, { method: 'POST', body: JSON.stringify(body) })
       } else console.log(`[safe mode] notice to room ${id} not sent`)
       state.rooms[id] = now
@@ -78,6 +95,9 @@ export async function notifyRooms(deps: RoomsDeps = {}): Promise<NoticeResult[]>
 
 // ---------- reading ----------
 
+// Every message came back with no text and no attachment: Discord sends them so to a bot whose
+// "Message Content Intent" is off in the Developer Portal. Said, because the room would otherwise look quiet.
+const BLANK = 'ข้อความในห้องนี้กลับมาว่างทั้งหมด: บอตอาจยังไม่ได้เปิด Message Content Intent ใน Discord Developer Portal'
 type Message = { id: string; at: string; who: string; whoId: string; bot: boolean; text: string; files: string[] }
 type Section = { id: string; name: string; kind: 'text' | 'forum'; after: string | null; last: { id: string; at: string } | null; posts: { id: string; name: string; messages: Message[] }[]; messages: Message[]; cut: string | null; error: string | null }
 
@@ -96,37 +116,45 @@ function toMessage(m: any): Message | null {
   const files = (Array.isArray(m.attachments) ? m.attachments : []).slice(0, 20).map((a: any) => `${line(a?.filename, 120)} (${line(a?.content_type ?? 'ไม่ทราบชนิด', 60)}, ${kb(a?.size)})`)
   const text = line(m.content, MAX_TEXT)
   if (!text && !files.length) return null
-  return { id: m.id, at: iso(m.timestamp), who: line(m.author?.global_name || m.author?.username || '?', 60), whoId: /^\d{17,20}$/.test(String(m.author?.id)) ? String(m.author.id) : '?', bot: m.author?.bot === true, text, files }
+  return { id: m.id, at: iso(m.timestamp), who: line(m.author?.global_name || m.author?.username || '?', 60).replace(/[:·()]/g, ' ').replace(/\s+/g, ' ').trim() || '?', whoId: /^\d{17,20}$/.test(String(m.author?.id)) ? String(m.author.id) : '?', bot: m.author?.bot === true, text, files }
 }
 
 // Every message of one channel (a room or a post) newer than `after`, oldest first, `budget` at most.
 // With no `after`: the newest `budget`, which is where a first read starts.
-async function messagesOf(get: Get, channel: string, after: string | null, budget: number): Promise<{ list: Message[]; cut: boolean }> {
+async function messagesOf(get: Get, channel: string, after: string | null, budget: number): Promise<{ list: Message[]; cut: boolean; blank: boolean }> {
   const out: Message[] = []
+  // Messages that hold nothing to read are not kept, so the pages asked for have a limit of their own:
+  // a room of nothing but such messages must not be walked to its first day.
+  const maxPages = Math.ceil(budget / PAGE) + 2
+  let seen = 0
+  const done = (list: Message[], cut: boolean) => ({ list, cut, blank: seen >= 10 && list.length === 0 })
   if (after) {
     let from = after
-    for (;;) {
+    for (let n = 0; ; n++) {
       const page: any[] = await get(`/channels/${channel}/messages?after=${from}&limit=${PAGE}`)
-      if (!Array.isArray(page) || !page.length) return { list: out, cut: false }
+      if (!Array.isArray(page) || !page.length) return done(out, false)
+      seen += page.length
       const asc = [...page].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1))
       for (const m of asc) { const x = toMessage(m); if (x) out.push(x) }
       from = asc.at(-1)!.id
       // One past the budget proves there is more: a page that is exactly full does not.
-      if (out.length > budget) return { list: out.slice(0, budget), cut: true }
-      if (page.length < PAGE) return { list: out, cut: false }
+      if (out.length > budget) return done(out.slice(0, budget), true)
+      if (page.length < PAGE) return done(out, false)
+      if (n + 1 >= maxPages) return done(out, true)
     }
   }
   let before: string | null = null
-  for (;;) {
+  for (let n = 0; n < maxPages; n++) {
     const page: any[] = await get(`/channels/${channel}/messages?limit=${PAGE}${before ? `&before=${before}` : ''}`)
-    if (!Array.isArray(page) || !page.length) break
+    if (!Array.isArray(page) || !page.length) return done(out.reverse(), false)
+    seen += page.length
     const desc = [...page].sort((a, b) => (BigInt(a.id) > BigInt(b.id) ? -1 : 1))
     for (const m of desc) { const x = toMessage(m); if (x) out.push(x) }
     before = desc.at(-1)!.id
-    if (out.length > budget) return { list: out.slice(0, budget).reverse(), cut: true }
-    if (page.length < PAGE) break
+    if (out.length > budget) return done(out.slice(0, budget).reverse(), true)
+    if (page.length < PAGE) return done(out.reverse(), false)
   }
-  return { list: out.reverse(), cut: false }
+  return done(out.reverse(), true)
 }
 
 async function postsOf(get: Get, guild: string, forum: string): Promise<{ list: { id: string; name: string; last: string | null }[]; cut: boolean }> {
@@ -149,7 +177,8 @@ async function postsOf(get: Get, guild: string, forum: string): Promise<{ list: 
   return { list: list.slice(0, MAX_POSTS), cut: cut || list.length > MAX_POSTS }
 }
 
-async function readRoom(get: Get, guild: string, id: string, after: string | null): Promise<Section> {
+// `read`: the point each post was read to (see Notified). `next` is filled with the points of this reading.
+async function readRoom(get: Get, guild: string, id: string, after: string | null, read: Record<string, string> = {}, next: Record<string, string> = {}): Promise<Section> {
   const s: Section = { id, name: id, kind: 'text', after, last: null, posts: [], messages: [], cut: null, error: null }
   try {
     const ch = await get(`/channels/${id}`)
@@ -161,22 +190,35 @@ async function readRoom(get: Get, guild: string, id: string, after: string | nul
       const posts = await postsOf(get, guild, id)
       let left = MAX_MESSAGES
       const cuts: string[] = posts.cut ? [`ฟอรัมนี้มีโพสต์มากกว่า ${MAX_POSTS} โพสต์ อ่านเฉพาะโพสต์ที่มีคนเขียนล่าสุด`] : []
+      let full = false
       for (const p of posts.list) {
-        // Nothing new in this post since the round before: not fetched at all.
-        if (after && BigInt(p.last ?? p.id) <= BigInt(after)) continue
-        if (left <= 0) { cuts.push(`ถึงเพดาน ${MAX_MESSAGES} ข้อความของห้อง โพสต์ "${p.name}" และโพสต์ที่เก่ากว่ายังไม่ได้อ่าน`); break }
-        const r = await messagesOf(get, p.id, after, Math.min(left, PAGE))
+        // Where this post was read to: its own point when the app has one, else the forum's (a post made
+        // since the round before holds only newer messages, so the forum's point is right for it).
+        const from = read[p.id] ?? after
+        // Nothing new in this post since then: not fetched at all.
+        if (from && BigInt(p.last ?? p.id) <= BigInt(from)) { next[p.id] = from; continue }
+        if (left <= 0) {
+          // Not reached this round. Its point stays where it was, written down, so that the forum's own
+          // point (the newest message read anywhere in it) can never skip what waits here.
+          if (!full) cuts.push(`ถึงเพดาน ${MAX_MESSAGES} ข้อความของห้อง โพสต์ "${p.name}" และโพสต์ที่เก่ากว่ายังไม่ได้อ่าน รอบถัดไปจะอ่านต่อ`)
+          full = true
+          next[p.id] = from ?? '0'
+          continue
+        }
+        const r = await messagesOf(get, p.id, from, Math.min(left, PAGE))
+        next[p.id] = r.list.at(-1)?.id ?? from ?? '0'
         if (!r.list.length) continue
         left -= r.list.length
         note(r.list)
         s.posts.push({ id: p.id, name: p.name, messages: r.list })
-        if (r.cut) cuts.push(`โพสต์ "${p.name}" มีข้อความมากกว่าที่อ่านในรอบเดียว อ่านเฉพาะ${after ? 'ช่วงแรกหลังรอบก่อน' : 'ช่วงล่าสุด'}`)
+        if (r.cut) cuts.push(from ? `โพสต์ "${p.name}" มีข้อความใหม่มากกว่าที่อ่านในรอบเดียว รอบถัดไปจะอ่านต่อจากจุดที่อ่านถึง` : `โพสต์ "${p.name}" ยาวกว่าที่อ่านในรอบเดียว อ่านเฉพาะช่วงล่าสุด ข้อความก่อนหน้านั้นไม่ได้อ่าน`)
       }
       s.cut = cuts.length ? cuts.join(' · ') : null
     } else if (ch?.type === 0 || ch?.type === 5) {
       const r = await messagesOf(get, id, after, MAX_MESSAGES)
       s.messages = r.list
       note(r.list)
+      if (r.blank) s.error = BLANK
       if (r.cut) s.cut = after ? `มีข้อความใหม่มากกว่า ${MAX_MESSAGES} ข้อความ อ่านถึงข้อความที่ระบุใน last เท่านั้น รอบถัดไปจะอ่านต่อจากนั้น` : `อ่านเฉพาะ ${MAX_MESSAGES} ข้อความล่าสุด ข้อความก่อนหน้านั้นไม่ได้อ่าน`
     } else s.error = 'ห้องชนิดนี้อ่านไม่ได้ (อ่านได้เฉพาะห้องข้อความ ห้องประกาศ และห้องแบบฟอรัม)'
   } catch (e) {
@@ -186,7 +228,10 @@ async function readRoom(get: Get, guild: string, id: string, after: string | nul
   return s
 }
 
-const show = (m: Message) => `- ${m.id} · ${m.at} · ${m.who} (${m.whoId})${m.bot ? ' · bot' : ''}: ${m.text || '(ไม่มีข้อความ)'}${m.files.length ? ` [ไฟล์แนบ: ${m.files.join('; ')}]` : ''}`
+// Each line opens with the source a note gives for it: the room's id, or the post's for a forum. Who
+// wrote it comes as the id first, which Discord gives, and then the name, which its owner chose: a name
+// cannot pass for another person's id, and it holds none of the marks that part a line (toMessage).
+const show = (channel: string) => (m: Message) => `- discord:${channel}/${m.id} · ${m.at} · ${m.whoId}${m.bot ? ' · bot' : ''} · ${m.who}: ${m.text || '(ไม่มีข้อความ)'}${m.files.length ? ` [ไฟล์แนบ: ${m.files.join('; ')}]` : ''}`
 
 // The file's text. Over the size limit the oldest messages of the biggest room go first, and the file says so.
 export function roomsText(sections: Section[], readAt: string, untold: string[]): string {
@@ -205,8 +250,8 @@ export function roomsText(sections: Section[], readAt: string, untold: string[])
       `last: ${s.last ? `${s.last.id} · ${s.last.at}` : 'nothing new'}`,
       ...(s.error ? [`error: ${s.error}`] : []),
       ...(s.cut ? [`cut: ${s.cut}`] : []),
-      ...s.messages.map(show),
-      ...s.posts.flatMap(p => [`### post ${p.id} · ${p.name}`, ...p.messages.map(show)]),
+      ...s.messages.map(show(s.id)),
+      ...s.posts.flatMap(p => [`### post ${p.id} · ${p.name}`, ...p.messages.map(show(p.id))]),
       '',
     ]),
   ].join('\n')
@@ -235,17 +280,25 @@ export async function readRooms(home: string, deps: RoomsDeps = {}): Promise<Rea
     const listed = settings().director.progress.channels
     const file = join(home, ...ROOMS_FILE.split('/'))
     if (!listed.length) { dropRoomsFile(home); return { rooms: 0, messages: 0, errors: 0, untold: 0, file: false } }
+    // A round that asked a question is waiting for its answer: what it read is still in its hands (the
+    // notes under its questions), and its points wait to be kept. A pull now is that round going on, or
+    // someone else's pull: either way nothing is read again, or messages that came in since would be
+    // marked as read by a round that never saw them.
+    if (waiting(home)) return { rooms: 0, messages: 0, errors: 0, untold: 0, file: existsSync(file) }
     const get = deps.get ?? discord
     const guild = deps.guildId ?? readConfig().guildId
-    const told = notified().rooms
+    const state = notified()
+    const told = state.rooms
     const cursor = cursorOf(home)
     const sections: Section[] = []
-    for (const id of listed.filter(id => Object.hasOwn(told, id))) sections.push(await readRoom(get, guild, id, cursor[id] ?? null))
+    const next: Record<string, string> = {}
+    for (const id of listed.filter(id => Object.hasOwn(told, id))) sections.push(await readRoom(get, guild, id, cursor[id] ?? null, state.posts, next))
     const untold = listed.filter(id => !Object.hasOwn(told, id))
     const now = new Date((deps.now ?? Date.now)())
     const text = roomsText(sections, now.toISOString().replace(/\.\d{3}Z$/, '+00:00'), untold)
-    if (!plainFile(file)) { devlog.warn('progress.rooms', { result: 'not a plain file' }); return null }
+    // A folder or anything else that is not a file there makes the write fail, which is caught below.
     writeFileAtomic(file, text)
+    writeJson(NOTIFIED_FILE, { ...notified(), pending: { home, posts: next } })
     const r = { rooms: sections.length, messages: sections.reduce((n, s) => n + s.messages.length + s.posts.reduce((k, p) => k + p.messages.length, 0), 0), errors: sections.filter(s => s.error).length, untold: untold.length, file: true }
     devlog.info('progress.rooms', { ...r })
     return r
@@ -258,6 +311,14 @@ export async function readRooms(home: string, deps: RoomsDeps = {}): Promise<Rea
 }
 
 const plainFile = (file: string) => { try { const st = lstatSync(file); return st.isFile() && !st.isSymbolicLink() } catch { return true } }
+// A round waits for an answer while its questions file holds anything (bot/.claude/progress-record.md, step 1).
+function waiting(home: string): boolean {
+  try {
+    const file = join(home, 'repos', 'memory', 'notes', 'progress', 'questions.md')
+    const st = lstatSync(file)
+    return st.isFile() && st.size <= MAX_FILE_BYTES && readFileSync(file, 'utf8').trim().length > 0
+  } catch { return false }
+}
 // The last message read in each room, from the clone's cursor.json. Anything not exactly an id is not used.
 function cursorOf(home: string): Record<string, string> {
   const out: Record<string, string> = {}

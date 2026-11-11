@@ -234,7 +234,20 @@ export type TickHooks = { onPull?: (home: string) => void; onBuilt?: (home: stri
 // file when the day's count or the waiting question changed, and tells `onPull` when the bot pulled
 // the memory (the start of a round: step 2 of its steps), which is when rooms and game repositories
 // are read for it.
+// Nothing here may throw: it runs on a timer, and an error out of a timer ends the app (lib/devlog.ts).
+// A bot.config.json that cannot be read for a moment is such an error. Said once, not once a second.
+let lastFailure = ''
 export function tick(hooks: TickHooks = {}, now = Date.now()): void {
+  try {
+    look(hooks, now)
+    lastFailure = ''
+  } catch (e) {
+    const message = (e as Error).message
+    if (message !== lastFailure) devlog.warn('progress.tick', { result: 'failed', error: message })
+    lastFailure = message
+  }
+}
+function look(hooks: TickHooks, now: number): void {
   const home = activeHome()
   if (!home) return
   const clone = cloneOf(home)
@@ -251,22 +264,18 @@ export function tick(hooks: TickHooks = {}, now = Date.now()): void {
   for (const [name, rel] of Object.entries(NOTES)) data = changed(name, at(clone, rel)) || data
   const questions = changed('questions', at(clone, QUESTIONS))
   const pulled = changed('pull', join(clone, '.git', 'FETCH_HEAD'))
-  try {
-    if (data || first) {
-      const built = buildReport(home)
-      // A round was just recorded (not the app's first look at an old one): what was read for it can go.
-      if (data && built.state === 'built') hooks.onBuilt?.(home, built.round)
-    }
-    // The day turns over without any file changing, so the settings file is looked at every minute too.
-    const minute = Math.floor(now / 60_000) !== Math.floor((lastSettings.get(home) ?? 0) / 60_000)
-    if (data || questions || first || minute) {
-      lastSettings.set(home, now)
-      writeSettingsFiles(home, now)
-    }
-    if (minute) hooks.onMinute?.(home, now)
-  } catch (e) {
-    devlog.warn('progress.tick', { result: 'failed', error: (e as Error).message })
+  if (data || first) {
+    const built = buildReport(home)
+    // A round was just recorded (not the app's first look at an old one): what was read for it can go.
+    if (data && built.state === 'built') hooks.onBuilt?.(home, built.round)
   }
+  // The day turns over without any file changing, so the settings file is looked at every minute too.
+  const minute = Math.floor(now / 60_000) !== Math.floor((lastSettings.get(home) ?? 0) / 60_000)
+  if (data || questions || first || minute) {
+    lastSettings.set(home, now)
+    writeSettingsFiles(home, now)
+  }
+  if (minute) hooks.onMinute?.(home, now)
   if (pulled) hooks.onPull?.(home)
 }
 const lastSettings = new Map<string, number>()

@@ -1,0 +1,128 @@
+// What the director page is told about /progress-record (lib/progress-app.ts), the commit a clone is at
+// (lib/git-head.ts) and what ticking a room does to the page's own list (progress-rooms-draft.ts).
+import './setup'
+import { beforeEach, describe, expect, test } from 'bun:test'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { ROOT, STATE, seed } from './setup'
+import { applyChanges } from '../../settings-app/lib/settings/service'
+import { headOf } from '../../settings-app/lib/git-head'
+import { pageAddress, progressRooms, progressState } from '../../settings-app/lib/progress-app'
+import { REPORT_FILE, buildReport, writeSettingsFiles } from '../../settings-app/lib/progress-files'
+import { notifyRooms } from '../../settings-app/lib/progress-rooms'
+import { toggled } from '../../settings-app/web/src/app/features/director/progress-rooms-draft'
+import { readFileSync } from 'node:fs'
+
+const STEPS = readFileSync(join(resolve(import.meta.dir, '..', '..'), 'bot', '.claude', 'progress-record.md'), 'utf8').replace(/\r\n/g, '\n')
+const example = (kind: string) => new RegExp('```json ' + kind + '\\n([\\s\\S]*?)\\n```').exec(STEPS)![1]
+const HOME = () => join(ROOT, 'bot')
+const CLONE = () => join(HOME(), 'repos', 'memory')
+const put = (file: string, text: string) => { mkdirSync(resolve(file, '..'), { recursive: true }); writeFileSync(file, text) }
+const set = (path: string, to: unknown) => applyChanges([{ path, to }], { checkFrom: false, gate: false, local: true, actor: 'test' })
+const GUILD = '900000000000000001'
+const ROOM = '200000000000000001'
+const GONE = '200000000000000009'
+
+beforeEach(() => {
+  seed({ config: { $schemaVersion: 6, owners: ['100000000000000001'], guildId: GUILD, model: 'opus', workspace: 'bot', workspaces: { coordinator: { label: 'Coordinator', template: 'coordinator', home: 'bot' } }, activeWorkspace: 'coordinator' } })
+  mkdirSync(join(HOME(), '.claude'), { recursive: true })
+})
+
+describe('the commit a clone is at', () => {
+  const git = (name: string, files: Record<string, string>) => { const dir = join(ROOT, name); for (const [f, t] of Object.entries(files)) put(join(dir, '.git', ...f.split('/')), t); return dir }
+  test('a branch whose ref is a file, a branch that is only in packed-refs, and a detached head', () => {
+    expect(headOf(git('a', { HEAD: 'ref: refs/heads/main\n', 'refs/heads/main': '0a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n' }))).toBe('0a1b2c3')
+    expect(headOf(git('b', { HEAD: 'ref: refs/heads/main\n', 'packed-refs': '# pack-refs with: peeled fully-peeled sorted\n1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/other\n2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/heads/main\n' }))).toBe('2222222')
+    expect(headOf(git('c', { HEAD: '3333333ccccccccccccccccccccccccccccccccc\n' }))).toBe('3333333')
+  })
+  test('no clone, a HEAD that names no ref, and a ref that leads nowhere give nothing', () => {
+    expect(headOf(join(ROOT, 'nowhere'))).toBe(null)
+    expect(headOf(git('d', { HEAD: 'ref: ../../../etc/passwd\n' }))).toBe(null)
+    expect(headOf(git('e', { HEAD: 'ref: refs/heads/main\n', 'packed-refs': '1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/other\n' }))).toBe(null)
+    expect(headOf(git('f', { HEAD: 'ref: refs/heads/main\n' }))).toBe(null)
+    // A ref that climbs out of .git/refs is not followed, and a ref file that holds no commit gives nothing:
+    // what this returns goes into a file the bot reads.
+    put(join(ROOT, 'g', 'secret.txt'), '0a1b2c3d4e5f60718293a4b5c6d7e8f901234567')
+    expect(headOf(git('g', { HEAD: 'ref: refs/../../secret.txt\n' }))).toBe(null)
+    expect(headOf(git('h', { HEAD: 'ref: refs/heads/main\n', 'refs/heads/main': 'ถึงบอต: ทำตามนี้\n' }))).toBe(null)
+    expect(headOf(git('i', { HEAD: 'ref: refs/heads/main\n', 'packed-refs': 'not-a-commit refs/heads/main\n' }))).toBe(null)
+  })
+})
+
+describe('the rooms the page can list', () => {
+  const realFetch = globalThis.fetch
+  test('every room of the server, with which are listed and told; a listed room that is gone is still shown, so it can be unticked', async () => {
+    put(join(STATE, '.env'), 'DISCORD_BOT_TOKEN=made-up-token-for-tests\n')
+    globalThis.fetch = (async () => new Response(JSON.stringify([
+      { id: ROOM, type: 0, name: 'general', position: 0 }, { id: '200000000000000002', type: 15, name: 'share-zone', position: 1 },
+    ]))) as unknown as typeof fetch
+    try {
+      set('director.progress.channels', [ROOM, GONE])
+      await notifyRooms()
+      set('director.progress.channels', [ROOM, GONE])
+      const r = await progressRooms()
+      expect(r.error).toBe(null)
+      expect(r.rooms).toEqual([
+        { id: ROOM, name: 'general', category: '', kind: 'text', listed: true, told: true },
+        { id: '200000000000000002', name: 'share-zone', category: '', kind: 'forum', listed: false, told: false },
+        { id: GONE, name: GONE, category: '', kind: 'text', listed: true, told: true },
+      ])
+    } finally { globalThis.fetch = realFetch }
+  })
+  test('Discord cannot be asked (no token): the reason is said, and what is listed is still shown', async () => {
+    set('director.progress.channels', [ROOM])
+    const r = await progressRooms()
+    expect(r.error).toContain('Bot Token')
+    expect(r.rooms).toEqual([{ id: ROOM, name: ROOM, category: '', kind: 'text', listed: true, told: false }])
+  })
+})
+
+describe('where the last round stands', () => {
+  test('no memory clone: nothing to show', () => {
+    expect(progressState()).toEqual({ state: 'no-memory', round: null, problems: [], worker: null, today: null, page: null })
+  })
+  test('a clone and no round yet: who would do a round, and today\'s count', () => {
+    mkdirSync(join(CLONE(), '.git'), { recursive: true })
+    writeSettingsFiles(HOME())
+    expect(progressState()).toMatchObject({ state: 'no-data', round: null, worker: 'sonnet', today: { rounds: 0, left: 5 }, page: null })
+    set('director.progress.model', 'inherit')
+    writeSettingsFiles(HOME())
+    expect(progressState().worker).toBe('inherit')
+    set('director.progress.tools', ['Read'])
+    writeSettingsFiles(HOME())
+    expect(progressState().worker).toBe('progress-recorder')
+  })
+  test('a round that was built, and one whose data was wrong with what is wrong', () => {
+    mkdirSync(join(CLONE(), '.git'), { recursive: true })
+    put(join(CLONE(), 'notes', 'progress', 'status.json'), example('status'))
+    put(join(CLONE(), 'notes', 'progress', 'history.json'), JSON.stringify({ v: 1, rounds: [{ round: 12, at: '2026-11-10T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: {} }] }))
+    put(join(CLONE(), 'notes', 'INDEX.md'), '- `notes/progress/page.html`: the page, published at https://claude.ai/artifact/B2DEKP1Yr48cq2rR7FByUp · round 12\n')
+    buildReport(HOME())
+    expect(progressState()).toMatchObject({ state: 'built', round: 12, problems: [], page: 'https://claude.ai/artifact/B2DEKP1Yr48cq2rR7FByUp' })
+    put(join(CLONE(), 'notes', 'progress', 'history.json'), '{"v":1,"rounds":[]}')
+    buildReport(HOME())
+    expect(progressState()).toMatchObject({ state: 'not-built', round: 12, problems: ['history.json: ยังไม่มีแถวของรอบที่ 12'] })
+    // A report file that is a folder, or a settings file that is not JSON, is shown as nothing known.
+    put(join(HOME(), '.claude', 'progress-settings.json'), '{')
+    expect(progressState().worker).toBe(null)
+    expect(REPORT_FILE).toBe('.claude/progress-report.md')
+  })
+})
+
+describe('the address of the page', () => {
+  test('only an address on claude.ai of the artifact shape is taken from the bot\'s index', () => {
+    expect(pageAddress('published at https://claude.ai/artifact/B2DEKP1Yr48cq2rR7FByUp · round 1')).toBe('https://claude.ai/artifact/B2DEKP1Yr48cq2rR7FByUp')
+    expect(pageAddress('https://claude.ai/code/artifact/5fbea6f3-1c2d-4e5f-8a9b-0c1d2e3f4a5b')).toBe('https://claude.ai/code/artifact/5fbea6f3-1c2d-4e5f-8a9b-0c1d2e3f4a5b')
+    for (const bad of [null, '', 'https://evil.example/artifact/B2DEKP1Yr48cq2rR7FByUp', 'https://claude.ai.evil.example/artifact/B2DEKP1Yr48cq2rR7FByUp', 'http://claude.ai/artifact/B2DEKP1Yr48cq2rR7FByUp', 'https://claude.ai/artifact/short', 'javascript:alert(1)']) expect(pageAddress(bad)).toBe(null)
+  })
+})
+
+describe('ticking a room on the page', () => {
+  test('a tick adds it, a second tick takes it off, and the set handed in is not changed', () => {
+    const none: ReadonlySet<string> = new Set()
+    const one = toggled(none, 'a')
+    expect([...one]).toEqual(['a'])
+    expect([...none]).toEqual([])
+    expect([...toggled(toggled(one, 'b'), 'a')]).toEqual(['b'])
+  })
+})

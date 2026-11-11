@@ -108,6 +108,36 @@ describe('the summary for Discord', () => {
     expect(text.endsWith(LINK)).toBe(true)
   })
 
+  test('the worst a round can hold (a stage of fifty criteria, conflicts of ten sides, every name at its longest) is still one message', () => {
+    const long = 'ข'.repeat(400)
+    const name = 'น'.repeat(80)
+    const text = summaryText(data(s => {
+      s.stage.name = name
+      s.stage.criteria = Array.from({ length: 50 }, () => ({ text: long, done: false, sources: [] }))
+      s.assets = Array.from({ length: 50 }, (_, i) => ({ kind: `k${i}`, label: name, unit: name, done: 999_999, wip: 999_999, planned: 999_999, delta: -999_999 }))
+      s.changes = Array.from({ length: 200 }, () => ({ text: long, who: name, effect: long, sources: [] }))
+      s.people = Array.from({ length: 50 }, () => ({ who: name, doing: long, finished: [], blocked: long, next: long }))
+      s.conflicts = Array.from({ length: 50 }, () => ({ text: long, sides: Array.from({ length: 10 }, () => ({ says: long, sources: [] })), effect: long, options: [] }))
+      s.risks = Array.from({ length: 200 }, () => ({ text: long, sources: [] }))
+      s.advice = Array.from({ length: 3 }, () => ({ problem: long, text: long, why: long, alternatives: [], url: 'https://example.com/a' }))
+      s.unread = Array.from({ length: 50 }, () => ({ room: name, why: long }))
+      s.next = Array.from({ length: 50 }, () => ({ who: name, text: long }))
+    }, { assets: null }), LINK)
+    expect(text.length).toBeLessThanOrEqual(SUMMARY_MAX)
+    expect(heads(text)).toEqual(HEADS)
+    expect(text.endsWith(`ฉบับลึก (ทุกข้อพร้อมที่มา และส่วนของ coder): ${LINK}`)).toBe(true)
+  })
+  test('a kind of asset named like something every object has (constructor) is counted from the round\'s own row only', () => {
+    const history = JSON.stringify({ v: 1, rounds: [{ round: 11, at: '2026-11-08T09:00:00+07:00', stage: { index: 2 }, criteriaDone: 0, assets: {} }, { round: 12, at: '2026-11-10T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: { constructor: 2 } }] })
+    const d = data(s => { s.assets = [{ kind: 'constructor', label: 'ของ', unit: 'ชิ้น', done: 2, wip: 0, planned: 0, delta: 2 }] }, { history, assets: JSON.stringify({ v: 1, kinds: [{ id: 'constructor', label: 'ของ', unit: 'ชิ้น' }], items: [] }) })
+    const deep = deepText(d, { repo: 'ThanDK/memory' })
+    expect(deep).toContain('ตามรอบ: 0 → 2')
+    expect(deep).toContain('| 11 | 8 พ.ย. 2026 | 2 | 0 | 0 |')
+    expect(deep).not.toContain('function')
+    const html = pageHtml(d, { repo: 'ThanDK/memory' })
+    expect(html).not.toContain('function')
+    expect(html).toContain('<td>0</td>')
+  })
   test('text from a file cannot ping, open a link or bring markdown of its own', () => {
     const text = summaryText(data(s => { s.changes[0].text = '@everyone ดู https://evil.example/x **หนา** <@100000000000000001> [ลิงก์](https://evil.example)'; s.people[0].who = '@here' }), LINK)
     expect(text).not.toContain('@everyone')
@@ -144,6 +174,14 @@ describe('the deep version', () => {
     const text = deepText(data(s => { for (const k of ['assets', 'changes', 'people', 'conflicts', 'audit', 'risks', 'advice', 'qa', 'unclear', 'unread', 'next']) s[k] = []; s.stage = null }, { assets: null, stages: null, cursor: null, history: null }), { repo: 'ThanDK/memory' })
     expect([...text.matchAll(/^## \d+\. /gm)].length).toBe(13)
     expect(text.match(/ไม่มี/g)!.length).toBeGreaterThanOrEqual(11)
+  })
+  test('a stage with no criteria yet, and a round that asked nothing, say ไม่มี on a line of their own', () => {
+    const part = (text: string, n: number) => text.split(`## ${n}. `)[1].split('\n## ')[0].split('\n')
+    const text = deepText(data(s => { s.stage.criteria = []; s.qa = [] }), { repo: 'ThanDK/memory' })
+    expect(part(text, 2)).toContain('ไม่มี')
+    expect(part(text, 10)).toContain('ไม่มี')
+    // What is still unclear is listed even when nothing was asked.
+    expect(part(text, 10).some(l => l.startsWith('- ยังไม่ชัด: '))).toBe(true)
   })
   test('text from a file is no markdown of its own: no heading, link, table cell or HTML', () => {
     const text = deepText(data(s => { s.changes[0].text = '# หัวข้อ [x](https://evil.example) | a | <img src=x onerror=1>\nบรรทัดสอง'; s.changes[0].sources = ['a`b\n# c'] }), { repo: 'ThanDK/memory' })

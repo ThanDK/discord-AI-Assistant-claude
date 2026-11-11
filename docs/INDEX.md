@@ -53,6 +53,7 @@
 | [ADR-009](ADR-009-look-check-and-styles.md) | ตัวตรวจหน้าจอ และที่อยู่ของสไตล์ | `bun run look`, ไฟล์สไตล์ |
 | [ADR-010](ADR-010-test-coverage-and-ci.md) | ทดสอบให้ครบทุกส่วน และ CI | เทสต์, ด่านความครอบคลุม, `checks.ps1`, CI |
 | [ADR-011](ADR-011-server-file-split.md) | แยก `server.ts` เป็นไฟล์ย่อย | `server.ts`, `routes/`, `lib/people.ts` |
+| [ADR-013](ADR-013-progress-settings.md) | ค่าตั้งของ `/progress-record` และส่วนที่แอปทำแทนบอต | จะแก้ `/progress-record`, ไฟล์ที่แอปวางให้บอต, repo ของเกม, ห้องที่อ่านทุกรอบ หรือที่ปรึกษา (advisor) ของบอต · มีตารางกรณีที่คิดเผื่อและสิ่งที่วัดได้ |
 | [ADR-012](ADR-012-skills-and-docs-for-agents.md) | จัด skill และเอกสารให้ AI ใช้จริง | skill, ข้อความตอนเริ่ม session, โครงของเอกสาร |
 
 ## บันทึกของอดีต (เปิดเมื่อต้องใช้เท่านั้น)

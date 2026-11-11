@@ -194,6 +194,8 @@ describe('/progress-record on the director page', () => {
     const s = botFile('.claude/settings.json')
     expect(s.env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL).toBe('1')
     expect(s.advisorModel).toBeUndefined()
+    // Nor does the bot take the PC user's own output style.
+    expect(s.outputStyle).toBe('default')
   })
 
   test('the list of rooms is a risky change: asked first, then saved, each new room told, and the bot\'s file follows', async () => {
