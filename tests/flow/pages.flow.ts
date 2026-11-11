@@ -3,6 +3,7 @@
 // signs in on a fresh browser and reads the result back from the app itself, not from the page.
 // The words on the buttons come from the pages' own word lists, so a renamed button does not need a change here.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { PROGRESS } from '../../settings-app/web/src/app/core/i18n/director'
 import { LOGS } from '../../settings-app/web/src/app/core/i18n/log-pages'
 import { PEOPLE } from '../../settings-app/web/src/app/core/i18n/people'
 import { PERMISSIONS } from '../../settings-app/web/src/app/core/i18n/permissions'
@@ -418,6 +419,37 @@ test.describe('roles', () => {
     await page.locator('#role-label').fill('x')
     await expect(page.getByRole('button', { name: ROLES.save, exact: true })).toBeDisabled()
     await expect(page.locator('.field-error')).toBeVisible()
+  })
+})
+
+// The rooms /progress-record reads every round. The preview has no Discord to list rooms from, so the list the
+// page asks for is stood in for here; the save goes to the real app, and the result is read back from it.
+test.describe('/progress-record on the director page', () => {
+  const FORUM = '200000000000000004'
+  const listed = async (page: Page) => ((await api<Settings>(page, '/api/settings')).values as { director: { progress: { channels: string[] } } }).director.progress.channels
+
+  test('a room is listed for every round only after a yes, and the bot\'s settings file follows', async ({ page }) => {
+    await page.route('**/api/progress/rooms', async route => {
+      if (route.request().method() !== 'GET') return route.continue()
+      await route.fulfill({ json: { error: null, rooms: [{ id: FORUM, name: 'share-zone', category: 'Art', kind: 'forum', listed: false, told: false }] } })
+    })
+    await signIn(page, 'director')
+    const card = page.locator('app-progress-rooms-card')
+    const save = card.getByRole('button', { name: PROGRESS.roomsSave, exact: true })
+    // Nothing ticked yet: there is nothing to save.
+    await expect(save).toBeDisabled()
+    await card.getByRole('checkbox').first().check()
+    await save.click()
+    await expect(popup(page)).toBeVisible()
+    await popup(page).getByRole('button', { name: TH.confirm.cancel }).click()
+    expect(await listed(page)).toEqual([])
+    await save.click()
+    await popup(page).getByRole('button', { name: TH.confirm.ok }).click()
+    // The app's own answer is on the page now: the room is listed, and told (safe mode sends nothing).
+    await expect(card.getByText(PROGRESS.told)).toBeVisible()
+    expect(await listed(page)).toEqual([FORUM])
+    expect((await send(page, 'PUT', '/api/progress/rooms', { channels: [], confirm: ['director.progress.channels'] })).status()).toBe(200)
+    expect(await listed(page)).toEqual([])
   })
 })
 

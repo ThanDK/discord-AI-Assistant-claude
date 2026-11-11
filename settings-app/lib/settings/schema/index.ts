@@ -27,6 +27,7 @@ export const GROUPS = [
   { id: 'devlog', title: 'บันทึกของแอป (devlog)', description: 'log ของแอปตั้งค่าเอง ใช้หาสาเหตุเมื่อแอปดับหรือทำงานผิด' },
   { id: 'workspace', title: 'Workspace', description: 'โฟลเดอร์ที่บอตทำงาน' },
   { id: 'director', title: 'Director', description: '' },
+  { id: 'progress', title: '/progress-record', description: 'ค่าของรอบบันทึกความคืบหน้า' },
   { id: 'workers', title: 'Workers', description: '' },
   { id: 'roles', title: 'Roles', description: '' },
 ] as const

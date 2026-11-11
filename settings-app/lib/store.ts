@@ -485,6 +485,8 @@ export const readBotSettings = () => readJson<any>(botSettingsFile(), {})
 // claude.ai connectors or synced plugins, and its file tools stay inside its own folder
 // (plus the attachment inbox). Re-applied on every write so nothing can drop it silently.
 const DENIED_SERVERS = ['claude-in-chrome']
+// The advisor the settings name, or null for off. Anything else in the file (a hand edit, fable) is off.
+export const advisorOf = (config: any): 'sonnet' | 'opus' | null => (config?.bot?.advisor === 'sonnet' || config?.bot?.advisor === 'opus' ? config.bot.advisor : null)
 export function applyLockdown(s: any): any {
   s.disableClaudeAiConnectors = true
   // A project setting overrides the user's own settings file, so a disableAllHooks: true there
@@ -492,6 +494,17 @@ export function applyLockdown(s: any): any {
   // ensureLockdown removes the key there; managed policy and --settings are higher still, and the
   // bot's start uses neither.
   s.disableAllHooks = false
+  // The advisor (bot.advisor). This file is the only place that decides it for the bot: the bot runs
+  // as the PC's own Windows user and so also loads that user's ~/.claude/settings.json, where
+  // /advisor saves its choice. On 2026-11-11 that file said fable, and the bot on opus asked a Fable
+  // advisor four times in one round. A project file cannot unset a user's key, so "off" is the
+  // environment switch that makes Claude Code ignore every advisorModel (docs: env-vars).
+  const advisor = advisorOf(readJson<any>(CONFIG_FILE, {}))
+  const env: Record<string, string> = { ...(s.env && typeof s.env === 'object' ? s.env : {}) }
+  if (advisor) { s.advisorModel = advisor; delete env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL }
+  else { delete s.advisorModel; env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL = '1' }
+  if (Object.keys(env).length) s.env = env
+  else delete s.env
   const denied: any[] = s.deniedMcpServers ?? []
   for (const name of DENIED_SERVERS) if (!denied.some(d => d.serverName === name)) denied.push({ serverName: name })
   s.deniedMcpServers = denied
@@ -546,8 +559,7 @@ export function lockdownState() {
     readsConfined: s.permissions?.blockReadsOutsideWorkingDirectories === true || settingsNeeds(compilePeople(roleDefs(), readRoles().users)).wholeDiskRead,
     tokenDenied: ALWAYS_DENY.every(r => (s.permissions?.deny ?? []).includes(r)),
     guardHook: (s.hooks?.PreToolUse ?? []).some((e: any) => e.matcher === HOOKS.guard.matcher && (e.hooks ?? []).some((x: any) => x.command === hookCommand('guard') && x.onFailure === HOOKS.guard.onFailure)),
-    hooksOn: s.disableAllHooks === false && local.disableAllHooks !== true,
-  }
+    hooksOn: s.disableAllHooks === false && local.disableAllHooks !== true,  }
 }
 
 export function presetState(perms: any): Record<string, string> {

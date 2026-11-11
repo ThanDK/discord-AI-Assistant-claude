@@ -34,7 +34,7 @@
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'guard-check', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check', 'auth-status', 'dm-clean', 'slash-remove')]
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'guard-check', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'game-token', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check', 'auth-status', 'dm-clean', 'slash-remove')]
   [string]$Command = 'status',
   # stop: no offline notice (the settings app's workspace switch, lib/botctl.ts).
   [switch]$Quiet,
@@ -105,6 +105,9 @@ $DiscordAppFile = Join-Path $Root '.local\discord-app.json'
 # ROADMAP 2.2 (ADR-003): the director's fine-grained token for the memory repository (memory-token).
 $MemoryTokenFile = Join-Path $Root '.local\memory-token'
 $MemoryTokenRule = '^github_pat_[A-Za-z0-9_]{20,255}\z'
+# /progress-record: the token the settings app reads the game's private repositories with (game-token).
+# The app's alone: the bot never fetches there, so it is never put into the bot's environment.
+$GameTokenFile = Join-Path $Root '.local\game-token'
 
 # True when no part of the path is a junction or symbolic link (a home must really be where it
 # says; settings-app/lib/store.ts compares the real path for the same reason).
@@ -450,6 +453,36 @@ function Set-MemoryToken {
   Protect-File $MemoryTokenFile
   $token = $null
   Write-Host "Token saved for $repo, readable only by your Windows account. Restart the bot to give it the token, then press 'set up the memory repository' in the settings app." -ForegroundColor Green
+}
+
+# /progress-record (docs/HANDOFF-progress-settings.md): a fine-grained token that can read the game's
+# repositories (director.gameRepos), typed once on this PC (setup-game-token.cmd). Only the settings
+# app uses it, to clone and pull them (lib/game-repos.ts). GitHub must accept it for every repository
+# in the list before it is saved; the file is readable only by this Windows account and never printed.
+function Set-GameToken {
+  $repos = @($Config.director.gameRepos | Where-Object { "$_" -cmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}\z' })
+  if (-not $repos.Count) { throw 'No game repository is listed yet: add it on the Director page of the settings app, save, then run this again.' }
+  Write-Host "Token for $($repos -join ', '): a fine-grained token whose resource owner is the owner of those repositories, for those repositories only, with Contents set to read-only."
+  while ($true) {
+    $secure = Read-Host 'Paste the token (input is hidden)' -AsSecureString
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { $token = ([Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)).Trim() }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+    if ($token -cnotmatch $MemoryTokenRule) { Write-Host 'That is not a fine-grained token (github_pat_...). Try again.' -ForegroundColor Yellow; continue }
+    $refused = @()
+    foreach ($repo in $repos) {
+      try { $null = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo" -Headers @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'discord-ai-assistant-setup' } }
+      catch { $refused += "$repo (HTTP $(Get-HttpStatus $_))" }
+    }
+    if (-not $refused.Count) { break }
+    Write-Host "GitHub refused that token for: $($refused -join ', '). Check that it was made for these repositories." -ForegroundColor Red
+  }
+  [void][IO.Directory]::CreateDirectory((Split-Path $GameTokenFile))
+  # LF and no BOM, like the memory token: lib/game-repos.ts trims it.
+  [IO.File]::WriteAllText($GameTokenFile, "$token`n", (New-Object Text.UTF8Encoding $false))
+  Protect-File $GameTokenFile
+  $token = $null
+  Write-Host 'Token saved, readable only by your Windows account. Now press the button that prepares the game repositories on the Director page. The bot needs no restart for this.' -ForegroundColor Green
 }
 
 function Read-Access {
@@ -1670,6 +1703,7 @@ switch ($Command) {
   'settings'      { Open-SettingsApp }
   'settings-start' { Start-SettingsApp } # app only: never starts the bot, opens no browser
   'oauth-setup'    { Set-OAuthSecret }
+  'game-token'     { Set-GameToken } # /progress-record: the app's token for the game's private repositories (setup-game-token.cmd)
   'memory-token'   { Set-MemoryToken } # ROADMAP 2.2: the director's token for the memory repository (setup-memory-token.cmd)
   'settings-stop' { if (-not (Stop-SettingsApp)) { exit 1 } }
   'deploy'        { Invoke-Deploy }

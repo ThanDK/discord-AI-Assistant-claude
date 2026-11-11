@@ -1,0 +1,33 @@
+{
+  "source": "settings-app/web/src/app/features/director/progress-cards.ts",
+  "test": "./tests/flow/pages.flow.ts",
+  "build": {
+    "cmd": [
+      "node",
+      "node_modules/@angular/cli/bin/ng.js",
+      "build"
+    ],
+    "cwd": "settings-app/web"
+  },
+  "run": {
+    "cmd": [
+      "bun",
+      "run",
+      "flow"
+    ]
+  },
+  "changes": [
+    {
+      "from": "      const r = await this.api.withConfirm('PUT', API.progressRooms, ProgressRooms, { channels: [...this.picked()] });",
+      "to": "      const r = await this.api.send('PUT', API.progressRooms, ProgressRooms, { channels: [...this.picked()], confirm: ['director.progress.channels'] });"
+    },
+    {
+      "from": "[disabled]=\"busy() || !dirty()\" (click)=\"save()\"",
+      "to": "[disabled]=\"busy()\" (click)=\"save()\""
+    },
+    {
+      "from": "    this.picked.set(toggled(this.picked(), id));",
+      "to": "    this.picked.set(this.picked());"
+    }
+  ]
+}

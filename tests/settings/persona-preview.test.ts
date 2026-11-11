@@ -56,7 +56,7 @@ describe('connected to nothing', () => {
   })
 
   test('the counted settings do not change', () => {
-    expect(LEAVES.filter(l => !l.meta.internal).length).toBe(15)
+    expect(LEAVES.filter(l => !l.meta.internal).length).toBe(21)
     expect(LEAVES.some(l => /persona|character|nickname/i.test(l.path))).toBe(false)
   })
 

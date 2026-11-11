@@ -1,0 +1,70 @@
+{
+  "source": "settings-app/lib/progress-rooms.ts",
+  "test": "./tests/settings/progress-rooms.test.ts",
+  "changes": [
+    {
+      "from": "    for (const id of listed.filter(id => Object.hasOwn(told, id))) sections.push(",
+      "to": "    for (const id of listed) sections.push("
+    },
+    {
+      "from": "    if (Object.hasOwn(state.rooms, id)) continue\n",
+      "to": ""
+    },
+    {
+      "from": "    if (String(ch?.guild_id) !== guild) { s.error = 'ห้องนี้ไม่อยู่ในเซิร์ฟเวอร์ของบอต'; return s }",
+      "to": ""
+    },
+    {
+      "from": "        if (after && BigInt(p.last ?? p.id) <= BigInt(after)) continue\n",
+      "to": ""
+    },
+    {
+      "from": "  const add = (t: any) => { if (t && String(t.parent_id) === forum && ",
+      "to": "  const add = (t: any) => { if (t && "
+    },
+    {
+      "from": "      if (out.length > budget) return { list: out.slice(0, budget), cut: true }\n      if (page.length < PAGE) return { list: out, cut: false }",
+      "to": "      return { list: out, cut: false }"
+    },
+    {
+      "from": "    if (out.length > budget) return { list: out.slice(0, budget).reverse(), cut: true }",
+      "to": "    if (out.length > budget) return { list: out.slice(0, budget).reverse(), cut: false }"
+    },
+    {
+      "from": "        if (left <= 0) { cuts.push(",
+      "to": "        if (false) { cuts.push("
+    },
+    {
+      "from": "  const one = String(s ?? '').replace(CONTROL, ' ').replace(/\\s+/g, ' ').trim()",
+      "to": "  const one = String(s ?? '').trim()"
+    },
+    {
+      "from": "  while (Buffer.byteLength(text) > MAX_BYTES) {",
+      "to": "  while (false) {"
+    },
+    {
+      "from": "    if (!listed.length) { dropRoomsFile(home); return",
+      "to": "    if (!listed.length) { return"
+    },
+    {
+      "from": "    if (!plainFile(file)) { devlog.warn('progress.rooms', { result: 'not a plain file' }); return null }",
+      "to": ""
+    },
+    {
+      "from": "    if (onlyOlderThan !== undefined && onlyOlderThan - statSync(file).mtimeMs < KEEP_MS) return\n",
+      "to": ""
+    },
+    {
+      "from": "if (/^\\d{17,20}$/.test(id) && typeof r?.lastMessage === 'string' && /^\\d{17,20}$/.test(r.lastMessage)) out[id] = r.lastMessage",
+      "to": "if (typeof r?.lastMessage === 'string') out[id] = r.lastMessage"
+    },
+    {
+      "from": "    s.error = status === 403 ? 'บอตไม่มีสิทธิ์เห็นห้องนี้หรืออ่านประวัติข้อความ' : status === 404 ? 'ไม่พบห้องนี้แล้ว' : ",
+      "to": "    s.error = "
+    },
+    {
+      "from": "  if (!text && !files.length) return null\n",
+      "to": ""
+    }
+  ]
+}

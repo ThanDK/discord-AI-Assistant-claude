@@ -21,7 +21,9 @@ export const SESSION_NAME = /^[A-Za-z0-9._-]{1,40}$/
 // eslint-disable-next-line no-control-regex
 export const CLAUDE_CONFIG_DIR = /^(?!.*[. ]([\\/]|$))[A-Za-z]:[\\/][^"%$`!<>|?*:\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffd]{0,240}$/
 
-const COST_CONFIRM = 'ค่านี้กินโควตามากกว่าปกติหลายเท่า ทุกข้อความที่ปลุกบอตจะใช้ค่านี้ ยืนยันหรือไม่'
+export const ADVISORS = ['off', 'sonnet', 'opus'] as const
+const ADVISOR_CONFIRM = 'ที่ปรึกษาเป็นฟีเจอร์ทดลองของ Claude Code และกินโควตาเพิ่มทุกครั้งที่บอตถาม มีผลกับทุกข้อความ ไม่ใช่เฉพาะ /progress-record ยืนยันหรือไม่'
+const COST_CONFIRM ='ค่านี้กินโควตามากกว่าปกติหลายเท่า ทุกข้อความที่ปลุกบอตจะใช้ค่านี้ ยืนยันหรือไม่'
 
 export const Bot = z.object({
   model: z.enum(MODELS).default('sonnet').meta(m({
@@ -43,6 +45,19 @@ export const Bot = z.object({
       high: { label: 'สูง', help: 'งานที่ต้องคิดหลายขั้น เช่น หาสาเหตุบั๊ก วางแผนงาน', rank: 3 },
       xhigh: { label: 'สูงมาก', help: 'งานยากที่พลาดไม่ได้ เช่น ออกแบบระบบ กินโควตามาก', rank: 4, risk: 'high', confirm: COST_CONFIRM },
       max: { label: 'สูงสุด', help: 'งานที่ยากที่สุดเท่านั้น ไม่ควรเปิดทิ้งไว้ กินโควตามากที่สุด', rank: 5, risk: 'high', confirm: COST_CONFIRM },
+    },
+  })),
+  // The advisor tool of Claude Code (code.claude.com/docs/en/advisor, read 2026-11-11): one setting
+  // for the whole session, `advisorModel` in the bot's settings.json, read when the bot starts. It
+  // cannot be set for one command. Claude Code attaches it only when it ranks at or above the model
+  // that calls it. Fable is never offered: on some plans it is billed outside the subscription.
+  advisor: z.enum(ADVISORS).default('off').meta(m({
+    title: 'ที่ปรึกษา (advisor)', description: 'ให้บอตถามโมเดลอีกตัวก่อนตัดสินใจเรื่องยาก · มีผลทั้งบอต ไม่ใช่เฉพาะคำสั่งเดียว (Claude Code ตั้งรายคำสั่งไม่ได้) · เป็นฟีเจอร์ทดลองของ Claude Code และกินโควตาเพิ่ม · ใช้ได้เมื่อที่ปรึกษาไม่ต่ำกว่าโมเดลที่ถาม (มีผลเมื่อเริ่มบอตใหม่)',
+    scope: 'app', restart: 'bot', risk: 'medium', store: 'config', since: '0.7.0',
+    options: {
+      off: { label: 'ปิด', help: 'ไม่ใช้ที่ปรึกษา (แนะนำ)', rank: 0 },
+      sonnet: { label: 'Sonnet', help: 'ได้ผลเมื่อบอตหรือผู้ช่วยย่อยใช้ Haiku หรือ Sonnet', rank: 1, risk: 'high', confirm: ADVISOR_CONFIRM },
+      opus: { label: 'Opus', help: 'ได้ผลเมื่อบอตหรือผู้ช่วยย่อยใช้ Opus หรือต่ำกว่า · กินโควตามากกว่า', rank: 2, risk: 'high', confirm: ADVISOR_CONFIRM },
     },
   })),
   permissionMode: z.enum(PERMISSION_MODES).default('manual').meta(m({

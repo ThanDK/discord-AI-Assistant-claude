@@ -1,0 +1,246 @@
+// What the app writes beside the bot for /progress-record (lib/progress-files.ts): the settings of a
+// round, the report built from the round's data files, and the project's own subagent while tools are
+// listed. Against real files in a throwaway workspace; the bot's side is the dry run.
+import './setup'
+import { beforeEach, describe, expect, test } from 'bun:test'
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { ROOT, seed } from './setup'
+import { applyChanges } from '../../settings-app/lib/settings/service'
+import { AGENT_FILE, REPORT_FILE, SETTINGS_FILE, agentFileOf, buildReport, resetTick, settingsFileOf, tick, workerModel, writeSettingsFiles, type ProgressSettingsFile } from '../../settings-app/lib/progress-files'
+import { builtRound } from '../../settings-app/lib/progress-report'
+
+const STEPS = readFileSync(join(resolve(import.meta.dir, '..', '..'), 'bot', '.claude', 'progress-record.md'), 'utf8').replace(/\r\n/g, '\n')
+const example = (kind: string) => new RegExp('```json ' + kind + '\\n([\\s\\S]*?)\\n```').exec(STEPS)![1]
+const HOME = () => join(ROOT, 'bot')
+const CLONE = () => join(HOME(), 'repos', 'memory')
+const note = (rel: string) => join(CLONE(), 'notes', ...rel.split('/'))
+const put = (file: string, text: string) => { mkdirSync(resolve(file, '..'), { recursive: true }); writeFileSync(file, text) }
+const read = (rel: string) => { try { return readFileSync(join(HOME(), ...rel.split('/')), 'utf8') } catch { return null } }
+const config = (extra: Record<string, unknown> = {}) => ({
+  $schemaVersion: 6, owners: ['100000000000000001'], workspace: 'bot', model: 'opus',
+  workspaces: { coordinator: { label: 'Coordinator', template: 'coordinator', home: 'bot' } }, activeWorkspace: 'coordinator', ...extra,
+})
+const set = (path: string, to: unknown) => applyChanges([{ path, to }], { checkFrom: false, gate: false, local: true, actor: 'test' })
+const HISTORY = JSON.stringify({ v: 1, rounds: [{ round: 12, at: '2026-11-10T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: { monster: 14 } }] })
+function round(): void {
+  put(note('progress/status.json'), example('status'))
+  put(note('progress/history.json'), HISTORY)
+  put(note('progress/cursor.json'), example('cursor'))
+  put(note('progress/stages.json'), example('stages'))
+  put(note('assets/assets.json'), example('assets'))
+}
+
+beforeEach(() => {
+  seed({ config: config() })
+  mkdirSync(join(CLONE(), '.git'), { recursive: true })
+  mkdirSync(join(HOME(), '.claude'), { recursive: true })
+  resetTick()
+})
+
+const NOW = Date.parse('2026-11-10T20:00:00+07:00')
+const base = { model: 'sonnet', tools: [] as string[], waitHours: 24, roundsPerDay: 5, channels: [] as string[], repos: [] as { folder: string; commit: string | null }[], botModel: 'opus', history: null as string | null, questions: null as string | null, now: NOW }
+
+describe('the model of a round', () => {
+  test('what the setting names, never dearer than the bot itself (the guard would refuse it and end the round)', () => {
+    expect(workerModel('sonnet', 'opus')).toBe('sonnet')
+    expect(workerModel('haiku', 'opus')).toBe('haiku')
+    expect(workerModel('opus', 'opus')).toBe('opus')
+    expect(workerModel('opus', 'sonnet')).toBe('sonnet')
+    expect(workerModel('sonnet', 'haiku')).toBe('haiku')
+    expect(workerModel('opus', 'fable')).toBe('opus')
+    expect(workerModel('opus', undefined)).toBe('sonnet')
+  })
+  test('inherit means the bot does the round itself', () => {
+    expect(workerModel('inherit', 'opus')).toBe(null)
+    expect(settingsFileOf({ ...base, model: 'inherit' }).subagent).toBe(null)
+  })
+  test('a model: the built-in worker with that model. Tools listed: the project\'s own worker, model in its file', () => {
+    expect(settingsFileOf(base).subagent).toEqual({ type: 'general-purpose', model: 'sonnet' })
+    expect(settingsFileOf({ ...base, tools: ['Read'] }).subagent).toEqual({ type: 'progress-recorder' })
+    expect(settingsFileOf({ ...base, model: 'inherit', tools: ['Read'] }).subagent).toEqual({ type: 'progress-recorder' })
+  })
+})
+
+describe('today and the waiting question', () => {
+  // Rounds are counted on this PC's own calendar day, whatever offset a time was written with.
+  const day = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+  const at = (t: number) => new Date(t).toISOString().replace(/\.\d{3}Z$/, '+00:00')
+  test('rounds recorded today are counted, yesterday\'s are not, and what is left never goes below zero', () => {
+    const history = JSON.stringify({ v: 1, rounds: [{ round: 1, at: at(NOW - 26 * 3_600_000) }, { round: 2, at: at(NOW - 60_000) }, { round: 3, at: at(NOW - 1000) }] })
+    const f = settingsFileOf({ ...base, history, roundsPerDay: 2 })
+    expect(f.today).toEqual({ date: day(NOW), rounds: day(NOW - 60_000) === day(NOW) ? 2 : 1, left: day(NOW - 60_000) === day(NOW) ? 0 : 1 })
+    expect(settingsFileOf({ ...base, history, roundsPerDay: 1 }).today.left).toBe(0)
+  })
+  test('a history that cannot be read counts nothing', () => {
+    expect(settingsFileOf({ ...base, history: '{' }).today.rounds).toBe(0)
+    expect(settingsFileOf({ ...base, history: '{"rounds":[{"at":5},{"at":"not a time"},null]}' }).today.rounds).toBe(0)
+  })
+  test('no question waits when the file is missing or empty', () => {
+    expect(settingsFileOf(base).question).toBe(null)
+    expect(settingsFileOf({ ...base, questions: ' \n' }).question).toBe(null)
+  })
+  test('a question waits; it has waited too long only after the hours the setting gives', () => {
+    const q = (hoursAgo: number) => `round: 13\nasked: ${at(NOW - hoursAgo * 3_600_000)}\nwhere: discord:1/2\n\nข้อ 1`
+    expect(settingsFileOf({ ...base, questions: q(23) }).question).toEqual({ round: 13, asked: at(NOW - 23 * 3_600_000), expired: false })
+    expect(settingsFileOf({ ...base, questions: q(25) }).question?.expired).toBe(true)
+    expect(settingsFileOf({ ...base, questions: q(25), waitHours: 48 }).question?.expired).toBe(false)
+    expect(settingsFileOf({ ...base, questions: q(2), waitHours: 1 }).question?.expired).toBe(true)
+  })
+  test('a question file with no time that can be read waits and never expires by itself', () => {
+    expect(settingsFileOf({ ...base, questions: 'ถามอะไรสักอย่าง' }).question).toEqual({ round: null, asked: null, expired: false })
+    expect(settingsFileOf({ ...base, questions: 'round: 3\nasked: เมื่อวาน' }).question).toEqual({ round: 3, asked: null, expired: false })
+  })
+})
+
+describe('the settings file in the bot\'s folder', () => {
+  test('it carries the settings as saved, and is written again when one changes', () => {
+    writeSettingsFiles(HOME(), NOW)
+    const f = JSON.parse(read(SETTINGS_FILE)!) as ProgressSettingsFile
+    expect(f).toMatchObject({ v: 1, subagent: { type: 'general-purpose', model: 'sonnet' }, waitHours: 24, roundsPerDay: 5, report: true, rooms: 0, repos: [], question: null })
+    set('director.progress.model', 'haiku')
+    set('director.progress.waitHours', 48)
+    set('director.progress.roundsPerDay', 2)
+    set('director.gameRepos', ['NEJGameStudio/Prototype_Game'])
+    set('director.progress.channels', ['200000000000000001', '200000000000000002'])
+    writeSettingsFiles(HOME(), NOW)
+    expect(JSON.parse(read(SETTINGS_FILE)!)).toMatchObject({ subagent: { type: 'general-purpose', model: 'haiku' }, waitHours: 48, roundsPerDay: 2, rooms: 2, repos: [{ folder: 'prototype-game', commit: null }] })
+  })
+  test('the bot on a cheaper model than the setting: the file names the bot\'s model', () => {
+    seed({ config: config({ model: 'haiku' }) })
+    mkdirSync(join(HOME(), '.claude'), { recursive: true })
+    writeSettingsFiles(HOME(), NOW)
+    expect(JSON.parse(read(SETTINGS_FILE)!).subagent).toEqual({ type: 'general-purpose', model: 'haiku' })
+  })
+  test('tools listed: the subagent file is written, and says a restart is needed; cleared: the file goes', () => {
+    expect(writeSettingsFiles(HOME(), NOW)).toBe(false)
+    expect(existsSync(join(HOME(), ...AGENT_FILE.split('/')))).toBe(false)
+    set('director.progress.tools', ['Read', 'Write', 'mcp__plugin_discord_discord__*'])
+    expect(writeSettingsFiles(HOME(), NOW)).toBe(true)
+    const text = read(AGENT_FILE)!
+    expect(text.startsWith('---\nname: progress-recorder\n')).toBe(true)
+    expect(text).toContain('\nmodel: sonnet\n')
+    expect(text).toContain('\ntools: Read, Write, mcp__plugin_discord_discord__*\n')
+    expect(JSON.parse(read(SETTINGS_FILE)!).subagent).toEqual({ type: 'progress-recorder' })
+    expect(writeSettingsFiles(HOME(), NOW)).toBe(false)
+    set('director.progress.tools', [])
+    expect(writeSettingsFiles(HOME(), NOW)).toBe(true)
+    expect(existsSync(join(HOME(), ...AGENT_FILE.split('/')))).toBe(false)
+  })
+  test('a subagent file of that name the owner made by hand is left alone', () => {
+    put(join(HOME(), ...AGENT_FILE.split('/')), '---\nname: progress-recorder\n---\nของ owner เอง\n')
+    writeSettingsFiles(HOME(), NOW)
+    expect(read(AGENT_FILE)).toContain('ของ owner เอง')
+  })
+  test('the subagent file names inherit when the setting is inherit', () => {
+    expect(agentFileOf({ tools: ['Read'], model: 'inherit', botModel: 'opus' })).toContain('\nmodel: inherit\n')
+  })
+  test('a tool name that is not a tool name is refused by the setting itself', () => {
+    for (const bad of ['read', 'Read, Write', 'Bash(git push)', 'mcp__', 'mcp__x__* ', '../x', 'Read\nmodel: fable']) expect(() => set('director.progress.tools', [bad])).toThrow()
+    expect(() => set('director.progress.tools', ['Read', 'Read'])).toThrow()
+    for (const ok of ['Read', 'WebSearch', 'mcp__plugin_discord_discord__fetch_messages', 'mcp__github__*']) expect(() => set('director.progress.tools', [ok])).not.toThrow()
+  })
+})
+
+describe('the report of a round', () => {
+  test('no status.json: nothing is built and nothing is written', () => {
+    expect(buildReport(HOME())).toEqual({ state: 'no-data' })
+    expect(read(REPORT_FILE)).toBe(null)
+  })
+  test('a round written to the end: the summary, STATUS.md and page.html are built from it', () => {
+    round()
+    expect(buildReport(HOME())).toEqual({ state: 'built', round: 12 })
+    const report = read(REPORT_FILE)!
+    expect(report.startsWith('round: 12\nstate: built\n---\n**บันทึกความคืบหน้า รอบที่ 12** · 10 พ.ย. 2026\n')).toBe(true)
+    expect(report).toContain('ฉบับลึก (ทุกข้อพร้อมที่มา และส่วนของ coder): https://github.com/ThanDK/memory/blob/main/notes/progress/STATUS.md')
+    expect(builtRound(readFileSync(note('progress/STATUS.md'), 'utf8'))).toBe(12)
+    expect(readFileSync(note('progress/page.html'), 'utf8')).toContain('<title>ความคืบหน้าของเกม</title>')
+  })
+  test('a data file that is not the shape: the report names the field, and the old STATUS.md is not touched', () => {
+    round()
+    put(note('progress/STATUS.md'), 'ของรอบก่อน')
+    const s = JSON.parse(example('status'))
+    s.stage.index = 9
+    delete s.next
+    put(note('progress/status.json'), JSON.stringify(s))
+    const b = buildReport(HOME())
+    expect(b.state).toBe('not-built')
+    const report = read(REPORT_FILE)!
+    expect(report.startsWith('round: 12\nstate: not built\nproblems:\n')).toBe(true)
+    expect(report).toContain('- status.json: stage.index: ต้องไม่เกินจำนวนขั้นทั้งหมด (of)')
+    expect(report).toMatch(/- status\.json: next: /)
+    expect(report.trimEnd().endsWith('---')).toBe(true)
+    expect(readFileSync(note('progress/STATUS.md'), 'utf8')).toBe('ของรอบก่อน')
+  })
+  test('the files of one round must agree: no row in the history, or a cursor of another round, is said', () => {
+    round()
+    put(note('progress/history.json'), JSON.stringify({ v: 1, rounds: [{ round: 11, at: '2026-11-08T09:00:00+07:00', stage: { index: 2 }, criteriaDone: 0, assets: {} }] }))
+    put(note('progress/cursor.json'), example('cursor').replace('"round": 12', '"round": 11'))
+    const b = buildReport(HOME())
+    expect(b).toMatchObject({ state: 'not-built', round: 12 })
+    if (b.state === 'not-built') expect(b.problems).toEqual(['history.json: ยังไม่มีแถวของรอบที่ 12', 'cursor.json: round เป็น 11 แต่ status.json เป็นรอบที่ 12'])
+  })
+  test('a folder where STATUS.md should be is not written over, and the report says so', () => {
+    round()
+    mkdirSync(note('progress/STATUS.md'), { recursive: true })
+    const b = buildReport(HOME())
+    expect(b.state).toBe('not-built')
+    expect(read(REPORT_FILE)).toContain('ไม่ใช่ไฟล์ธรรมดา')
+  })
+  test('a status.json over the size limit is not read at all', () => {
+    round()
+    put(note('progress/status.json'), ' '.repeat(600 * 1024))
+    expect(buildReport(HOME())).toEqual({ state: 'no-data' })
+  })
+})
+
+describe('the once-a-second look', () => {
+  const touch = (file: string, text: string) => { put(file, text); const t = new Date(Date.now() + Math.floor(Math.random() * 1e6) + 5000); utimesSync(file, t, t) }
+  test('the first look builds what is there; later looks build only when a data file changed', () => {
+    round()
+    const built: number[] = []
+    tick({ onBuilt: (_h, r) => built.push(r) }, NOW)
+    expect(read(REPORT_FILE)).toContain('state: built')
+    expect(read(SETTINGS_FILE)).not.toBe(null)
+    // The first look is of an old round: nothing was just recorded.
+    expect(built).toEqual([])
+    rmSync(join(HOME(), ...REPORT_FILE.split('/')))
+    tick({ onBuilt: (_h, r) => built.push(r) }, NOW + 1000)
+    expect(read(REPORT_FILE)).toBe(null)
+    touch(note('progress/status.json'), example('status').replace('"round": 12', '"round": 13').replace('-0012.md', '-0013.md'))
+    tick({ onBuilt: (_h, r) => built.push(r) }, NOW + 2000)
+    expect(read(REPORT_FILE)).toContain('state: not built')
+    expect(built).toEqual([])
+    touch(note('progress/history.json'), JSON.stringify({ v: 1, rounds: [...JSON.parse(HISTORY).rounds, { round: 13, at: '2026-11-11T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: { monster: 14 } }] }))
+    touch(note('progress/cursor.json'), example('cursor').replace('"round": 12', '"round": 13'))
+    tick({ onBuilt: (_h, r) => built.push(r) }, NOW + 3000)
+    expect(read(REPORT_FILE)).toContain('round: 13\nstate: built')
+    expect(built).toEqual([13])
+  })
+  test('the bot\'s pull of the memory is told once, when FETCH_HEAD changes', () => {
+    const pulls: string[] = []
+    tick({ onPull: h => pulls.push(h) }, NOW)
+    expect(pulls).toEqual([])
+    touch(join(CLONE(), '.git', 'FETCH_HEAD'), 'x')
+    tick({ onPull: h => pulls.push(h) }, NOW + 1000)
+    tick({ onPull: h => pulls.push(h) }, NOW + 2000)
+    expect(pulls).toEqual([HOME()])
+  })
+  test('a question that starts to wait, and the turn of a minute, write the settings file again', () => {
+    tick({}, NOW)
+    expect(JSON.parse(read(SETTINGS_FILE)!).question).toBe(null)
+    touch(note('progress/questions.md'), 'round: 1\nasked: 2026-11-10T19:00:00+07:00\n')
+    tick({}, NOW + 1000)
+    expect(JSON.parse(read(SETTINGS_FILE)!).question).toMatchObject({ round: 1, expired: false })
+    const minutes: number[] = []
+    tick({ onMinute: (_h, n) => minutes.push(n) }, NOW + 2000)
+    tick({ onMinute: (_h, n) => minutes.push(n) }, NOW + 25 * 3_600_000)
+    expect(minutes).toEqual([NOW + 25 * 3_600_000])
+    expect(JSON.parse(read(SETTINGS_FILE)!).question.expired).toBe(true)
+  })
+  test('no memory clone in the workspace: nothing is looked at and nothing written', () => {
+    rmSync(CLONE(), { recursive: true, force: true })
+    tick({}, NOW)
+    expect(read(SETTINGS_FILE)).toBe(null)
+  })
+})

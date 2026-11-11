@@ -20,12 +20,75 @@ export const Worker = z.object({
   github: z.string().regex(GITHUB_LOGIN, { error: 'บัญชี GitHub ใช้ได้เฉพาะตัวอักษร ตัวเลข และ - ตัวเดียวคั่น (ไม่เกิน 39 ตัว)' }).optional().meta({ title: 'บัญชี GitHub' }),
 })
 
+// ---------- /progress-record (docs/HANDOFF-progress-settings.md) ----------
+
+// The model a round of /progress-record runs on. `inherit`: the bot does the round itself, as it did
+// before this setting. Any other: the bot hands the reading and writing to a subagent on that model.
+// Never fable: the guard lets a subagent use the bot's model or a cheaper one (lib/project.ts).
+export const PROGRESS_MODELS = ['inherit', 'haiku', 'sonnet', 'opus'] as const
+// A Discord id of a room. A forum's posts are read through the forum's own id.
+const ROOM_ID = /^\d{17,20}$/
+// A tool as Claude Code names it in a subagent's `tools`: a built-in (Read, WebSearch) or an MCP
+// tool or server (mcp__server__tool, mcp__server__*).
+export const TOOL_NAME = /^(?:[A-Z][A-Za-z]{1,39}|mcp__[A-Za-z0-9_-]{1,120}(?:__\*)?)$/
+// The folder under repos/ a game repository is cloned into: its name, as the keys of cursor.json
+// allow (lib/progress.ts). `memory` is the director's own clone and stays that.
+export const repoFolder = (repo: string) => (repo.split('/')[1] ?? '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
+const unique = (list: string[]) => new Set(list).size === list.length
+
+export const Progress = z.object({
+  model: z.enum(PROGRESS_MODELS).default('sonnet').meta(m({
+    title: 'โมเดลที่ใช้บันทึก', description: 'โมเดลของรอบ /progress-record เท่านั้น ไม่เปลี่ยนโมเดลของบอตตอนคุยปกติ · ถ้าตั้งสูงกว่าโมเดลของบอต แอปจะใช้โมเดลของบอตแทน',
+    group: 'progress', scope: 'app', restart: 'live', risk: 'medium', store: 'config', since: '0.7.0',
+    options: {
+      inherit: { label: 'ตามบอต', help: 'บอตทำรอบเองด้วยโมเดลของบอต (แบบเดิม) · ใช้เมื่อรอบที่ส่งให้ผู้ช่วยย่อยมีปัญหา', cost: 3 },
+      haiku: { label: 'Haiku', help: 'ประหยัดที่สุด · เหมาะกับโปรเจกต์เล็ก อาจถามมากขึ้น', cost: 0.05 },
+      sonnet: { label: 'Sonnet', help: 'สมดุล (แนะนำ)', cost: 1 },
+      opus: { label: 'Opus', help: 'ละเอียดกว่า · กินโควตาประมาณ 2× ของ Sonnet', cost: 2, risk: 'high', confirm: 'ทุกรอบของ /progress-record จะใช้โมเดลนี้ ซึ่งกินโควตามากกว่า Sonnet ประมาณสองเท่า ยืนยันหรือไม่' },
+    },
+  })),
+  waitHours: z.number().int().min(1, { error: 'อย่างน้อย 1 ชั่วโมง' }).max(168, { error: 'ไม่เกิน 168 ชั่วโมง (7 วัน)' }).default(24).meta(m({
+    title: 'รอคำตอบนานแค่ไหน', description: 'คำถามของบอตที่ไม่มีคนตอบ เมื่อเกินเวลานี้และมีคนสั่งรอบใหม่ บอตจะบันทึกข้อนั้นเป็น "ยังไม่ชัด" แล้วทำรอบต่อ',
+    group: 'progress', scope: 'app', restart: 'live', risk: 'low', store: 'config', unit: 'ชั่วโมง', since: '0.7.0',
+  })),
+  roundsPerDay: z.number().int().min(1, { error: 'อย่างน้อย 1 รอบ' }).max(50, { error: 'ไม่เกิน 50 รอบ' }).default(5).meta(m({
+    title: 'บันทึกได้กี่รอบต่อวัน', description: 'เกินจำนวนนี้ บอตจะไม่เริ่มรอบใหม่จนถึงวันถัดไป · ใช้คุมโควตา',
+    group: 'progress', scope: 'app', restart: 'live', risk: 'low', store: 'config', unit: 'รอบ', since: '0.7.0',
+  })),
+  // Chosen on the director page's own card (names instead of ids), saved through the same API.
+  channels: z.array(z.string().regex(ROOM_ID, { error: 'id ของห้องเป็นตัวเลข 17 ถึง 20 หลัก' }))
+    .max(20, { error: 'เลือกได้ไม่เกิน 20 ห้อง' }).refine(unique, { error: 'มีห้องซ้ำกัน' })
+    .default([]).meta(m({
+      title: 'ห้องที่อ่านทุกรอบ', description: 'ห้องข้อความและห้องแบบฟอรัมที่แอปอ่านให้บอตตอนเริ่มรอบ โดยไม่ต้องมีใครสั่ง /on ในห้องนั้น',
+      group: 'progress', scope: 'app', restart: 'live', risk: 'high', store: 'config', internal: true, since: '0.7.0',
+      confirm: 'ข้อความของทุกคนในห้องที่เลือกจะถูกส่งให้ Claude ทุกรอบของ /progress-record · แอปจะโพสต์แจ้งในห้องที่เพิ่มใหม่หนึ่งครั้ง · ระหว่างรอบ คนที่คุยกับบอตได้อาจถามถึงข้อความเหล่านี้ได้ ยืนยันหรือไม่',
+    })),
+  tools: z.array(z.string().regex(TOOL_NAME, { error: 'ชื่อเครื่องมือต้องเป็นแบบ Read, WebSearch หรือ mcp__ชื่อserver__*' }))
+    .max(40, { error: 'ใส่ได้ไม่เกิน 40 รายการ' }).refine(unique, { error: 'มีชื่อซ้ำกัน' })
+    .default([]).meta(m({
+      title: 'จำกัดเครื่องมือของรอบ', description: 'ว่าง = ใช้เครื่องมือเท่าที่บอตมี · ใส่รายการ = รอบใช้ได้เฉพาะเครื่องมือในรายการ (เช่น Read, Write, Edit, Glob, Grep, Bash, WebSearch, mcp__plugin_discord_discord__*) · คนสั่งต้องมีหมวด "Subagent พิเศษ" ใน role และต้องเริ่มบอตใหม่',
+      group: 'progress', scope: 'app', restart: 'bot', risk: 'high', store: 'config', widget: 'list', since: '0.7.0',
+      confirm: 'รอบของ /progress-record จะใช้ได้เฉพาะเครื่องมือในรายการ ถ้าขาดเครื่องมือที่รอบต้องใช้ รอบจะหยุดกลางทาง · คนสั่งที่ไม่ใช่ Admin ต้องมีหมวด "Subagent พิเศษ" ยืนยันหรือไม่',
+    })),
+})
+
 export const Director = z.object({
   memoryRepo: z.string().regex(GITHUB_REPO, { error: 'ใส่เป็น owner/ชื่อ repo เช่น ThanDK/memory' }).default('ThanDK/memory').meta(m({
     title: 'repo memory ของ director', description: 'repo บน GitHub ที่เป็นคิวงานของ worker (Issues) และที่เก็บรายงาน (owner/ชื่อ) · เปลี่ยนแล้วต้องกด "เตรียม repo memory" ใหม่ บอตจึงจะใช้ git และ gh ในนั้นได้',
     scope: 'app', restart: 'live', risk: 'high', store: 'config', since: '0.5.6',
     confirm: 'บอตจะสร้าง Issue และ push ไปที่ repo นี้ ยืนยันหรือไม่',
   })),
+  gameRepos: z.array(z.string().regex(GITHUB_REPO, { error: 'ใส่เป็น owner/ชื่อ repo เช่น NEJGameStudio/prototype-game' }))
+    .max(5, { error: 'ใส่ได้ไม่เกิน 5 repo' })
+    .refine(unique, { error: 'มี repo ซ้ำกัน' })
+    .refine(list => list.every(r => /^[a-z0-9][a-z0-9-]{0,39}$/.test(repoFolder(r)) && repoFolder(r) !== 'memory'), { error: 'ชื่อ repo ต้องมีตัวอักษรหรือตัวเลข และห้ามชื่อ memory' })
+    .refine(list => unique(list.map(repoFolder)), { error: 'มี repo สองตัวที่ชื่อโฟลเดอร์ซ้ำกัน' })
+    .default([]).meta(m({
+      title: 'repo ของเกม', description: 'repo บน GitHub ที่ /progress-record ใช้เทียบกับที่คุยกันและนับ asset (owner/ชื่อ) · แอปเป็นคนดึงและอัปเดต บอตอ่านอย่างเดียว · เพิ่มแล้วกด "เตรียม repo ของเกม"',
+      scope: 'app', restart: 'live', risk: 'high', store: 'config', widget: 'list', since: '0.7.0',
+      confirm: 'ไฟล์ทั้งหมดของ repo นี้จะอยู่ในโฟลเดอร์ของบอต และคนที่คุยกับบอตได้อาจถามถึงได้ ยืนยันหรือไม่',
+    })),
+  progress: Progress,
   workers: z.record(
     z.string().regex(WORKER_ID).meta({ title: 'id', description: WORKER_ID_TEXT }),
     Worker,

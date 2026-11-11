@@ -33,6 +33,7 @@ export const API = {
   activate: (w: string) => `/api/workspaces/${id(w)}/activate`,
   move: (w: string) => `/api/workspaces/${id(w)}/move`,
   botctl: '/api/botctl', botctlResolve: '/api/botctl/resolve', memory: '/api/memory', memorySetup: '/api/memory/setup',
+  gameRepos: '/api/game-repos', gameReposSetup: '/api/game-repos/setup', progressRooms: '/api/progress/rooms', progressState: '/api/progress',
 } as const
 
 const text = z.string().nullable().optional()
@@ -169,3 +170,23 @@ export const Memory = z.looseObject({
   ready: z.boolean().optional(), cloned: z.boolean().optional(), safe: z.boolean().optional(), token: z.boolean().nullable().optional(), repo: text, dir: text, workspace: text,
 })
 export type Memory = z.output<typeof Memory>
+// The game repositories /progress-record reads (lib/game-repos.ts), as the workspace in use has them.
+export const GameRepos = z.looseObject({
+  workspace: text, token: z.boolean().nullable().optional(), safe: z.boolean().optional(),
+  repos: z.array(z.looseObject({ repo: z.string(), folder: z.string(), state: z.enum(['ready', 'missing', 'other', 'not-a-clone']), commit: text, at: z.number().nullable().optional(), error: text })),
+})
+export type GameRepos = z.output<typeof GameRepos>
+// The rooms /progress-record can be told to read (lib/progress-rooms.ts): every text and forum room of the server.
+export const ProgressRooms = z.looseObject({
+  rooms: z.array(z.looseObject({ id: z.string(), name: z.string(), category: z.string(), kind: z.enum(['text', 'forum']), listed: z.boolean(), told: z.boolean() })),
+  error: text,
+  // After a save: what telling each newly listed room came to.
+  told: z.array(z.looseObject({ id: z.string(), ok: z.boolean(), error: text })).optional(),
+})
+export type ProgressRooms = z.output<typeof ProgressRooms>
+// Where the last round stands, as the app built it (lib/progress-files.ts).
+export const ProgressState = z.looseObject({
+  state: z.enum(['no-memory', 'no-data', 'built', 'not-built']), round: z.number().nullable().optional(), problems: z.array(z.string()).optional(),
+  worker: text, today: z.looseObject({ rounds: z.number(), left: z.number() }).nullable().optional(), page: text,
+})
+export type ProgressState = z.output<typeof ProgressState>

@@ -67,7 +67,8 @@ test('defaults are exactly the values the app used before settings existed', () 
     // resumePolicy 'fresh' is what every start did before W2 (ROADMAP 1.4); the two limits only
     // apply once an owner picks 'auto'.
     bot: {
-      model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'discord-coordinator',
+      // advisor off: the bot never takes an advisor from the PC user's own Claude settings (2026-11-11).
+      model: 'sonnet', effort: 'medium', advisor: 'off', permissionMode: 'manual', sessionName: 'discord-coordinator',
       resumePolicy: 'fresh', resumeMaxAgeHours: 24, resumeMaxContextTokens: 60_000, autoStartBot: false, claudeConfigDir: '',
     },
     // requests is off until an owner turns it on: the app then takes a stranger's request itself.
@@ -87,7 +88,8 @@ test('defaults are exactly the values the app used before settings existed', () 
     logs: { auditRetentionDays: 90, debug: false, debugHours: 4, devlogRetentionDays: 14, devlogMaxMb: 20 },
     workspace: { profiles: {}, active: 'coordinator' },
     // ADR-003 (ROADMAP 2.2): the repository the owners decided on.
-    director: { memoryRepo: 'ThanDK/memory', workers: {} },
+    // /progress-record: a round on sonnet, a day's wait for an answer, five rounds a day, no room and no game repository listed.
+    director: { memoryRepo: 'ThanDK/memory', gameRepos: [], progress: { model: 'sonnet', waitHours: 24, roundsPerDay: 5, channels: [], tools: [] }, workers: {} },
     // ADR-005: Admin unlocks every guard group, and the rest unlock nothing until an owner says so.
     roles: { defs: BUILTIN_ROLES },
   })

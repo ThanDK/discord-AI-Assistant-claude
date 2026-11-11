@@ -10,13 +10,16 @@ import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import {
   APP_DIR, HttpError, PRESETS, autostartEnabled, customRules, ensureLockdown, lockdownState, presetState, readAccess,
-  readBotSettings, readConfig, readRoles, syncOwners, SAFE, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
+  readBotSettings, writeBotSettings, readConfig, readRoles, syncOwners, SAFE, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
   readCache, syncHooks, writeJson, remoteEmails, RESTART_FILE, markRestartNeeded, workspaceProfiles, CONFIG_FILE,
   ACCESS_FILE, rolesFile, botSettingsFile, CODE_ROOT, RELEASE, quietActive,
 } from './lib/store'
 import { runMigrations } from './lib/settings/migrations'
 import { recoverJournal } from './lib/botctl'
 import { reconcileMemory } from './lib/memory'
+import { tick as progressTick, writeAllSettingsFiles } from './lib/progress-files'
+import { dropRoomsFile, notifyRooms, readRooms } from './lib/progress-rooms'
+import { syncGameRepos } from './lib/game-repos'
 import { cutoffText } from './lib/settings/cutoff'
 import { broadRules } from './lib/rules'
 import { applyChanges, readSettings, restartsOf, settings, type Applied, type Change } from './lib/settings/service'
@@ -79,6 +82,8 @@ syncOwners()
 recoverJournal()
 // A memory clone set up for another repository than the setting now names is no longer trusted.
 reconcileMemory()
+// What /progress-record reads from the app: the settings of a round, in every workspace.
+writeAllSettingsFiles()
 // The running bot read the old file when it started; it only gets the new hooks/rules on restart.
 if (JSON.stringify(readBotSettings()) !== settingsBefore) writeJson(join(LOCAL_DIR, 'restart.json'), { changedAt: Date.now() })
 
@@ -321,6 +326,13 @@ async function afterChange(applied: Applied[], actor = 'system'): Promise<Effect
   if (changed('bot.model') || changed('bot.claudeConfigDir')) writeGuardPolicy()
   if (changed('roles.defs')) refreshAfterRoles()
   if (changed('director.memoryRepo')) reconcileMemory()
+  // The advisor is a key of the bot's settings.json, read when the bot starts.
+  if (changed('bot.advisor')) writeBotSettings(readBotSettings())
+  // The bot reads the round's settings from a file on every order: live. Its own subagent file is read
+  // at the bot's start, so a change of that one asks for a restart.
+  if (changed('director.progress') || changed('director.gameRepos') || changed('bot.model')) { if (writeAllSettingsFiles()) markRestartNeeded() }
+  // A room is read only after the app has said so in it (ADR-004): said here, once for each new room.
+  if (changed('director.progress.channels')) fx.rooms = await notifyRooms()
   if (changed('logs.auditRetentionDays')) pruneAudit()
   if (['logs.debug', 'logs.debugHours', 'logs.devlogMaxMb', 'logs.devlogRetentionDays'].some(changed)) syncDebug('change', actor)
   if (changed('logs.devlogRetentionDays')) pruneDevlog()
@@ -727,7 +739,7 @@ registerAppRoutes(api, json, { doorOf, fullState, botState, stateVersion, sameTa
 registerRoleRoutes(api, json)
 registerAccessRoutes(api, json, { saveLegacy, notifyOwners })
 registerRemoteRoutes(api, json, { saveLegacy, oauthBase, doorOf, onTunnelUrl, willNotifyUrl })
-registerWorkspaceRoutes(api, json)
+registerWorkspaceRoutes(api, json, saveLegacy)
 
 // /api and /auth answer in JSON (the page reads `error`); anything else is plain text.
 app.notFound(c => (/^\/(api|auth)\//.test(c.req.path) ? json({ error: 'not found' }, 404) : c.text('not found', 404)))
@@ -768,6 +780,13 @@ pruneAudit()
 pruneDevlog()
 setInterval(() => { pruneAudit(); pruneDevlog() }, 24 * 3600_000)
 setInterval(() => syncDebug('tick'), 30_000)
+// /progress-record: the report is rebuilt when the bot changes a data file, and the bot's pull of the
+// memory (the start of a round) is when the listed rooms and the game repositories are read for it.
+setInterval(() => progressTick({
+  onPull: home => { void syncGameRepos('round').catch(() => {}); void readRooms(home) },
+  onBuilt: home => dropRoomsFile(home),
+  onMinute: (home, now) => dropRoomsFile(home, now),
+}), 1000)
 mkdirSync(LOCAL_DIR, { recursive: true })
 writeFileSync(join(LOCAL_DIR, 'settings.pid'), String(process.pid))
 devlog.info('app.ready', { pid: process.pid, port: server.port, publicPort: PUBLIC_PORT, ...(publicError ? { result: 'public listener failed', error: publicError } : { result: 'ok' }), debug: debugOn() })

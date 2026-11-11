@@ -179,6 +179,76 @@ describe('a change is what is read back', () => {
   }, 30_000)
 })
 
+describe('/progress-record on the director page', () => {
+  const botFile = (rel: string) => JSON.parse(readFileSync(join(app.root, 'bot', ...rel.split('/')), 'utf8'))
+  const ROOM = '200000000000000001'
+  // As the page saves: each change carries the value it showed, read here just before.
+  async function save(changes: { path: string; to: unknown }[], confirm: string[] = []): Promise<Response> {
+    const values = ((await (await call('GET', C.API.settings)).json()) as { values: Record<string, any> }).values
+    const now = (path: string) => path.split('.').reduce((o: any, k) => o?.[k], values)
+    return call('PATCH', C.API.settings, { changes: changes.map(c => ({ ...c, from: now(c.path) })), confirm })
+  }
+
+  test('the app wrote the round\'s settings into the bot\'s folder when it started, and switched the advisor off there', () => {
+    expect(botFile('.claude/progress-settings.json')).toMatchObject({ v: 1, subagent: { type: 'general-purpose', model: 'sonnet' }, waitHours: 24, roundsPerDay: 5, report: true, rooms: 0, repos: [] })
+    const s = botFile('.claude/settings.json')
+    expect(s.env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL).toBe('1')
+    expect(s.advisorModel).toBeUndefined()
+  })
+
+  test('the list of rooms is a risky change: asked first, then saved, each new room told, and the bot\'s file follows', async () => {
+    const asked = await call('PUT', C.API.progressRooms, { channels: [ROOM] })
+    expect(asked.status).toBe(428)
+    expect(((await asked.json()) as { confirm: { path: string }[] }).confirm[0].path).toBe('director.progress.channels')
+    expect(botFile('.claude/progress-settings.json').rooms).toBe(0)
+    const saved = await call('PUT', C.API.progressRooms, { channels: [ROOM], confirm: ['director.progress.channels'] })
+    expect(saved.status).toBe(200)
+    const body = C.ProgressRooms.parse(await saved.json())
+    expect(body.told).toEqual([{ id: ROOM, ok: true, error: null }])
+    // Safe mode has no Discord to list rooms from: the listed room is still shown, so it can be unticked.
+    expect(body.rooms.find(r => r.id === ROOM)).toMatchObject({ listed: true, told: true })
+    expect(botFile('.claude/progress-settings.json').rooms).toBe(1)
+    expect((await call('PUT', C.API.progressRooms, { channels: ['not-an-id'], confirm: ['director.progress.channels'] })).status).toBe(400)
+    expect((await call('PUT', C.API.progressRooms, { channels: [], confirm: ['director.progress.channels'] })).status).toBe(200)
+    expect(botFile('.claude/progress-settings.json').rooms).toBe(0)
+  }, 30_000)
+
+  test('the model of a round and the advisor are saved like any setting, and reach the bot\'s files', async () => {
+    const patch = save
+    expect((await patch([{ path: 'director.progress.model', to: 'haiku' }, { path: 'director.progress.roundsPerDay', to: 2 }])).status).toBe(200)
+    expect(botFile('.claude/progress-settings.json')).toMatchObject({ subagent: { type: 'general-purpose', model: 'haiku' }, roundsPerDay: 2 })
+    expect((await patch([{ path: 'director.progress.model', to: 'inherit' }])).status).toBe(200)
+    expect(botFile('.claude/progress-settings.json').subagent).toBe(null)
+    expect((await patch([{ path: 'director.progress.model', to: 'fable' }])).status).toBe(400)
+    // An advisor uses more of the quota on every message: asked first.
+    expect((await patch([{ path: 'bot.advisor', to: 'opus' }])).status).toBe(428)
+    expect((await patch([{ path: 'bot.advisor', to: 'opus' }], ['bot.advisor'])).status).toBe(200)
+    expect(botFile('.claude/settings.json').advisorModel).toBe('opus')
+    expect(botFile('.claude/settings.json').env?.CLAUDE_CODE_DISABLE_ADVISOR_TOOL).toBeUndefined()
+    expect((await patch([{ path: 'bot.advisor', to: 'fable' }], ['bot.advisor'])).status).toBe(400)
+    expect((await patch([{ path: 'bot.advisor', to: 'off' }])).status).toBe(200)
+    expect(botFile('.claude/settings.json').advisorModel).toBeUndefined()
+    expect(botFile('.claude/settings.json').env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL).toBe('1')
+  }, 30_000)
+
+  test('a game repository is listed through the settings, and preparing one that cannot be reached says why', async () => {
+    expect(C.GameRepos.parse(await (await call('GET', C.API.gameRepos)).json()).repos).toEqual([])
+    const patch = (to: unknown, confirm: string[] = []) => save([{ path: 'director.gameRepos', to }], confirm)
+    expect((await patch(['acme/nowhere'])).status).toBe(428)
+    expect((await patch(['acme/nowhere'], ['director.gameRepos'])).status).toBe(200)
+    expect(botFile('.claude/progress-settings.json').repos).toEqual([{ folder: 'nowhere', commit: null }])
+    const r = C.GameRepos.parse(await (await call('POST', C.API.gameReposSetup, {})).json())
+    expect(r.repos).toHaveLength(1)
+    expect(r.repos[0]).toMatchObject({ repo: 'acme/nowhere', folder: 'nowhere', state: 'missing' })
+    expect((r.repos[0].error ?? '').length).toBeGreaterThan(0)
+    expect((await patch([], ['director.gameRepos'])).status).toBe(200)
+  }, 60_000)
+
+  test('with no memory clone there is no round to show', async () => {
+    expect(C.ProgressState.parse(await (await call('GET', C.API.progressState)).json())).toMatchObject({ state: 'no-memory' })
+  })
+})
+
 describe('signing in and out', () => {
   test('a wrong key is refused, and enough wrong keys lock the door for a while', async () => {
     // The limit is 20 tries in ten minutes for one address (security.rateLimits.keyPerIp), right ones included.

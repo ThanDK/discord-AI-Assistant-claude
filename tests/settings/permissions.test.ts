@@ -94,7 +94,8 @@ describe('saving into the settings.json of the bot', () => {
     const saved = JSON.parse(readFileSync(FILE, 'utf8'))
     expect(saved.hooks).toEqual({ PreToolUse: [{ matcher: '*' }] })
     expect(saved.permissions.defaultMode).toBe('dontAsk')
-    expect(saved.env).toEqual({ A_SETTING: '1' })
+    // The owner's own entry stays; the advisor switch is the app's (bot.advisor is off by default).
+    expect(saved.env).toEqual({ A_SETTING: '1', CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' })
     expect(saved.permissions.allow).not.toContain('Old(rule)')
     expect(presetState(saved.permissions)).toEqual({ ...PRESET_DEFAULTS, gh: 'deny' })
     expect(customRules(saved.permissions).allow).toEqual(['Bash(npm test:*)'])

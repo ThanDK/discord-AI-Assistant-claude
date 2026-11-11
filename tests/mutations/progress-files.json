@@ -1,0 +1,82 @@
+{
+  "source": "settings-app/lib/progress-files.ts",
+  "test": "./tests/settings/progress-files.test.ts",
+  "changes": [
+    {
+      "from": "  if (setting === 'inherit') return null",
+      "to": "  if (setting === 'inherit') return 'opus'"
+    },
+    {
+      "from": "  const pick = allowed.includes(setting) ? setting : typeof botModel",
+      "to": "  const pick = true ? setting : typeof botModel"
+    },
+    {
+      "from": "      if (Number.isFinite(t) && localDay(t) === today) rounds++",
+      "to": "      if (Number.isFinite(t)) rounds++"
+    },
+    {
+      "from": "left: Math.max(0, o.roundsPerDay - rounds) }",
+      "to": "left: o.roundsPerDay - rounds }"
+    },
+    {
+      "from": "expired: Number.isFinite(t) && o.now - t > o.waitHours * 3_600_000 }",
+      "to": "expired: Number.isFinite(t) && o.now - t > 24 * 3_600_000 }"
+    },
+    {
+      "from": "  if (o.questions !== null && o.questions.trim().length > 0) {",
+      "to": "  if (o.questions !== null) {"
+    },
+    {
+      "from": "    subagent: o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model } : null,",
+      "to": "    subagent: model ? { type: 'general-purpose', model } : null,"
+    },
+    {
+      "from": "  else if (before?.includes('written by the settings app from director.progress.tools') && plainTarget(home, AGENT_FILE)) rmSync(agent, { force: true })",
+      "to": "  else rmSync(agent, { force: true })"
+    },
+    {
+      "from": "  return textOf(agent) !== before\n",
+      "to": "  return false\n"
+    },
+    {
+      "from": "    if (!history?.rounds.some(r => r.round === status.round)) problems.push(",
+      "to": "    if (false) problems.push("
+    },
+    {
+      "from": "    if (cursor && cursor.round !== status.round) problems.push(",
+      "to": "    if (false) problems.push("
+    },
+    {
+      "from": "    if (i < parts.length - 1 ? !st.isDirectory() : !st.isFile()) return false",
+      "to": "    if (i < parts.length - 1 && !st.isDirectory()) return false"
+    },
+    {
+      "from": "    return st.isFile() && st.size <= MAX_FILE_BYTES ? readFileSync(file, 'utf8') : null",
+      "to": "    return st.isFile() ? readFileSync(file, 'utf8') : null"
+    },
+    {
+      "from": "      if (data && built.state === 'built') hooks.onBuilt?.(home, built.round)",
+      "to": "      if (built.state === 'built') hooks.onBuilt?.(home, built.round)"
+    },
+    {
+      "from": "    if (data || first) {\n      const built = buildReport(home)",
+      "to": "    {\n      const built = buildReport(home)"
+    },
+    {
+      "from": "  if (pulled) hooks.onPull?.(home)",
+      "to": "  hooks.onPull?.(home)"
+    },
+    {
+      "from": "    if (minute) hooks.onMinute?.(home, now)",
+      "to": "    hooks.onMinute?.(home, now)"
+    },
+    {
+      "from": "    if (data || questions || first || minute) {",
+      "to": "    if (data || first || minute) {"
+    },
+    {
+      "from": "  if (!existsSync(join(clone, '.git'))) return\n",
+      "to": ""
+    }
+  ]
+}

@@ -36,6 +36,22 @@ test.beforeAll(async ({ browser }, info) => {
     const answer = await route.fetch()
     await route.fulfill({ response: answer, json: { ...(await answer.json()), channels: ROOMS, channelError: null } })
   })
+  // The director page's cards of /progress-record: the preview has no Discord, no game repository and no
+  // round, so each card would be empty. These stand in: a forum and a room listed, one repository ready and
+  // one that failed, and a round whose data file was wrong (the longest the state card gets).
+  await page.route('**/api/progress/rooms', route => route.fulfill({ json: { error: null, rooms: [
+    { id: '200000000000000001', name: 'general', category: 'Text', kind: 'text', listed: true, told: true },
+    { id: '200000000000000004', name: 'share-zone', category: 'งานศิลป์และเอกสารของทีมทั้งหมด', kind: 'forum', listed: true, told: false },
+    { id: '200000000000000002', name: 'dev-room-with-a-rather-long-name-for-a-phone', category: 'Text', kind: 'text', listed: false, told: false },
+  ] } }))
+  await page.route('**/api/game-repos', route => route.fulfill({ json: { workspace: 'coordinator', token: false, safe: true, repos: [
+    { repo: 'NEJGameStudio/prototype-game', folder: 'prototype-game', state: 'ready', commit: '0a1b2c3', at: Date.now(), error: null },
+    { repo: 'NEJGameStudio/another-rather-long-repository-name', folder: 'another-rather-long-repository-name', state: 'missing', commit: null, at: Date.now(), error: 'GitHub ไม่ให้อ่าน repo นี้: ถ้าเป็น repo ส่วนตัว ดับเบิลคลิก setup-game-token.cmd บนคอมที่รันบอต แล้วใส่ token ที่อ่าน repo นี้ได้' },
+  ] } }))
+  await page.route('**/api/progress', route => route.fulfill({ json: {
+    state: 'not-built', round: 12, problems: ['status.json: stage.index: ต้องไม่เกินจำนวนขั้นทั้งหมด (of)', 'history.json: ยังไม่มีแถวของรอบที่ 12'],
+    worker: 'sonnet', today: { rounds: 2, left: 3 }, page: 'https://claude.ai/artifact/B2DEKP1Yr48cq2rR7FByUp',
+  } }))
   await page.goto(`/app/#k=${process.env.LOOK_KEY}`)
   await expect(page.locator('.nav-item').first()).toBeAttached()
   await page.evaluate(() => document.fonts.ready)

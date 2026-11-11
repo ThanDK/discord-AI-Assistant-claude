@@ -35,6 +35,8 @@ export const FOOTER = {
   room: 'สถานะห้อง',
   command: 'คำตอบคำสั่ง',
   help: 'วิธีใช้คำสั่ง',
+  // Posted once in a room the owner added to the rooms /progress-record reads (lib/progress-rooms.ts).
+  progress: 'บันทึกความคืบหน้า',
 }
 
 export function card(o: { content: string; title: string; description?: string; fields?: Field[]; color: keyof typeof COLOR; footer: keyof typeof FOOTER; now: number }): CardMessage {

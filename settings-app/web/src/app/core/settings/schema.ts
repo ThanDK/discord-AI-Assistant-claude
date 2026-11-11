@@ -124,7 +124,7 @@ export const costLabel = (c: number) => (c >= 1 ? `${c}×` : `1/${Math.round(1 /
 
 // The page that shows each group with a field. tests/settings/web-settings.test.ts fails until a new
 // group with a field has a line here.
-export const PAGE_OF_GROUP: Record<string, string> = { bot: 'bot', access: 'people', remote: 'access', notify: 'access', devlog: 'logs', director: 'director', workers: 'workers' };
+export const PAGE_OF_GROUP: Record<string, string> = { bot: 'bot', access: 'people', remote: 'access', notify: 'access', devlog: 'logs', director: 'director', progress: 'director', workers: 'workers' };
 
 // What the list and records widgets accept, the same checks as the schema's patterns, so a typo shows at
 // once. The server validates the whole value again on save. Each returns the new value or a Thai error.

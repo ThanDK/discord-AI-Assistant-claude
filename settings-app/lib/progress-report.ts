@@ -1,0 +1,303 @@
+// What a round of /progress-record says, built by code from the data files the bot wrote
+// (docs/HANDOFF-progress-settings.md 5.2, the creator 2026-11-11: "everything is written again every
+// time"). The model writes each fact once, in status.json, assets.json and history.json; the summary
+// for Discord, the deep version (STATUS.md) and the page are made here, so the locked formats of
+// docs/HANDOFF-progress-record.md section 10 come out the same every round and every number agrees
+// everywhere. Pure: no file and no network. Every string in those files came from Discord by way of
+// the bot, so each is made harmless for where it goes: Discord, a markdown file on GitHub, a page
+// that may be shared with anyone.
+import * as z from 'zod'
+import { Assets, Cursor, History, Stages, Status, harmless, parseFile } from './progress'
+
+export type Data = {
+  status: Status
+  history: z.output<typeof History> | null
+  assets: z.output<typeof Assets> | null
+  stages: z.output<typeof Stages> | null
+  cursor: z.output<typeof Cursor> | null
+}
+
+// The five files as text (null: not there). Only status.json has to be right: a report is of a round.
+export type Texts = { status: string | null; history: string | null; assets: string | null; stages: string | null; cursor: string | null }
+export function readData(t: Texts): { ok: true; data: Data } | { ok: false; problems: string[] } {
+  if (t.status === null) return { ok: false, problems: ['ยังไม่มี status.json'] }
+  const status = parseFile('status', t.status)
+  if ('problems' in status) return { ok: false, problems: status.problems.map(p => `status.json: ${p}`) }
+  const problems: string[] = []
+  const opt = <K extends 'history' | 'assets' | 'stages' | 'cursor'>(kind: K, text: string | null) => {
+    if (text === null) return null
+    const r = parseFile(kind, text)
+    if ('problems' in r) { problems.push(...r.problems.map(p => `${kind}.json: ${p}`)); return null }
+    return r.data
+  }
+  const data: Data = { status: status.data, history: opt('history', t.history), assets: opt('assets', t.assets), stages: opt('stages', t.stages), cursor: opt('cursor', t.cursor) }
+  // A file that is there and wrong makes no report: half a report would show numbers that disagree.
+  return problems.length ? { ok: false, problems } : { ok: true, data }
+}
+
+// ---------- shared ----------
+
+const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
+// From the text itself, in the offset it was written with: the reader's time zone plays no part.
+function dayOf(iso: string, year = true): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
+  if (!m) return '?'
+  return `${Number(m[3])} ${TH_MONTHS[Number(m[2]) - 1] ?? '?'}${year ? ` ${m[1]}` : ''}`
+}
+const timeOf = (iso: string) => /T(\d{2}:\d{2})/.exec(iso)?.[1] ?? ''
+const diff = (d: number | null) => (d === null ? '(รอบแรก)' : d === 0 ? '(เท่าเดิม)' : d > 0 ? `(+${d})` : `(${d})`)
+const doneOf = (s: Status['stage']) => (s ? s.criteria.filter(c => c.done).length : 0)
+
+// The difference in criteria reached, against the round before. A round before in another stage is
+// not a comparison, so the stage starts like a first round.
+export function criteriaDelta(d: Data): number | null {
+  const s = d.status.stage
+  if (!s) return null
+  const before = (d.history?.rounds ?? []).filter(r => r.round < d.status.round).sort((a, b) => b.round - a.round)[0]
+  if (!before || before.stage.index !== s.index) return null
+  return doneOf(s) - before.criteriaDone
+}
+
+// ---------- the summary for Discord (hand-off 10.1) ----------
+
+export const SUMMARY_MAX = 1900
+const MORE = (n: number) => `และอีก ${n} ข้อในรายละเอียด`
+function block(items: string[], per: number): string {
+  if (!items.length) return 'ไม่มี'
+  const shown = items.slice(0, per).map(l => `• ${l}`)
+  if (items.length > per) shown.push(MORE(items.length - per))
+  return shown.join('\n')
+}
+
+// `link` is the address of the deep version, written by the caller: nothing from a file is ever a link.
+export function summaryText(d: Data, link: string): string {
+  const s = d.status
+  const build = (per: number, max: number): string => {
+    const h = (t: string, n = max) => harmless(t, n)
+    const read = `อ่านตั้งแต่ ${s.read.from ? dayOf(s.read.from, false) : 'ต้น'} ถึงตอนนี้ · ${s.read.rooms} ห้อง · ${s.read.messages} ข้อความ · อ่านครบ ${Math.max(0, s.read.rooms - s.unread.length)} จาก ${s.read.rooms} ห้อง`
+    let stage: string
+    if (!s.stage) stage = '**ตอนนี้เกมอยู่ขั้น:** ยังไม่ได้ตกลงรายการขั้นของเกม'
+    else {
+      const missing = s.stage.criteria.filter(c => !c.done).map(c => h(c.text, 60))
+      const rest = !s.stage.criteria.length ? 'ยังไม่มีเกณฑ์ของขั้นนี้'
+        : `ผ่านเกณฑ์ของขั้นนี้ ${doneOf(s.stage)} จาก ${s.stage.criteria.length} ข้อ ${diff(criteriaDelta(d))}${missing.length ? ` · ที่ยังขาด: ${missing.slice(0, per).join(', ')}${missing.length > per ? ` และอีก ${missing.length - per} ข้อ` : ''}` : ' · ครบแล้ว'}`
+      stage = `**ตอนนี้เกมอยู่ขั้น:** ${h(s.stage.name, 80)} (ขั้น ${s.stage.index} จาก ${s.stage.of})\n${rest}`
+    }
+    const parts: [string, string[]][] = [
+      ['ของที่มีแล้ว', s.assets.map(a => [`${h(a.label, 40)}: เสร็จ ${a.done} ${h(a.unit, 20)} ${diff(a.delta)}`, ...(a.wip ? [`กำลังทำ ${a.wip}`] : []), ...(a.planned ? [`วางแผนไว้อีก ${a.planned}`] : [])].join(' · '))],
+      ['ที่เปลี่ยนจากรอบก่อน', s.changes.map(c => `${h(c.text)} (${h(c.who, 40)}) → ${h(c.effect)}`)],
+      ['ใครทำอะไรอยู่', s.people.map(p => `${h(p.who, 40)}: ${h(p.doing)} · ${p.blocked ? `ติด: ${h(p.blocked)}` : 'ไม่ติดอะไร'}`)],
+      ['ที่ขัดกัน ต้องมีคนตัดสิน', s.conflicts.map(c => `${h(c.text)}: ${c.sides.map(x => h(x.says, 60)).join(' / ')} → ${h(c.effect)}`)],
+      ['ที่เสี่ยงหรือติดอยู่', s.risks.map(r => h(r.text, max * 2))],
+      ['คำแนะนำ', s.advice.map(a => `${h(a.problem, 60)}: ${h(a.text)} เพราะ${h(a.why)} (ที่มาอยู่ในฉบับลึก)`)],
+      ['อ่านไม่ครบ', s.unread.map(u => `${h(u.room, 40)}: ${h(u.why)}`)],
+      ['ถัดไป', s.next.map(n => `${h(n.who, 40)}: ${h(n.text, max * 2)}`)],
+    ]
+    return [
+      `**บันทึกความคืบหน้า รอบที่ ${s.round}** · ${dayOf(s.recordedAt)}`,
+      read, '', stage, '',
+      ...parts.flatMap(([title, items]) => [`**${title}**`, block(items, per), '']),
+      `ฉบับลึก (ทุกข้อพร้อมที่มา และส่วนของ coder): ${link}`,
+    ].join('\n')
+  }
+  // One Discord message: five items a heading, cut by that rule first and by line length after.
+  for (const [per, max] of [[5, 110], [5, 80], [4, 80], [3, 70], [3, 50], [2, 50], [2, 35], [1, 35], [1, 20]] as const) {
+    const text = build(per, max)
+    if (text.length <= SUMMARY_MAX) return text
+  }
+  return build(1, 12)
+}
+
+// ---------- the deep version: notes/progress/STATUS.md (hand-off 10.4) ----------
+
+// The first line of the file. The bot's steps look for it to know the app built this round's file.
+export const builtMark = (round: number) => `<!-- built by the settings app from the data files of round ${round} · do not edit: change the data files -->`
+export const builtRound = (text: string | null): number | null => {
+  const m = /^<!-- built by the settings app from the data files of round (\d+) /.exec(text ?? '')
+  return m ? Number(m[1]) : null
+}
+
+// One line of markdown with nothing of its own in it: no heading, list, table, link, image or HTML.
+const md = (s: string, max = 400) => {
+  const one = s.replace(/\s+/g, ' ').trim().replace(/[\\`*_{}[\]<>|#~!()]/g, c => `\\${c}`)
+  return one.length > max ? `${one.slice(0, max - 1)}…` : one
+}
+const src = (list: string[]) => (list.length ? ` (${list.map(x => `\`${x.replace(/[`\s]+/g, ' ').slice(0, 200)}\``).join(', ')})` : '')
+const none = (items: string[]) => (items.length ? items : ['ไม่มี'])
+const STATE = { done: 'เสร็จ', wip: 'กำลังทำ', planned: 'วางแผนไว้' } as const
+const AUDIT = { 'doc-behind-code': 'เอกสารตามโค้ดไม่ทัน', 'code-without-doc': 'โค้ดที่ไม่มีเอกสาร', 'duplicate-work': 'งานที่ดูซ้ำกัน', graph: 'ที่กราฟของโค้ดชี้', other: 'อื่น ๆ' } as const
+const HISTORY_ROWS = 50
+
+export function deepText(d: Data, o: { repo: string }): string {
+  const s = d.status
+  const kinds = d.assets?.kinds ?? s.assets.map(a => ({ id: a.kind, label: a.label, unit: a.unit }))
+  const rounds = [...(d.history?.rounds ?? [])].sort((a, b) => a.round - b.round)
+  const out: string[] = [builtMark(s.round), '', `# สถานะเกม · รอบที่ ${s.round}`, '']
+  const part = (n: number, title: string, lead: string, lines: string[]) => { out.push(`## ${n}. ${title}`, lead, ...lines, '') }
+
+  part(1, 'หัวหน้า',
+    `รอบที่ ${s.round} บันทึกเมื่อ ${dayOf(s.recordedAt)} ${timeOf(s.recordedAt)} · ${s.unread.length ? `มี ${s.unread.length} ห้องที่อ่านไม่ครบ` : 'อ่านครบทุกห้องที่ต้องอ่าน'}`,
+    [`- อ่าน ${s.read.rooms} ห้อง ${s.read.messages} ข้อความ ตั้งแต่ ${s.read.from ? `${dayOf(s.read.from)} ${timeOf(s.read.from)}` : 'ต้น'} ถึง ${dayOf(s.read.to)} ${timeOf(s.read.to)}`,
+      ...s.unread.map(u => `- อ่านไม่ครบ: ${md(u.room, 80)} · ${md(u.why)}`)])
+
+  if (!s.stage) part(2, 'เกมอยู่ขั้นไหน', 'ยังไม่ได้ตกลงรายการขั้นของเกม จึงยังบอกขั้นไม่ได้', ['ไม่มี'])
+  else {
+    const left = s.stage.criteria.length - doneOf(s.stage)
+    const row = d.stages ? d.stages.stages.map((x, i) => (i + 1 === s.stage!.index ? `**${md(x.name, 80)}** ← ตอนนี้` : md(x.name, 80))).join(' · ') : `**${md(s.stage.name, 80)}** ← ตอนนี้`
+    part(2, 'เกมอยู่ขั้นไหน',
+      `ขั้น ${s.stage.index} จาก ${s.stage.of} "${md(s.stage.name, 80)}" · ผ่านเกณฑ์ ${doneOf(s.stage)} จาก ${s.stage.criteria.length} ข้อ ${diff(criteriaDelta(d))} · ${left ? `ยังขาดอีก ${left} ข้อ` : 'ครบแล้ว'}`,
+      [`- ${row}${d.stages ? src([d.stages.agreed.source]) : ''}`, ...none(s.stage.criteria.map(c => `- [${c.done ? 'x' : ' '}] ${md(c.text)}${src(c.sources)}`))])
+  }
+
+  const items = d.assets?.items ?? []
+  const trend = (kind: string) => rounds.map(r => r.assets[kind] ?? 0)
+  part(3, 'ของที่มีแล้ว',
+    s.assets.length ? `นับของ ${s.assets.length} ชนิด · เสร็จแล้วรวม ${s.assets.reduce((n, a) => n + a.done, 0)} ชิ้น` : 'ไม่มี · ยังไม่มีของที่นับได้',
+    s.assets.flatMap(a => [
+      `- **${md(a.label, 80)}**: เสร็จ ${a.done} ${md(a.unit, 20)} ${diff(a.delta)} · กำลังทำ ${a.wip} · วางแผนไว้ ${a.planned}${rounds.length > 1 ? ` · ตามรอบ: ${trend(a.kind).join(' → ')}` : ''}`,
+      ...items.filter(i => i.kind === a.kind).map(i => `  - ${md(i.name, 80)} · ${STATE[i.state]} · พบครั้งแรกรอบที่ ${i.firstSeen}${src([i.source])}`),
+    ]))
+
+  part(4, 'ที่เปลี่ยนรอบนี้', s.changes.length ? `รอบนี้มี ${s.changes.length} เรื่องที่เปลี่ยน` : 'ไม่มี · รอบนี้ไม่พบสิ่งที่เปลี่ยน',
+    s.changes.map(c => `- ${md(c.text)} · โดย ${md(c.who, 80)} · ผลต่อเกม: ${md(c.effect)}${src(c.sources)}`))
+
+  part(5, 'ใครทำอะไร', s.people.length ? `มี ${s.people.length} คนที่มีงานในรอบนี้${s.people.some(p => p.blocked) ? ` · ${s.people.filter(p => p.blocked).length} คนติดอยู่` : ''}` : 'ไม่มี · รอบนี้ไม่มีใครเล่าว่าทำอะไรอยู่',
+    s.people.flatMap(p => [`- **${md(p.who, 80)}**: กำลังทำ ${md(p.doing)}`, `  - เสร็จรอบนี้: ${p.finished.length ? p.finished.map(f => md(f)).join(', ') : 'ไม่มี'}`, `  - ติด: ${p.blocked ? md(p.blocked) : 'ไม่ติดอะไร'}`, `  - ถัดไป: ${p.next ? md(p.next) : 'ไม่มี'}`]))
+
+  part(6, 'ที่ขัดกัน', s.conflicts.length ? `มี ${s.conflicts.length} เรื่องที่ขัดกัน ต้องมีคนตัดสิน` : 'ไม่มี · ไม่พบเรื่องที่ขัดกัน',
+    s.conflicts.flatMap(c => [`- **${md(c.text)}**`, ...c.sides.map(x => `  - ฝ่ายหนึ่งว่า: ${md(x.says)}${src(x.sources)}`), `  - ถ้าไม่มีคนตัดสิน: ${md(c.effect)}`, `  - ทางเลือก: ${c.options.length ? c.options.map(x => md(x)).join(' · ') : 'ไม่มี'}`]))
+
+  part(7, 'ผลตรวจโค้ดและเอกสาร', s.audit.length ? `พบ ${s.audit.length} จุดจากการเทียบโค้ดกับเอกสาร` : 'ไม่มี · ไม่พบจุดที่โค้ดกับเอกสารไม่ตรงกัน หรือยังไม่มีอะไรให้เทียบ',
+    s.audit.map(a => `- ${AUDIT[a.kind]}: ${md(a.text)}${src(a.sources)}`))
+
+  part(8, 'ที่เสี่ยงหรือติดอยู่', s.risks.length ? `มี ${s.risks.length} เรื่องที่เสี่ยงหรือติดอยู่${s.stage ? ` · กระทบขั้น "${md(s.stage.name, 80)}"` : ''}` : 'ไม่มี · ไม่พบเรื่องที่เสี่ยงหรือติดอยู่',
+    s.risks.map(r => `- ${md(r.text)}${src(r.sources)}`))
+
+  part(9, 'คำแนะนำ', s.advice.length ? 'มาจากการค้นเว็บด้วยคำทั่วไป ไม่ได้มาจากโปรเจกต์ เป็นคำแนะนำเท่านั้น' : 'ไม่มี · รอบนี้ไม่มีเรื่องที่ต้องค้นหาคำแนะนำ',
+    s.advice.flatMap(a => [`- **${md(a.problem)}**: ${md(a.text)}`, `  - เพราะ: ${md(a.why)}`, `  - ทางอื่น: ${a.alternatives.length ? a.alternatives.map(x => md(x)).join(' · ') : 'ไม่มี'}`, `  - ที่มา: <${a.url.replace(/[<>\s]/g, '')}>`]))
+
+  part(10, 'คำถามและคำตอบของรอบนี้', `ถาม ${s.qa.length} ข้อ · ยังไม่ชัด ${s.unclear.length} ข้อ`,
+    [...none(s.qa.map(q => `- ถาม: ${md(q.q)} · ตอบ: ${md(q.a)} (ผู้ตอบ \`${q.by}\`)`)), ...s.unclear.map(u => `- ยังไม่ชัด: ${md(u.text)}${src(u.sources)}`)])
+
+  part(11, 'ถัดไป', s.next.length ? `มี ${s.next.length} เรื่องที่ต้องทำต่อ` : 'ไม่มี', s.next.map(n => `- **${md(n.who, 80)}**: ${md(n.text)}`))
+
+  const shown = rounds.slice(-HISTORY_ROWS)
+  part(12, 'ประวัติ', rounds.length ? `บันทึกมาแล้ว ${rounds.length} รอบ${rounds.length > shown.length ? ` · แสดง ${shown.length} รอบล่าสุด` : ''}` : 'ไม่มี',
+    rounds.length ? [
+      `| รอบ | วันที่ | ขั้น | เกณฑ์ที่ผ่าน | ${kinds.map(k => md(k.label, 40)).join(' | ') || 'ของ'} |`,
+      `|---|---|---|---|${kinds.map(() => '---').join('|') || '---'}|`,
+      ...shown.map(r => `| ${r.round} | ${dayOf(r.at)} | ${r.stage.index ?? '-'} | ${r.criteriaDone} | ${kinds.map(k => r.assets[k.id] ?? 0).join(' | ') || '-'} |`),
+    ] : [])
+
+  part(13, 'สำหรับ coder', 'ส่วนนี้ใช้ชื่อไฟล์และคำเทคนิค · ไฟล์ที่เปิดดูและคำค้นเว็บทั้งหมดอยู่ในบันทึกรายรอบ',
+    [
+      `- บันทึกรายรอบ: [${s.log}](https://github.com/${o.repo}/blob/main/${s.log})`,
+      ...Object.entries(d.cursor?.repos ?? {}).map(([name, r]) => `- repo \`${name}\` อ่านถึง commit \`${r.commit}\``),
+      ...Object.entries(d.cursor?.rooms ?? {}).map(([room, r]) => `- ห้อง \`${room}\` อ่านถึงข้อความ \`${r.lastMessage}\` (${r.at})`),
+      ...s.unread.map(u => `- ช่วงที่อ่านไม่ถึง: ${md(u.room, 80)} · ${md(u.why)}`),
+      ...items.map(i => `- asset \`${i.id}\`: \`${i.source.replace(/[`\s]+/g, ' ').slice(0, 200)}\``),
+    ])
+  return out.join('\n')
+}
+
+// ---------- the page: notes/progress/page.html ----------
+
+const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+const text = (s: string, max = 400) => { const one = s.replace(/\s+/g, ' ').trim(); return esc(one.length > max ? `${one.slice(0, max - 1)}…` : one) }
+const from = (list: string[]) => (list.length ? `<span class="src">${list.map(x => `<code>${text(x, 200)}</code>`).join(' ')}</span>` : '')
+// Only an address the shape check took (http or https), with nothing that could close the attribute.
+const href = (url: string) => (/^https?:\/\//i.test(url) ? esc(url) : '#')
+
+const STYLE = `
+:root{--bg:#f7f7f5;--card:#fff;--ink:#1c1c1a;--dim:#66665f;--line:#e2e2dc;--accent:#3b6fd8;--good:#2e8b57;--warn:#b7791f;--bad:#c0392b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161615;--card:#20201e;--ink:#ecece6;--dim:#a3a39a;--line:#34342f;--accent:#7ea6ff;--good:#62c48d;--warn:#e0b25a;--bad:#ef7b6c}}
+:root[data-theme="dark"]{--bg:#161615;--card:#20201e;--ink:#ecece6;--dim:#a3a39a;--line:#34342f;--accent:#7ea6ff;--good:#62c48d;--warn:#e0b25a;--bad:#ef7b6c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI","Noto Sans Thai",sans-serif}
+main{max-width:920px;margin:0 auto;padding:16px}
+h1{font-size:1.5rem;margin:8px 0 2px}
+h2{font-size:1.1rem;margin:0 0 8px}
+p{margin:4px 0}
+.dim{color:var(--dim);font-size:.92rem}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;overflow-wrap:anywhere}
+ul{margin:6px 0;padding-left:20px}
+li{margin:3px 0}
+.stages{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.stage{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:.9rem;color:var(--dim)}
+.stage.now{border-color:var(--accent);color:var(--accent);font-weight:600}
+.stage.past{color:var(--good);border-color:var(--good)}
+.tick{list-style:none;padding-left:0}
+.tick li::before{content:"○ ";color:var(--dim)}
+.tick li.done::before{content:"● ";color:var(--good)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpi b{font-size:1.6rem;display:block;line-height:1.2}
+.up{color:var(--good)}.down{color:var(--bad)}
+.bars{display:flex;align-items:flex-end;gap:3px;height:44px;margin-top:6px}
+.bars i{flex:1;min-width:3px;max-width:18px;background:var(--accent);border-radius:2px 2px 0 0;opacity:.75}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+details{border-top:1px solid var(--line);padding:6px 0}
+summary{cursor:pointer;font-weight:600}
+code{font:.82rem ui-monospace,Consolas,monospace;background:var(--bg);border-radius:4px;padding:0 4px}
+.src{display:block;color:var(--dim);font-size:.82rem}
+.pill{display:inline-block;border-radius:999px;padding:0 8px;font-size:.8rem;border:1px solid var(--line)}
+.pill.done{color:var(--good);border-color:var(--good)}.pill.wip{color:var(--warn);border-color:var(--warn)}
+a{color:var(--accent)}
+`.trim()
+
+// One page that stands on its own: no script, nothing loaded from another site, every value escaped.
+export function pageHtml(d: Data, o: { repo: string }): string {
+  const s = d.status
+  const rounds = [...(d.history?.rounds ?? [])].sort((a, b) => a.round - b.round)
+  const items = d.assets?.items ?? []
+  const sec = (title: string, body: string) => `<section><h2>${esc(title)}</h2>${body}</section>`
+  const list = (rows: string[], cls = '') => (rows.length ? `<ul${cls ? ` class="${cls}"` : ''}>${rows.map(r => (r.startsWith('<li') ? r : `<li>${r}</li>`)).join('')}</ul>` : '<p class="dim">ไม่มี</p>')
+  const sign = (n: number | null) => (n === null ? '<span class="dim">รอบแรก</span>' : n === 0 ? '<span class="dim">เท่าเดิม</span>' : n > 0 ? `<span class="up">+${n}</span>` : `<span class="down">${n}</span>`)
+
+  const stageNames = d.stages ? d.stages.stages.map(x => x.name) : s.stage ? [s.stage.name] : []
+  const stage = !s.stage ? '<p>ยังไม่ได้ตกลงรายการขั้นของเกม</p>' : [
+    `<p><b>${text(s.stage.name, 80)}</b> · ขั้น ${s.stage.index} จาก ${s.stage.of} · ผ่านเกณฑ์ ${doneOf(s.stage)} จาก ${s.stage.criteria.length} ข้อ ${sign(criteriaDelta(d))}</p>`,
+    `<div class="stages">${stageNames.map((n, i) => `<span class="stage${d.stages ? (i + 1 === s.stage!.index ? ' now' : i + 1 < s.stage!.index ? ' past' : '') : ' now'}">${i + 1}. ${text(n, 80)}</span>`).join('')}</div>`,
+    list(s.stage.criteria.map(c => `<li${c.done ? ' class="done"' : ''}>${text(c.text)}${from(c.sources)}</li>`), 'tick'),
+  ].join('')
+
+  const bars = (kind: string) => {
+    const v = rounds.map(r => r.assets[kind] ?? 0)
+    const top = Math.max(1, ...v)
+    return v.length > 1 ? `<div class="bars" title="จำนวนที่เสร็จในแต่ละรอบ">${v.slice(-30).map(n => `<i style="height:${Math.max(4, Math.round((n / top) * 100))}%"></i>`).join('')}</div>` : ''
+  }
+  const assets = s.assets.length ? [
+    `<div class="cards">${s.assets.map(a => `<div class="kpi"><span class="dim">${text(a.label, 80)}</span><b>${a.done}</b><span class="dim">${text(a.unit, 20)} ${sign(a.delta)} · กำลังทำ ${a.wip} · วางแผน ${a.planned}</span>${bars(a.kind)}</div>`).join('')}</div>`,
+    ...s.assets.map(a => {
+      const mine = items.filter(i => i.kind === a.kind)
+      return mine.length ? `<details><summary>${text(a.label, 80)} · ${mine.length} รายการ</summary><div class="scroll"><table><tr><th>ชื่อ</th><th>สถานะ</th><th>พบรอบที่</th><th>ที่มา</th></tr>${mine.map(i => `<tr><td>${text(i.name, 80)}</td><td><span class="pill ${i.state}">${STATE[i.state]}</span></td><td>${i.firstSeen}</td><td><code>${text(i.source, 200)}</code></td></tr>`).join('')}</table></div></details>` : ''
+    }),
+  ].join('') : '<p class="dim">ไม่มี · ยังไม่มีของที่นับได้</p>'
+
+  const kinds = d.assets?.kinds ?? s.assets.map(a => ({ id: a.kind, label: a.label, unit: a.unit }))
+  const shown = rounds.slice(-HISTORY_ROWS)
+  const history = rounds.length ? `<div class="scroll"><table><tr><th>รอบ</th><th>วันที่</th><th>ขั้น</th><th>เกณฑ์ที่ผ่าน</th>${kinds.map(k => `<th>${text(k.label, 40)}</th>`).join('')}</tr>${shown.map(r => `<tr><td>${r.round}</td><td>${esc(dayOf(r.at))}</td><td>${r.stage.index ?? '-'}</td><td>${r.criteriaDone}</td>${kinds.map(k => `<td>${r.assets[k.id] ?? 0}</td>`).join('')}</tr>`).join('')}</table></div>` : '<p class="dim">ไม่มี</p>'
+
+  const body = [
+    `<h1>ความคืบหน้าของเกม</h1><p class="dim">รอบที่ ${s.round} · บันทึกเมื่อ ${esc(dayOf(s.recordedAt))} ${esc(timeOf(s.recordedAt))} · อ่าน ${s.read.rooms} ห้อง ${s.read.messages} ข้อความ · ${s.unread.length ? `อ่านไม่ครบ ${s.unread.length} ห้อง` : 'อ่านครบ'}</p>`,
+    sec('เกมอยู่ขั้นไหน', stage),
+    sec('ของที่มีแล้ว', assets),
+    sec('ที่เปลี่ยนรอบนี้', list(s.changes.map(c => `${text(c.text)} <span class="dim">· ${text(c.who, 80)} · ผลต่อเกม: ${text(c.effect)}</span>${from(c.sources)}`))),
+    sec('ใครทำอะไร', list(s.people.map(p => `<b>${text(p.who, 80)}</b>: ${text(p.doing)}<span class="src">เสร็จรอบนี้: ${p.finished.length ? p.finished.map(f => text(f)).join(', ') : 'ไม่มี'} · ติด: ${p.blocked ? text(p.blocked) : 'ไม่ติดอะไร'} · ถัดไป: ${p.next ? text(p.next) : 'ไม่มี'}</span>`))),
+    sec('ที่ขัดกัน', list(s.conflicts.map(c => `<b>${text(c.text)}</b>${list(c.sides.map(x => `${text(x.says)}${from(x.sources)}`))}<span class="src">ถ้าไม่มีคนตัดสิน: ${text(c.effect)} · ทางเลือก: ${c.options.length ? c.options.map(x => text(x)).join(' · ') : 'ไม่มี'}</span>`))),
+    sec('ผลตรวจโค้ดและเอกสาร', list(s.audit.map(a => `${AUDIT[a.kind]}: ${text(a.text)}${from(a.sources)}`))),
+    sec('ที่เสี่ยงหรือติดอยู่', list(s.risks.map(r => `${text(r.text)}${from(r.sources)}`))),
+    sec('คำแนะนำ', s.advice.length ? `<p class="dim">มาจากการค้นเว็บด้วยคำทั่วไป ไม่ได้มาจากโปรเจกต์</p>${list(s.advice.map(a => `<b>${text(a.problem)}</b>: ${text(a.text)}<span class="src">เพราะ: ${text(a.why)} · ทางอื่น: ${a.alternatives.length ? a.alternatives.map(x => text(x)).join(' · ') : 'ไม่มี'} · <a href="${href(a.url)}" rel="noopener noreferrer nofollow">ที่มา</a></span>`))}` : '<p class="dim">ไม่มี</p>'),
+    sec('คำถามและคำตอบของรอบนี้', list([...s.qa.map(q => `ถาม: ${text(q.q)}<span class="src">ตอบ: ${text(q.a)}</span>`), ...s.unclear.map(u => `ยังไม่ชัด: ${text(u.text)}${from(u.sources)}`)])),
+    sec('ถัดไป', list(s.next.map(n => `<b>${text(n.who, 80)}</b>: ${text(n.text)}`))),
+    sec('ประวัติ', history),
+    sec('สำหรับ coder', list([
+      `บันทึกรายรอบ: <code>${text(s.log, 200)}</code> ใน <code>${text(o.repo, 150)}</code>`,
+      ...Object.entries(d.cursor?.repos ?? {}).map(([name, r]) => `repo <code>${text(name, 60)}</code> อ่านถึง commit <code>${text(r.commit, 70)}</code>`),
+      ...s.unread.map(u => `ช่วงที่อ่านไม่ถึง: ${text(u.room, 80)} · ${text(u.why)}`),
+    ])),
+  ].join('\n')
+  return `<!doctype html>\n<html lang="th">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>ความคืบหน้าของเกม</title>\n<style>\n${STYLE}\n</style>\n</head>\n<body>\n<main>\n${body}\n</main>\n</body>\n</html>\n`
+}

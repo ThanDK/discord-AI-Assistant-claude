@@ -108,6 +108,19 @@ export async function guildChannels(guildId: string): Promise<ChannelInfo[]> {
   return value
 }
 
+// The rooms /progress-record can be told to read (lib/progress-rooms.ts): text and announcement rooms
+// as above, and forum and media rooms (15, 16), whose messages live in their posts. Not cached: the
+// director page asks once when it opens.
+export type RoomInfo = { id: string; name: string; category: string; kind: 'text' | 'forum' }
+export async function guildRooms(guildId: string): Promise<RoomInfo[]> {
+  const all: any[] = await discord(`/guilds/${guildId}/channels`)
+  const cats = new Map(all.filter(c => c.type === 4).map(c => [c.id, c]))
+  return all
+    .filter(c => [0, 5, 15, 16].includes(c.type))
+    .sort((a, b) => (cats.get(a.parent_id)?.position ?? -1) - (cats.get(b.parent_id)?.position ?? -1) || a.position - b.position)
+    .map(c => ({ id: String(c.id), name: String(c.name), category: String(cats.get(c.parent_id)?.name ?? ''), kind: c.type === 15 || c.type === 16 ? 'forum' as const : 'text' as const }))
+}
+
 // The bot's own name and picture, refreshed like any other user (system.userCacheMin) instead of
 // once per app start, so a change in the Developer Portal shows up without a restart. A server
 // profile (nickname / server avatar set with "Edit Server Profile") wins over the global one,

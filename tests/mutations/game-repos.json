@@ -1,0 +1,34 @@
+{
+  "source": "settings-app/lib/game-repos.ts",
+  "test": "./tests/settings/game-repos.test.ts",
+  "changes": [
+    {
+      "from": "      if (s.state === 'missing' && why !== 'setup') continue\n",
+      "to": ""
+    },
+    {
+      "from": "      if (s.state === 'other' || s.state === 'not-a-clone') {",
+      "to": "      if (false) {"
+    },
+    {
+      "from": "  if (!origin || !sameRemote(origin, gameRemote(repo))) return { ...base, state: 'other' }",
+      "to": ""
+    },
+    {
+      "from": "  if (g.isSymbolicLink() || !g.isDirectory()) return { ...base, state: 'not-a-clone' }",
+      "to": ""
+    },
+    {
+      "from": "  const proc = Bun.spawn(['git', ...quiet(), ...args], {",
+      "to": "  const proc = Bun.spawn(['git', ...args.slice(0, 1), ...quiet(), ...args.slice(1)], {"
+    },
+    {
+      "from": "        : await git('pull', ['pull', '--ff-only', '--no-rebase'], s.dir)",
+      "to": "        : { code: 0, out: '', err: '' }"
+    },
+    {
+      "from": "      last.set(s.dir, { at: Date.now(), error: r.code === 0 ? null : hint(reason(r)) })",
+      "to": "      last.set(s.dir, { at: Date.now(), error: null })"
+    }
+  ]
+}

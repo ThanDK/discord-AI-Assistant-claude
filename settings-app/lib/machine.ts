@@ -124,7 +124,9 @@ export type Facts = {
   packages: { root: boolean; app: boolean; web: boolean }
   claude: { installed: boolean; loggedIn: boolean; subscription: boolean } | null
   plugin: boolean
-  secrets: { token: boolean; oauth: boolean; memory: boolean }
+  // game: the token for the game's private repositories (/progress-record), asked for only when one is listed.
+  secrets: { token: boolean; oauth: boolean; memory: boolean; game?: boolean }
+  gameRepos?: boolean
   files: { config: boolean; roles: boolean; access: boolean }
   owners: number
   director: boolean
@@ -183,6 +185,9 @@ export function machineRows(f: Facts): Row[] {
   if (f.director) rows.push(f.secrets.memory
     ? { id: 'secret.memory', state: 'ok', text: 'มี token ของ repo memory แล้ว' }
     : { id: 'secret.memory', state: 'todo', text: 'ยังไม่ได้ใส่ token ของ repo memory (director ใช้)', fix: 'setup-memory-token.cmd' })
+  if (f.gameRepos) rows.push(f.secrets.game
+    ? { id: 'secret.game', state: 'ok', text: 'มี token ของ repo เกมแล้ว' }
+    : { id: 'secret.game', state: 'todo', text: 'ยังไม่ได้ใส่ token ของ repo เกม (ต้องใช้เมื่อ repo เป็นส่วนตัว)', fix: 'setup-game-token.cmd' })
 
   for (const d of f.folders.filter(x => !x.exists)) rows.push({ id: `folder.${d.what}`, state: d.what.startsWith('workspace') ? 'fail' : 'todo', text: `ไม่พบโฟลเดอร์ของ ${d.what}: ${d.path}`, fix: d.what.startsWith('workspace') ? 'ก๊อปโฟลเดอร์นั้นมาจากเครื่องเก่า หรือสลับ workspace ที่หน้า Workspace' : 'สร้างโฟลเดอร์นั้น หรือแก้ path ที่หน้า Roles' })
   if (f.folders.length && f.folders.every(x => x.exists)) rows.push({ id: 'folders', state: 'ok', text: `โฟลเดอร์ที่ค่าตั้งอ้างถึงมีครบ (${f.folders.length})` })

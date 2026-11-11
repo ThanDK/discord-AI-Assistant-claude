@@ -178,7 +178,8 @@ function facts(): Facts {
     claude: auth ? { installed: auth.installed !== false, loggedIn: !!auth.loggedIn, subscription: auth.authMethod === 'claude.ai' } : null,
     plugin: existsSync(join(configDir, 'plugins', 'cache', 'claude-plugins-official', 'discord')),
     // Whether each is there, never what it holds.
-    secrets: { token: existsSync(join(STATE, '.env')), oauth: existsSync(join(REPO, '.local', 'discord-oauth-secret')), memory: existsSync(join(REPO, '.local', 'memory-token')) },
+    secrets: { token: existsSync(join(STATE, '.env')), oauth: existsSync(join(REPO, '.local', 'discord-oauth-secret')), memory: existsSync(join(REPO, '.local', 'memory-token')), game: existsSync(join(REPO, '.local', 'game-token')) },
+    gameRepos: Array.isArray(config?.director?.gameRepos) && config.director.gameRepos.length > 0,
     files: { config: !!config, roles: existsSync(join(REPO, 'bot', 'roles.json')), access: existsSync(join(STATE, 'access.json')) },
     owners: Array.isArray(config?.owners) ? config.owners.length : 0,
     director: typeof config?.director?.memoryRepo === 'string' && !!config.director.memoryRepo,

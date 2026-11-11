@@ -3,17 +3,18 @@ import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { API, Memory } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
-import { DIRECTOR } from '../../core/i18n/director';
+import { DIRECTOR, PROGRESS } from '../../core/i18n/director';
 import { SettingsGroup } from '../../core/settings/settings-group';
 import { Notify } from '../../core/ui/notify';
 import { Help } from '../../core/ui/pieces';
+import { GameReposCard, ProgressRoomsCard, ProgressStateCard } from './progress-cards';
 
 // The director's settings and the memory repository's clone in the workspace in use. The token comes
 // first: preparing refuses without it. The restart comes last and only once: the bot gets both the token
 // and the new rules when it starts.
 @Component({
   selector: 'app-director-page',
-  imports: [Help, MatButtonModule, RouterLink, SettingsGroup],
+  imports: [GameReposCard, Help, MatButtonModule, ProgressRoomsCard, ProgressStateCard, RouterLink, SettingsGroup],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-settings-group group="director" [title]="t.groupTitle" />
@@ -44,12 +45,17 @@ import { Help } from '../../core/ui/pieces';
         <div class="notice warn">{{ t.readFailed(e) }}</div>
       }
     </section>
+    <app-game-repos-card />
+    <app-settings-group group="progress" [title]="p.groupTitle" />
+    <app-progress-rooms-card />
+    <app-progress-state-card />
   `,
 })
 export class DirectorPage implements OnInit {
   private readonly api = inject(ApiClient);
   private readonly notify = inject(Notify);
   protected readonly t = DIRECTOR;
+  protected readonly p = PROGRESS;
   protected readonly m = signal<Memory | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);

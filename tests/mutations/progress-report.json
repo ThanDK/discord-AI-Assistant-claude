@@ -1,0 +1,62 @@
+{
+  "source": "settings-app/lib/progress-report.ts",
+  "test": "./tests/settings/progress-report.test.ts",
+  "changes": [
+    {
+      "from": "  if (!before || before.stage.index !== s.index) return null",
+      "to": "  if (!before) return null"
+    },
+    {
+      "from": "  if (items.length > per) shown.push(MORE(items.length - per))",
+      "to": "  if (false) shown.push(MORE(items.length - per))"
+    },
+    {
+      "from": "  if (!items.length) return 'ไม่มี'",
+      "to": "  if (!items.length) return ''"
+    },
+    {
+      "from": "    const h = (t: string, n = max) => harmless(t, n)",
+      "to": "    const h = (t: string, n = max) => t.slice(0, n)"
+    },
+    {
+      "from": "    if (text.length <= SUMMARY_MAX) return text",
+      "to": "    return text"
+    },
+    {
+      "from": "อ่านครบ ${Math.max(0, s.read.rooms - s.unread.length)} จาก",
+      "to": "อ่านครบ ${s.read.rooms} จาก"
+    },
+    {
+      "from": "s.read.from ? dayOf(s.read.from, false) : 'ต้น'",
+      "to": "dayOf(s.read.from ?? '', false)"
+    },
+    {
+      "from": "const diff = (d: number | null) => (d === null ? '(รอบแรก)' : d === 0 ? '(เท่าเดิม)' : d > 0 ? `(+${d})` : `(${d})`)",
+      "to": "const diff = (d: number | null) => (d === null ? '(รอบแรก)' : d > 0 ? `(+${d})` : `(${d})`)"
+    },
+    {
+      "from": "  const one = s.replace(/\\s+/g, ' ').trim().replace(/[\\\\`*_{}[\\]<>|#~!()]/g, c => `\\\\${c}`)",
+      "to": "  const one = s.replace(/\\s+/g, ' ').trim()"
+    },
+    {
+      "from": "const esc = (s: string) => s.replace(/[&<>\"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[c]!)",
+      "to": "const esc = (s: string) => s"
+    },
+    {
+      "from": "const href = (url: string) => (/^https?:\\/\\//i.test(url) ? esc(url) : '#')",
+      "to": "const href = (url: string) => url"
+    },
+    {
+      "from": "  return problems.length ? { ok: false, problems } : { ok: true, data }",
+      "to": "  return { ok: true, data }"
+    },
+    {
+      "from": "  const out: string[] = [builtMark(s.round), '', `# สถานะเกม · รอบที่ ${s.round}`, '']",
+      "to": "  const out: string[] = [`# สถานะเกม · รอบที่ ${s.round}`, '']"
+    },
+    {
+      "from": "const none = (items: string[]) => (items.length ? items : ['ไม่มี'])",
+      "to": "const none = (items: string[]) => items"
+    }
+  ]
+}

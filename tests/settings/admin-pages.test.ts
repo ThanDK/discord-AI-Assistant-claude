@@ -46,10 +46,10 @@ describe('Claude account (read-only, ADR-003 #5)', () => {
 
 describe('Workers (setting director.workers, ADR-003 §7)', () => {
   test('ids are a-z 0-9 -, a name is required, the GitHub account is optional and checked', () => {
-    const ok = Director.safeParse({ workers: { a: { label: 'Dev A', github: 'dev-a' }, b2: { label: 'Dev B' } } })
+    const ok = Director.safeParse({ progress: {}, workers: { a: { label: 'Dev A', github: 'dev-a' }, b2: { label: 'Dev B' } } })
     expect(ok.success).toBe(true)
     for (const workers of [{ A: { label: 'x' } }, { 'a b': { label: 'x' } }, { ['a'.repeat(33)]: { label: 'x' } }, { a: { label: '' } }, { a: { label: 'x', github: '-bad' } }, { a: { label: 'x', github: 'a--b' } }]) {
-      expect(Director.safeParse({ workers }).success).toBe(false)
+      expect(Director.safeParse({ progress: {}, workers }).success).toBe(false)
     }
     expect(defaults().director.workers).toEqual({})
   })

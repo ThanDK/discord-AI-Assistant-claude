@@ -12,3 +12,27 @@ export const DIRECTOR = {
   workersHead: ['worker', 'GitHub', 'label', 'คำสั่งที่ dev พิมพ์ใน Claude Code'], noWorkers: 'ยังไม่มี worker', noWorkersHint: 'เพิ่มชื่อในการ์ดด้านบนแล้วกดบันทึก คำสั่งสำหรับ dev จะขึ้นที่นี่',
   statusReady: 'พร้อม', statusNot: 'ยังไม่พร้อม',
 } as const;
+
+// The cards of /progress-record on the director page.
+export const PROGRESS = {
+  groupTitle: '/progress-record',
+  stateTitle: 'รอบล่าสุด',
+  stateHelp: 'แอปสร้างสรุป ฉบับลึก และหน้าเว็บของรอบจากไฟล์ข้อมูลที่บอตเขียน · ถ้าไฟล์ข้อมูลผิดรูปแบบ บอตจะเห็นข้อที่ผิดและแก้ในรอบเดียวกัน',
+  state: { 'no-memory': 'ยังไม่ได้เตรียม repo memory', 'no-data': 'ยังไม่เคยบันทึก', built: 'สร้างรายงานแล้ว', 'not-built': 'ไฟล์ข้อมูลผิดรูปแบบ' } as Record<string, string>,
+  round: (n: number) => `รอบที่ ${n}`,
+  worker: (w: string) => (w === 'inherit' ? 'บอตทำรอบเอง' : w === 'progress-recorder' ? 'ผู้ช่วยย่อยที่จำกัดเครื่องมือ' : `ผู้ช่วยย่อย ${w}`),
+  workerLabel: 'ใครทำรอบ', todayLabel: 'วันนี้', today: (rounds: number, left: number) => `บันทึกแล้ว ${rounds} รอบ · เหลือ ${left}`,
+  pageLabel: 'หน้าเว็บของรอบ', pageHint: 'เปิดได้เฉพาะบัญชี Claude ของบอต จนกว่าจะกด Share ที่หัวหน้าเว็บนั้น', noPage: 'ยังไม่มี (บอตสร้างเมื่อคนสั่งเป็น Admin)',
+  readFailed: (e: string) => `อ่านไม่ได้: ${e}`,
+  reposTitle: 'repo ของเกม',
+  reposHelp: 'เพิ่มชื่อ repo ในช่อง "repo ของเกม" ด้านบนแล้วกดบันทึก จากนั้นกดปุ่มนี้ · แอปดึงของใหม่ให้เองทุกครั้งที่เริ่มรอบ บอตอ่านอย่างเดียว',
+  reposNone: 'ยังไม่มี repo ในรายการ', reposNoneHint: 'ใส่ owner/ชื่อ ในช่อง "repo ของเกม" ของการ์ดบนสุดแล้วกดบันทึก',
+  repoState: { ready: 'พร้อม', missing: 'ยังไม่ได้ดึง', other: 'โฟลเดอร์เป็นของ repo อื่น', 'not-a-clone': 'โฟลเดอร์ไม่ใช่ clone' } as Record<string, string>,
+  noGameToken: 'repo ส่วนตัว: ดับเบิลคลิก setup-game-token.cmd บนคอมที่รันบอต เพื่อใส่ token ที่อ่าน repo ได้',
+  reposSetup: 'เตรียม repo ของเกม', reposDone: 'เตรียม repo ของเกมแล้ว', reposFailed: 'บาง repo ยังไม่พร้อม ดูเหตุในการ์ด',
+  roomsTitle: 'ห้องที่อ่านทุกรอบ',
+  roomsHelp: 'ห้องที่ติ๊กจะถูกอ่านทุกรอบโดยไม่ต้องมีใครสั่ง /on รวมห้องแบบฟอรัมซึ่งอ่านทุกโพสต์ · แอปโพสต์แจ้งในห้องที่เพิ่มใหม่หนึ่งครั้ง ห้องที่ยังแจ้งไม่ได้จะไม่ถูกอ่าน · ห้องที่ไม่ติ๊กยังอ่านได้แบบเดิม คือสั่ง /progress-record จากห้องนั้น',
+  forum: 'ฟอรัม', told: 'แจ้งแล้ว', untold: 'ยังไม่ได้แจ้ง', roomsSave: 'บันทึกรายการห้อง', roomsSaved: 'บันทึกรายการห้องแล้ว',
+  roomsNone: 'ไม่พบห้อง', roomsNoneHint: 'ต้องตั้ง Bot Token และเซิร์ฟเวอร์ก่อน แอปจึงจะเห็นรายชื่อห้อง',
+  noticeFailed: (n: number) => `แจ้งไม่ได้ ${n} ห้อง: บอตไม่มีสิทธิ์โพสต์ในห้องนั้น ห้องนั้นจะยังไม่ถูกอ่าน`,
+} as const;

@@ -6,11 +6,13 @@ import { createWorkspace, listWorkspaces, preflight, readClaudeMd, removeWorkspa
 import { botctlStatus, requestMove, requestSwitch, resolveInterrupted } from '../lib/botctl'
 import { usageReport } from '../lib/usage'
 import { memoryStatus, setupMemory } from '../lib/memory'
+import { gameRepos, syncGameRepos } from '../lib/game-repos'
+import { progressRooms, progressState } from '../lib/progress-app'
 import { claudeAccount } from '../lib/account'
-import { need } from '../lib/requests'
-import type { Api, Json } from './types'
+import { confirmOf, need } from '../lib/requests'
+import type { Api, Json, SaveLegacy } from './types'
 
-export function registerWorkspaceRoutes(api: Api, json: Json): void {
+export function registerWorkspaceRoutes(api: Api, json: Json, saveLegacy: SaveLegacy): void {
   // ---- workspaces (W1, ROADMAP 1.3): prepare folders the bot can be switched to ----
   api('GET', 'workspaces', () => json(listWorkspaces()))
   api('POST', 'workspaces', ({ body, log }) => {
@@ -62,6 +64,23 @@ export function registerWorkspaceRoutes(api: Api, json: Json): void {
     log('เตรียม repo memory', `${s.repo} → ${s.dir}`)
     return json({ ok: true, ...s })
   })
+
+  // ---- /progress-record (docs/HANDOFF-progress-settings.md): the game repositories, the rooms and the last round ----
+  api('GET', 'game-repos', () => json(gameRepos()))
+  api('POST', 'game-repos/setup', async ({ log }) => {
+    const s = await syncGameRepos('setup')
+    log('เตรียม repo ของเกม', s.repos.map(r => `${r.repo}: ${r.error ? 'ไม่สำเร็จ' : r.state}`).join(', ') || 'ไม่มี repo ในรายการ')
+    return json({ ok: true, ...s })
+  })
+  api('GET', 'progress/rooms', async () => json(await progressRooms()))
+  api('PUT', 'progress/rooms', async ({ ctx, body, log }) => {
+    need(body, { channels: z.array(z.string()) })
+    // Through the settings themselves, so the list is checked, the confirmation asked and each new room told.
+    const { effects } = await saveLegacy(ctx, [{ path: 'director.progress.channels', to: body.channels }], confirmOf(body))
+    log('ตั้งห้องที่ /progress-record อ่านทุกรอบ', `${body.channels.length} ห้อง`)
+    return json({ ok: true, ...(await progressRooms()), told: effects.rooms ?? [] })
+  })
+  api('GET', 'progress', () => json(progressState()))
 
   // ---- the Claude account the bot runs on, read-only: the overview warns when it stands in the way ----
   api('GET', 'claude-account', async () => json(await claudeAccount()))

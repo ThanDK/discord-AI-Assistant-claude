@@ -73,16 +73,16 @@ describe('every setting in the schema has a form', () => {
 // in normal use. Changing this list is a deliberate decision, not a side effect of a new setting.
 // ADR-004 took the three fields of how to wake the bot away.
 const FIELDS = [
-  'access.dmPolicy', 'access.requests', 'bot.autoStartBot', 'bot.effort', 'bot.model', 'bot.permissionMode', 'bot.resumePolicy',
-  'director.memoryRepo', 'director.workers', 'logs.debug', 'notify.offline', 'notify.online', 'notify.url',
+  'access.dmPolicy', 'access.requests', 'bot.advisor', 'bot.autoStartBot', 'bot.effort', 'bot.model', 'bot.permissionMode', 'bot.resumePolicy',
+  'director.gameRepos', 'director.memoryRepo', 'director.progress.model', 'director.progress.roundsPerDay', 'director.progress.tools', 'director.progress.waitHours', 'director.workers', 'logs.debug', 'notify.offline', 'notify.online', 'notify.url',
   'remote.emails', 'remote.enabled',
 ]
 
 describe('which settings have a field on the page', () => {
   const internal = LEAVES.filter(l => l.meta.internal)
-  test('exactly the 15 agreed settings', () => {
+  test('exactly the 21 agreed settings', () => {
     expect(LEAVES.filter(l => !l.meta.internal).map(l => l.path).sort()).toEqual(FIELDS)
-    expect(internal.length).toBe(33)
+    expect(internal.length).toBe(34)
   })
   test('the group cards show those and nothing else', () => {
     const d = draft()

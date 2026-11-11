@@ -7,7 +7,8 @@ export type Ctx = { req: Request; url: URL; local: boolean; viaPublic: boolean; 
 
 // What a saved setting set in motion, so the page says what really happens (audit R-45, D-9):
 // tunnel = 'starting' | 'stopped' | 'rotating' | null, and whether owners get the new address by DM.
-export type Effects = { tunnel: 'starting' | 'stopped' | 'rotating' | null; willNotify: boolean }
+// rooms: what telling each newly listed room came to (lib/progress-rooms.ts), when the list of rooms changed.
+export type Effects = { tunnel: 'starting' | 'stopped' | 'rotating' | null; willNotify: boolean; rooms?: { id: string; ok: boolean; error: string | null }[] }
 
 export type ApiReq = { ctx: Ctx; body: any; id: string; actor: string; log: (action: string, detail?: string) => void }
 export type Api = (method: 'GET' | 'PUT' | 'PATCH' | 'POST' | 'DELETE', path: string, fn: (r: ApiReq) => Response | Promise<Response>) => void
