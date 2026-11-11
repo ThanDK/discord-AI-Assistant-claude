@@ -1,0 +1,58 @@
+{
+  "source": "settings-app/lib/discord.ts",
+  "test": "./tests/settings/discord.test.ts",
+  "changes": [
+    {
+      "from": "if (SAFE && (init.method ?? 'GET') !== 'GET') throw",
+      "to": "if (false) throw"
+    },
+    {
+      "from": "if (!token) throw new HttpError(409,",
+      "to": "if (false) throw new HttpError(409,"
+    },
+    {
+      "from": "if (r.status === 429 && retry) {",
+      "to": "if (r.status === 429) {"
+    },
+    {
+      "from": "return discord(path, init, false)",
+      "to": "return null"
+    },
+    {
+      "from": "if (!r.ok) throw new DiscordError(r.status,",
+      "to": "if (false) throw new DiscordError(r.status,"
+    },
+    {
+      "from": "Authorization: `Bot ${token}`",
+      "to": "Authorization: token"
+    },
+    {
+      "from": "(hit.info ? settings().system.userCacheMin * 60_000 : 30_000)",
+      "to": "settings().system.userCacheMin * 60_000"
+    },
+    {
+      "from": ".filter(c => c.type === 0 || c.type === 5)",
+      "to": ".filter(c => c.type === 0)"
+    },
+    {
+      "from": "|| a.position - b.position)",
+      "to": ")"
+    },
+    {
+      "from": "channelCache.guild === guildId && ",
+      "to": ""
+    },
+    {
+      "from": "if (m?.nick) name = m.nick",
+      "to": ""
+    },
+    {
+      "from": "typeof message === 'string' ? { content: message, flags: 4,",
+      "to": "typeof message === 'string' ? { content: message, flags: 0,"
+    },
+    {
+      "from": "[...new Set(ids)]",
+      "to": "ids"
+    }
+  ]
+}

@@ -72,5 +72,5 @@ export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inher
       rmSync(tmp, { recursive: true, force: true })
     } catch { /* the server may still hold a file: the temp folder goes with the next clean-up */ }
   }
-  return { key, server, stop, base: `http://localhost:${port}` }
+  return { key, server, stop, root, base: `http://localhost:${port}` }
 }

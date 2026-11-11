@@ -1,0 +1,18 @@
+{
+  "watched": ["settings-app/lib/**/*.ts", "settings-app/hooks/*.ts", "settings-app/cli/*.ts", "settings-app/web/src/app/**/*.ts"],
+  "defaultFloor": 90,
+  "floors": {
+    "settings-app/lib/botctl.ts": 81,
+    "settings-app/lib/script.ts": 63,
+    "settings-app/lib/slash.ts": 89,
+    "settings-app/lib/store.ts": 89,
+    "settings-app/lib/system-dm.ts": 84,
+    "settings-app/lib/tunnel.ts": 59
+  },
+  "testedAnotherWay": {
+    "settings-app/hooks/guard.ts": "tests/guard-test.ts runs it as the program Claude Code starts, 490 cases, in checks.ps1",
+    "settings-app/cli/machine.ts": "tests/bundle-attack-test.ps1 runs it through scripts/machine.ps1 on a made-up PC, in checks.ps1",
+    "settings-app/web/src/app/app.config.ts": "the routes and providers of the pages: tests/look opens every route in a real browser",
+    "settings-app/web/src/app/core/ui/theme.ts": "needs a browser's document and storage: tests/look runs it on every page"
+  }
+}

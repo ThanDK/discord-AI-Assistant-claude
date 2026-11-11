@@ -69,7 +69,14 @@ if ((Test-Path node_modules/@playwright/test) -and $lookBrowser) {
   $results.Add([pscustomobject]@{ Result = 'SKIP'; Check = $lookName; Seconds = 0 })
 }
 
-Step 'settings unit tests' { bun test ./tests/settings/ }
+# The unit tests, and a gate on what they reach (scripts/ci/coverage.ts, docs/ADR-010): a code file no test
+# loads, or one that lost tested lines, fails here.
+Step 'settings unit tests, and what they reach' {
+  $cov = Join-Path $Out 'coverage'
+  bun test ./tests/settings/ --coverage --coverage-reporter=lcov --coverage-dir=$cov
+  if ($LASTEXITCODE -ne 0) { throw 'unit tests failed' }
+  bun scripts/ci/coverage.ts (Join-Path $cov 'lcov.info')
+}
 
 Step 'Claude Code project hook tests' { bun test ./tests/tools/ }
 

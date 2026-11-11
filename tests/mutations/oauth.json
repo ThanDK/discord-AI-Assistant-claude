@@ -1,0 +1,18 @@
+{
+  "source": "settings-app/lib/oauth.ts",
+  "test": "./tests/settings/oauth.test.ts",
+  "changes": [
+    { "from": "if (txId) pending.delete(txId)", "to": "" },
+    { "from": "if (!tx || tx.expires < Date.now()) throw", "to": "if (!tx) throw" },
+    { "from": "const params = oauth.validateAuthResponse(AS, client, callbackUrl, tx.state)", "to": "const params = oauth.validateAuthResponse(AS, client, callbackUrl, oauth.skipStateCheck)" },
+    { "from": "if (!/^\\d{17,20}$/.test(id)) throw", "to": "if (!id) throw" },
+    { "from": "if (!me.ok) throw new HttpError(502,", "to": "if (false) throw new HttpError(502," },
+    { "from": "void oauth.revocationRequest(AS, client, auth, tokens.access_token, { signal: AbortSignal.timeout(10_000) }).catch(() => {})", "to": "" },
+    { "from": "if (pending.size >= MAX_PENDING) throw", "to": "if (false) throw" },
+    { "from": "for (const [k, t] of pending) if (t.expires < now) pending.delete(k)", "to": "" },
+    { "from": "url.searchParams.set('scope', 'identify')", "to": "url.searchParams.set('scope', 'identify email')" },
+    { "from": "url.searchParams.set('code_challenge_method', 'S256')", "to": "url.searchParams.set('code_challenge_method', 'plain')" },
+    { "from": "return !!s.clientId && s.secretSet", "to": "return !!s.clientId" },
+    { "from": "readFileSync(SECRET_FILE, 'utf8').trim()", "to": "readFileSync(SECRET_FILE, 'utf8')" }
+  ]
+}

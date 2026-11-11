@@ -42,9 +42,10 @@ const TTL_MS = 30_000
 let cached: { at: number; p: Promise<ClaudeAccount> } | null = null
 let lastGood: ClaudeAccount | null = null
 
-export function claudeAccount(now = Date.now()): Promise<ClaudeAccount> {
+// `run` is the script runner; a test passes its own, so this rule can be tested without PowerShell.
+export function claudeAccount(now = Date.now(), run: (command: string) => Promise<string> = runScript): Promise<ClaudeAccount> {
   if (cached && now - cached.at < TTL_MS) return cached.p
-  const p = runScript('auth-status').then(out => {
+  const p = run('auth-status').then(out => {
     let raw: unknown
     try { raw = JSON.parse(out) } catch { throw new HttpError(502, 'อ่านสถานะบัญชี Claude ไม่ได้') }
     return accountFrom(raw)

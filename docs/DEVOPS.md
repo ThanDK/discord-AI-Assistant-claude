@@ -68,6 +68,9 @@
 | TypeScript | `tsconfig.json` | `bun run typecheck` |
 | knip | `knip.json` | `bun run knip` รายงานอย่างเดียว ตรวจทีละตัวก่อนลบ |
 | ccusage | devDependency | `bun run usage` · ดูสัดส่วนการใช้ด้วย `/usage` ก่อน |
+| ด่านความครอบคลุม | `scripts/ci/coverage.ts` + `tests/coverage.json` | อยู่ใน `checks.ps1` ขั้น unit test ([ADR-010](ADR-010-test-coverage-and-ci.md)): ไฟล์โค้ดที่ไม่มีเทสต์เปิดถึง หรือไฟล์ที่บรรทัดที่ถูกทดสอบลดต่ำกว่าเกณฑ์ของมัน ทำให้ล้ม · เกณฑ์ขยับขึ้นได้อย่างเดียว · ไฟล์ที่ทดสอบด้วยทางอื่นต้องลงชื่อพร้อมเหตุผลใน `testedAnotherWay` |
+| ตัวแกล้งทำโค้ดให้ผิด | `scripts/mutate.ts` + `tests/mutations/*.json` | `bun run mutate` (หรือ `bun run mutate auth`): ทำโค้ดให้ผิดทีละจุดแล้วรันเทสต์ ทุกจุดต้องทำให้เทสต์ล้ม · รันด้วยมือหลังเขียนหรือแก้เทสต์ ไม่อยู่ใน `checks.ps1` เพราะใช้เวลาหนึ่งรอบเทสต์ต่อหนึ่งจุด · ขึ้น STALE เมื่อข้อความในรายการไม่ตรงกับโค้ดแล้ว |
+| ตัววัดเวลา CI | `scripts/ci/measure.ps1` | วัดว่าการเรียก `discord-bot.ps1` หนึ่งครั้งใช้เวลาตรงไหน · เป็นขั้นหนึ่งของ CI ที่ทำให้รอบล้มไม่ได้ |
 | Playwright (`@playwright/test` 1.64.1) | devDependency ที่ root · `tests/look/` | `bun run look` ตัวตรวจหน้าจอ ([ADR-009](ADR-009-look-check-and-styles.md)): เปิดทุกหน้าของแอปจำลองสองขนาดจอ ราว 15 วินาที อยู่ใน `checks.ps1` · ติดตั้งเบราว์เซอร์ของมันครั้งแรกต่อเครื่อง: `node node_modules/@playwright/test/cli.js install --only-shell chromium` (277 MB นอก repo) · เครื่องที่ยังไม่ติดตั้งและ CI ขึ้น SKIP |
 | PSScriptAnalyzer | `Install-Module` ต่อผู้ใช้ | hook หลังแก้ `.ps1` |
 | Graphify | hook ทางการ `graphify hook-guard` ใน `.claude/settings.json` | `graphify query`, `explain`, `path` · อัปเดตด้วย `graphify update .` |

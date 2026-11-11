@@ -1,0 +1,16 @@
+{
+  "source": "settings-app/server.ts",
+  "test": "./tests/settings/server-routes.test.ts",
+  "changes": [
+    { "from": "if (!ctx.session) return json({ error: 'กรุณาเข้าสู่ระบบ' }, 401)", "to": "if (false) return json({ error: 'กรุณาเข้าสู่ระบบ' }, 401)" },
+    { "from": "if (ctx.req.headers.get('x-requested-with') !== 'settings-app') return false", "to": "" },
+    { "from": "publicOrigin(), oauthBase()].includes(origin)", "to": "publicOrigin(), oauthBase()].length > 0" },
+    { "from": "  snowflake(id, 'User ID')\n  const role = oneOf(body.role, ROLES, 'บทบาท')", "to": "  const role = oneOf(body.role, ROLES, 'บทบาท')" },
+    { "from": "const role = oneOf(body.role, ROLES, 'บทบาท')\n  const cfg = readConfig()\n  const wasOwner", "to": "const role = body.role\n  const cfg = readConfig()\n  const wasOwner" },
+    { "from": "if (cfg.owners.length === 1) throw new HttpError(400, 'ต้องมี owner อย่างน้อย 1 คน เพิ่ม owner คนอื่นก่อน')", "to": "" },
+    { "from": "if (!auth.allow(`key-ip:${ctx.ip}`, limits().keyPerIp, TEN_MIN)) {", "to": "if (false) {" },
+    { "from": "if (!auth.checkKey(c.var.body.key)) {", "to": "if (false) {" },
+    { "from": "const action = oneOf(id, ['start', 'stop', 'restart'] as const, 'คำสั่ง')", "to": "const action = 'start' as const" },
+    { "from": "log('ลบผู้ใช้', id + (closed.length", "to": "log('ลบผู้ใช้', '' + (closed.length" }
+  ]
+}

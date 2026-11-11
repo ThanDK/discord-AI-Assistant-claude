@@ -1,10 +1,10 @@
 // Audit log retention on a throwaway logs/ folder: only daily audit files older than the limit
 // go; the admin log and anything else in the folder stay, and 0 keeps everything.
 import { ROOT, seed } from './setup'
-import { beforeEach, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { beforeEach, describe, expect, test } from 'bun:test'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { pruneAuditLogs } from '../../settings-app/lib/logs'
+import { adminLog, pruneAuditLogs, readAdminLog, readAuditLog } from '../../settings-app/lib/logs'
 
 const LOGS = join(ROOT, 'logs')
 const NOW = new Date('2026-11-04T10:00:00Z')
@@ -35,4 +35,51 @@ test('0 keeps everything; a shorter limit removes more', () => {
   expect(pruneAuditLogs(7, NOW).sort()).toEqual(['audit-2026-08-05.jsonl', 'audit-2026-08-06.jsonl'])
   expect(existsSync(join(LOGS, 'admin-2026-01.jsonl'))).toBe(true)
   expect(existsSync(join(LOGS, 'audit-2026-11-04.jsonl'))).toBe(true)
+})
+
+// The admin log and the reader of the bot's audit log (added 2026-11-11, docs/ADR-010).
+describe('who changed what, and what the bot did', () => {
+  const rows = (name: string, list: object[]) => writeFileSync(join(LOGS, name), list.map(r => JSON.stringify(r)).join('\n') + '\n')
+  // An empty folder: the files of the retention tests above would be read as log lines here.
+  beforeEach(() => {
+    rmSync(LOGS, { recursive: true, force: true })
+    mkdirSync(LOGS, { recursive: true })
+  })
+
+  test('a change is written as one line in this month\'s file, with a long detail cut', () => {
+    adminLog('local', 'saved a setting', 'x'.repeat(1000))
+    adminLog('100000000000000001', 'signed in')
+    const month = new Date().toISOString().slice(0, 7)
+    const lines = readFileSync(join(LOGS, `admin-${month}.jsonl`), 'utf8').trim().split('\n').map(l => JSON.parse(l))
+    expect(lines.at(-2)).toMatchObject({ actor: 'local', action: 'saved a setting' })
+    expect(lines.at(-2).detail.length).toBe(300)
+    expect(lines.at(-1)).toMatchObject({ actor: '100000000000000001', action: 'signed in' })
+    expect('detail' in lines.at(-1)).toBe(false)
+    expect(lines.at(-1).ts).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+  })
+
+  test('the newest lines come first, across months, up to the limit, and a broken line is skipped', () => {
+    rows('admin-2026-10.jsonl', [{ ts: '2026-10-30', action: 'a' }, { ts: '2026-10-31', action: 'b' }])
+    writeFileSync(join(LOGS, 'admin-2026-11.jsonl'), JSON.stringify({ ts: '2026-11-01', action: 'c' }) + '\n{not json\n' + JSON.stringify({ ts: '2026-11-02', action: 'd' }) + '\n')
+    expect(readAdminLog(10).map(r => r.action).slice(0, 4)).toEqual(['d', 'c', 'b', 'a'])
+    expect(readAdminLog(3).map(r => r.action)).toEqual(['d', 'c', 'b'])
+  })
+
+  test('the audit reader hides the hook test run, filters by tool without caring for case, and keeps to the limit', () => {
+    rows('audit-2026-11-04.jsonl', [
+      { ts: 1, tool: 'Read', session: 's1' }, { ts: 2, tool: 'Bash', session: 'test' }, { ts: 3, tool: 'mcp__plugin_discord_discord__reply', session: 's1' },
+      { ts: 4, tool: 'Read', session: 's2' }, { ts: 5, tool: 'Bash', session: 's2' },
+    ])
+    expect(readAuditLog(10).map(r => r.ts)).toEqual([5, 4, 3, 1])
+    expect(readAuditLog(10, 'read').map(r => r.ts)).toEqual([4, 1])
+    expect(readAuditLog(10, 'DISCORD').map(r => r.ts)).toEqual([3])
+    expect(readAuditLog(2).map(r => r.ts)).toEqual([5, 4])
+    expect(readAuditLog(10, 'no-such-tool')).toEqual([])
+  })
+
+  test('no logs folder reads as nothing, not as an error', () => {
+    rmSync(LOGS, { recursive: true, force: true })
+    expect(readAdminLog()).toEqual([])
+    expect(readAuditLog()).toEqual([])
+  })
 })
