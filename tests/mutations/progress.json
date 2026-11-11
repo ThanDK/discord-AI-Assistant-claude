@@ -1,0 +1,66 @@
+{
+  "source": "settings-app/lib/progress.ts",
+  "test": "./tests/settings/progress.test.ts",
+  "changes": [
+    {
+      "from": "export const Status = z.strictObject({",
+      "to": "export const Status = z.object({"
+    },
+    {
+      "from": "    .replace(/@/g, `@${ZWSP}`)\n",
+      "to": ""
+    },
+    {
+      "from": "    .replace(/:\\/\\//g, `:/${ZWSP}/`), max)",
+      "to": "    , max)"
+    },
+    {
+      "from": "    .replace(/[`*_~|>#[\\]()\\\\]/g, '')\n",
+      "to": ""
+    },
+    {
+      "from": "  if (items.length > PER_HEADING) shown.push(",
+      "to": "  if (false) shown.push("
+    },
+    {
+      "from": "const shown = items.slice(0, PER_HEADING).map(l => `• ${clamp(l, 180)}`)",
+      "to": "const shown = items.slice(0, PER_HEADING).map(l => `• ${l}`)"
+    },
+    {
+      "from": "d === 0 ? '(เท่าเดิม)' : ",
+      "to": ""
+    },
+    {
+      "from": "d === null ? '(รอบแรก)' : ",
+      "to": ""
+    },
+    {
+      "from": "const pending = questions === 'too-big' || (questions !== null && questions.trim().length > 0)",
+      "to": "const pending = questions !== null"
+    },
+    {
+      "from": "  if (status === 'too-big') return { state: 'broken', problems: [`ไฟล์ใหญ่เกิน ${MAX_FILE_BYTES / 1024} KB`], pending }\n",
+      "to": ""
+    },
+    {
+      "from": "}).refine(s => s.index <= s.of, { path: ['index'], error: 'ต้องไม่เกินจำนวนขั้นทั้งหมด (of)' })",
+      "to": "})"
+    },
+    {
+      "from": "    if (seen.has(item.id)) ctx.addIssue({ code: 'custom', path: ['items', i, 'id'], message: 'id ซ้ำ' })\n",
+      "to": ""
+    },
+    {
+      "from": "    if (!kinds.has(item.kind)) ctx.addIssue({ code: 'custom', path: ['items', i, 'kind'], message: 'ชนิดนี้ไม่อยู่ใน kinds' })\n",
+      "to": ""
+    },
+    {
+      "from": "[pendingLine(s.round + 1)]",
+      "to": "[pendingLine(s.round)]"
+    },
+    {
+      "from": "export const deepLink = (repo: string) => `https://github.com/${repo}/blob/main/${DEEP_FILE}`",
+      "to": "export const deepLink = (repo: string) => `https://github.com/${repo}`"
+    }
+  ]
+}

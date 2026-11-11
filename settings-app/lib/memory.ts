@@ -11,6 +11,7 @@ import { HttpError, LOCAL_DIR, ROOT, SAFE, memoryRecordFile, readJson, workspace
 import { settings } from './settings/service'
 import { childEnv } from './script'
 import { devlog } from './devlog'
+import { MAX_FILE_BYTES, QUESTIONS_FILE, STATUS_FILE, viewOf, type StatusView } from './progress'
 
 export const memoryDir = (home: string) => join(home, 'repos', 'memory')
 export function memoryRemote(repo: string): string {
@@ -67,6 +68,23 @@ function inUse(): { id: string; home: string | null } {
   const { active, profiles } = workspaceProfiles()
   const p = profiles[active]
   return { id: active, home: p?.valid ? workspaceHomePath(p.home) : null }
+}
+
+// /status (docs/HANDOFF-progress-record.md 10.3): what the bot last recorded, from the clone of the
+// workspace in use. Two files on this PC and nothing else, so a slash command can answer in time. A
+// link, a folder or a file over the limit is not read: the bot can write in its own clone.
+function textOf(file: string): string | null | 'too-big' {
+  try {
+    const st = lstatSync(file)
+    if (!st.isFile()) return null
+    if (st.size > MAX_FILE_BYTES) return 'too-big'
+    return readFileSync(file, 'utf8')
+  } catch { return null }
+}
+export const progressFiles = (dir: string): StatusView => viewOf(textOf(join(dir, ...STATUS_FILE.split('/'))), textOf(join(dir, ...QUESTIONS_FILE.split('/'))))
+export function progressView(): StatusView {
+  const m = memoryStatus()
+  return m.cloned ? progressFiles(m.dir) : { state: 'no-memory' }
 }
 
 export function memoryStatus(): MemoryStatus {

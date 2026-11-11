@@ -161,7 +161,7 @@ describe('the rooms page', () => {
 
   test('the card explains all four commands, with the default time from the settings', () => {
     const commands = ROOMS.commands(45)
-    expect(commands.map(c => c.name)).toEqual(['/on', '/off', '/clear', '/help'])
+    expect(commands.map(c => c.name)).toEqual(['/on', '/off', '/clear', '/status', '/help'])
     const out = [...commands.map(c => c.what), ...ROOMS.commandsNotes].join(' ')
     expect(out).toContain('ปกติ 45 นาที')
     expect(out).toContain('1-480')

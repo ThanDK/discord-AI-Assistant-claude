@@ -174,14 +174,16 @@ describe('/help', () => {
 
   test('the rights it shows are the rules themselves: owner, the room\'s person, someone else', () => {
     const open = view({ open: { [ROOM]: { until: NOW + 600_000 } } })
-    expect(canUse(help(command('help', OWNER), open))).toEqual(['✅ /on', '✅ /off', '✅ /clear', '✅ /clear all', '✅ /help'])
+    expect(canUse(help(command('help', OWNER), open))).toEqual(['✅ /on', '✅ /off', '✅ /clear', '✅ /clear all', '✅ /status', '✅ /help'])
     const dev = canUse(help(command('help', DEV), open))
     expect(dev.slice(0, 3)).toEqual(['✅ /on', '✅ /off', '✅ /clear'])
     expect(dev[3]).toBe('⛔ /clear all: /clear all ใช้ได้เฉพาะ owner')
+    expect(dev[4]).toBe('✅ /status')
     const other = canUse(help(command('help', OTHER), open))
-    for (const line of other.slice(0, 4)) expect(line).toStartWith('⛔')
+    for (const line of other.slice(0, 5)) expect(line).toStartWith('⛔')
     expect(other[0]).toContain('ไม่มีสิทธิ์')
-    expect(other[4]).toBe('✅ /help')
+    expect(other[4]).toStartWith('⛔ /status')
+    expect(other[5]).toBe('✅ /help')
   })
 
   test('/off on a closed room, and a room not on the list, say why', () => {
@@ -237,7 +239,9 @@ describe('/help', () => {
 describe('the command list', () => {
   test('global, with /clear also in the bot\'s DM, and the minutes Discord itself enforces', () => {
     const by = Object.fromEntries(COMMANDS.map(c => [c.name, c]))
-    expect(Object.keys(by).sort()).toEqual(['clear', 'help', 'off', 'on'])
+    expect(Object.keys(by).sort()).toEqual(['clear', 'help', 'off', 'on', 'status'])
+    expect(by.status.contexts).toEqual([0])
+    expect(by.status.options).toBeUndefined()
     expect(by.on.contexts).toEqual([0])
     expect(by.off.contexts).toEqual([0])
     expect(by.clear.contexts).toEqual([0, 1])
@@ -260,7 +264,7 @@ describe('the command list', () => {
     expect(calls[0].path).toBe(`/applications/${CLIENT}/commands`)
     expect(calls[0].init?.method).toBe('PUT')
     const sent = JSON.parse(String(calls[0].init?.body))
-    expect(sent.map((c: any) => c.name).sort()).toEqual(['clear', 'help', 'off', 'on'])
+    expect(sent.map((c: any) => c.name).sort()).toEqual(['clear', 'help', 'off', 'on', 'status'])
     // What only /help uses stays here: Discord gets the fields it knows.
     for (const c of sent) { expect(c.how).toBeUndefined(); expect(c.who).toBeUndefined() }
     expect(await registerCommands(rest, CLIENT)).toBe(true)
@@ -557,8 +561,11 @@ describe('running a command', () => {
     const help = env()
     await runInteraction(command('help', '100000000000000077'), help.deps)
     take(help.f.calls[0].body.data)
+    const status = env()
+    await runInteraction(command('status'), { ...status.deps, progress: () => ({ state: 'never', pending: false }) })
+    take(status.f.calls[0].body.data)
     cards.push(offCard(NOW), roomExpiredCard(NOW))
-    expect(cards.length).toBe(9)
+    expect(cards.length).toBe(10)
     for (const c of cards) {
       expect(c.embeds.length).toBe(1)
       expect(Object.values(COLOR)).toContain(c.embeds[0].color)
@@ -569,6 +576,71 @@ describe('running a command', () => {
       expect(c.allowed_mentions).toEqual({ parse: [] })
       withinDiscordLimits(c)
     }
+  })
+
+  // /status (docs/HANDOFF-progress-record.md 10.3): answered by the app from files on this PC.
+  test('/status: only the one who asked sees it; it changes nothing, wakes nothing, calls Discord once, and is not in the log', async () => {
+    const { f, deps } = env()
+    const before = adminLines().length
+    let asked = 0
+    let botAsked = 0
+    await runInteraction(command('status'), { ...deps, botRunning: async () => { botAsked++; return true }, progress: () => { asked++; return { state: 'never', pending: true } } })
+    expect(asked).toBe(1)
+    expect(botAsked).toBe(0)
+    expect(f.calls.length).toBe(1)
+    expect(f.calls[0].path).toEndWith('/callback')
+    expect(f.calls[0].body.type).toBe(4)
+    expect(f.calls[0].body.data.flags).toBe(64)
+    expect(f.calls[0].body.data.embeds[0].title).toContain('ยังไม่เคยบันทึก')
+    expect(f.calls[0].body.data.embeds[0].description).toContain('รอบที่ 1 รอคำตอบอยู่')
+    expect(adminLines().length).toBe(before)
+    expect(openRooms()).toEqual({})
+    expect(access().groups).toEqual({})
+  })
+
+  test('/status with no memory set up on this copy: says so, from the real reader, with nothing to read', async () => {
+    const { f, deps } = env()
+    await runInteraction(command('status'), deps)
+    expect(f.calls.length).toBe(1)
+    expect(f.calls[0].body.data.flags).toBe(64)
+    expect(f.calls[0].body.data.embeds[0].description).toContain('เตรียม repo memory')
+  })
+
+  test('/status: for whoever may open the room, open or closed, and from a thread of it; nobody else, and not in a DM', () => {
+    expect(decide(command('status'), view())).toEqual({ kind: 'status', name: 'status', user: OWNER, room: ROOM })
+    expect(decide(command('status', DEV), view())).toMatchObject({ kind: 'status', user: DEV })
+    expect(decide(command('status', DEV), view({ open: { [ROOM]: { until: NOW + 60_000 } } }))).toMatchObject({ kind: 'status' })
+    expect(decide(command('status', DEV, { channel: { id: THREAD, type: 11, parent_id: ROOM }, channel_id: THREAD }), view())).toMatchObject({ kind: 'status', room: ROOM })
+    expect(decide(command('status', OTHER), view())).toMatchObject({ kind: 'refuse', text: 'คุณไม่มีสิทธิ์ใช้คำสั่งนี้ในห้องนี้' })
+    expect(decide(dmCommand('status'), view())!.kind).toBe('refuse')
+    expect(decide(command('status', OWNER, { guild_id: '300000000000000002' }), view())!.kind).toBe('refuse')
+    expect(decide(command('status'), view({ dmPolicy: 'disabled' }))!.kind).toBe('refuse')
+  })
+
+  test('/status from someone with no right in the room: refused privately, in the log, and the files are not read', async () => {
+    const { f, deps } = env()
+    const before = adminLines().length
+    let asked = 0
+    await runInteraction(command('status', OTHER), { ...deps, progress: () => { asked++; return { state: 'never', pending: false } } })
+    expect(asked).toBe(0)
+    expect(f.calls[0].body.data.flags).toBe(64)
+    expect(f.calls[0].body.data.embeds[0].footer.text).toBe(FOOTER.command)
+    expect(adminLines().length).toBe(before + 1)
+    expect(adminLines().at(-1).action).toContain('/status')
+  })
+
+  test('/status: a few a minute per person, then a short refusal; it does not use up /help\'s', async () => {
+    // The room's own person, who asks for /status nowhere else in this file: the count is per person.
+    const asker = DEV
+    const { f, deps } = env()
+    let asked = 0
+    const d = { ...deps, progress: () => { asked++; return { state: 'never', pending: false } as const } }
+    for (let n = 0; n < 6; n++) await runInteraction(command('status', asker), d)
+    expect(asked).toBe(5)
+    expect(f.calls[5].body.data.content).toContain('/status ถี่เกินไป')
+    expect(f.calls.every(c => c.body.data.flags === 64)).toBe(true)
+    await runInteraction(command('help', asker), d)
+    expect(f.calls.at(-1)!.body.data.embeds[0].footer.text).toBe(FOOTER.help)
   })
 
   test('/help: only the one who asked sees it, it changes nothing, and it is not in the log', async () => {

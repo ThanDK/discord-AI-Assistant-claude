@@ -15,7 +15,7 @@ export type Check = { kind: 'ok' | 'info' | 'warn' | 'danger'; text: string; mor
 
 // Reconnecting takes seconds: only a connection that stays down is worth saying.
 const CONNECT_GRACE_MS = 60_000;
-const COMMANDS = '/on /off /clear /help';
+const COMMANDS = '/on /off /clear /status /help';
 
 // What is down is said along with what still works, and a state this code does not know is said too,
 // never read as fine.

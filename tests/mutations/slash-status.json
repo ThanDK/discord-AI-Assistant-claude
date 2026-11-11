@@ -1,0 +1,26 @@
+{
+  "source": "settings-app/lib/slash.ts",
+  "test": "./tests/settings/slash.test.ts",
+  "changes": [
+    {
+      "from": "if ((decision.name === 'help' || decision.name === 'status') && !allow(",
+      "to": "if (decision.name === 'help' && !allow("
+    },
+    {
+      "from": "statusCard((d.progress ?? progressView)(), { repo: settings().director.memoryRepo, now }), true)",
+      "to": "statusCard((d.progress ?? progressView)(), { repo: settings().director.memoryRepo, now }), false)"
+    },
+    {
+      "from": "  if (name === 'status') return { kind: 'status', name, user, room }\n",
+      "to": ""
+    },
+    {
+      "from": "    line('/status', ask('status')),\n",
+      "to": ""
+    },
+    {
+      "from": "integration_types: [0], contexts: [0], how: 'พิมพ์ /status ในห้อง",
+      "to": "integration_types: [0], contexts: [0, 1], how: 'พิมพ์ /status ในห้อง"
+    }
+  ]
+}

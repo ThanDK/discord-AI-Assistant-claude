@@ -1,5 +1,5 @@
 // The bot's one way of being told what to do in a room: Discord's own slash commands /on, /off and
-// /clear, and /help to see them (docs/ADR-004). They arrive over this app's own gateway connection
+// /clear, /status to see the last recorded progress, and /help to see them (docs/ADR-004). They arrive over this app's own gateway connection
 // (lib/gateway.ts) and the app answers them itself: the plugin passes no interaction on to Claude
 // (plugin server.ts:748), so a slash command can never wake the bot, only do what this file does.
 //
@@ -18,6 +18,8 @@ import { adminLog } from './logs'
 import { devlog } from './devlog'
 import { settings } from './settings/service'
 import { strangerWrote } from './pairing'
+import { progressView } from './memory'
+import { statusCard, type StatusView } from './progress'
 
 export const GATEWAY_FILE = join(LOCAL_DIR, 'gateway.json')
 export const COMMANDS_FILE = join(LOCAL_DIR, 'slash-commands.json')
@@ -49,6 +51,9 @@ const DEFS = [
     how: `พิมพ์ /clear · ตัวเลือก all ลบทั้ง ${CLEAR_LOOK} ข้อความของทุกคน · ไม่แตะข้อความที่ pin`,
     who: `${ROOM_PEOPLE} · all เฉพาะ owner · ใน DM: owner และคนที่คุย DM กับบอตได้ ลบได้เฉพาะของบอต`,
   },
+  // Answered by this app from the files of the memory clone on this PC (docs/HANDOFF-progress-record.md
+  // 10.3): the bot is not woken, and what it wrote there is shown as data (lib/progress.ts).
+  { name: 'status', type: 1, description: 'ดูความคืบหน้าล่าสุดของเกมที่บอตบันทึกไว้', integration_types: [0], contexts: [0], how: 'พิมพ์ /status ในห้อง · เห็นคนเดียว · ไม่ปลุกบอตและไม่ใช้โควตา', who: ROOM_PEOPLE },
   { name: 'help', type: 1, description: 'ดูว่าแต่ละคำสั่งทำอะไร และคุณใช้คำสั่งไหนได้บ้าง', integration_types: [0], contexts: [0, 1], how: 'พิมพ์ /help ในห้องหรือใน DM · เห็นคนเดียว', who: 'ทุกคน' },
 ]
 export const COMMANDS = DEFS.map(({ how, who, ...api }) => api)
@@ -63,6 +68,7 @@ export type Decision =
   | { kind: 'help'; name: 'help'; user: string; room: string | null }
   | { kind: 'on'; name: 'on'; user: string; room: string; minutes: number }
   | { kind: 'off'; name: 'off'; user: string; room: string }
+  | { kind: 'status'; name: 'status'; user: string; room: string }
   | { kind: 'clear'; name: 'clear'; user: string; channel: string; all: boolean; dm: boolean; askedAll: boolean }
 
 const option = (i: any, name: string): unknown => (Array.isArray(i?.data?.options) ? i.data.options.find((o: any) => o?.name === name)?.value : undefined)
@@ -99,6 +105,8 @@ export function decide(i: any, v: View): Decision | null {
   if (!roomKnown) return refuse('อ่านไม่ได้ว่า thread นี้อยู่ในห้องไหน จึงไม่ทำตามคำสั่งนี้')
   if (!canControl(room, user, v.rooms, v.owners, v.dmAllow)) return refuse('คุณไม่มีสิทธิ์ใช้คำสั่งนี้ในห้องนี้')
 
+  // For whoever may open this room, open or not: it reads a file and wakes nobody.
+  if (name === 'status') return { kind: 'status', name, user, room }
   if (name === 'clear') {
     const all = option(i, 'all') === true
     if (all && !v.owners.includes(user)) return refuse('/clear all ใช้ได้เฉพาะ owner')
@@ -202,6 +210,7 @@ function canUse(i: any, v: View): string {
     line('/off', ask('off')),
     line('/clear', ask('clear')),
     all.kind === 'clear' && !all.all ? '⛔ /clear all: ใน DM ลบได้เฉพาะข้อความของบอต' : line('/clear all', all),
+    line('/status', ask('status')),
     line('/help', ask('help')),
   ].join('\n')
 }
@@ -234,6 +243,8 @@ export type SlashDeps = {
   botRunning: () => Promise<boolean | null>
   botId: () => Promise<string | null>
   now?: () => number
+  // What /status shows. Left out: read from the memory clone of the workspace in use (lib/memory.ts).
+  progress?: () => StatusView
 }
 
 const EPHEMERAL = 64
@@ -257,9 +268,10 @@ export async function runInteraction(i: any, d: SlashDeps): Promise<void> {
   if (!decision) return
   const now = d.now?.() ?? Date.now()
   const where = String(i.channel?.id ?? i.channel_id ?? '-')
-  // Anyone can call /help, so its limit comes before anything else, a refusal included.
-  if (decision.name === 'help' && !allow(`help:${decision.user}`, HELP_PER_MINUTE, 60_000)) {
-    await answer(i, d.rest, refuseCard('เรียก /help ถี่เกินไป ลองอีกครั้งในอีกสักครู่', now), true)
+  // Anyone can call /help, so its limit comes before anything else, a refusal included. /status has
+  // the same limit: it changes nothing either, and each use reads a file.
+  if ((decision.name === 'help' || decision.name === 'status') && !allow(`${decision.name}:${decision.user}`, HELP_PER_MINUTE, 60_000)) {
+    await answer(i, d.rest, refuseCard(`เรียก /${decision.name} ถี่เกินไป ลองอีกครั้งในอีกสักครู่`, now), true)
     return
   }
   if (decision.kind === 'refuse') {
@@ -269,6 +281,12 @@ export async function runInteraction(i: any, d: SlashDeps): Promise<void> {
   }
   if (decision.kind === 'help') {
     await answer(i, d.rest, helpCard(i, decision.room, v, now), true)
+    return
+  }
+  if (decision.kind === 'status') {
+    // Two small files on this PC, so the answer is inside Discord's three seconds. Nothing changes,
+    // so it is not in the admin log, like /help.
+    await answer(i, d.rest, statusCard((d.progress ?? progressView)(), { repo: settings().director.memoryRepo, now }), true)
     return
   }
   if (decision.kind === 'on') {
