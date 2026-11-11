@@ -1,0 +1,248 @@
+// What a person does on the pages, done in a real browser, and what the app holds afterwards. The look
+// check (tests/look) says a page is not broken to look at; this says its buttons do what they say. Each test
+// signs in on a fresh browser and reads the result back from the app itself, not from the page.
+// The words on the buttons come from the pages' own word lists, so a renamed button does not need a change here.
+import { expect, test, type Page } from '@playwright/test'
+import { PEOPLE } from '../../settings-app/web/src/app/core/i18n/people'
+import { PERMISSIONS } from '../../settings-app/web/src/app/core/i18n/permissions'
+import { FIELD_TEXT, SHELL } from '../../settings-app/web/src/app/core/i18n/text'
+import { TH } from '../../settings-app/web/src/app/core/i18n/th'
+import { WORKSPACES } from '../../settings-app/web/src/app/core/i18n/workspaces'
+
+const NEW_PERSON = '100000000000000009'
+
+async function signIn(page: Page, to = 'overview'): Promise<void> {
+  await page.goto(`/app/#k=${process.env.LOOK_KEY}`)
+  await expect(page.locator('.nav-item').first()).toBeAttached()
+  if (to !== 'overview') await page.locator(`.nav-item[href$="/${to}"]`).dispatchEvent('click')
+  await expect(page).toHaveURL(new RegExp(`/app/${to}$`))
+  await page.waitForLoadState('networkidle')
+}
+const api = async <T>(page: Page, path: string): Promise<T> => (await page.request.get(path)).json() as Promise<T>
+type Settings = { values: Record<string, unknown> }
+type State = { users: { id: string; role: string }[]; permissions: { presets: Record<string, { mode: string }> }; notifyFor?: Record<string, Record<string, boolean>>; sessions: unknown[] }
+// Every setting as "path = value", to say exactly which ones a save changed.
+const flat = (v: unknown, at = ''): string[] => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).flatMap(([k, x]) => flat(x, at ? `${at}.${k}` : k)) : [`${at} = ${JSON.stringify(v)}`])
+const changed = (a: Settings, b: Settings) => { const before = new Set(flat(a.values)); return flat(b.values).filter(x => !before.has(x)) }
+const saveBar = (page: Page) => page.locator('app-save-bar .savebar')
+const popup = (page: Page) => page.locator('mat-dialog-container')
+
+// Picks, in the n-th dropdown of the page, a choice other than the one it shows. `risky` picks one the app marks as needing a yes.
+async function pickAnother(page: Page, n: number, risky = false): Promise<string> {
+  const select = page.locator('main mat-select').nth(n)
+  const shown = (await select.innerText()).trim()
+  await select.click()
+  const option = risky ? page.locator('mat-option').filter({ has: page.locator('.badge.warn') }).first() : page.locator('mat-option:not(.mdc-list-item--selected)').filter({ hasNot: page.locator('.badge.warn') }).first()
+  await option.click()
+  await expect(select).not.toHaveText(shown)
+  return shown
+}
+
+test.describe('a setting', () => {
+  test('changed and saved is the one thing that changed, and is still there after a reload', async ({ page }) => {
+    await signIn(page, 'bot')
+    const before = await api<Settings>(page, '/api/settings')
+    await pickAnother(page, 1)
+    await expect(saveBar(page)).toContainText(FIELD_TEXT.saveCount(1))
+    await saveBar(page).getByRole('button', { name: FIELD_TEXT.save, exact: true }).click()
+    await expect(saveBar(page)).toHaveCount(0)
+    const after = await api<Settings>(page, '/api/settings')
+    expect(changed(before, after).length).toBe(1)
+
+    const shown = (await page.locator('main mat-select').nth(1).innerText()).trim()
+    await page.reload()
+    await expect(page.locator('main mat-select').nth(1)).toHaveText(shown)
+    expect(changed(after, await api<Settings>(page, '/api/settings'))).toEqual([])
+  })
+
+  test('changed and cancelled leaves the app and the page as they were', async ({ page }) => {
+    await signIn(page, 'bot')
+    const before = await api<Settings>(page, '/api/settings')
+    const shown = await pickAnother(page, 1)
+    await saveBar(page).getByRole('button', { name: FIELD_TEXT.discardAll }).click()
+    await expect(saveBar(page)).toHaveCount(0)
+    await expect(page.locator('main mat-select').nth(1)).toHaveText(shown)
+    expect(changed(before, await api<Settings>(page, '/api/settings'))).toEqual([])
+  })
+
+  test('a risky choice is not saved until the person says yes', async ({ page }) => {
+    await signIn(page, 'bot')
+    const before = await api<Settings>(page, '/api/settings')
+    await pickAnother(page, 2, true)
+    await saveBar(page).getByRole('button', { name: FIELD_TEXT.save, exact: true }).click()
+    await expect(popup(page)).toBeVisible()
+    // "Cancel": nothing is saved, and the change is still waiting on the page.
+    await popup(page).getByRole('button', { name: TH.confirm.cancel }).click()
+    await expect(popup(page)).toHaveCount(0)
+    await expect(saveBar(page)).toBeVisible()
+    expect(changed(before, await api<Settings>(page, '/api/settings'))).toEqual([])
+    // "Yes": now it is.
+    await saveBar(page).getByRole('button', { name: FIELD_TEXT.save, exact: true }).click()
+    await popup(page).getByRole('button', { name: TH.confirm.ok }).click()
+    await expect(saveBar(page)).toHaveCount(0)
+    expect(changed(before, await api<Settings>(page, '/api/settings')).length).toBe(1)
+  })
+
+  test('leaving the page with a change waiting does not lose it or save it', async ({ page }) => {
+    await signIn(page, 'bot')
+    const before = await api<Settings>(page, '/api/settings')
+    await pickAnother(page, 1)
+    await page.locator('.nav-item[href$="/people"]').dispatchEvent('click')
+    await expect(page).toHaveURL(/\/app\/people$/)
+    await expect(saveBar(page)).toContainText(FIELD_TEXT.saveCount(1)) // the bar follows to every page
+    expect(changed(before, await api<Settings>(page, '/api/settings'))).toEqual([])
+    await saveBar(page).getByRole('button', { name: FIELD_TEXT.discardAll }).click()
+    await expect(saveBar(page)).toHaveCount(0)
+  })
+})
+
+test.describe('people', () => {
+  test('a person is added, shown, and removed after a yes', async ({ page }) => {
+    await signIn(page, 'people')
+    await page.getByRole('button', { name: PEOPLE.add, exact: true }).click()
+    await expect(popup(page)).toBeVisible()
+    await popup(page).locator('input.plain-input').first().fill(NEW_PERSON)
+    await popup(page).locator('mat-button-toggle').filter({ hasText: PEOPLE.roles['viewer'] }).click()
+    await popup(page).getByRole('button', { name: PEOPLE.save, exact: true }).click()
+    await expect(popup(page)).toHaveCount(0)
+    await expect(page.locator('main .row').filter({ hasText: NEW_PERSON })).toBeVisible()
+    expect((await api<State>(page, '/api/state')).users.find(u => u.id === NEW_PERSON)?.role).toBe('viewer')
+
+    await page.locator('main .row').filter({ hasText: NEW_PERSON }).locator('.icon-action.danger').click()
+    // Asked first: a "no" keeps the person.
+    await popup(page).getByRole('button', { name: SHELL.cancel }).click()
+    expect((await api<State>(page, '/api/state')).users.some(u => u.id === NEW_PERSON)).toBe(true)
+    await page.locator('main .row').filter({ hasText: NEW_PERSON }).locator('.icon-action.danger').click()
+    await popup(page).getByRole('button', { name: PEOPLE.removeOk, exact: true }).click()
+    await expect(page.locator('main .row').filter({ hasText: NEW_PERSON })).toHaveCount(0)
+    expect((await api<State>(page, '/api/state')).users.some(u => u.id === NEW_PERSON)).toBe(false)
+  })
+
+  test('an id that is not a Discord id is refused in the pop-up, and nobody is added', async ({ page }) => {
+    await signIn(page, 'people')
+    const before = (await api<State>(page, '/api/state')).users.length
+    await page.getByRole('button', { name: PEOPLE.add, exact: true }).click()
+    await popup(page).locator('input.plain-input').first().fill('not-an-id')
+    await popup(page).getByRole('button', { name: PEOPLE.save, exact: true }).click()
+    await expect(popup(page)).toBeVisible() // it stays open: nothing was saved
+    expect((await api<State>(page, '/api/state')).users.length).toBe(before)
+  })
+})
+
+test.describe('permissions', () => {
+  test('a preset changed and saved is what the app holds', async ({ page }) => {
+    await signIn(page, 'permissions')
+    const before = (await api<State>(page, '/api/state')).permissions.presets
+    const group = page.locator('main mat-button-toggle-group').first()
+    await group.locator('mat-button-toggle:not(.mat-button-toggle-checked) button').first().click()
+    const bar = page.locator('.savebar.sticky')
+    await expect(bar).toContainText(PERMISSIONS.unsaved)
+    await bar.getByRole('button', { name: PERMISSIONS.save }).click()
+    // A wider permission asks first; a narrower one does not.
+    const ask = popup(page).getByRole('button', { name: TH.confirm.ok })
+    await Promise.race([expect(bar).toHaveCount(0), ask.waitFor()])
+    if (await ask.isVisible()) await ask.click()
+    await expect(bar).toHaveCount(0)
+    const after = (await api<State>(page, '/api/state')).permissions.presets
+    expect(Object.keys(after).filter(k => after[k].mode !== before[k].mode).length).toBe(1)
+  })
+
+  test('a rule that allows any command asks first, and a "no" saves nothing', async ({ page }) => {
+    await signIn(page, 'permissions')
+    const before = JSON.stringify((await api<State>(page, '/api/state')).permissions)
+    const allow = page.locator('main .grid.cols-3 > div').first()
+    await allow.locator('input.plain-input').fill('Bash(*)')
+    await allow.getByRole('button', { name: PERMISSIONS.add }).click()
+    const bar = page.locator('.savebar.sticky')
+    await bar.getByRole('button', { name: PERMISSIONS.save }).click()
+    await expect(popup(page)).toBeVisible()
+    await popup(page).getByRole('button', { name: TH.confirm.cancel }).click()
+    await expect(popup(page)).toHaveCount(0)
+    await expect(bar).toBeVisible() // still waiting on the page
+    expect(JSON.stringify((await api<State>(page, '/api/state')).permissions)).toBe(before)
+  })
+
+  test('cancel puts the page back to what is saved', async ({ page }) => {
+    await signIn(page, 'permissions')
+    const before = JSON.stringify((await api<State>(page, '/api/state')).permissions.presets)
+    await page.locator('main mat-button-toggle-group').first().locator('mat-button-toggle:not(.mat-button-toggle-checked) button').first().click()
+    await page.locator('.savebar.sticky').getByRole('button', { name: PERMISSIONS.discard }).click()
+    await expect(page.locator('.savebar.sticky')).toHaveCount(0)
+    expect(JSON.stringify((await api<State>(page, '/api/state')).permissions.presets)).toBe(before)
+  })
+})
+
+test.describe('workspaces', () => {
+  test('a workspace is made, listed, and taken off the list after a yes', async ({ page }) => {
+    await signIn(page, 'workspaces')
+    await page.locator('main details summary').first().click()
+    const form = page.locator('main details')
+    await form.locator('input.plain-input').nth(0).fill('flow-made')
+    await form.locator('input.plain-input').nth(1).fill('Flow Made')
+    await form.getByRole('button', { name: WORKSPACES.create, exact: true }).click()
+    const row = page.locator('main .row').filter({ hasText: 'Flow Made' })
+    await expect(row).toBeVisible()
+    expect(JSON.stringify(await api(page, '/api/workspaces'))).toContain('flow-made')
+
+    await row.locator('.icon-action').click()
+    await page.locator('.mat-mdc-menu-item').filter({ hasText: WORKSPACES.remove }).click()
+    await popup(page).getByRole('button', { name: WORKSPACES.remove, exact: true }).click()
+    await expect(row).toHaveCount(0)
+    expect(JSON.stringify(await api(page, '/api/workspaces'))).not.toContain('flow-made')
+  })
+})
+
+test.describe('the frame', () => {
+  test('the colour switch changes the page and is remembered on this browser', async ({ page }) => {
+    await signIn(page)
+    const html = page.locator('html')
+    await page.getByRole('button', { name: SHELL.theme }).click()
+    const picked = await html.getAttribute('data-theme')
+    expect(['light', 'dark']).toContain(picked)
+    await page.reload()
+    await expect(html).toHaveAttribute('data-theme', picked!)
+    await page.getByRole('button', { name: SHELL.theme }).click()
+    await expect(html).not.toHaveAttribute('data-theme', picked!)
+  })
+
+  test('signing out ends the session: the pages and the app both ask to sign in again', async ({ page }) => {
+    await signIn(page)
+    expect((await page.request.get('/api/me')).status()).toBe(200)
+    await page.getByRole('button', { name: SHELL.logout }).click()
+    await expect(page.locator('.login-card')).toBeVisible()
+    expect((await page.request.get('/api/me')).status()).toBe(401)
+    // And "back" does not bring the pages back.
+    await page.goto('/app/people')
+    await expect(page.locator('.login-card')).toBeVisible()
+  })
+
+  test('on a phone the menu opens, takes you to a page, and closes with Escape', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await signIn(page)
+    const menu = page.locator('.sidebar')
+    await expect(menu).toBeHidden()
+    await page.locator('.menu-button').click()
+    await expect(menu).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
+    await page.locator('.menu-button').click()
+    await menu.locator('.nav-item[href$="/usage"]').click()
+    await expect(page).toHaveURL(/\/app\/usage$/)
+    await expect(menu).toBeHidden()
+  })
+
+  test('a number on the overview is a link to its page', async ({ page }) => {
+    await signIn(page)
+    const tile = page.locator('main a.tile').first()
+    const target = await tile.getAttribute('href')
+    await tile.click()
+    await expect(page).toHaveURL(new RegExp(`${target}$`))
+  })
+})
+
+test('a per-person notice switch is saved the moment it is flipped', async ({ page }) => {
+  await signIn(page, 'access')
+  const before = JSON.stringify((await api<State>(page, '/api/state')).notifyFor ?? {})
+  await page.locator('.notify-table mat-slide-toggle button').first().click()
+  await expect.poll(async () => JSON.stringify((await api<State>(page, '/api/state')).notifyFor ?? {})).not.toBe(before)
+})

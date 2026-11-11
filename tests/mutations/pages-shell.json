@@ -1,0 +1,25 @@
+{
+  "source": "settings-app/web/src/app/shell/shell.ts",
+  "test": "./tests/flow/pages.flow.ts",
+  "build": {
+    "cmd": [
+      "node",
+      "node_modules/@angular/cli/bin/ng.js",
+      "build"
+    ],
+    "cwd": "settings-app/web"
+  },
+  "run": {
+    "cmd": [
+      "bun",
+      "run",
+      "flow"
+    ]
+  },
+  "changes": [
+    {
+      "from": "await this.app.logout();",
+      "to": ""
+    }
+  ]
+}

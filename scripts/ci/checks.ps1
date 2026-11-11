@@ -6,13 +6,15 @@
   .guard-check-test-* folders in the profile, because the guard refuses a home under AppData (a run
   that is killed can leave them; they are safe to delete). It never starts the real settings app or the
   bot, never contacts Discord and never reads .local/, logs/ or the plugin's .env (docs/DEVOPS.md). The
-  look check and web-contract.test.ts start the settings app in safe mode on made-up data in a temp folder.
+  look check, the flow check and web-contract.test.ts start the settings app in safe mode on made-up data in
+  a temp folder.
   tests/tools/hook-failure.test.ts does run the installed claude, with a throwaway config folder and
   a local stand-in for the model API: no account, no quota. It adds about 36 seconds.
   Suites that need a running app (tests\staging*.ps1, oauth/funnel/http/settings-api tests) or
   production (restart-check, public-test, adopt-test, dm-peek) are deliberately not here.
 
-  Usage: scripts\ci\checks.ps1 [-Install]    (-Install = bun install --frozen-lockfile first, for CI)
+  Usage: scripts\ci\checks.ps1 [-Install]    (-Install = bun install --frozen-lockfile first, and the test
+         browser, for CI)
   Exit code 1 when any check fails.
 #>
 param([switch]$Install)
@@ -39,7 +41,20 @@ function Step([string]$Name, [scriptblock]$Body) {
 
 if ($Install) {
   Step 'bun install --frozen-lockfile (lockfile hashes)' { Push-Location settings-app; try { bun install --frozen-lockfile } finally { Pop-Location } }
+  # The developer tools at the repo root (the type check, and Playwright for the look and flow checks), and
+  # Playwright's own browser: the small headless one only, from Playwright's own download address, at the
+  # version the lockfile pins.
+  Step 'developer tools and the test browser' {
+    bun install --frozen-lockfile
+    if ($LASTEXITCODE -ne 0) { throw 'bun install failed at the repo root' }
+    node node_modules/@playwright/test/cli.js install --only-shell chromium
+  }
 }
+
+# Every TypeScript file the root tsconfig.json names, checked against its types.
+$typeName = 'type check'
+if (Test-Path node_modules/typescript) { Step $typeName { node node_modules/typescript/bin/tsc --noEmit } }
+else { $results.Add([pscustomobject]@{ Result = 'SKIP'; Check = $typeName; Seconds = 0 }) }
 
 Step 'guard tests' { bun tests/guard-test.ts }
 
@@ -56,17 +71,22 @@ Step 'web pages build' {
 }
 
 # The look check (docs/ADR-009): a real browser opens every page of the made-up preview at a phone's
-# width, a window's and a wide screen's, and fails on what a person would see as broken. It needs the developer tools
-# at the repo root and Playwright's own browser. CI installs neither yet, so there it is skipped, and the
-# table below says so.
-$lookName = 'look check (every page, three screen sizes)'
-$lookBrowser = $env:LOCALAPPDATA -and @(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'ms-playwright') -Directory -Filter 'chromium_headless_shell-*' -ErrorAction SilentlyContinue).Count -gt 0
-if ((Test-Path node_modules/@playwright/test) -and $lookBrowser) {
-  Step $lookName { bun run look }
-} else {
-  Write-Host "`n=== $lookName" -ForegroundColor Cyan
-  Write-Host 'skipped: set it up once with "bun install" at the repo root, then "node node_modules/@playwright/test/cli.js install --only-shell chromium"' -ForegroundColor Yellow
-  $results.Add([pscustomobject]@{ Result = 'SKIP'; Check = $lookName; Seconds = 0 })
+# width, a window's and a wide screen's, and fails on what a person would see as broken. The flow check
+# (docs/ADR-010): the same browser uses the pages the way a person does (changes a setting and saves, cancels,
+# confirms a risky choice, adds and removes a person) and reads the result back from the app. Both need the
+# developer tools at the repo root and Playwright's own browser; -Install sets them up, and a PC without
+# them skips both, which the table below says.
+$browserChecks = [ordered]@{ 'look check (every page, three screen sizes)' = 'look'; 'flow check (the pages used the way a person does)' = 'flow' }
+$testBrowser = $env:LOCALAPPDATA -and @(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'ms-playwright') -Directory -Filter 'chromium_headless_shell-*' -ErrorAction SilentlyContinue).Count -gt 0
+foreach ($name in $browserChecks.Keys) {
+  $which = $browserChecks[$name]
+  if ((Test-Path node_modules/@playwright/test) -and $testBrowser) {
+    Step $name { bun run $which }
+  } else {
+    Write-Host "`n=== $name" -ForegroundColor Cyan
+    Write-Host 'skipped: set it up once with "bun install" at the repo root, then "node node_modules/@playwright/test/cli.js install --only-shell chromium"' -ForegroundColor Yellow
+    $results.Add([pscustomobject]@{ Result = 'SKIP'; Check = $name; Seconds = 0 })
+  }
 }
 
 # The unit tests, and a gate on what they reach (scripts/ci/coverage.ts, docs/ADR-010): a code file no test

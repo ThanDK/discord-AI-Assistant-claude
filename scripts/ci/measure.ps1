@@ -2,7 +2,7 @@
   Where the time of one discord-bot.ps1 call goes, on the machine that runs this. Prints a table and
   changes nothing. Written on 2026-11-11: the four web-contract rows that make the app call the script
   took 20 to 47 seconds each on GitHub's machine and 1 to 2 on the owner's PC, and nobody had measured
-  why. CI runs it as a step that cannot fail the run (.github/workflows/ci.yml).
+  why. Its first run there showed the cause (docs/ADR-010); the rows at the end keep showing it. CI runs it as a step that cannot fail the run (.github/workflows/ci.yml).
 
   Usage: scripts\ci\measure.ps1
 #>
@@ -32,5 +32,35 @@ foreach ($cmd in 'state', 'tunnel-status', 'funnel-status') {
 }
 Row 'modules on PSModulePath' { Fresh '@(Get-Module -ListAvailable).Count' }
 
+# The rows above run with everything this shell has. The settings app passes the script only the variables
+# named in settings-app/lib/child-env.json (lib/script.ts childEnv), so the same call is timed that way too.
+# GitHub's machines keep PowerShell's list of which module holds which command in a file named by
+# PSModuleAnalysisCachePath (actions/runner-images, Configure-PowerShell.ps1: "speedup first powershell
+# invocation by 20s"). Until 2026-11-11 the app did not pass that name on; the last row is that call.
+function AsApp([string]$Command, [string[]]$Without = @()) {
+  $spec = [IO.File]::ReadAllText((Join-Path $Root 'settings-app\lib\child-env.json')) | ConvertFrom-Json
+  $psi = New-Object Diagnostics.ProcessStartInfo
+  $psi.FileName = $ps
+  $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Root 'discord-bot.ps1')`" $Command"
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardOutput = $true
+  $psi.CreateNoWindow = $true
+  $psi.EnvironmentVariables.Clear()
+  foreach ($name in @($spec.windows) + @($spec.tools) + 'Path') {
+    if ($Without -contains $name) { continue }
+    $v = [Environment]::GetEnvironmentVariable($name)
+    if ($null -ne $v) { $psi.EnvironmentVariables[$name] = $v }
+  }
+  $psi.EnvironmentVariables['DISCORD_BOT_NONINTERACTIVE'] = '1'
+  $p = [Diagnostics.Process]::Start($psi)
+  $out = $p.StandardOutput.ReadToEnd()
+  $p.WaitForExit()
+  "$($out.Trim().Length) chars out, exit $($p.ExitCode)"
+}
+Row 'discord-bot.ps1 state, with only what the app passes on' { AsApp 'state' }
+Row 'discord-bot.ps1 funnel-status, with only what the app passes on' { AsApp 'funnel-status' }
+Row 'discord-bot.ps1 state, as the app passed it before (no PSModuleAnalysisCachePath)' { AsApp 'state' @('PSModuleAnalysisCachePath') }
+
 $rows | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
 Write-Host ("PSModulePath folders: " + (($env:PSModulePath -split ';') | Where-Object { $_ }).Count)
+Write-Host ("PSModuleAnalysisCachePath is set on this machine: " + [bool]$env:PSModuleAnalysisCachePath)

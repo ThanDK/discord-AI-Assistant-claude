@@ -1,0 +1,25 @@
+{
+  "source": "settings-app/web/src/app/core/settings/settings-save.ts",
+  "test": "./tests/flow/pages.flow.ts",
+  "build": {
+    "cmd": [
+      "node",
+      "node_modules/@angular/cli/bin/ng.js",
+      "build"
+    ],
+    "cwd": "settings-app/web"
+  },
+  "run": {
+    "cmd": [
+      "bun",
+      "run",
+      "flow"
+    ]
+  },
+  "changes": [
+    {
+      "from": "if (!(await this.api.askConfirm(items))) return false;",
+      "to": "await this.api.askConfirm(items);"
+    }
+  ]
+}

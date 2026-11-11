@@ -37,9 +37,10 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ steps.tc.outputs.bun }}
-      # Four tests that make the app call discord-bot.ps1 took 20 to 47 seconds each here and under a second
-      # on the owner's PC (docs/ADR-010). This prints where one call spends its time. It changes nothing and
-      # cannot fail the run.
+      # Tests that make the app call discord-bot.ps1 took 12 to 47 seconds each here and under a second on the
+      # owner's PC. This step's first run showed why (docs/ADR-010): the app did not tell PowerShell where this
+      # machine keeps its list of commands. Its last rows time one call the way the app makes it now and the
+      # way it made it before, so a return of the slowness shows here. It changes nothing and cannot fail the run.
       - name: Where a bot-script call spends its time (measurement only)
         continue-on-error: true
         timeout-minutes: 6

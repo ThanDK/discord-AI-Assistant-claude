@@ -21,6 +21,7 @@ tests/*.err
 # The look check's pictures and its runner's output (bun run look): made again on every run
 tests/look/shots/
 tests/look/results/
+tests/flow/results/
 
 node_modules/
 # The Angular pages' build output and cache (built at deploy and in CI).

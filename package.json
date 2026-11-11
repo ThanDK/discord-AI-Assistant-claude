@@ -7,6 +7,7 @@
     "typecheck": "tsc --noEmit",
     "knip": "knip",
     "look": "playwright test -c tests/look/playwright.config.ts",
+    "flow": "playwright test -c tests/flow/playwright.config.ts",
     "mutate": "bun scripts/mutate.ts",
     "usage": "ccusage daily --offline"
   },
