@@ -5,7 +5,8 @@ Reached from the `project-handoff` and `coordinator-working-style` skills. One h
 | What you have | Where it goes |
 |---|---|
 | A decision, with its options, costs and owner steps | `docs/ADR-00N-*.md` |
-| Something missing or deferred | `docs/GAPS.md`; an item tagged [รอ owner] waits on the owner |
+| Something missing or deferred | the file of its topic in `docs/gaps/` (`docs/GAPS.md` lists them); an item tagged [รอ owner] waits on the owner |
+| A dependency that passed its checks | `docs/DEPENDENCIES.md` |
 | A version's notes and its real test numbers | `docs/VERSIONS.md`, one row per version |
 | A trap: what broke, why, and the right way | a row in `docs/TRAPS.md` |
 | A review finding and its status (fixed, skipped and why, gap) | `docs/review/` |

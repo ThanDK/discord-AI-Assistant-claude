@@ -11,7 +11,7 @@ description: How changes are made in this repo; root cause first, vetted parts, 
 
 1. **Start from the recorded state.** `docs/HANDOFF.md` through §2, then `git log -5`. Find code with `graphify query` and targeted Grep: the graph is cheaper on quota than reading files.
    Done when you can say which file and function the change belongs in.
-2. **Find the root cause.** Say in one sentence why it fails. A special case, a retry, a sleep, a skipped test or a widened regex hides the symptom: that is a band-aid. Fix the mechanism. When that cannot be done now, ship the band-aid and record it in `docs/GAPS.md`.
+2. **Find the root cause.** Say in one sentence why it fails. A special case, a retry, a sleep, a skipped test or a widened regex hides the symptom: that is a band-aid. Fix the mechanism. When that cannot be done now, ship the band-aid and record it in its topic file under `docs/gaps/` (`docs/GAPS.md` lists them).
    Done when the one sentence names a mechanism you have seen in the code or measured.
 3. **Build from vetted, maintained, free parts.** Most of all for auth, OAuth, sessions, cookies, CSRF and parsing; hand-write the glue. Current picks: `oauth4webapi` (Arctic is deprecated), Hono with zod, Tailscale Funnel (Cloudflare is off), Anthropic's bundled `/code-review` for the release audit.
 4. **Test on the safe copy, deploy once, then verify.** The feature gets its own tests, and a new guard rule gets attack vectors in its test file. `scripts\ci\checks.ps1` runs once before a commit or a deploy (the same set as CI). The commands and their latest numbers: `docs/TESTING.md`.
