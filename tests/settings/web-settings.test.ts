@@ -276,6 +276,7 @@ describe('the usage chart', () => {
     expect(compact(12_345)).toBe('12K')
     expect(usd(0.1234)).toBe('$0.1234')
     expect(usd(12.3)).toBe('$12.30')
+    expect(usd(0)).toBe('$0')
   })
   test('a day with no spending has no bar, and the last day always has its label', () => {
     const days = Array.from({ length: 30 }, (_, i) => day(`2026-10-${String(i + 1).padStart(2, '0')}`, i === 4 ? 0 : 1))

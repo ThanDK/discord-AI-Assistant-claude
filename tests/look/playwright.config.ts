@@ -24,6 +24,9 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${PORT}`, browserName: 'chromium', colorScheme: 'dark', locale: 'th-TH', reducedMotion: 'reduce' },
   projects: [
     { name: 'phone', use: { viewport: { width: 375, height: 812 }, hasTouch: true } },
+    // A window beside another one, or the browser pane of an editor: the menu is still there and the page
+    // has little room. Four tiles across were squeezed here while both other sizes looked fine.
+    { name: 'middle', use: { viewport: { width: 900, height: 800 } } },
     { name: 'wide', use: { viewport: { width: 1280, height: 900 } } },
   ],
   webServer: {

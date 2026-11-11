@@ -89,7 +89,9 @@ async function readNew(file: string, r: Reader, onLine: (line: string) => void):
   }
 }
 
-type SessionFile = Reader & { ids: Set<string>; turns: Turn[]; bad: number; workspace: string }
+// `answers` counts every line read as an answer, also the ones not counted as a turn (a repeat, or Claude
+// Code's own placeholder): it tells a file that was understood from one whose format is unknown.
+type SessionFile = Reader & { ids: Set<string>; turns: Turn[]; bad: number; answers: number; workspace: string }
 type AuditFile = Reader & { calls: { day: string; tool: string; blocked: boolean }[] }
 const sessionFiles = new Map<string, SessionFile>()
 const auditFiles = new Map<string, AuditFile>()
@@ -105,6 +107,7 @@ function takeTurn(f: SessionFile, line: string): void {
   const day = dayOf(o.timestamp)
   const model = modelOf(o.message.model)
   if (!id || !day) { f.bad++; return }
+  f.answers++
   // Claude Code's own placeholder answers (errors, interruptions) are not model calls.
   if (f.ids.has(id) || model === '<synthetic>') return
   f.ids.add(id)
@@ -144,9 +147,9 @@ async function scanSessions(fromMs: number, horizon: string): Promise<SessionFil
       try { if (statSync(file).mtimeMs < fromMs) continue } catch { continue }
       seen.add(file)
       let f = sessionFiles.get(file)
-      if (!f || f.workspace !== id) sessionFiles.set(file, f = { ...fresh(), ids: new Set(), turns: [], bad: 0, workspace: id })
+      if (!f || f.workspace !== id) sessionFiles.set(file, f = { ...fresh(), ids: new Set(), turns: [], bad: 0, answers: 0, workspace: id })
       if (await readNew(file, f, line => takeTurn(f!, line)) === 'shrunk') {
-        sessionFiles.set(file, f = { ...fresh(), ids: new Set(), turns: [], bad: 0, workspace: id })
+        sessionFiles.set(file, f = { ...fresh(), ids: new Set(), turns: [], bad: 0, answers: 0, workspace: id })
         await readNew(file, f, line => takeTurn(f!, line))
       }
       if (f.turns.length && f.turns[0].day < horizon) f.turns = f.turns.filter(t => t.day >= horizon)
@@ -229,8 +232,11 @@ export async function usageReport(daysWanted: unknown, now = new Date()) {
   for (const f of files) {
     lines += f.lines
     bad += f.bad
-    // A file with real content but no answer read from it: the format may have changed.
-    if (f.lines >= 20 && f.turns.length === 0) unreadable++
+    // A file with real content but no answer read from it: the format may have changed. A session whose
+    // only answers were Claude Code's own placeholders (it hit a limit, or lost its sign-in, before the
+    // model said anything) was read fine and simply holds nothing to count: on 2026-11-11 one such file
+    // made the usage page warn that its numbers might be short when none were.
+    if (f.lines >= 20 && f.answers === 0) unreadable++
     for (const t of f.turns) {
       if (!inRange(t.day)) continue
       add(perDay.get(t.day)!, t)

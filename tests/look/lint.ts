@@ -76,11 +76,17 @@ export function lookProblems(): string[] {
         const box = a.getBoundingClientRect()
         const cut = Math.max(rect.right - box.right, box.left - rect.left, rect.bottom - box.bottom, box.top - rect.top)
         if (cut > 2 && s.textOverflow !== 'ellipsis' && !inScroller(el)) say('words cut off', a, `by ${Math.round(cut)}px`)
+        // What the box hides is not on the screen: a path shortened with "..." does not lie over the label
+        // beside it. From here on these words are only as wide as the part that shows.
+        texts.at(-1)!.rect = new DOMRect(Math.max(rect.left, box.left), Math.max(rect.top, box.top), Math.max(0, Math.min(rect.right, box.right) - Math.max(rect.left, box.left)), Math.max(0, Math.min(rect.bottom, box.bottom) - Math.max(rect.top, box.top)))
         break
       }
       // 6. Words are not squeezed into a sliver: several lines in a box only a few letters wide.
       const size = parseFloat(getComputedStyle(el).fontSize)
-      if (chars >= 6 && texts.at(-1)!.lines >= 3 && rect.width < size * 3.2) say('words squeezed', el, `${texts.at(-1)!.lines} lines in ${Math.round(rect.width)}px`)
+      // Either a box a few letters wide, or a short label broken into three lines or more (under eight
+      // letters a line): a sentence wraps, a name of three words should not.
+      const lines = texts.at(-1)!.lines
+      if (chars >= 6 && lines >= 3 && (rect.width < size * 3.2 || chars / lines < 8)) say('words squeezed', el, `${lines} lines in ${Math.round(rect.width)}px`)
     }
   }
   // 7. No two pieces of text lie over each other.

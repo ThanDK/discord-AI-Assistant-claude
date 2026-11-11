@@ -36,12 +36,13 @@ export class UsagePage implements OnInit {
     const u = this.u();
     return u?.perDay.length ? chartModel(u.perDay) : null;
   });
-  // The day whose numbers are read out above the chart: the one last pointed at or tapped, else the newest.
+  // The day whose numbers are read out above the chart: the one last pointed at or tapped, else the newest
+  // day on which the bot did anything (the real bot is quiet most days, and "today: nothing" says little).
   // A day, not a place in the list, so another range keeps it when it still holds that day.
   protected readonly picked = signal<string | null>(null);
   protected readonly shown = computed(() => {
     const bars = this.chart()?.bars ?? [];
-    return bars.find(b => b.day === this.picked()) ?? bars.at(-1) ?? null;
+    return bars.find(b => b.day === this.picked()) ?? [...bars].reverse().find(b => b.height > 0) ?? bars.at(-1) ?? null;
   });
   protected readonly newestFirst = computed(() => [...(this.u()?.perDay ?? [])].reverse());
   protected readonly hasAny = computed(() => {

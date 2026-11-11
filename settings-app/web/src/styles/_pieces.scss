@@ -16,7 +16,9 @@ app-remote-card, app-settings-group, app-setting-field { display: block; min-wid
 @media (max-width: 900px) {
   .cols-2, .cols-3 { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 700px) {
+// Four across needs a wide page: beside the menu, a window under about 1000px leaves each of four tiles
+// some 130px, and a label of three words took three lines (seen on the real app, 2026-11-11).
+@media (max-width: 1000px) {
   .cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

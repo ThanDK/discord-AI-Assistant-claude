@@ -137,6 +137,18 @@ describe('the report', () => {
     expect(r.totals.turns).toBe(0)
   })
 
+  // The real bot, 2026-11-10: a session that hit a limit before the model answered holds only Claude Code's
+  // own placeholder answers. Nothing in it is a model call, and nothing in it was misread.
+  test('a session with only placeholder answers was read, and warns of nothing', async () => {
+    sessionFile(join(ROOT, 'bot'), 'aaaaaaaa-0000-4000-8000-000000000007.jsonl', [
+      ...Array.from({ length: 30 }, (_, i) => ({ type: 'attachment', i, timestamp: at(0) })),
+      answer('p1', at(0), { model: '<synthetic>' }), answer('p2', at(0), { model: '<synthetic>' }),
+    ])
+    const r = await usageReport(7, NOW)
+    expect(r.parser).toMatchObject({ ok: true, unreadable: 0, files: 1, bad: 0 })
+    expect(r.totals.turns).toBe(0)
+  })
+
   test('tool calls and blocked calls per day from the audit log; the hook test run is left out', async () => {
     auditFile('2026-11-04', [
       { ts: at(0), session: 's', tool: 'Read', input: '{}', resultChars: 1 },

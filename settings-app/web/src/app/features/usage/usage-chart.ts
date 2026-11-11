@@ -7,7 +7,8 @@ type Day = Counts & { day: string; usd: number; turns: number; subagentTurns: nu
 export const n0 = (v: number) => Math.round(v).toLocaleString('th-TH');
 // 1234567 -> 1.2M: token counts are large, and their exact value is in the table.
 export const compact = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e4 ? `${Math.round(v / 1e3)}K` : n0(v));
-export const usd = (v: number) => `$${v < 1 ? v.toFixed(4) : v.toFixed(2)}`;
+// Nothing spent reads as $0, not as four zeros.
+export const usd = (v: number) => (v === 0 ? '$0' : `$${v < 1 ? v.toFixed(4) : v.toFixed(2)}`);
 // Axis ticks are round numbers: $0, $0.1, $0.25, $2.
 const usdTick = (v: number) => `$${Number(v.toPrecision(3))}`;
 export const tokensOf = (b: Counts) => b.input + b.output + b.cacheRead + b.cacheWrite;
