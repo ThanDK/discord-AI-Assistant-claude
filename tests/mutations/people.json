@@ -47,6 +47,30 @@
       "to": "const keep = false"
     },
     {
+      "from": "  gateRoleGain(id, held, keep ? held : role, from)\n",
+      "to": ""
+    },
+    {
+      "from": "gateRoleGain(id, held, keep ? held : role, from)",
+      "to": "gateRoleGain(id, undefined, keep ? held : role, from)"
+    },
+    {
+      "from": "gateRoleGain(id, held, keep ? held : role, from)",
+      "to": "gateRoleGain(id, held, role, from)"
+    },
+    {
+      "from": "const FROM_WEB: RoleOptions = { local: false }",
+      "to": "const FROM_WEB: RoleOptions = { local: true }"
+    },
+    {
+      "from": "  gateRoleGain(p.senderId, held, owner ?",
+      "to": "  if (false) gateRoleGain(p.senderId, held, owner ?"
+    },
+    {
+      "from": ": 'owner') : held ?? role, from)",
+      "to": ": 'owner') : role, from)"
+    },
+    {
       "from": "  if (wasOwner && role !== 'owner') auth.revokeUser(id)\n",
       "to": ""
     },

@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 import * as auth from '../../settings-app/lib/auth'
 import { approvePairing, deleteChannel, deleteUser, denyPairing, saveChannel, saveUser } from '../../settings-app/lib/people'
 import { COMMANDS, readAccess, readConfig, readRoles } from '../../settings-app/lib/store'
+import { saveRole } from '../../settings-app/lib/roles/service'
+import { BUILTIN_ROLES, type RoleDef } from '../../settings-app/lib/settings/schema/roles'
 
 const OWNER = '100000000000000001'
 const SECOND = '100000000000000002'
@@ -113,6 +115,83 @@ describe('a person saved', () => {
     expect(readRoles().users[NEW]).toBeUndefined()
     expect(readAccess().allowFrom).toEqual([OWNER])
     expect(readConfig().owners).toEqual([OWNER])
+  })
+})
+
+// A role can unlock the guard (docs/ADR-005). Giving such a role to a person is the same act on this
+// page as on the Roles page, so it passes the same gate: as strong as Admin only from this PC, and
+// anything that adds rights asks first.
+describe('a role that unlocks the guard, given on this page', () => {
+  const PC = { local: true }
+  const WEB = { local: false }
+  const yes = (id: string, o: { local: boolean } = PC) => ({ ...o, confirm: [`roles.people.${id}`] })
+  const unlock = (id: string, over: Partial<RoleDef>) => saveRole(id, { ...BUILTIN_ROLES[id], ...over }, undefined, { local: true, confirm: [`roles.defs.${id}`] })
+  const untouched = () => {
+    expect(readRoles().users[NEW]).toBeUndefined()
+    expect(readAccess().allowFrom).toEqual([OWNER])
+    expect(readConfig().owners).toEqual([OWNER])
+  }
+
+  test('as strong as Admin: never from the internet, whatever was confirmed, and nothing is written', () => {
+    unlock('dev', { groups: ['shell.any'] })
+    expect(status(() => saveUser(NEW, { role: 'dev', dm: true }, yes(NEW, WEB)))).toBe(403)
+    // Called with nothing said about where the request came from: taken as the internet.
+    expect(status(() => saveUser(NEW, { role: 'dev', dm: true }))).toBe(403)
+    untouched()
+  })
+
+  test('as strong as Admin, on this PC: it asks first, then saves', () => {
+    unlock('dev', { groups: ['shell.any'] })
+    expect(status(() => saveUser(NEW, { role: 'dev' }, PC))).toBe(428)
+    untouched()
+    saveUser(NEW, { role: 'dev' }, yes(NEW))
+    expect(readRoles().users[NEW].role).toBe('dev')
+  })
+
+  test('a smaller gain asks first, from anywhere, and a yes for someone else does not count', () => {
+    unlock('viewer', { groups: ['web.private'] })
+    expect(status(() => saveUser(NEW, { role: 'viewer' }, WEB))).toBe(428)
+    expect(status(() => saveUser(NEW, { role: 'viewer' }, yes(DEV, WEB)))).toBe(428)
+    untouched()
+    saveUser(NEW, { role: 'viewer' }, yes(NEW, WEB))
+    expect(readRoles().users[NEW].role).toBe('viewer')
+  })
+
+  test('nothing gained, nothing asked: saved again as what they are, or moved to a role that unlocks less', () => {
+    unlock('dev', { groups: ['shell.any'] })
+    saveUser(NEW, { role: 'dev' }, yes(NEW))
+    saveUser(NEW, { role: 'dev', topics: ['api'] }, WEB)
+    expect(readRoles().users[NEW]).toEqual({ role: 'dev', commands: null, topics: ['api'] })
+    saveUser(NEW, { role: 'viewer' }, WEB)
+    expect(readRoles().users[NEW].role).toBe('viewer')
+    // And back up again is a gain.
+    expect(status(() => saveUser(NEW, { role: 'dev' }, yes(NEW, WEB)))).toBe(403)
+    expect(readRoles().users[NEW].role).toBe('viewer')
+  })
+
+  test('a role kept from the Roles page is no gain, whatever this page names', () => {
+    start({ roles: { [DEV]: { role: 'reviewer', commands: null, topics: [] } } })
+    unlock('dev', { groups: ['shell.any'] })
+    saveUser(DEV, { role: 'dev' }, WEB)
+    expect(readRoles().users[DEV].role).toBe('reviewer')
+  })
+
+  test('a pairing request: the role it would give passes the same gate, and a refusal uses nothing up', () => {
+    start({ pending: ask('abc123') })
+    unlock('dev', { groups: ['shell.any'] })
+    expect(status(() => approvePairing('abc123', 'dev', yes(NEW, WEB)))).toBe(403)
+    expect(status(() => approvePairing('abc123', 'dev'))).toBe(403)
+    expect(status(() => approvePairing('abc123', 'dev', PC))).toBe(428)
+    expect(Object.keys(readAccess().pending)).toEqual(['abc123'])
+    untouched()
+    // The other role unlocks nothing, so it needs no yes.
+    expect(approvePairing('abc123', 'viewer', WEB).role).toBe('viewer')
+  })
+
+  test('a pairing request from someone who already has a role gains nothing, so it is not asked about', () => {
+    start({ pending: ask('abc123', DEV), roles: { [DEV]: { role: 'viewer', commands: null, topics: [] } } })
+    unlock('dev', { groups: ['shell.any'] })
+    expect(approvePairing('abc123', 'dev', WEB).role).toBe('viewer')
   })
 })
 

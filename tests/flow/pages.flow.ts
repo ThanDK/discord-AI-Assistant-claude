@@ -35,6 +35,17 @@ const flat = (v: unknown, at = ''): string[] => (v && typeof v === 'object' && !
 const changed = (a: Settings, b: Settings) => { const before = new Set(flat(a.values)); return flat(b.values).filter(x => !before.has(x)) }
 const saveBar = (page: Page) => page.locator('app-save-bar .savebar')
 const popup = (page: Page) => page.locator('mat-dialog-container')
+// A change made through the app's own routes, to set a test up or tidy after it: not the thing under test.
+const send = (page: Page, method: 'PUT' | 'DELETE', path: string, data?: unknown) =>
+  page.request.fetch(path, { method, data, headers: { 'x-requested-with': 'settings-app', origin: new URL(page.url()).origin } })
+// While `work` runs, the Viewer role unlocks one part of the guard, so giving it to someone adds rights.
+// The app's own question about that is titled with these words (lib/roles/service.ts gateRoleGain).
+const GAIN_QUESTION = 'ให้ role'
+async function whileViewerUnlocks(page: Page, work: () => Promise<void>): Promise<void> {
+  const viewer = (await api<{ roles: Record<string, Record<string, unknown>> }>(page, '/api/roles')).roles['viewer']
+  expect((await send(page, 'PUT', '/api/roles/viewer', { role: { ...viewer, groups: ['web.private'] }, confirm: ['roles.defs.viewer'] })).status()).toBe(200)
+  try { await work() } finally { expect((await send(page, 'PUT', '/api/roles/viewer', { role: viewer })).status()).toBe(200) }
+}
 
 // Picks, in the n-th dropdown of the page, a choice other than the one it shows. `risky` picks one the app marks as needing a yes.
 async function pickAnother(page: Page, n: number, risky = false): Promise<string> {
@@ -125,6 +136,31 @@ test.describe('people', () => {
     await popup(page).getByRole('button', { name: PEOPLE.removeOk, exact: true }).click()
     await expect(page.locator('main .row').filter({ hasText: NEW_PERSON })).toHaveCount(0)
     expect((await api<State>(page, '/api/state')).users.some(u => u.id === NEW_PERSON)).toBe(false)
+  })
+
+  test('a role that unlocks the guard is given only after the app\'s own question gets a yes', async ({ page }) => {
+    await signIn(page, 'people')
+    const there = async () => (await api<State>(page, '/api/state')).users.find(u => u.id === NEW_PERSON)?.role
+    await whileViewerUnlocks(page, async () => {
+      try {
+        await page.getByRole('button', { name: PEOPLE.add, exact: true }).click()
+        await popup(page).locator('input.plain-input').first().fill(NEW_PERSON)
+        await popup(page).locator('mat-button-toggle').filter({ hasText: PEOPLE.roles['viewer'] }).click()
+        await popup(page).getByRole('button', { name: PEOPLE.save, exact: true }).click()
+        // The question comes up over the pop-up. "No": nobody is added, and what was typed is still there.
+        const question = popup(page).filter({ hasText: GAIN_QUESTION })
+        await question.getByRole('button', { name: TH.confirm.cancel }).click()
+        await expect(question).toHaveCount(0)
+        await expect(popup(page)).toHaveCount(1)
+        expect(await there()).toBeUndefined()
+        await popup(page).getByRole('button', { name: PEOPLE.save, exact: true }).click()
+        await question.getByRole('button', { name: TH.confirm.ok }).click()
+        await expect(popup(page)).toHaveCount(0)
+        expect(await there()).toBe('viewer')
+      } finally {
+        await send(page, 'DELETE', `/api/users/${NEW_PERSON}`)
+      }
+    })
   })
 
   test('an id that is not a Discord id is refused in the pop-up, and nobody is added', async ({ page }) => {
@@ -269,6 +305,19 @@ test.describe('a pairing request', () => {
     const untouched = await api<Pending>(page, '/api/state')
     expect(untouched.pending.length).toBe(1)
     expect(untouched.users.some(u => u.id === ASKING)).toBe(false)
+
+    // While the role it gives unlocks the guard, the app's own question follows the page's. Its "no"
+    // leaves the request waiting too.
+    await whileViewerUnlocks(page, async () => {
+      await page.getByRole('button', { name: PEOPLE.approve, exact: true }).click()
+      await popup(page).getByRole('button', { name: PEOPLE.approve, exact: true }).click()
+      const question = popup(page).filter({ hasText: GAIN_QUESTION })
+      await question.getByRole('button', { name: TH.confirm.cancel }).click()
+      await expect(popup(page)).toHaveCount(0)
+      const waiting = await api<Pending>(page, '/api/state')
+      expect(waiting.pending.length).toBe(1)
+      expect(waiting.users.some(u => u.id === ASKING)).toBe(false)
+    })
 
     await page.getByRole('button', { name: PEOPLE.approve, exact: true }).click()
     await popup(page).getByRole('button', { name: PEOPLE.approve, exact: true }).click()

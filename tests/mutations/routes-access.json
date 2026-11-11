@@ -5,6 +5,18 @@
     {
       "from": "log('ลบผู้ใช้', id + (closed.length",
       "to": "log('ลบผู้ใช้', '' + (closed.length"
+    },
+    {
+      "from": "saveUser(id, body, { local: ctx.local, confirm: confirmOf(body), actor })",
+      "to": "saveUser(id, body)"
+    },
+    {
+      "from": "saveUser(id, body, { local: ctx.local, confirm: confirmOf(body), actor })",
+      "to": "saveUser(id, body, { local: ctx.local, confirm: [], actor })"
+    },
+    {
+      "from": "saveUser(id, body, { local: ctx.local, confirm: confirmOf(body), actor })",
+      "to": "saveUser(id, body, { local: true, confirm: [`roles.people.${id}`], actor })"
     }
   ]
 }

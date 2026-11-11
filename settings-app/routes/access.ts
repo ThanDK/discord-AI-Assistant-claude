@@ -34,8 +34,9 @@ export function registerAccessRoutes(api: Api, json: Json, deps: Deps): void {
     log('ตั้งการแจ้งเตือนรายคน', `${id}: ปิด ${Object.keys(notifyFor[id] ?? {}).join(', ') || 'ไม่มี'}`)
     return json({ ok: true, notifyFor })
   })
-  api('PUT', 'users/:id', ({ id, body, log }) => {
-    saveUser(id, body)
+  // What the role gives the person is gated as on the Roles page (lib/roles/service.ts gateRoleGain).
+  api('PUT', 'users/:id', ({ ctx, id, body, actor, log }) => {
+    saveUser(id, body, { local: ctx.local, confirm: confirmOf(body), actor })
     log('บันทึกผู้ใช้', `${id} → ${body.role}${body.dm === false ? ' (ไม่ให้ DM)' : ''}`)
     return json({ ok: true })
   })
@@ -45,8 +46,8 @@ export function registerAccessRoutes(api: Api, json: Json, deps: Deps): void {
     log('ลบผู้ใช้', id + (closed.length ? ` · ปิดห้องที่ไม่เหลือใคร: ${closed.join(', ')}` : ''))
     return json({ ok: true, closedChannels: closed, signedOut: id === actor })
   })
-  api('POST', 'pairing/:id/approve', ({ id, body, log }) => {
-    const { chatId, ...r } = approvePairing(id, oneOf(body.role ?? 'viewer', ['viewer', 'dev'] as const, 'บทบาท'))
+  api('POST', 'pairing/:id/approve', ({ ctx, id, body, actor, log }) => {
+    const { chatId, ...r } = approvePairing(id, oneOf(body.role ?? 'viewer', ['viewer', 'dev'] as const, 'บทบาท'), { local: ctx.local, confirm: confirmOf(body), actor })
     log('อนุมัติการจับคู่', `${r.senderId} → ${r.role} (ได้ปุ่มอนุมัติเครื่องมือ)`)
     if (SNOWFLAKE.test(chatId)) void tellApproved(chatId)
     if (r.owner) void notifyOwners('paired', r.senderId).catch(e => console.error(`notify paired: ${(e as Error).message}`))

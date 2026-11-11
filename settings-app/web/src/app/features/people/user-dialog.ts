@@ -128,7 +128,8 @@ export class UserDialog {
       const wasOwner = !!prev?.owner;
       if (role === 'owner' && !wasOwner && !(await this.dialogs.ask({ title: PEOPLE.ownerTitle, text: PEOPLE.ownerText, okLabel: PEOPLE.ownerOk }))) return;
       if (id === s.me.id && wasOwner && role !== 'owner' && !(await this.dialogs.ask({ title: PEOPLE.selfTitle, text: PEOPLE.selfText, okLabel: PEOPLE.selfOk, danger: true }))) return;
-      await this.api.send('PUT', API.user(id), Ok, userBody(prev, role, this.dm()));
+      // A role that unlocks the guard asks first, in the server's own words. null: the owner said no.
+      if (!(await this.api.withConfirm('PUT', API.user(id), Ok, userBody(prev, role, this.dm())))) return;
       this.notify.ok(PEOPLE.saved);
       this.ref.close(true);
       await this.app.reload();

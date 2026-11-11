@@ -20,6 +20,10 @@
     {
       "from": "okLabel: PEOPLE.removeOk, danger: true }))) return;",
       "to": "okLabel: PEOPLE.removeOk, danger: true })) && false) return;"
+    },
+    {
+      "from": "if (!(await this.api.withConfirm('PUT', API.user(id), Ok, userBody(prev, role, this.dm())))) return;",
+      "to": "await this.api.send('PUT', API.user(id), Ok, { ...userBody(prev, role, this.dm()), confirm: [`roles.people.${id}`] });"
     }
   ]
 }

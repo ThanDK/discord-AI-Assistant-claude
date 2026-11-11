@@ -35,6 +35,19 @@ function gate(risk: Risk, path: string, title: string, text: string, o: RoleOpti
   }
 }
 
+// A person moves from one role to another (or gets a first one): what that adds for them passes the
+// gate, on whichever page it is done. The people page and a pairing approval hand out roles too, and
+// until 2026-11-11 only the Roles page asked. A role that is gone unlocks nothing.
+export function gateRoleGain(userId: string, from: string | undefined, to: string, o: RoleOptions): void {
+  const defs = roleDefs()
+  if (!Object.hasOwn(defs, to)) return
+  const was = from !== undefined && Object.hasOwn(defs, from) ? defs[from] : null
+  const strength = addedRisk(was, defs[to])
+  gate(strength, `roles.people.${userId}`, `ให้ role ${defs[to].label}`, strength === 'critical'
+    ? 'คนนี้จะสั่งให้ AI รันอะไรก็ได้บนเครื่องนี้ได้ ยืนยันหรือไม่'
+    : 'คนนี้จะได้สิทธิ์เพิ่มทันที ยืนยันหรือไม่', o)
+}
+
 // The order of the keys is no difference. The page sends a role back in the order the schema gives,
 // and the built-in roles are written in another, so every save of Admin, Owner, Dev or Viewer was
 // refused as changed by someone else (seen on screen, 2026-11-10).
@@ -97,11 +110,7 @@ export function assignRole(userId: string, roleId: unknown, from: unknown, o: Ro
   const entry = Object.hasOwn(r.users, userId) ? r.users[userId] : null
   checkFrom(entry?.role, from, 'role ของคนนี้')
   if (entry?.role === roleId) return rolesView()
-  const was = entry?.role && Object.hasOwn(defs, entry.role) ? defs[entry.role] : null
-  const strength = addedRisk(was, defs[roleId])
-  gate(strength, `roles.people.${userId}`, `ให้ role ${defs[roleId].label}`, strength === 'critical'
-    ? 'คนนี้จะสั่งให้ AI รันอะไรก็ได้บนเครื่องนี้ได้ ยืนยันหรือไม่'
-    : 'คนนี้จะได้สิทธิ์เพิ่มทันที ยืนยันหรือไม่', o)
+  gateRoleGain(userId, entry?.role, roleId, o)
   r.users[userId] = { role: roleId, commands: entry?.commands ?? null, topics: entry?.topics ?? [] }
   writeRoles(r) // writes the guard's policy too
   writeBotSettings(readBotSettings())

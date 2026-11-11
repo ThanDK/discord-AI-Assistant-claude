@@ -122,6 +122,23 @@ describe('a change is what is read back', () => {
     }
   }, 30_000)
 
+  // The people page hands out roles too. One that unlocks the guard asks first, as on the Roles page.
+  test('a role that unlocks the guard is not given on the people page without a yes', async () => {
+    const viewer = ((await (await call('GET', '/api/roles')).json()) as { roles: Record<string, Record<string, unknown>> }).roles.viewer
+    expect((await call('PUT', '/api/roles/viewer', { role: { ...viewer, groups: ['web.private'] }, confirm: ['roles.defs.viewer'] })).status).toBe(200)
+    try {
+      const asked = await call('PUT', C.API.user(NEW), { role: 'viewer' })
+      expect(asked.status).toBe(428)
+      expect(((await asked.json()) as { confirm: { path: string }[] }).confirm[0].path).toBe(`roles.people.${NEW}`)
+      expect((await state()).users.some(u => u.id === NEW)).toBe(false)
+      expect((await call('PUT', C.API.user(NEW), { role: 'viewer', confirm: [`roles.people.${NEW}`] })).status).toBe(200)
+      expect((await state()).users.find(u => u.id === NEW)?.role).toBe('viewer')
+    } finally {
+      await call('DELETE', C.API.user(NEW))
+      expect((await call('PUT', '/api/roles/viewer', { role: viewer })).status).toBe(200)
+    }
+  }, 60_000)
+
   test('each change is in the admin log with who made it, newest first', async () => {
     await call('PUT', C.API.user(NEW), { role: 'dev' })
     await call('DELETE', C.API.user(NEW))

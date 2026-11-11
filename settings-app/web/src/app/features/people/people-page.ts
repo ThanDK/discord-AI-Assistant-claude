@@ -109,7 +109,9 @@ export class PeoplePage {
       const s = this.s();
       const c = s.pending.find(p => p.code === code)?.confirm ?? PEOPLE.approveFallback(code);
       if (!(await this.dialogs.ask({ title: c.title, text: PEOPLE.approveText(c.text, code), okLabel: PEOPLE.approve, danger: c.danger }))) return;
-      const r = await this.api.send('POST', API.approve(code), Approved, { role: 'viewer' });
+      // A role that unlocks the guard asks once more, in the server's own words. null: the owner said no.
+      const r = await this.api.withConfirm('POST', API.approve(code), Approved, { role: 'viewer' });
+      if (!r) return;
       this.notify.ok(r.owner ? PEOPLE.approvedOwner : s.status.running ? PEOPLE.approvedOn : PEOPLE.approvedOff);
       await this.app.reload();
     });

@@ -7,10 +7,14 @@ import * as auth from './auth'
 import { removeFromRooms, removeRoom, saveRoomAccess } from './rooms'
 import { noteDenied } from './pairing'
 import { oneOf } from './requests'
+import { gateRoleGain, type RoleOptions } from './roles/service'
+import { OWNER_ROLES } from './settings/schema/roles'
 
 export const ROLES = ['owner', 'dev', 'viewer']
+// A caller that does not say where the request came from is taken as the internet, with nothing confirmed.
+const FROM_WEB: RoleOptions = { local: false }
 
-export function saveUser(id: string, body: any): void {
+export function saveUser(id: string, body: any, from: RoleOptions = FROM_WEB): void {
   snowflake(id, 'User ID')
   const role = oneOf(body.role, ROLES, 'บทบาท')
   const cfg = readConfig()
@@ -20,6 +24,14 @@ export function saveUser(id: string, body: any): void {
     if (cfg.owners.length === 1) throw new HttpError(400, 'ต้องมี owner อย่างน้อย 1 คน เพิ่ม owner คนอื่นก่อน')
     cfg.owners = cfg.owners.filter(o => o !== id)
   }
+  // A role set on the Roles page stays: this page only knows owner, dev and viewer. Losing owner rights
+  // takes it away.
+  const r = readRoles()
+  const held = r.users[id]?.role
+  const keep = held !== undefined && !ROLES.includes(held) && !(wasOwner && role !== 'owner')
+  // The role this ends on may unlock the guard (docs/ADR-005), so what the person gains passes the gate
+  // of the Roles page, before anything is written.
+  gateRoleGain(id, held, keep ? held : role, from)
   writeConfig(cfg)
 
   const a = readAccess()
@@ -29,14 +41,9 @@ export function saveUser(id: string, body: any): void {
   if (!dm) a.allowFrom = a.allowFrom.filter(x => x !== id)
   writeAccess(a)
 
-  const r = readRoles()
   const commands = role === 'owner' || body.commands == null ? null
     : (Array.isArray(body.commands) ? body.commands : []).filter((c: string) => COMMANDS.includes(c))
   const topics = (Array.isArray(body.topics) ? body.topics : []).map((t: unknown) => String(t).trim()).filter(Boolean).slice(0, 20)
-  // A role set on the Roles page stays: this page only knows owner, dev and viewer. Losing owner rights
-  // takes it away.
-  const held = r.users[id]?.role
-  const keep = held !== undefined && !ROLES.includes(held) && !(wasOwner && role !== 'owner')
   r.users[id] = { role: keep ? held : role, commands, topics }
   writeRoles(r)
   if (wasOwner && role !== 'owner') auth.revokeUser(id)
@@ -64,21 +71,25 @@ export function deleteUser(id: string): string[] {
 
 // Mirrors the plugin's /discord:access pair: allowlist the sender, drop the code, and leave
 // approved/<senderId> (contents = DM channel) so the channel server sends "you're in".
-export function approvePairing(code: string, role: 'viewer' | 'dev'): { senderId: string; chatId: string; owner: boolean; role: string } {
+export function approvePairing(code: string, role: 'viewer' | 'dev', from: RoleOptions = FROM_WEB): { senderId: string; chatId: string; owner: boolean; role: string } {
   const a = readAccess()
   // Own keys only: "__proto__" or "constructor" from the URL would otherwise read the prototype
   // and push `undefined` into the DM allowlist.
   const p = Object.hasOwn(a.pending, code) ? a.pending[code] : undefined
   if (!p || p.expiresAt < Date.now()) throw new HttpError(404, 'ไม่พบรหัสนี้ หรือรหัสหมดอายุแล้ว')
+  const cfg = readConfig()
+  const owner = cfg.owners.length === 0
+  const r = readRoles()
+  // The role the person ends on, as the lines below and syncOwners leave it, passes the gate of the
+  // Roles page before the code is used up.
+  const held = r.users[p.senderId]?.role
+  gateRoleGain(p.senderId, held, owner ? (held !== undefined && OWNER_ROLES.includes(held) ? held : 'owner') : held ?? role, from)
   if (!a.allowFrom.includes(p.senderId)) a.allowFrom.push(p.senderId)
   delete a.pending[code]
   writeAccess(a)
   // No file in the plugin's approved/ folder: that makes the plugin say "Paired! Say hi to Claude." in
   // English. The person hears it from the app instead (lib/pairing.ts tellApproved, in the route).
-  const cfg = readConfig()
-  const owner = cfg.owners.length === 0
   if (owner) { cfg.owners.push(p.senderId); writeConfig(cfg) }
-  const r = readRoles()
   if (!r.users[p.senderId]) { r.users[p.senderId] = { role: owner ? 'owner' : role, commands: null, topics: [] }; writeRoles(r) }
   syncOwners()
   return { senderId: p.senderId, chatId: p.chatId, owner, role: owner ? 'owner' : r.users[p.senderId].role }
