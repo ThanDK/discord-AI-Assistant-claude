@@ -1,0 +1,31 @@
+// What only the usage page has. Colours and shared sizes come from the variables of src/styles/_tokens.scss.
+// The bar chart of the usage page. Plain boxes sized in per cent of the plot, so it fits any width without
+// scaling: the words on its axes keep their real size on a phone. One series, one colour; the column under
+// the pointer or the finger lifts, and its numbers are read out in words above the plot.
+.chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; container-type: inline-size; }
+// Each amount sits on its own line of the plot: the top, the middle and the base.
+.chart-y { display: flex; flex-direction: column; justify-content: space-between; text-align: right; margin: -6px 0; font-size: 12px; line-height: 12px; color: var(--app-muted); font-variant-numeric: tabular-nums; }
+.chart-plot { display: flex; align-items: flex-end; height: 200px; border-bottom: 1px solid var(--mat-sys-outline); background: linear-gradient(var(--app-line), var(--app-line)) top / 100% 1px no-repeat, linear-gradient(var(--app-line), var(--app-line)) center / 100% 1px no-repeat; }
+// A day's whole column is its target, not only the painted bar. Bars keep a gap and never grow fat.
+// The gap narrows with the plot (cqi is a share of the chart's own width), so 90 days on a phone still
+// show as bars and not as hairlines.
+.chart-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding: 0 min(1px, 0.15cqi); box-sizing: border-box; border-radius: 6px 6px 0 0; }
+.chart-col.on { background: var(--mat-sys-surface-container-high); }
+.chart-bar { width: 100%; max-width: 40px; background: var(--mat-sys-primary); opacity: 0.7; border-radius: 4px 4px 0 0; }
+.chart-bar.has { min-height: 2px; }
+.chart-col.on .chart-bar { opacity: 1; }
+.chart-x { grid-column: 2; position: relative; height: 18px; font-size: 12px; line-height: 18px; color: var(--app-muted); }
+.chart-x span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.chart-x span.end { right: 0; transform: none; }
+.chart-x span:not(.on-wide) { display: none; }
+.readout { margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+// Fewer dates under a narrow plot, by the plot's own width: a wide phone and a card in a column both count.
+@container (max-width: 560px) {
+  .chart-x span.on-wide { display: none; }
+  .chart-x span.on-narrow { display: block; }
+}
+@media (max-width: 760px) {
+  .chart-plot { height: 170px; }
+  // Two lines are kept for the read-out, so the plot does not move as a finger goes from day to day.
+  .readout { min-height: 3.2em; }
+}

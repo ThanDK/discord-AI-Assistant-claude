@@ -1,0 +1,148 @@
+// The pieces every page is built from: the page column, cards, rows, notes, labels, tiles, tables.
+.page, router-outlet + * { display: flex; flex-direction: column; gap: var(--app-gap); min-width: 0; }
+app-remote-card, app-settings-group, app-setting-field { display: block; min-width: 0; }
+.grid > app-remote-card > .card { height: 100%; }
+.lead, .hint { color: var(--app-muted); }
+.lead { margin: 0; font-size: 14px; }
+.hint { font-size: 13px; line-height: 1.5; margin: 0; display: block; }
+.mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 0.88em; overflow-wrap: anywhere; }
+.grow { flex: 1; min-width: 0; }
+.wide { width: 100%; }
+
+.grid { display: grid; gap: var(--app-gap); }
+.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) {
+  .cols-2, .cols-3 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.card { padding: 22px 24px; display: flex; flex-direction: column; gap: 12px; min-width: 0; background: var(--mat-sys-surface-container-low); border: 1px solid var(--app-line); border-radius: var(--app-radius); box-shadow: 0 1px 2px var(--app-shadow); box-sizing: border-box; }
+.card-head { display: flex; align-items: center; gap: var(--app-gap-small); flex-wrap: wrap; min-height: 32px; }
+// A card's own title: the first line of a card that is a name, not a setting.
+.card > .field-head:first-child > b, .card > .card-head b:first-child, .card > b:first-child { font-size: 16px; font-weight: 650; }
+.card details > summary { padding: 2px 0; min-height: 28px; }
+.card details[open] > summary { margin-bottom: var(--app-gap-small); }
+// A line of explanation inside a part that opens keeps its distance from the list or table beside it.
+details > p.hint { margin: var(--app-gap-small) 0; }
+// Columns of a card each start with their own small heading: it sits at the top, not a gap below it.
+.grid > div > h3:first-child { margin-top: 0; }
+// The foot of a card: what the card's buttons do, on the right.
+.card-foot { display: flex; align-items: center; gap: var(--app-gap-small); flex-wrap: wrap; padding-top: 14px; margin-top: 4px; border-top: 1px solid var(--app-line); }
+.stack-label { display: flex; flex-direction: column; gap: 6px; margin: var(--app-gap-small) 0; font-size: 13.5px; font-weight: 500; }
+
+app-help { display: inline-flex; vertical-align: middle; }
+.help-button { all: unset; cursor: pointer; display: inline-flex; color: var(--app-muted); opacity: 0.7; border-radius: 50%; padding: 2px; }
+.help-button .ic { width: 16px; height: 16px; }
+.help-button:hover, .help-button.on, .help-button:focus-visible { opacity: 1; color: var(--mat-sys-primary); }
+.help-button:focus-visible { outline: 2px solid var(--mat-sys-primary); }
+.help-text { font-size: 13.5px; line-height: 1.6; color: var(--mat-sys-on-surface); background: var(--mat-sys-surface-container); padding: 10px 14px; border-radius: var(--app-radius-small); margin: 0; }
+.icon-action { all: unset; cursor: pointer; display: inline-flex; color: var(--app-muted); border-radius: 8px; padding: 7px; transition: background 0.12s, color 0.12s; }
+.icon-action:hover, .icon-action:focus-visible { color: var(--mat-sys-primary); background: var(--mat-sys-surface-container); }
+.icon-action:focus-visible { outline: 2px solid var(--mat-sys-primary); }
+.icon-action.danger:hover { color: var(--app-warn); background: var(--app-note-danger); }
+
+// A number: what it counts, the number, a line about it, and on the overview its icon. Everything a tile
+// says goes inside .tile-text, which takes the width the icon leaves. A tile that is a link shows it.
+.tile { padding: 16px 18px; text-decoration: none; color: inherit; flex-direction: row; align-items: center; gap: 12px; transition: border-color 0.12s, background 0.12s; }
+a.tile:hover { border-color: var(--mat-sys-primary); background: var(--mat-sys-surface-container-low); }
+.tile .tile-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; align-self: flex-start; }
+.tile .label { color: var(--app-muted); font-size: 13px; line-height: 1.45; }
+.tile .value { font-size: 26px; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; }
+.tile .hint { font-size: 12.5px; margin-top: 2px; }
+
+.hero { flex-direction: row; align-items: center; gap: 16px; flex-wrap: wrap; }
+.hero .who { flex: 1; min-width: 180px; }
+.hero b { font-size: 18px; }
+// The bot's picture wears its state: a ring in the state's colour.
+.hero .avatar { box-shadow: 0 0 0 3px var(--mat-sys-surface-container-low), 0 0 0 5px var(--mat-sys-outline-variant); }
+.hero.on .avatar { box-shadow: 0 0 0 3px var(--mat-sys-surface-container-low), 0 0 0 5px var(--app-ok); }
+.hero.mid .avatar { box-shadow: 0 0 0 3px var(--mat-sys-surface-container-low), 0 0 0 5px var(--app-caution); }
+
+.row { display: flex; align-items: center; gap: var(--app-gap-small) var(--app-gap); padding: 14px 0; border-bottom: 1px solid var(--app-line); flex-wrap: wrap; }
+.row:first-child { padding-top: 4px; }
+.row:last-child { border-bottom: 0; padding-bottom: 4px; }
+.row .main-text { flex: 1 1 200px; min-width: 0; }
+.row .title { font-weight: 600; }
+.row .sub { color: var(--app-muted); font-size: 13px; overflow-wrap: anywhere; }
+.row .sub.one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+// An id or a path in a row's small line: one size wherever it sits, not a share of a share.
+.row .sub .mono, .row .sub.mono { font-size: 12.5px; }
+// What a row does (its buttons, its state) stays on the right, also when a narrow screen drops it under the name.
+.row > :last-child:not(.main-text) { margin-left: auto; }
+// A row that opens with its state (the readiness check): every state takes the same room, so the words
+// after it start on one line down the list.
+.row > .badge:first-child { min-width: 52px; box-sizing: border-box; text-align: center; }
+.actions, .btn-row, .tags { display: flex; gap: var(--app-gap-small); flex-wrap: wrap; align-items: center; }
+.actions { gap: 2px; }
+.tags { gap: 6px; }
+
+.notice { display: flex; gap: var(--app-gap-small) 12px; align-items: center; padding: 10px 14px; border-radius: var(--app-radius-small); background: var(--mat-sys-surface-container); border-left: 3px solid var(--mat-sys-outline); flex-wrap: wrap; font-size: 14px; }
+// The words give way before the button drops under them: every note keeps its button on the right.
+.notice .grow { min-width: min(200px, 55%); }
+.notice.warn { background: var(--app-note-warn); border-left-color: var(--app-caution); }
+.notice.danger { background: var(--app-note-danger); border-left-color: var(--app-warn); }
+.notice.ok { background: var(--app-note-ok); border-left-color: var(--app-ok); }
+// The ? runs on after the last word, so a sentence that wraps does not leave it floating beside the block.
+.notice .text-row > app-help { margin-left: 6px; }
+.checks { display: flex; flex-direction: column; gap: 8px; }
+// Steps to do in order, each on its own line with room to read.
+ol.steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+ol.steps li::marker { color: var(--app-muted); font-weight: 600; }
+
+// The smallest words in the app are 12.5px and never heavier than 600: Thai letters are full of small
+// loops and joins, and a heavy weight at 12px fills them in.
+.badge { display: inline-block; font-size: 12.5px; font-weight: 550; line-height: 1.6; padding: 1px 9px; border-radius: 99px; background: var(--mat-sys-surface-container-high); color: var(--app-muted); white-space: nowrap; }
+.badge.warn, .badge.owner { color: var(--app-caution); background: var(--app-note-warn); }
+.badge.danger { color: var(--app-warn); background: var(--app-note-danger); }
+.badge.dev { color: var(--app-ok); background: var(--app-note-ok); }
+.pill { display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; padding: 4px 12px; border-radius: 99px; background: var(--mat-sys-surface-container-high); white-space: nowrap; }
+.pill.status::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-right: 7px; }
+.pill.on { color: var(--app-ok); background: var(--app-note-ok); }
+.pill.mid { color: var(--app-caution); background: var(--app-note-warn); }
+.pill.off { color: var(--app-warn); background: var(--app-note-danger); }
+
+// Nothing here yet: what it is, and what to do about it.
+.empty { color: var(--app-muted); padding: calc(var(--app-gap) * 1.3) var(--app-gap); text-align: center; font-size: 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; border: 1px dashed var(--app-line); border-radius: var(--app-radius-small); }
+.empty b { color: var(--mat-sys-on-surface); font-weight: 600; font-size: 15px; }
+.empty .hint { max-width: 46ch; }
+.empty .btn-row { margin-top: 6px; justify-content: center; }
+.empty app-chip { margin-bottom: 4px; }
+.url-box { display: flex; gap: var(--app-gap-small); align-items: center; padding: 4px 4px 4px 12px; border-radius: var(--app-radius-small); background: var(--mat-sys-surface-container); flex-wrap: wrap; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--app-line); border-radius: var(--app-radius-small); }
+table.table { border-collapse: collapse; width: 100%; font-size: 14px; }
+table.table th { text-align: left; font-size: 12.5px; font-weight: 600; color: var(--app-muted); white-space: nowrap; background: var(--mat-sys-surface-container); }
+table.table tbody tr:hover td { background: var(--mat-sys-surface-container); }
+table.table th, table.table td { padding: 10px 14px; border-bottom: 1px solid var(--app-line); vertical-align: top; }
+table.table tr:last-child td { border-bottom: 0; }
+table.table td { font-variant-numeric: tabular-nums; }
+td.when { white-space: nowrap; }
+
+// A person or a room to tick in a pop-up: the whole line is the target.
+.pick-rows { display: flex; flex-direction: column; gap: 2px; margin-top: var(--app-gap-small); }
+.pick-rows > div { border-radius: var(--app-radius-small); padding: 2px 6px; }
+.pick-rows > div:hover { background: var(--mat-sys-surface-container); }
+// Who a pop-up is about: picture, name and a line under it, in a quiet box.
+.person-box { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--app-radius-small); background: var(--mat-sys-surface-container); }
+
+.avatar { width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--app-tint); color: var(--mat-sys-primary); font-weight: 650; flex: none; object-fit: cover; font-size: 13px; }
+.avatar.lg { width: 52px; height: 52px; font-size: 20px; }
+
+// A table of numbers: the name on the left stays in view while the numbers scroll, and numbers line up
+// on the right so they can be compared down a column.
+table.nums th:not(:first-child), table.nums td:not(:first-child) { text-align: right; white-space: nowrap; }
+table.nums th:first-child, table.nums td:first-child { position: sticky; left: 0; white-space: nowrap; }
+table.nums td:first-child { background: var(--mat-sys-surface-container-low); }
+// What is on the screen while its newer numbers load: still there, dimmed, so nothing jumps.
+.busy { opacity: 0.55; pointer-events: none; }
+@media (max-width: 760px) {
+  table.table th, table.table td { padding: 9px 9px; }
+  // A row with labels: its words take the first line, the labels and buttons the second, on every row
+  // alike (a short label no longer floats beside words that wrap).
+  .row:has(> .tags) > .main-text:first-child { flex-basis: 100%; }
+  .card { padding: 18px 16px; }
+}

@@ -19,6 +19,7 @@ import { RemoteCard } from './remote-card';
   imports: [Help, Icon, MatButtonModule, MatSlideToggleModule, RemoteCard, SettingsGroup],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './access-page.html',
+  styleUrl: './access-page.scss',
 })
 export class AccessPage implements OnInit {
   private readonly app = inject(AppStore);

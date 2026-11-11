@@ -149,6 +149,7 @@
 ## การทดสอบ
 
 1. CI มีแล้ว (`f92a7bf`): `scripts\ci\checks.ps1` (guard, unit, build, parse) + OSV/gitleaks · ชุดที่ต้องรันแอปจริง (staging, http, oauth, funnel, settings-api, shutdown, launcher, restart-check) ยังรันมือบนเครื่องนี้
+1a. **ตัวตรวจหน้าจอ (`bun run look`, [ADR-009](ADR-009-look-check-and-styles.md), 2026-11-11) ยังไม่รันบน CI ของ GitHub:** `checks.ps1` ขึ้น SKIP เมื่อไม่มีเครื่องมือที่ root หรือเบราว์เซอร์ของ Playwright · ต้องเพิ่มขั้นติดตั้งใน workflow และลองหนึ่งรอบว่าผลบนเครื่องของ GitHub ตรงกับเครื่องนี้ (ฟอนต์ mono ต่างกันได้) · ครอบคลุม 12 หน้า pop-up 2 จาก 8 ตัว หน้าเข้าสู่ระบบ โหมดมืดอย่างเดียว · ยังไม่เทียบภาพทีละพิกเซล
 2. ทดสอบ hook ของบอตกับ bot session จริงไม่ได้โดยไม่รีสตาร์ตบอต ซึ่งส่ง DM ทุกครั้ง
 3. **เครื่อง dev (clone ใหม่) รันชุด staging ได้ครบแล้ว** (2026-11-04) ยกเว้นชุดที่ต้องใช้ production: `restart-check`, `public-test`, `adopt-test`, `dm-peek`, `local-api-test -Production` และข้อ lookup owner (ต้องใช้ token จริง เหมือนบน production) · **ตั้งแต่เครื่องนี้มี token จริง ห้ามรันชุดเหล่านี้โดยไม่ตั้งใจ:** `dm-peek` อ่าน token จริงและเรียก Discord โดยตรง
 4. **[รอ owner] การทดสอบกับ Discord จริง:** แอปรุ่นนี้รันบนเครื่องผู้สร้างแล้ว จึงทดสอบกับบอตตัวนั้น ขั้นตอนอยู่ใน [LOCAL-RUN.md](LOCAL-RUN.md) · ข้อย่อยด้านล่างเขียนสำหรับเครื่อง dev (ANKIDUN 2026-11-05)

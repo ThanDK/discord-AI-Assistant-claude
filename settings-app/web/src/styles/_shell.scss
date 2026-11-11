@@ -1,0 +1,47 @@
+// The frame around every page: the menu, the top bar, and the column the pages sit in.
+// The first stop of the Tab key: past the menu, to the page. It shows only while it has the focus.
+.skip-link { position: fixed; top: 8px; left: 8px; z-index: 30; padding: 8px 14px; border: 0; border-radius: var(--app-radius-small); background: var(--mat-sys-primary); color: var(--mat-sys-on-primary); font: inherit; font-weight: 600; cursor: pointer; transform: translateY(-200%); }
+.skip-link:focus { transform: none; outline: 2px solid var(--mat-sys-on-surface); outline-offset: 2px; }
+main:focus { outline: none; }
+.shell { display: grid; grid-template-columns: var(--app-sidebar) minmax(0, 1fr); min-height: 100vh; }
+.sidebar { padding: 18px 14px 14px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--app-line); position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; background: var(--mat-sys-surface-container-lowest); }
+.brand { display: flex; align-items: center; gap: 12px; padding: 2px 8px 16px; margin-bottom: 8px; border-bottom: 1px solid var(--app-line); }
+.brand b { display: block; line-height: 1.3; }
+.nav-section { padding: 18px 12px 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--app-muted); }
+.nav-item { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: var(--app-radius-small); text-decoration: none; color: var(--mat-sys-on-surface-variant); font-size: 14.5px; transition: background 0.12s, color 0.12s; }
+.nav-item span { flex: 1; }
+.nav-item:hover { background: var(--mat-sys-surface-container); color: var(--mat-sys-on-surface); }
+.nav-item.active { background: var(--app-tint); color: var(--mat-sys-primary); font-weight: 600; }
+// Who is signed in, and the two things about this browser: its colours and signing out.
+.me { margin-top: auto; padding: 12px 8px 4px; display: flex; align-items: center; gap: var(--app-gap-small); border-top: 1px solid var(--app-line); }
+.me b { display: block; line-height: 1.3; font-size: 13px; }
+.sidebar > .actions { padding: 4px 4px 0; }
+.main { min-width: 0; display: flex; flex-direction: column; }
+// The top bar sits on the same column as the cards under it, so the page's name lines up with them.
+.topbar { position: sticky; top: 0; background: color-mix(in srgb, var(--mat-sys-surface) 94%, transparent); backdrop-filter: blur(8px); z-index: 4; }
+.topbar-inner { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; max-width: var(--app-column); margin: 0 auto; padding: 18px 28px 16px; box-sizing: border-box; }
+.topbar .page-title { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; }
+.topbar .page-short { color: var(--app-muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.topbar .bot-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.topbar .menu-button { display: none; }
+.content { padding: 4px 28px 56px; max-width: var(--app-column); width: 100%; box-sizing: border-box; flex: 1; margin: 0 auto; }
+// Between a phone and a wide screen the page's short line gives its room to the bot's buttons.
+@media (max-width: 1140px) {
+  .topbar .page-short { display: none; }
+}
+@media (max-width: 760px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { display: none; position: fixed; z-index: 20; width: min(82vw, 270px); left: 0; box-shadow: 0 8px 24px var(--app-shadow-pop); }
+  .sidebar.open { display: flex; }
+  // On a phone the bar scrolls away with the page. The page's name has the first line; the bot's state and
+  // its buttons have the second, state on the left and buttons on the right, the same on every page.
+  .topbar { position: static; }
+  .topbar-inner { padding: 10px 14px; }
+  .topbar .bot-controls { flex: 1 1 100%; }
+  .topbar .bot-controls > button:first-of-type { margin-left: auto; }
+  .topbar .page-title app-chip { display: none; }
+  .topbar .menu-button { display: inline-flex; }
+  .topbar .page-short { display: none; }
+  .content { padding: 4px 14px 32px; }
+}
+.scrim { position: fixed; inset: 0; z-index: 15; background: var(--app-backdrop); }

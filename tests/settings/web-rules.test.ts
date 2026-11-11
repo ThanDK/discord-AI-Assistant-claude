@@ -29,7 +29,7 @@ describe('hard-coded values in the pages', () => {
   test('no Discord id', () => expect(offenders(/\b\d{17,20}\b/)).toEqual([]))
   test('no address or port', () => expect(offenders(/https?:\/\/|\blocalhost\b|127\.0\.0\.1|:78\d\d\b/)).toEqual([]))
   test('no Windows path', () => expect(offenders(/\b[A-Za-z]:[\\/]/)).toEqual([]))
-  test('colours live in one file', () => expect(offenders(/#[0-9a-fA-F]{3,8}\b|\brgba?\(/, p => p === 'styles.scss')).toEqual([]))
+  test('colours live in one file', () => expect(offenders(/#[0-9a-fA-F]{3,8}\b|\brgba?\(/, p => p === 'styles/_tokens.scss')).toEqual([]))
   test('no way around the type checks', () => expect(offenders(/\bas any\b|:\s*any\b|@ts-ignore|@ts-nocheck/)).toEqual([]))
   test('no way around Angular\'s escaping', () => expect(offenders(/innerHTML|outerHTML|bypassSecurityTrust|document\.write/)).toEqual([]))
   test('no browser dialog: they cannot show the server\'s reasons', () => expect(offenders(/window\.(confirm|alert|prompt)\(/)).toEqual([]))
@@ -42,9 +42,53 @@ describe('one look for every page', () => {
     files.filter(f => f.path.startsWith('app/') && !allowed(f.path) && pattern.test(f.text)).map(f => f.path)
   const text = (path: string) => files.find(f => f.path === path)!.text
 
-  test('sizes and spacing live in one file: no page has a stylesheet of its own', () => {
-    expect(files.filter(f => /\.(css|scss)$/.test(f.path)).map(f => f.path)).toEqual(['styles.scss'])
-    expect(inPages(/\bstyleUrls?\s*:|\bstyles\s*:\s*\[/)).toEqual([])
+  // The shared look is one set of files. What only one page has lives beside that page, where Angular keeps
+  // it to that page (docs/ADR-009-look-check-and-styles.md). The four tests below hold that split to its
+  // purpose: a page gets room for its own parts, and no way to grow a look of its own.
+  const SHARED = ['styles.scss', 'styles/_base.scss', 'styles/_fields.scss', 'styles/_login.scss', 'styles/_overlays.scss', 'styles/_pieces.scss', 'styles/_shell.scss', 'styles/_tokens.scss']
+  const styleFiles = files.filter(f => /\.(css|scss)$/.test(f.path))
+  const shared = styleFiles.filter(f => !f.path.startsWith('app/')).map(f => f.text).join('\n')
+  const own = styleFiles.filter(f => f.path.startsWith('app/'))
+  const classesOf = (css: string) => new Set([...css.replace(/\/\/.*$/gm, '').replace(/@(use|import)[^;]*;/g, '').matchAll(/\.(-?[a-zA-Z_][\w-]*)/g)].map(m => m[1]))
+
+  test('the shared style files are the agreed parts, and a page\'s own file is named by the page beside it', () => {
+    expect(styleFiles.filter(f => !f.path.startsWith('app/')).map(f => f.path).sort()).toEqual(SHARED)
+    expect(own.length).toBeGreaterThan(0)
+    for (const f of own) {
+      const name = f.path.split('/').pop()!
+      const page = files.find(x => x.path === f.path.replace(/\.scss$/, '.ts'))
+      expect([f.path, !!page?.text.includes(`styleUrl: './${name}'`)]).toEqual([f.path, true])
+    }
+    // Styles written into a component's code are out of sight of the tests here.
+    expect(inPages(/\bstyleUrls\s*:|\bstyles\s*:\s*[[`'"]/)).toEqual([])
+  })
+  test('a page\'s own file brings no colour, no typeface, and no way around the shared look', () => {
+    for (const f of own) {
+      const css = f.text.replace(/\/\/.*$/gm, '')
+      expect([f.path, css.match(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|font-family|--mat-[\w-]+\s*:|--app-[\w-]+\s*:|::ng-deep|!important|ViewEncapsulation/)?.[0] ?? null]).toEqual([f.path, null])
+    }
+    expect(inPages(/ViewEncapsulation/)).toEqual([])
+  })
+  // On 2026-11-11 a date label got the class "narrow", which the shared files already used for a width:
+  // every label came out 110px wide. A name a page styles for itself must be its own. A page may still
+  // restyle a shared piece inside one of its own parts, and then it says so here.
+  const RESTYLED: Record<string, string[]> = {
+    'app/features/roles/roles-page.scss': ['title', 'sub', 'active', 'help-text', 'plain-input', 'ok'],
+    'app/features/access/access-page.scss': ['who'],
+    'app/features/usage/usage-page.scss': ['on'],
+  }
+  test('a class a page styles for itself is not one the shared files style', () => {
+    const taken = classesOf(shared)
+    for (const f of own) {
+      const meant = RESTYLED[f.path] ?? []
+      expect([f.path, [...classesOf(f.text)].filter(c => taken.has(c) && !meant.includes(c))]).toEqual([f.path, []])
+      // And the list does not outlive what it lists.
+      expect([f.path, meant.filter(c => !classesOf(f.text).has(c) || !taken.has(c))]).toEqual([f.path, []])
+    }
+    expect(Object.keys(RESTYLED).filter(p => !own.some(f => f.path === p))).toEqual([])
+  })
+  test('the shared parts apply in one fixed order', () => {
+    expect([...text('styles.scss').matchAll(/^@use 'styles\/(\w+)';$/gm)].map(m => m[1])).toEqual(['tokens', 'base', 'pieces', 'fields', 'shell', 'login', 'overlays'])
   })
   test('the frame puts no bar above the pages: a waiting restart is said by the restart button', () => {
     const shell = text('app/shell/shell.html')
@@ -65,14 +109,14 @@ describe('one look for every page', () => {
     expect(titles.filter(t => !/<h2 mat-dialog-title class="dialog-title"><app-chip /.test(t))).toEqual([])
   })
   test('the palette is set once, for light and dark together', () => {
-    const css = text('styles.scss')
+    const css = shared
     for (const token of ['--mat-sys-surface:', '--mat-sys-surface-container-low:', '--mat-sys-primary:', '--mat-sys-on-surface:', '--mat-sys-outline-variant:']) {
       expect(css.split(token).length - 1).toBe(1)
       expect(css).toMatch(new RegExp(`${token} light-dark\\(#[0-9a-f]{6}, #[0-9a-f]{6}\\)`))
     }
   })
   test('one typeface, shipped with the app and named first, with the system\'s fonts behind it', () => {
-    const css = text('styles.scss')
+    const css = shared
     expect(css).toContain("@import '@fontsource-variable/noto-sans-thai/wght.css';")
     expect(css).toMatch(/typography: "'Noto Sans Thai Variable', system-ui, /)
     expect(JSON.parse(readFileSync(join(WEB, 'package.json'), 'utf8')).dependencies['@fontsource-variable/noto-sans-thai']).toMatch(/^\d+\.\d+\.\d+$/)
@@ -95,7 +139,7 @@ describe('one look for every page', () => {
     expect(bare).toEqual([])
   })
   test('every control has one size and one corner, set once', () => {
-    const css = text('styles.scss')
+    const css = shared
     for (const token of ['--app-control: 40px', '--app-control-width:', '--mat-button-toggle-shape: var(--app-radius-small)', '--mat-button-toggle-height:', '--mat-button-filled-container-shape: var(--app-radius-small)', '--mat-dialog-container-shape: var(--app-radius)']) expect(css).toContain(token)
     expect(css).toMatch(/mat-select\.plain-select[^{]*\{[^}]*width: var\(--app-control-width\)/)
   })

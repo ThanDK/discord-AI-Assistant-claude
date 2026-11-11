@@ -21,6 +21,7 @@ type Rule = RoleDef['rules'][number];
   imports: [Empty, Help, Icon, MatButtonModule, MatCheckboxModule, MatProgressBarModule, MatSelectModule, MatSlideToggleModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './roles-page.html',
+  styleUrl: './roles-page.scss',
 })
 export class RolesPage implements OnInit {
   protected readonly store = inject(RolesStore);

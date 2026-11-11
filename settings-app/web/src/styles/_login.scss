@@ -1,0 +1,9 @@
+// Shared by the two pages before signing in and the frame's "could not load" card.
+// The two pages before signing in: one card in the middle, the app's mark above its name.
+.login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: var(--app-gap); box-sizing: border-box; background: radial-gradient(900px 420px at 50% -8%, var(--app-tint), transparent 70%); }
+.login-card { width: min(100%, 420px); gap: 14px; padding: 32px 28px 28px; box-shadow: 0 12px 40px var(--app-shadow-pop); }
+.login-card > app-chip { align-self: flex-start; margin-bottom: 4px; }
+.login-card .mdc-button { width: 100%; --mat-button-filled-container-height: 44px; --mat-button-outlined-container-height: 44px; }
+.login-card form.input-row { flex-direction: column; align-items: stretch; margin-bottom: var(--app-gap-small); }
+.login-card form.input-row .plain-input { flex: none; }
+.login-card details { padding-top: 14px; border-top: 1px solid var(--app-line); }

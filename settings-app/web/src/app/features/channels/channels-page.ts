@@ -17,6 +17,7 @@ import { listedRooms, otherRooms } from './room-view';
 
 @Component({
   selector: 'app-channels-page',
+  styleUrl: './channels-page.scss',
   imports: [Empty, Help, Icon, MatButtonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `

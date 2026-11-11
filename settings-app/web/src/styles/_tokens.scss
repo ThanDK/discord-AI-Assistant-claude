@@ -1,0 +1,95 @@
+// The design values: the typeface, the palette for light and dark, sizes, corners, and what Material's own
+// parts are told to use. Every colour in the app is named here and nowhere else.
+@use '@angular/material' as mat;
+
+html {
+  color-scheme: light dark;
+  @include mat.theme((
+    color: (primary: mat.$azure-palette, tertiary: mat.$blue-palette),
+    typography: "'Noto Sans Thai Variable', system-ui, -apple-system, 'Segoe UI', 'Noto Sans Thai', 'Leelawadee UI', sans-serif",
+    density: -1,
+  ));
+
+  // The palette, over Material's own: every Material part reads these, so the whole app follows.
+  // Layers, darkest to lightest in dark mode: page, card, raised (hover, notes), highest (chips, pop-ups).
+  --mat-sys-surface: light-dark(#f4f5f8, #0f1115);
+  --mat-sys-surface-container-lowest: light-dark(#ffffff, #0b0d11);
+  --mat-sys-surface-container-low: light-dark(#ffffff, #161920);
+  --mat-sys-surface-container: light-dark(#eef0f5, #1c2029);
+  --mat-sys-surface-container-high: light-dark(#e6e9f0, #232834);
+  --mat-sys-surface-container-highest: light-dark(#dde1ea, #2b3140);
+  --mat-sys-on-surface: light-dark(#171a21, #e8eaf0);
+  --mat-sys-on-surface-variant: light-dark(#596073, #a0a7b8);
+  --mat-sys-outline: light-dark(#7a8194, #586074);
+  --mat-sys-outline-variant: light-dark(#d5d9e3, #2e3442);
+  --mat-sys-primary: light-dark(#3f51d9, #8ea2ff);
+  --mat-sys-on-primary: light-dark(#ffffff, #0d1640);
+  --mat-sys-primary-container: light-dark(#dfe4ff, #28336b);
+  --mat-sys-on-primary-container: light-dark(#0f1a5c, #dde3ff);
+
+  --app-gap: 20px;
+  --app-gap-small: 10px;
+  --app-radius: 14px;
+  --app-radius-small: 10px;
+  --app-sidebar: 248px;
+  // The reading column: a setting's name and its control stay close enough to read as one line.
+  --app-column: 920px;
+  --app-line: var(--mat-sys-outline-variant);
+  // One size for every control a person types or picks in, so rows line up.
+  --app-control: 40px;
+  --app-control-width: 260px;
+  --app-muted: var(--mat-sys-on-surface-variant);
+  --app-warn: var(--mat-sys-error);
+  --app-caution: light-dark(#8a5a00, #e6b75c);
+  --app-ok: light-dark(#17693a, #6fd08e);
+  // A tint of a meaning's colour over the card, for notes, badges and icon squares.
+  --app-tint: color-mix(in srgb, var(--mat-sys-primary) 14%, transparent);
+  --app-note-warn: color-mix(in srgb, var(--app-caution) 13%, transparent);
+  --app-note-danger: color-mix(in srgb, var(--app-warn) 13%, transparent);
+  --app-note-ok: color-mix(in srgb, var(--app-ok) 13%, transparent);
+  --app-shadow: light-dark(rgb(16 24 40 / 0.06), rgb(0 0 0 / 0));
+  --app-shadow-pop: light-dark(rgb(16 24 40 / 0.16), rgb(0 0 0 / 0.5));
+  --app-backdrop: light-dark(rgb(16 24 40 / 0.35), rgb(4 6 10 / 0.62));
+  // The button that deletes: a red strong enough for white words on it.
+  --app-danger-fill: light-dark(#c62f2a, #cf3b34);
+  --app-on-danger-fill: #ffffff;
+
+  // Buttons take the corner and height of every other control.
+  --mat-button-filled-container-shape: var(--app-radius-small);
+  --mat-button-outlined-container-shape: var(--app-radius-small);
+  --mat-button-text-container-shape: var(--app-radius-small);
+  --mat-button-tonal-container-shape: var(--app-radius-small);
+  --mat-button-filled-container-height: 38px;
+  --mat-button-outlined-container-height: 38px;
+  --mat-button-text-container-height: 38px;
+  --mat-button-tonal-container-height: 38px;
+  --mat-button-filled-horizontal-padding: 18px;
+  --mat-button-outlined-horizontal-padding: 16px;
+  --mat-button-outlined-outline-color: var(--mat-sys-outline);
+  // The three-way buttons take the size and corners of every other control (--app-control with its border).
+  --mat-button-toggle-shape: var(--app-radius-small);
+  --mat-button-toggle-height: 38px;
+  --mat-button-toggle-label-text-size: 14px;
+  --mat-button-toggle-selected-state-background-color: var(--mat-sys-primary-container);
+  --mat-button-toggle-selected-state-text-color: var(--mat-sys-on-primary-container);
+  --mat-button-toggle-divider-color: var(--mat-sys-outline-variant);
+  // Pop-ups: a card that floats. Same corner as a card, a line around it, and a real shadow.
+  --mat-dialog-container-color: var(--mat-sys-surface-container-low);
+  --mat-dialog-container-shape: var(--app-radius);
+  --mat-dialog-subhead-size: 17px;
+  --mat-dialog-subhead-weight: 650;
+  --mat-dialog-subhead-color: var(--mat-sys-on-surface);
+  --mat-dialog-supporting-text-size: 14.5px;
+  --mat-dialog-supporting-text-line-height: 1.6;
+  --mat-dialog-supporting-text-color: var(--mat-sys-on-surface);
+  --mat-menu-container-shape: 12px;
+  --mat-menu-container-color: var(--mat-sys-surface-container-low);
+  --mat-menu-item-label-text-size: 14px;
+  --mat-select-panel-background-color: var(--mat-sys-surface-container-low);
+  --mat-snack-bar-container-shape: 12px;
+  --mat-snack-bar-container-color: var(--mat-sys-surface-container-highest);
+  --mat-snack-bar-supporting-text-color: var(--mat-sys-on-surface);
+  --mat-snack-bar-button-color: var(--mat-sys-primary);
+}
+html[data-theme='dark'] { color-scheme: dark; }
+html[data-theme='light'] { color-scheme: light; }

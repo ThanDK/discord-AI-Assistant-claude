@@ -1,0 +1,51 @@
+// Plain elements, and the smallest shared things: icons, parts that fold, what only a screen reader hears.
+// Scroll bars: thin and in the page's own colours, in every pop-up and list.
+* { scrollbar-width: thin; scrollbar-color: var(--mat-sys-outline-variant) transparent; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--mat-sys-surface); color: var(--mat-sys-on-surface); font-family: var(--mat-sys-body-medium-font); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+a { color: var(--mat-sys-primary); }
+h1 { font-size: 22px; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; margin: 0; }
+h2 { font-size: 16px; font-weight: 650; line-height: 1.35; margin: 0; }
+// A small heading inside a card. No capitals and no spread letters: most of these are Thai, which has
+// neither, and an English word in the middle of one (such as "workspace") only shouted.
+h3 { font-size: 13px; font-weight: 650; line-height: 1.5; color: var(--app-muted); margin: var(--app-gap) 0 var(--app-gap-small); }
+:focus-visible { outline: 2px solid var(--mat-sys-primary); outline-offset: 2px; }
+// A part that opens: one line with an arrow that turns, the same on every page.
+details > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-radius: var(--app-radius-small); }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: ''; flex: none; width: 7px; height: 7px; margin: 0 5px 0 3px; border-right: 2px solid var(--app-muted); border-bottom: 2px solid var(--app-muted); transform: rotate(-45deg); transition: transform 0.12s; }
+details[open] > summary::before { transform: rotate(45deg); }
+details > summary:hover::before { border-color: var(--mat-sys-primary); }
+details > summary > b { font-size: 16px; font-weight: 650; }
+details > summary.hint { display: inline-flex; font-size: 13.5px; }
+details > summary.hint:hover { color: var(--mat-sys-primary); }
+
+.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+// An icon in a tinted square: what a page, a number or a pop-up is about, at a glance.
+.chip-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; border-radius: var(--app-radius-small); background: var(--app-tint); color: var(--mat-sys-primary); }
+.chip-icon.warn { background: var(--app-note-warn); color: var(--app-caution); }
+.chip-icon.danger { background: var(--app-note-danger); color: var(--app-warn); }
+.chip-icon.ok { background: var(--app-note-ok); color: var(--app-ok); }
+.chip-icon.plain { background: var(--mat-sys-surface-container); color: var(--app-muted); }
+.chip-icon.lg { width: 48px; height: 48px; border-radius: var(--app-radius); }
+.chip-icon.lg .ic { width: 24px; height: 24px; }
+app-chip { display: inline-flex; flex: none; }
+
+// For a screen reader only.
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+// Shown inside app-root until Angular starts, so a slow first load is not a white page (docs/ADR-006).
+.boot {
+  width: 28px;
+  height: 28px;
+  margin: 30vh auto 0;
+  border: 3px solid var(--app-line);
+  border-top-color: var(--mat-sys-primary);
+  border-radius: 50%;
+  animation: boot-spin 0.9s linear infinite;
+}
+@keyframes boot-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .boot { animation: none; }
+  * { transition: none !important; }
+}

@@ -15,6 +15,7 @@ import { chartModel, compact, dayLabel, n0, tokensOf, usd } from './usage-chart'
   imports: [Empty, Help, MatButtonToggleModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './usage-page.html',
+  styleUrl: './usage-page.scss',
 })
 export class UsagePage implements OnInit {
   private readonly api = inject(ApiClient);

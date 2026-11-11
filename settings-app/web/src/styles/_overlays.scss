@@ -1,0 +1,31 @@
+// What floats over a page: pop-ups, menus, lists of choices, the message at the bottom.
+// Pop-ups (docs/ADR-007). The title carries an icon square that says what kind of question this is;
+// the buttons sit on their own line under a rule, the one that acts on the right.
+.cdk-overlay-dark-backdrop { background: var(--app-backdrop); }
+.mat-mdc-dialog-surface { border: 1px solid var(--app-line); box-shadow: 0 16px 48px var(--app-shadow-pop); }
+.mat-mdc-dialog-title.dialog-title, .dialog-title { display: flex; align-items: center; gap: 12px; padding: 20px 24px 12px; margin: 0; overflow-wrap: anywhere; }
+.mat-mdc-dialog-title.dialog-title::before { display: none; }
+// Material sets the space under a title with a longer selector, so this one names the same parts.
+.mat-mdc-dialog-container .mat-mdc-dialog-title + .mat-mdc-dialog-content, .mat-mdc-dialog-container .mat-mdc-dialog-content { padding: 4px 24px 18px; display: flex; flex-direction: column; gap: 12px; }
+.mat-mdc-dialog-content > * { flex: none; }
+.mat-mdc-dialog-content > p, .mat-mdc-dialog-content > h3 { margin: 0; }
+.mat-mdc-dialog-content > h3 { margin-top: 6px; }
+// What a column would stretch keeps its own width, and rows that carry their own space sit closer.
+.mat-mdc-dialog-content > mat-button-toggle-group, .mat-mdc-dialog-content > mat-checkbox { align-self: flex-start; }
+.mat-mdc-dialog-content > .row { padding: 10px 0; margin-top: -12px; }
+.mat-mdc-dialog-content > .notice + .row { margin-top: 0; }
+.mat-mdc-dialog-actions.mat-mdc-dialog-actions { padding: 12px 20px 16px; gap: 8px; border-top: 1px solid var(--app-line); }
+.mat-mdc-menu-panel { border: 1px solid var(--app-line); box-shadow: 0 8px 24px var(--app-shadow-pop); }
+.mat-mdc-menu-content { padding: 6px; }
+.mat-mdc-menu-item { border-radius: 8px; min-height: 38px; }
+div.mat-mdc-select-panel { border: 1px solid var(--app-line); border-radius: 12px; padding: 6px; box-shadow: 0 8px 24px var(--app-shadow-pop); }
+div.mat-mdc-select-panel .mat-mdc-option { border-radius: 8px; }
+.mat-mdc-snack-bar-container .mat-mdc-snackbar-surface { border: 1px solid var(--app-line); box-shadow: 0 8px 24px var(--app-shadow-pop); }
+@media (max-width: 600px) {
+  .mat-mdc-dialog-title.dialog-title, .dialog-title { padding: 16px 16px 10px; }
+  .mat-mdc-dialog-container .mat-mdc-dialog-title + .mat-mdc-dialog-content, .mat-mdc-dialog-container .mat-mdc-dialog-content { padding: 4px 16px 14px; }
+  .mat-mdc-dialog-actions.mat-mdc-dialog-actions { padding: 10px 12px 12px; }
+}
+
+.danger { --mat-button-text-label-text-color: var(--mat-sys-error); --mat-button-outlined-label-text-color: var(--mat-sys-error); --mat-button-filled-container-color: var(--app-danger-fill); --mat-button-filled-label-text-color: var(--app-on-danger-fill); }
+.toast-danger { --mat-snack-bar-container-color: var(--mat-sys-error-container); --mat-snack-bar-supporting-text-color: var(--mat-sys-on-error-container); --mat-snack-bar-button-color: var(--mat-sys-on-error-container); }

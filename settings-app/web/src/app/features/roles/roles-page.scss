@@ -1,0 +1,38 @@
+// What only the roles page has. Colours and shared sizes come from the variables of src/styles/_tokens.scss.
+// Two columns: a list to pick from on the left, what was picked on the right (the roles page).
+.split { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: var(--app-gap); align-items: start; }
+.pick-list { display: flex; flex-direction: column; gap: 2px; margin: 0 -10px; }
+.pick-item { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; padding: 8px 12px; border-radius: var(--app-radius-small); transition: background 0.12s; }
+.pick-item:hover { background: var(--mat-sys-surface-container); }
+.pick-item:focus-visible { outline: 2px solid var(--mat-sys-primary); outline-offset: -2px; }
+.pick-item .title { font-weight: 600; }
+.pick-item .sub { font-size: 13px; color: var(--app-muted); }
+.pick-item.active { background: var(--app-tint); color: var(--mat-sys-primary); }
+.pick-item.active .sub { color: var(--app-muted); }
+// A line with a tick box: the box, how risky it is, and the ? for more.
+.check-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: var(--app-control); }
+.check-row .help-text { flex-basis: 100%; margin-bottom: 6px; }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+// A folder a role opens: its path, what may be done in it, and the button that takes it out.
+.folder-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: var(--app-muted); }
+.folder-row .plain-input { color: var(--mat-sys-on-surface); }
+.folder-row .folder-mode { flex: 0 0 150px; min-width: 0; }
+.folder-fixed { flex: 1; min-width: 0; display: flex; flex-direction: column; color: var(--mat-sys-on-surface); }
+.folder-fixed .sub { font-size: 12.5px; color: var(--app-muted); overflow-wrap: anywhere; }
+.folder-note { margin: -2px 0 6px 26px; font-size: 12.5px; color: var(--app-caution); }
+// Asking the guard: who, what, with what, and its answer.
+.try-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.try-row .try-who { flex: 0 1 240px; }
+.try-row .try-what { flex: 0 1 190px; }
+.answer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; padding: 10px 14px; border-radius: var(--app-radius-small); background: var(--mat-sys-surface-container); border-left: 3px solid var(--mat-sys-outline); font-size: 14px; }
+.answer.ok { background: var(--app-note-ok); border-left-color: var(--app-ok); }
+.answer.ok b { color: var(--app-ok); }
+.answer.no { background: var(--app-note-danger); border-left-color: var(--app-warn); }
+.answer.no b { color: var(--app-warn); }
+.with-icon { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 760px) {
+  .try-row .try-who, .try-row .try-what { flex: 1 1 100%; }
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .folder-row { flex-wrap: wrap; }
+  .folder-row .plain-input:not(.folder-mode) { flex-basis: calc(100% - 32px); }
+}

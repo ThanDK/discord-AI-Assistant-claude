@@ -1,0 +1,15 @@
+// What only the access page has. Colours and shared sizes come from the variables of src/styles/_tokens.scss.
+// A small grid of switches: a row per person, a column per kind (the access page). It scrolls sideways
+// on a narrow screen and never widens the page.
+.notify-table { overflow-y: hidden; padding: 4px 0; display: grid; grid-template-columns: minmax(110px, 1fr) repeat(4, minmax(64px, auto)); align-items: center; gap: 8px 14px; margin-top: var(--app-gap-small); overflow-x: auto; max-width: 100%; }
+// Each row is a row to a screen reader and takes no box of its own, so the grid's columns still line up.
+.notify-table .table-row { display: contents; }
+.notify-table .head { font-size: 12.5px; color: var(--app-muted); text-align: center; white-space: nowrap; }
+.notify-table .cell { display: flex; justify-content: center; }
+.notify-table .who { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+@media (max-width: 760px) {
+  // A person's name takes a line of its own, and the four switches share the line under it.
+  .notify-table { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; }
+  .notify-table .head:first-child, .notify-table .who { grid-column: 1 / -1; }
+  .notify-table .who { margin-top: 6px; }
+}

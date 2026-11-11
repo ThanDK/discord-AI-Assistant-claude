@@ -68,6 +68,7 @@
 | TypeScript | `tsconfig.json` | `bun run typecheck` |
 | knip | `knip.json` | `bun run knip` รายงานอย่างเดียว ตรวจทีละตัวก่อนลบ |
 | ccusage | devDependency | `bun run usage` · ดูสัดส่วนการใช้ด้วย `/usage` ก่อน |
+| Playwright (`@playwright/test` 1.64.1) | devDependency ที่ root · `tests/look/` | `bun run look` ตัวตรวจหน้าจอ ([ADR-009](ADR-009-look-check-and-styles.md)): เปิดทุกหน้าของแอปจำลองสองขนาดจอ ราว 15 วินาที อยู่ใน `checks.ps1` · ติดตั้งเบราว์เซอร์ของมันครั้งแรกต่อเครื่อง: `node node_modules/@playwright/test/cli.js install --only-shell chromium` (277 MB นอก repo) · เครื่องที่ยังไม่ติดตั้งและ CI ขึ้น SKIP |
 | PSScriptAnalyzer | `Install-Module` ต่อผู้ใช้ | hook หลังแก้ `.ps1` |
 | Graphify | hook ทางการ `graphify hook-guard` ใน `.claude/settings.json` | `graphify query`, `explain`, `path` · อัปเดตด้วย `graphify update .` |
 | typescript-lsp, context7 | plugin scope project ใน `.claude/settings.json` | tool `LSP` และ MCP ของ context7 |
