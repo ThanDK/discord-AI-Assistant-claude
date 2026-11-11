@@ -1,0 +1,10 @@
+{
+  "source": "settings-app/routes/access.ts",
+  "test": "./tests/settings/server-routes.test.ts",
+  "changes": [
+    {
+      "from": "log('ลบผู้ใช้', id + (closed.length",
+      "to": "log('ลบผู้ใช้', '' + (closed.length"
+    }
+  ]
+}

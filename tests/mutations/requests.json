@@ -1,0 +1,58 @@
+{
+  "source": "settings-app/lib/requests.ts",
+  "test": "./tests/settings/requests.test.ts",
+  "changes": [
+    {
+      "from": "  if (!list.includes(v as T)) throw new HttpError(400,",
+      "to": "  if (false) throw new HttpError(400,"
+    },
+    {
+      "from": "body.confirm.filter((p: unknown) => typeof p === 'string')",
+      "to": "body.confirm"
+    },
+    {
+      "from": "const r = z.looseObject(fields).safeParse(body)",
+      "to": "const r = z.looseObject({}).safeParse(body)"
+    },
+    {
+      "from": "enabled: { enabled: z.boolean() },",
+      "to": "enabled: { enabled: z.unknown() },"
+    },
+    {
+      "from": "emails: { emails: z.array(z.unknown()) },",
+      "to": "emails: { emails: z.unknown() },"
+    },
+    {
+      "from": "[...new Set(r.error.issues.map(i => i.path.join('.')))].join(', ')",
+      "to": "''"
+    },
+    {
+      "from": ".map(x => String(x).trim()).filter(Boolean))]",
+      "to": ".map(x => String(x)).filter(Boolean))]"
+    },
+    {
+      "from": "const cleanList = (v: unknown) => [...new Set((Array.isArray(v) ? v : [])",
+      "to": "const cleanList = (v: unknown) => [...new Set((v as unknown[])"
+    },
+    {
+      "from": "{ path: 'delivery.textChunkLimit', to: body.textChunkLimit == null ? null : Number(body.textChunkLimit) }",
+      "to": "{ path: 'delivery.textChunkLimit', to: body.textChunkLimit }"
+    },
+    {
+      "from": "{ path: 'delivery.ackReaction', to: String(body.ackReaction ?? '').trim() }",
+      "to": "{ path: 'delivery.ackReaction', to: body.ackReaction }"
+    },
+    {
+      "from": "      if (seen.has(r)) throw new HttpError(400,",
+      "to": "      if (false) throw new HttpError(400,"
+    },
+    {
+      "from": "    ask: validateRules(body.custom?.ask ?? [], 'ถามก่อน'),",
+      "to": "    ask: body.custom?.ask ?? [],"
+    },
+    {
+      "from": "    deny: validateRules(body.custom?.deny ?? [], 'ห้าม'),",
+      "to": "    deny: body.custom?.deny ?? [],"
+    }
+  ]
+}

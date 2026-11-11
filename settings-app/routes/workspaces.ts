@@ -1,0 +1,74 @@
+// The routes of the workspace page and what sits beside it: the folders the bot can be switched to, the
+// switch and the move themselves (lib/botctl.ts), usage, the memory repository and the Claude account.
+// Moved out of server.ts unchanged (docs/ADR-011).
+import { z } from 'zod'
+import { createWorkspace, listWorkspaces, preflight, readClaudeMd, removeWorkspace, renameWorkspace, writeClaudeMd } from '../lib/workspaces'
+import { botctlStatus, requestMove, requestSwitch, resolveInterrupted } from '../lib/botctl'
+import { usageReport } from '../lib/usage'
+import { memoryStatus, setupMemory } from '../lib/memory'
+import { claudeAccount } from '../lib/account'
+import { need } from '../lib/requests'
+import type { Api, Json } from './types'
+
+export function registerWorkspaceRoutes(api: Api, json: Json): void {
+  // ---- workspaces (W1, ROADMAP 1.3): prepare folders the bot can be switched to ----
+  api('GET', 'workspaces', () => json(listWorkspaces()))
+  api('POST', 'workspaces', ({ body, log }) => {
+    need(body, { id: z.string(), template: z.string() })
+    const w = createWorkspace(body)
+    log('สร้าง workspace', `${w.id} (${w.template}) ${w.path}`)
+    return json({ ok: true, workspace: w })
+  })
+  api('PATCH', 'workspaces/:id', ({ id, body, log }) => {
+    need(body, { label: z.string() })
+    renameWorkspace(id, body.label)
+    log('เปลี่ยนชื่อ workspace', `${id} → ${String(body.label).trim().slice(0, 40)}`)
+    return json({ ok: true })
+  })
+  api('DELETE', 'workspaces/:id', ({ id, log }) => {
+    const r = removeWorkspace(id)
+    log('เอา workspace ออกจากรายการ', `${id} (โฟลเดอร์ ${r.path} ยังอยู่)`)
+    return json({ ok: true, ...r })
+  })
+  api('GET', 'workspaces/:id/claude-md', ({ id }) => json(readClaudeMd(id)))
+  api('PUT', 'workspaces/:id/claude-md', ({ id, body, log }) => {
+    need(body, { text: z.string(), from: z.string() })
+    const r = writeClaudeMd(id, body.text, body.from)
+    log('แก้ CLAUDE.md ของ workspace', id)
+    return json({ ok: true, ...r })
+  })
+  api('GET', 'workspaces/:id/preflight', ({ id }) => json(preflight(id)))
+
+  // ---- switching (W2, ROADMAP 1.4): lib/botctl.ts runs it in the background; the page polls /api/botctl ----
+  api('POST', 'workspaces/:id/activate', async ({ id, body, actor, log }) => {
+    const op = await requestSwitch(id, body, actor)
+    log('สลับ workspace', `${op.from} → ${op.to} (${op.wasRunning ? 'บอตเปิดอยู่' : 'บอตปิดอยู่'}, ${op.resume === 'auto' ? 'ทำต่อถ้าได้' : 'เริ่มใหม่'})`)
+    return json({ ok: true, op }, 202)
+  })
+  api('POST', 'workspaces/:id/move', async ({ id, actor, log }) => {
+    const op = await requestMove(id, actor)
+    log('ย้าย workspace ออกจาก repo', id)
+    return json({ ok: true, op }, 202)
+  })
+  api('GET', 'botctl', () => json(botctlStatus()))
+
+  // ---- usage (C1, ROADMAP 1.5): counts per day from the bot's session files and the audit log ----
+  api('GET', 'usage', async ({ ctx }) => json(await usageReport(ctx.url.searchParams.get('days'))))
+
+  // ---- the memory repository (ROADMAP 2.2, ADR-003): the director's clone in the workspace in use ----
+  api('GET', 'memory', () => json(memoryStatus()))
+  api('POST', 'memory/setup', async ({ log }) => {
+    const s = await setupMemory()
+    log('เตรียม repo memory', `${s.repo} → ${s.dir}`)
+    return json({ ok: true, ...s })
+  })
+
+  // ---- the Claude account the bot runs on, read-only: the overview warns when it stands in the way ----
+  api('GET', 'claude-account', async () => json(await claudeAccount()))
+  api('POST', 'botctl/resolve', async ({ body, actor, log }) => {
+    need(body, { action: z.enum(['continue', 'rollback', 'dismiss']) })
+    const op = await resolveInterrupted(body.action, actor)
+    log('จัดการงานสลับที่ค้าง', String(body.action))
+    return json({ ok: true, op }, op ? 202 : 200)
+  })
+}

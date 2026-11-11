@@ -1,0 +1,18 @@
+{
+  "source": "settings-app/lib/people.ts",
+  "test": "./tests/settings/server-routes.test.ts",
+  "changes": [
+    {
+      "from": "  snowflake(id, 'User ID')\n  const role = oneOf(body.role, ROLES, 'บทบาท')",
+      "to": "  const role = oneOf(body.role, ROLES, 'บทบาท')"
+    },
+    {
+      "from": "const role = oneOf(body.role, ROLES, 'บทบาท')\n  const cfg = readConfig()\n  const wasOwner",
+      "to": "const role = body.role\n  const cfg = readConfig()\n  const wasOwner"
+    },
+    {
+      "from": "if (cfg.owners.length === 1) throw new HttpError(400, 'ต้องมี owner อย่างน้อย 1 คน เพิ่ม owner คนอื่นก่อน')",
+      "to": ""
+    }
+  ]
+}

@@ -5,45 +5,45 @@
 //                for a one-time link in their Discord DM.
 import { join } from 'node:path'
 import { Hono } from 'hono'
-import { z } from 'zod'
 import { secureHeaders } from 'hono/secure-headers'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import {
-  APP_DIR, COMMANDS, HttpError, PRESETS, autostartEnabled, customRules, ensureLockdown,
-  lockdownState, presetState, readAccess, readBotSettings, readConfig, readRoles,
-  savePermissions, snowflake, snowflakes, syncOwners, validateRules, writeAccess, writeConfig, writeRoles,
-  SAFE, SNOWFLAKE, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
-  readCache, syncHooks, writeJson, remoteEmails, RESTART_FILE, markRestartNeeded, saveNotifyFor,
-  workspaceProfiles, CONFIG_FILE, ACCESS_FILE, rolesFile, botSettingsFile, CODE_ROOT, RELEASE, quietActive,
+  APP_DIR, HttpError, PRESETS, autostartEnabled, customRules, ensureLockdown, lockdownState, presetState, readAccess,
+  readBotSettings, readConfig, readRoles, syncOwners, SAFE, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
+  readCache, syncHooks, writeJson, remoteEmails, RESTART_FILE, markRestartNeeded, workspaceProfiles, CONFIG_FILE,
+  ACCESS_FILE, rolesFile, botSettingsFile, CODE_ROOT, RELEASE, quietActive,
 } from './lib/store'
 import { runMigrations } from './lib/settings/migrations'
-import { createWorkspace, listWorkspaces, preflight, readClaudeMd, removeWorkspace, renameWorkspace, writeClaudeMd } from './lib/workspaces'
-import { botctlStatus, manual, recoverJournal, requestMove, requestSwitch, resolveInterrupted } from './lib/botctl'
-import { usageReport } from './lib/usage'
-import { memoryStatus, reconcileMemory, setupMemory } from './lib/memory'
-import { claudeAccount } from './lib/account'
+import { recoverJournal } from './lib/botctl'
+import { reconcileMemory } from './lib/memory'
 import { cutoffText } from './lib/settings/cutoff'
 import { broadRules } from './lib/rules'
-import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from './lib/settings/service'
+import { applyChanges, readSettings, restartsOf, settings, type Applied, type Change } from './lib/settings/service'
 import { registerRoleRoutes } from './lib/roles/routes'
+import { registerAppRoutes } from './routes/app'
+import { registerAccessRoutes } from './routes/access'
+import { registerRemoteRoutes } from './routes/remote'
+import { registerWorkspaceRoutes } from './routes/workspaces'
+import type { ApiReq, Ctx, Effects } from './routes/types'
+import { oneOf } from './lib/requests'
 import { refreshAfterRoles } from './lib/roles/service'
-import { ROOMS_FILE, closeRoom, drainingRooms, openRooms, removeFromRooms, removeRoom, saveRoomAccess, startRooms, suspendRooms } from './lib/rooms'
-import { offCard, slashStatus, startSlash } from './lib/slash'
+import { ROOMS_FILE, drainingRooms, openRooms, startRooms, suspendRooms } from './lib/rooms'
+import { slashStatus, startSlash } from './lib/slash'
 import * as auth from './lib/auth'
-import { botUser, guildChannels, postToChannel, sendDM, userInfo, usersInfo } from './lib/discord'
+import { botUser, guildChannels, sendDM, usersInfo } from './lib/discord'
 import { disableTunnel, enableTunnel, publicHost, publicOrigin, rotateTunnel, tunnelState } from './lib/tunnel'
 import { runScript, socketWaitSec } from './lib/script'
 import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
-import { adminLog, pruneAuditPerSettings, readAdminLog, readAuditLog } from './lib/logs'
+import { adminLog, pruneAuditPerSettings } from './lib/logs'
 import { loginFrom, loginLinkText, noticeAllowed, noticeCard, noticeRecipients, pairingConfirm, type Door, type NoticeKind } from './lib/notices'
-import { clearRemovedDm, startDmSweep } from './lib/system-dm'
-import { noteDenied, startPairingWatch, tellApproved } from './lib/pairing'
+import { startDmSweep } from './lib/system-dm'
+import { startPairingWatch } from './lib/pairing'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { routePath } from 'hono/route'
 import {
-  LEVELS, captureConsole, configureDevlog, debugOn, decideDebug, devlog, devlogStats, installProcessHooks,
-  openWindow, previousRun, pruneDevlogPerSettings, readDevlog, setStopReason, type DebugWindow,
+  captureConsole, configureDevlog, debugOn, decideDebug, devlog, installProcessHooks, openWindow, previousRun,
+  pruneDevlogPerSettings, setStopReason, type DebugWindow,
 } from './lib/devlog'
 
 // The app's own log before anything else (lib/devlog.ts, ROADMAP 1.1): a crash anywhere below,
@@ -111,8 +111,6 @@ const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...extra } })
 
 // ---------- request context ----------
-
-type Ctx = { req: Request; url: URL; local: boolean; viaPublic: boolean; secure: boolean; ip: string; token: string | null; session: auth.Session | null }
 
 // viaPublic: the request arrived on the public listener (PUBLIC_PORT), which only Tailscale
 // Funnel points at. Trust comes from the socket there, not from headers: never local, always
@@ -312,9 +310,6 @@ function syncDebug(why: 'start' | 'change' | 'tick', actor = 'system'): void {
   }
 }
 
-// What a saved setting set in motion, so the page says what really happens (audit R-45, D-9):
-// tunnel = 'starting' | 'stopped' | 'rotating' | null, and whether owners get the new address by DM.
-type Effects = { tunnel: 'starting' | 'stopped' | 'rotating' | null; willNotify: boolean }
 const willNotifyUrl = () => !SAFE && settings().notify.url
 
 // What a saved setting sets in motion; the service itself only validates and writes files.
@@ -343,7 +338,6 @@ async function afterChange(applied: Applied[], actor = 'system'): Promise<Effect
 
 // The door a request came through, for the cut-off check (lib/settings/cutoff.ts).
 const cutoffOf = (ctx: Ctx) => (a: Applied) => cutoffText({ local: ctx.local, viaPublic: ctx.viaPublic, origin: ctx.url.origin }, settings(), a)
-const confirmOf = (body: any): string[] => (Array.isArray(body?.confirm) ? body.confirm.filter((p: unknown) => typeof p === 'string') : [])
 
 // The old per-card endpoints save through the same schema and the same gate as PATCH (audit
 // R-12, R-48): high-risk values and changes that cut off the caller answer 428 until the request
@@ -351,15 +345,6 @@ const confirmOf = (body: any): string[] => (Array.isArray(body?.confirm) ? body.
 async function saveLegacy(ctx: Ctx, changes: Change[], confirm: string[]): Promise<{ applied: Applied[]; effects: Effects }> {
   const applied = applyChanges(changes, { checkFrom: false, gate: true, local: ctx.local, confirm, cutoff: cutoffOf(ctx), actor: ctx.session?.userId })
   return { applied, effects: await afterChange(applied, ctx.session?.userId) }
-}
-
-// ---------- validation helpers ----------
-
-const ROLES = ['owner', 'dev', 'viewer']
-
-function oneOf<T extends string>(v: unknown, list: readonly T[], what: string): T {
-  if (!list.includes(v as T)) throw new HttpError(400, `${what} ไม่ถูกต้อง`)
-  return v as T
 }
 
 // ---------- state ----------
@@ -463,147 +448,6 @@ async function fullState(ctx: Ctx) {
 function stateVersion(): string {
   const stamp = (f: string) => { try { const s = statSync(f); return `${s.mtimeMs}:${s.size}` } catch { return '-' } }
   return [CONFIG_FILE, ACCESS_FILE, rolesFile(), botSettingsFile(), RESTART_FILE, ROOMS_FILE].map(stamp).join('|')
-}
-
-// ---------- mutations ----------
-
-function saveUser(id: string, body: any): void {
-  snowflake(id, 'User ID')
-  const role = oneOf(body.role, ROLES, 'บทบาท')
-  const cfg = readConfig()
-  const wasOwner = cfg.owners.includes(id)
-  if (role === 'owner' && !wasOwner) cfg.owners.push(id)
-  if (role !== 'owner' && wasOwner) {
-    if (cfg.owners.length === 1) throw new HttpError(400, 'ต้องมี owner อย่างน้อย 1 คน เพิ่ม owner คนอื่นก่อน')
-    cfg.owners = cfg.owners.filter(o => o !== id)
-  }
-  writeConfig(cfg)
-
-  const a = readAccess()
-  // Owners always stay on the DM allowlist: permission prompts are relayed only there.
-  const dm = role === 'owner' ? true : body.dm === true // explicit only: the DM allowlist also gets the Allow buttons (audit R-4)
-  if (dm && !a.allowFrom.includes(id)) a.allowFrom.push(id)
-  if (!dm) a.allowFrom = a.allowFrom.filter(x => x !== id)
-  writeAccess(a)
-
-  const r = readRoles()
-  const commands = role === 'owner' || body.commands == null ? null
-    : (Array.isArray(body.commands) ? body.commands : []).filter((c: string) => COMMANDS.includes(c))
-  const topics = (Array.isArray(body.topics) ? body.topics : []).map((t: unknown) => String(t).trim()).filter(Boolean).slice(0, 20)
-  // A role set on the Roles page stays: this page only knows owner, dev and viewer. Losing owner rights
-  // takes it away.
-  const held = r.users[id]?.role
-  const keep = held !== undefined && !ROLES.includes(held) && !(wasOwner && role !== 'owner')
-  r.users[id] = { role: keep ? held : role, commands, topics }
-  writeRoles(r)
-  if (wasOwner && role !== 'owner') auth.revokeUser(id)
-}
-
-function deleteUser(id: string): string[] {
-  snowflake(id, 'User ID')
-  const cfg = readConfig()
-  if (cfg.owners.includes(id)) {
-    if (cfg.owners.length === 1) throw new HttpError(400, 'ลบ owner คนสุดท้ายไม่ได้ เพิ่ม owner คนอื่นก่อน')
-    cfg.owners = cfg.owners.filter(o => o !== id)
-    delete cfg.notifyFor[id]
-    writeConfig(cfg)
-  }
-  const a = readAccess()
-  a.allowFrom = a.allowFrom.filter(x => x !== id)
-  writeAccess(a)
-  const closed = removeFromRooms(id)
-  const r = readRoles()
-  delete r.users[id]
-  writeRoles(r)
-  auth.revokeUser(id)
-  return closed
-}
-
-// Mirrors the plugin's /discord:access pair: allowlist the sender, drop the code, and leave
-// approved/<senderId> (contents = DM channel) so the channel server sends "you're in".
-function approvePairing(code: string, role: 'viewer' | 'dev'): { senderId: string; chatId: string; owner: boolean; role: string } {
-  const a = readAccess()
-  // Own keys only: "__proto__" or "constructor" from the URL would otherwise read the prototype
-  // and push `undefined` into the DM allowlist.
-  const p = Object.hasOwn(a.pending, code) ? a.pending[code] : undefined
-  if (!p || p.expiresAt < Date.now()) throw new HttpError(404, 'ไม่พบรหัสนี้ หรือรหัสหมดอายุแล้ว')
-  if (!a.allowFrom.includes(p.senderId)) a.allowFrom.push(p.senderId)
-  delete a.pending[code]
-  writeAccess(a)
-  // No file in the plugin's approved/ folder: that makes the plugin say "Paired! Say hi to Claude." in
-  // English. The person hears it from the app instead (lib/pairing.ts tellApproved, in the route).
-  const cfg = readConfig()
-  const owner = cfg.owners.length === 0
-  if (owner) { cfg.owners.push(p.senderId); writeConfig(cfg) }
-  const r = readRoles()
-  if (!r.users[p.senderId]) { r.users[p.senderId] = { role: owner ? 'owner' : role, commands: null, topics: [] }; writeRoles(r) }
-  syncOwners()
-  return { senderId: p.senderId, chatId: p.chatId, owner, role: owner ? 'owner' : r.users[p.senderId].role }
-}
-
-function denyPairing(code: string): void {
-  const a = readAccess()
-  if (!Object.hasOwn(a.pending, code)) throw new HttpError(404, 'ไม่พบรหัสนี้')
-  const who = a.pending[code]?.senderId
-  delete a.pending[code]
-  writeAccess(a)
-  // Refused: that person is not taken as a new request again for a day (lib/pairing.ts).
-  if (typeof who === 'string') noteDenied(who)
-}
-
-// The page keeps who may use a room. It never opens one: that is /on in the room, where people see it.
-function saveChannel(id: string, body: any): void {
-  snowflake(id, 'Channel ID')
-  const everyone = body.everyone === true
-  const allowFrom = everyone ? [] : snowflakes(body.allowFrom ?? [])
-  if (!everyone && !allowFrom.length) throw new HttpError(400, 'เลือกคนที่ใช้ห้องนี้ได้อย่างน้อย 1 คน หรือเลือก "ทุกคนในห้อง"')
-  saveRoomAccess(id, allowFrom)
-}
-
-function deleteChannel(id: string): void {
-  removeRoom(snowflake(id, 'Channel ID'))
-}
-
-// The old card routes read a missing field as "back to the default" (e.g. {} to /api/funnel would
-// turn Funnel off), so each route names the fields its card always sends, and a body without them
-// is refused (audit R-11). The values themselves are checked by the schema or the route.
-const ROUTE_FIELDS = {
-  delivery: { ackReaction: z.string(), textChunkLimit: z.union([z.number(), z.string()]), replyToMode: z.string(), chunkMode: z.string() },
-  permissions: { presets: z.record(z.string(), z.unknown()), custom: z.object({ allow: z.array(z.unknown()), ask: z.array(z.unknown()), deny: z.array(z.unknown()) }) },
-  oauth: { baseUrl: z.string() },
-  enabled: { enabled: z.boolean() },
-  emails: { emails: z.array(z.unknown()) },
-} satisfies Record<string, z.ZodRawShape>
-function need(body: unknown, fields: z.ZodRawShape): void {
-  const r = z.looseObject(fields).safeParse(body)
-  if (!r.success) throw new HttpError(400, `คำขอไม่ครบหรือผิดชนิด: ${[...new Set(r.error.issues.map(i => i.path.join('.')))].join(', ')}`)
-}
-
-// The old cards send whole lists: they are cleaned as the page always cleaned them, and the
-// schema decides what is allowed.
-const cleanList = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(x => String(x).trim()).filter(Boolean))]
-// A field the card leaves out goes back to its default (null), as the card has always meant.
-const deliveryChanges = (body: any): Change[] => [
-  { path: 'delivery.ackReaction', to: String(body.ackReaction ?? '').trim() },
-  { path: 'delivery.replyToMode', to: body.replyToMode ?? null },
-  { path: 'delivery.textChunkLimit', to: body.textChunkLimit == null ? null : Number(body.textChunkLimit) },
-  { path: 'delivery.chunkMode', to: body.chunkMode ?? null },
-]
-
-function savePermissionsBody(body: any): void {
-  const custom = {
-    allow: validateRules(body.custom?.allow ?? [], 'อนุญาต'),
-    ask: validateRules(body.custom?.ask ?? [], 'ถามก่อน'),
-    deny: validateRules(body.custom?.deny ?? [], 'ห้าม'),
-  }
-  const seen = new Map<string, string>()
-  for (const [list, rules] of Object.entries(custom)) {
-    for (const r of rules) {
-      if (seen.has(r)) throw new HttpError(400, `กฎ ${r} อยู่ทั้ง "${seen.get(r)}" และ "${list}"`)
-      seen.set(r, list)
-    }
-  }
-  savePermissions(body.presets ?? {}, custom)
 }
 
 // ---------- HTTP (Hono) ----------
@@ -869,7 +713,7 @@ app.use('/api/*', async (c, next) => {
   await next()
 })
 
-type ApiReq = { ctx: Ctx; body: any; id: string; actor: string; log: (action: string, detail?: string) => void }
+// Every /api route is declared through this, in server.ts or in a file of routes/ (docs/ADR-011).
 function api(method: 'GET' | 'PUT' | 'PATCH' | 'POST' | 'DELETE', path: string, fn: (r: ApiReq) => Response | Promise<Response>): void {
   app.on(method, `/api/${path}`, c => {
     const ctx = c.var.ctx
@@ -879,309 +723,11 @@ function api(method: 'GET' | 'PUT' | 'PATCH' | 'POST' | 'DELETE', path: string, 
   })
 }
 
-api('GET', 'me', async ({ ctx }) => {
-  const me = ctx.session!.userId
-  if (me === auth.LOCAL_USER) return json({ id: me, name: 'เจ้าของเครื่อง (บนคอมนี้)', avatar: null, local: true, door: doorOf(ctx) })
-  const info = await userInfo(me)
-  return json({ id: me, name: info?.name ?? me, avatar: info?.avatar ?? null, local: ctx.local, door: doorOf(ctx) })
-})
-api('GET', 'state', async ({ ctx }) => json(await fullState(ctx)))
+registerAppRoutes(api, json, { doorOf, fullState, botState, stateVersion, sameTag, cutoffOf, afterChange, saveLegacy })
 registerRoleRoutes(api, json)
-api('GET', 'lookup/:id', async ({ id }) => {
-  const info = await userInfo(snowflake(id, 'User ID'))
-  return info ? json(info) : json({ error: 'ไม่พบผู้ใช้ Discord ที่มี ID นี้' }, 404)
-})
-api('GET', 'status', async () => json({ bot: await botState(), remote: { enabled: readConfig().remoteAccess, emails: remoteEmails(), ...tunnelState() }, slash: slashStatus(), stateVersion: stateVersion() }))
-api('GET', 'logs', async ({ ctx }) => {
-  const q = ctx.url.searchParams
-  const limit = Math.min(500, Math.max(1, Number(q.get('limit')) || 100))
-  if (q.get('kind') === 'admin') {
-    const rows = readAdminLog(limit)
-    const infos = await usersInfo(rows.map(r => r.actor).filter(a => /^\d{17,20}$/.test(a)))
-    const nameOf = (a: string) => a === auth.LOCAL_USER ? 'บนคอมนี้' : a === 'system' ? 'ระบบ' : infos[a]?.name ?? a
-    return json(rows.map(r => ({ ...r, actorName: nameOf(r.actor) })))
-  }
-  return json(readAuditLog(limit, q.get('tool') ?? undefined))
-})
-// The devlog tab: newest lines first, filtered by minimum level and text, plus the debug window
-// and how full today's file is. Lines are already redacted when written.
-api('GET', 'devlog', ({ ctx }) => {
-  const q = ctx.url.searchParams
-  const level = LEVELS.find(l => l === q.get('level')) ?? 'debug'
-  const rows = readDevlog({ limit: Math.min(1000, Math.max(1, Number(q.get('limit')) || 200)), level, q: (q.get('q') ?? '').slice(0, 100) })
-  const s = settings().logs
-  return json({ debug: { on: debugOn(), until: devlogStats().debugUntil || null, hours: s.debugHours, setting: s.debug }, file: devlogStats(), rows })
-})
-
-// ---- settings through the schema (lib/settings, ADR-002) ----
-api('GET', 'schema', ({ ctx }) => {
-  const info = schemaInfo()
-  const keep = { ETag: `W/"${info.hash}"`, 'Cache-Control': 'private, no-cache' }
-  if (sameTag(ctx.req.headers.get('if-none-match'), keep.ETag)) return new Response(null, { status: 304, headers: { ...keep, Vary: 'Accept-Encoding' } })
-  return json(info, 200, keep)
-})
-api('GET', 'settings', () => json(readSettings()))
-// Body: { changes: [{ path, from, to }], confirm?: [path] }. `from` is the value the page showed:
-// a field someone else changed meanwhile answers 409 with its current value instead of being
-// overwritten. High-risk values answer 428 with the Thai text to confirm; `to: null` = default.
-api('PATCH', 'settings', async ({ ctx, body, log }) => {
-  const list: unknown[] = Array.isArray(body.changes) ? body.changes : []
-  if (!list.length || list.length > 50) throw new HttpError(400, 'ต้องมีรายการที่จะแก้ 1-50 รายการ')
-  const changes: Change[] = list.map(c => {
-    if (!c || typeof c !== 'object' || typeof (c as any).path !== 'string' || !Object.hasOwn(c, 'from') || !Object.hasOwn(c, 'to')) {
-      throw new HttpError(400, 'แต่ละรายการต้องมี path, from และ to')
-    }
-    return { path: (c as any).path, from: (c as any).from, to: (c as any).to }
-  })
-  const confirm = Array.isArray(body.confirm) ? body.confirm.filter((p: unknown) => typeof p === 'string') : []
-  const applied = applyChanges(changes, { checkFrom: true, gate: true, local: ctx.local, confirm, cutoff: cutoffOf(ctx), actor: ctx.session?.userId })
-  const effects = await afterChange(applied, ctx.session?.userId)
-  for (const a of applied) log('แก้ตั้งค่า', `${a.path}: ${JSON.stringify(a.from)} → ${JSON.stringify(a.to)}`)
-  return json({ ok: true, applied: applied.map(({ path, from, to }) => ({ path, from, to })), restart: restartsOf(applied), effects, ...readSettings() })
-})
-
-api('PUT', 'config', async ({ ctx, body, log }) => {
-  const changes: Change[] = (['model', 'effort', 'permissionMode', 'sessionName'] as const)
-    .filter(k => body[k] != null).map(k => ({ path: `bot.${k}`, to: body[k] }))
-  if (typeof body.autoStartBot === 'boolean') changes.push({ path: 'bot.autoStartBot', to: body.autoStartBot })
-  await saveLegacy(ctx, changes, confirmOf(body))
-  log('แก้ตั้งค่าบอต', JSON.stringify(body))
-  return json({ ok: true, restart: true })
-})
-// One start/stop/restart at a time, and never during a workspace switch (lib/botctl.ts): two
-// overlapping starts both pass the script's "already running?" check and launch two bots on one
-// token (double replies, double usage).
-api('POST', 'bot/:id', async ({ id, actor, log }) => {
-  const action = oneOf(id, ['start', 'stop', 'restart'] as const, 'คำสั่ง')
-  await manual(action, actor)
-  log({ start: 'เปิดบอต', stop: 'ปิดบอต', restart: 'รีสตาร์ตบอต' }[action])
-  return json({ ok: true, bot: await botState(true) })
-})
-
-api('PUT', 'dm-policy', async ({ ctx, body, log }) => {
-  await saveLegacy(ctx, [{ path: 'access.dmPolicy', to: body.dmPolicy }], confirmOf(body))
-  log('เปลี่ยนนโยบาย DM', settings().access.dmPolicy)
-  return json({ ok: true })
-})
-// One owner's own notice switches. Any owner may set them, for themself or for another owner: the
-// owners are equals here, and the admin log says who did it.
-api('PUT', 'notify/:id', ({ id, body, log }) => {
-  const notifyFor = saveNotifyFor(id, body)
-  log('ตั้งการแจ้งเตือนรายคน', `${id}: ปิด ${Object.keys(notifyFor[id] ?? {}).join(', ') || 'ไม่มี'}`)
-  return json({ ok: true, notifyFor })
-})
-api('PUT', 'users/:id', ({ id, body, log }) => {
-  saveUser(id, body)
-  log('บันทึกผู้ใช้', `${id} → ${body.role}${body.dm === false ? ' (ไม่ให้ DM)' : ''}`)
-  return json({ ok: true })
-})
-api('DELETE', 'users/:id', ({ id, actor, log }) => {
-  const closed = deleteUser(id)
-  void clearRemovedDm(id)
-  log('ลบผู้ใช้', id + (closed.length ? ` · ปิดห้องที่ไม่เหลือใคร: ${closed.join(', ')}` : ''))
-  return json({ ok: true, closedChannels: closed, signedOut: id === actor })
-})
-api('POST', 'pairing/:id/approve', ({ id, body, log }) => {
-  const { chatId, ...r } = approvePairing(id, oneOf(body.role ?? 'viewer', ['viewer', 'dev'] as const, 'บทบาท'))
-  log('อนุมัติการจับคู่', `${r.senderId} → ${r.role} (ได้ปุ่มอนุมัติเครื่องมือ)`)
-  if (SNOWFLAKE.test(chatId)) void tellApproved(chatId)
-  if (r.owner) void notifyOwners('paired', r.senderId).catch(e => console.error(`notify paired: ${(e as Error).message}`))
-  return json({ ok: true, ...r, approver: true })
-})
-api('POST', 'pairing/:id/deny', ({ id, log }) => { denyPairing(id); log('ปฏิเสธการจับคู่', id); return json({ ok: true }) })
-
-api('PUT', 'channels/:id', ({ id, body, log }) => {
-  saveChannel(id, body)
-  log('บันทึกห้อง', `${id} · ${body.everyone ? 'ทุกคน' : `${(body.allowFrom ?? []).length} คน`}`)
-  return json({ ok: true })
-})
-api('DELETE', 'channels/:id', ({ id, log }) => { deleteChannel(id); log('เอาห้องออกจากรายการ', id); return json({ ok: true }) })
-// "ปิดตอนนี้" on the page: when the connection for commands is down, /off cannot arrive.
-api('DELETE', 'channels/:id/open', async ({ id, log }) => {
-  if (!closeRoom(snowflake(id, 'Channel ID'), 'page')) throw new HttpError(404, 'ห้องนี้ปิดอยู่แล้ว')
-  log('ปิดบอตในห้อง (จากแอป)', id)
-  const posted = await postToChannel(id, offCard(Date.now())).then(() => !SAFE, () => false)
-  return json({ ok: true, posted })
-})
-api('PUT', 'delivery', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.delivery); await saveLegacy(ctx, deliveryChanges(body), confirmOf(body)); log('แก้การส่งข้อความ'); return json({ ok: true }) })
-
-// The bot reads its settings.json at start: a restart is asked for only when the file really changed (audit R-44).
-function botSettingsChanged(write: () => void): boolean {
-  const before = JSON.stringify(readBotSettings())
-  write()
-  const changed = JSON.stringify(readBotSettings()) !== before
-  if (changed) markRestartNeeded()
-  return changed
-}
-api('PUT', 'permissions', ({ body, log }) => { need(body, ROUTE_FIELDS.permissions)
-  // A newly added rule that amounts to arbitrary code (allow or ask) is confirmed first (audit R-24).
-  const saved = customRules(readBotSettings().permissions ?? {})
-  const added = broadRules({ allow: body.custom?.allow, ask: body.custom?.ask }).filter(b => !saved[b.list].includes(b.rule))
-  if (added.length && !confirmOf(body).includes('permissions')) {
-    const text = `${added.map(b => `${b.rule} (${b.list === 'allow' ? 'อนุญาต' : 'ถามก่อน'}): ${b.why}`).join(' · ')} · ใครที่สั่งบอตได้หรือกดปุ่มอนุมัติได้ก็ใช้สิทธิ์นี้ได้`
-    return json({ error: 'กฎกว้างมาก ต้องยืนยันก่อนบันทึก', confirm: [{ path: 'permissions', title: 'กฎกว้างมาก', text }] }, 428)
-  }
-  const restart = botSettingsChanged(() => savePermissionsBody(body))
-  log('แก้สิทธิ์เครื่องมือ')
-  return json({ ok: true, restart })
-})
-
-api('PUT', 'remote', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.enabled);
-  const enabled = body.enabled === true
-  // Unchanged still re-runs the tunnel switch, as before: "on" again retries a tunnel that failed.
-  const { applied, effects } = await saveLegacy(ctx, [{ path: 'remote.enabled', to: enabled }], confirmOf(body))
-  if (!applied.length) {
-    if (enabled) enableTunnel(onTunnelUrl)
-    else await disableTunnel()
-  }
-  log(enabled ? 'เปิดการเข้าถึงจากทุกที่' : 'ปิดการเข้าถึงจากทุกที่')
-  return json({ ok: true, remote: tunnelState(), effects })
-})
-api('PUT', 'oauth', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.oauth);
-  const v = String(body.baseUrl ?? '').trim().replace(/\/+$/, '')
-  await saveLegacy(ctx, [{ path: 'remote.oauthBaseUrl', to: v }], confirmOf(body))
-  log('ตั้งที่อยู่สำหรับ Login with Discord', v || 'ลบ')
-  return json({ ok: true, baseUrl: oauthBase() })
-})
-// Output that isn't JSON (a tailscale error, a PowerShell warning) is shown, not turned into a bare 500.
-async function funnelStatus(): Promise<any> {
-  const out = await runScript('funnel-status')
-  try { return JSON.parse(out) } catch { throw new HttpError(502, `อ่านสถานะ Funnel ไม่ได้: ${out.trim().slice(0, 200)}`) }
-}
-api('GET', 'funnel', async () => json(await funnelStatus()))
-api('PUT', 'funnel', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.enabled);
-  // Tailscale Funnel = the stable https://<pc>.<tailnet>.ts.net door to the public listener.
-  // Only opened once Login with Discord works, because that door offers nothing else.
-  const enabled = body.enabled === true
-  if (enabled && !oauthReady()) throw new HttpError(400, 'ตั้ง Client Secret ก่อน (ดับเบิลคลิก setup-discord-login.cmd บนคอม)')
-  if (!enabled && ctx.viaPublic && body.confirmCutoff !== true) return json({ error: 'คุณกำลังเข้าผ่าน Funnel อยู่ ปิดแล้วหน้านี้จะหลุดทันที', needsConfirm: true, title: 'ปิด Tailscale Funnel?' }, 409)
-  await runScript(enabled ? 'funnel-start' : 'funnel-stop')
-  const st = await funnelStatus()
-  // tailscale must really be in the state asked for: "ok" on a no-op would leave the owner wrong
-  // about what the internet can reach.
-  if (st.public !== enabled || (enabled && !st.ours)) {
-    devlog.warn('funnel.state', { actor: ctx.session?.userId, door: doorOf(ctx), result: 'not as asked', asked: enabled ? 'on' : 'off', public: st.public, ours: st.ours })
-    throw new HttpError(502, `Funnel ไม่ได้${enabled ? 'เปิด' : 'ปิด'}ตามที่สั่ง (public=${st.public}, proxy=${st.proxy ?? '-'})`, { funnel: st })
-  }
-  if (enabled && st.url && st.url !== oauthBase()) {
-    // A renamed machine or tailnet: the public listener answers only the saved address, and
-    // Discord redirects only to the registered one, so the owner confirms and re-registers.
-    if (oauthBase() && body.confirmCutoff !== true) {
-      return json({ error: `ชื่อเครื่องใน Tailscale เปลี่ยนเป็น ${st.url} (เดิม ${oauthBase()}) · ยืนยันเพื่อใช้ที่อยู่ใหม่ แล้วเพิ่ม ${st.url}${CALLBACK_PATH} เป็น Redirect ใน Discord Developer Portal`, needsConfirm: true, title: 'ใช้ที่อยู่ Funnel ใหม่?', funnel: st }, 409)
-    }
-    // Confirmed above (rename) or nothing was saved yet: this is the only value the listener can serve.
-    await saveLegacy(ctx, [{ path: 'remote.oauthBaseUrl', to: st.url }], ['remote.oauthBaseUrl'])
-  }
-  log(enabled ? 'เปิด Tailscale Funnel' : 'ปิด Tailscale Funnel', st.url ?? '')
-  devlog.info('funnel.state', { actor: ctx.session?.userId, door: doorOf(ctx), result: enabled ? 'on' : 'off' })
-  return json({ ok: true, funnel: st, baseUrl: oauthBase() })
-})
-api('PUT', 'remote-emails', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.emails);
-  const list = cleanList((Array.isArray(body.emails) ? body.emails : []).map((e: unknown) => String(e).toLowerCase()))
-  const cfg = readConfig()
-  if (list.join(',') === remoteEmails(cfg).join(',')) return json({ ok: true, emails: list, rotated: false, willNotify: false }) // unchanged: keep the tunnel
-  const { effects } = await saveLegacy(ctx, [{ path: 'remote.emails', to: list }], confirmOf(body)) // a running tunnel restarts with the gate (afterChange)
-  log('ตั้งด่านอีเมลของ Cloudflare', list.join(', ') || 'ปิด')
-  return json({ ok: true, emails: list, rotated: effects.tunnel === 'rotating', willNotify: effects.willNotify })
-})
-api('PUT', 'notify', async ({ ctx, body, log }) => {
-  await saveLegacy(ctx, (['online', 'offline', 'url'] as const).filter(k => typeof body[k] === 'boolean').map(k => ({ path: `notify.${k}`, to: body[k] })), confirmOf(body))
-  const notify = readConfig().notify
-  log('แก้การแจ้งเตือนทาง DM', JSON.stringify(notify))
-  return json({ ok: true, notify })
-})
-api('POST', 'remote/rotate', ({ ctx, body, log }) => {
-  if (!readConfig().remoteAccess) throw new HttpError(400, 'ยังไม่ได้เปิดการเข้าถึงจากทุกที่')
-  // Only a session that came in through Cloudflare loses its connection (audit D-12).
-  if (!ctx.local && !ctx.viaPublic && body.confirmCutoff !== true) return json({ error: 'คุณกำลังเข้าผ่าน Cloudflare: ที่อยู่นี้จะใช้ไม่ได้ทันที', needsConfirm: true, title: 'ขอที่อยู่ใหม่?' }, 409)
-  if (SAFE) throw new HttpError(409, 'โหมดทดสอบ: ไม่เปลี่ยน tunnel')
-  // Fire and forget: when this request came through the tunnel, its connection ends with it.
-  void rotateTunnel().catch(e => console.error(`rotate: ${(e as Error).message}`))
-  log('เปลี่ยนที่อยู่สาธารณะใหม่')
-  return json({ ok: true, willNotify: willNotifyUrl() })
-})
-api('PUT', 'autostart', async ({ body, log }) => { need(body, ROUTE_FIELDS.enabled);
-  await runScript(body.enabled === true ? 'autostart-on' : 'autostart-off')
-  log(body.enabled === true ? 'เปิดการเริ่มอัตโนมัติ' : 'ปิดการเริ่มอัตโนมัติ')
-  return json({ ok: true, autostart: body.enabled === true })
-})
-
-api('DELETE', 'sessions/:id', ({ ctx, id, log }) => {
-  if (!auth.revokeById(id)) throw new HttpError(404, 'ไม่พบการเข้าสู่ระบบนี้')
-  log('ออกจากระบบอุปกรณ์อื่น', id)
-  return json({ ok: true, signedOut: id === ctx.session!.id })
-})
-api('DELETE', 'sessions', ({ ctx, log }) => {
-  const n = auth.revokeAllExcept(ctx.session!.id)
-  log('ออกจากระบบทุกอุปกรณ์อื่น', `${n} session`)
-  return json({ ok: true, revoked: n })
-})
-api('POST', 'key/rotate', ({ ctx, log }) => {
-  auth.rotateKey()
-  log('เปลี่ยน key ของเครื่อง')
-  return json({ ok: true, signedOut: ctx.session!.userId === auth.LOCAL_USER })
-})
-
-// ---- workspaces (W1, ROADMAP 1.3): prepare folders the bot can be switched to ----
-api('GET', 'workspaces', () => json(listWorkspaces()))
-api('POST', 'workspaces', ({ body, log }) => {
-  need(body, { id: z.string(), template: z.string() })
-  const w = createWorkspace(body)
-  log('สร้าง workspace', `${w.id} (${w.template}) ${w.path}`)
-  return json({ ok: true, workspace: w })
-})
-api('PATCH', 'workspaces/:id', ({ id, body, log }) => {
-  need(body, { label: z.string() })
-  renameWorkspace(id, body.label)
-  log('เปลี่ยนชื่อ workspace', `${id} → ${String(body.label).trim().slice(0, 40)}`)
-  return json({ ok: true })
-})
-api('DELETE', 'workspaces/:id', ({ id, log }) => {
-  const r = removeWorkspace(id)
-  log('เอา workspace ออกจากรายการ', `${id} (โฟลเดอร์ ${r.path} ยังอยู่)`)
-  return json({ ok: true, ...r })
-})
-api('GET', 'workspaces/:id/claude-md', ({ id }) => json(readClaudeMd(id)))
-api('PUT', 'workspaces/:id/claude-md', ({ id, body, log }) => {
-  need(body, { text: z.string(), from: z.string() })
-  const r = writeClaudeMd(id, body.text, body.from)
-  log('แก้ CLAUDE.md ของ workspace', id)
-  return json({ ok: true, ...r })
-})
-api('GET', 'workspaces/:id/preflight', ({ id }) => json(preflight(id)))
-
-// ---- switching (W2, ROADMAP 1.4): lib/botctl.ts runs it in the background; the page polls /api/botctl ----
-api('POST', 'workspaces/:id/activate', async ({ id, body, actor, log }) => {
-  const op = await requestSwitch(id, body, actor)
-  log('สลับ workspace', `${op.from} → ${op.to} (${op.wasRunning ? 'บอตเปิดอยู่' : 'บอตปิดอยู่'}, ${op.resume === 'auto' ? 'ทำต่อถ้าได้' : 'เริ่มใหม่'})`)
-  return json({ ok: true, op }, 202)
-})
-api('POST', 'workspaces/:id/move', async ({ id, actor, log }) => {
-  const op = await requestMove(id, actor)
-  log('ย้าย workspace ออกจาก repo', id)
-  return json({ ok: true, op }, 202)
-})
-api('GET', 'botctl', () => json(botctlStatus()))
-
-// ---- usage (C1, ROADMAP 1.5): counts per day from the bot's session files and the audit log ----
-api('GET', 'usage', async ({ ctx }) => json(await usageReport(ctx.url.searchParams.get('days'))))
-
-// ---- the memory repository (ROADMAP 2.2, ADR-003): the director's clone in the workspace in use ----
-api('GET', 'memory', () => json(memoryStatus()))
-api('POST', 'memory/setup', async ({ log }) => {
-  const s = await setupMemory()
-  log('เตรียม repo memory', `${s.repo} → ${s.dir}`)
-  return json({ ok: true, ...s })
-})
-
-// ---- the Claude account the bot runs on, read-only: the overview warns when it stands in the way ----
-api('GET', 'claude-account', async () => json(await claudeAccount()))
-api('POST', 'botctl/resolve', async ({ body, actor, log }) => {
-  need(body, { action: z.enum(['continue', 'rollback', 'dismiss']) })
-  const op = await resolveInterrupted(body.action, actor)
-  log('จัดการงานสลับที่ค้าง', String(body.action))
-  return json({ ok: true, op }, op ? 202 : 200)
-})
+registerAccessRoutes(api, json, { saveLegacy, notifyOwners })
+registerRemoteRoutes(api, json, { saveLegacy, oauthBase, doorOf, onTunnelUrl, willNotifyUrl })
+registerWorkspaceRoutes(api, json)
 
 // /api and /auth answer in JSON (the page reads `error`); anything else is plain text.
 app.notFound(c => (/^\/(api|auth)\//.test(c.req.path) ? json({ error: 'not found' }, 404) : c.text('not found', 404)))

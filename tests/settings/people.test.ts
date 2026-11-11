@@ -1,0 +1,213 @@
+// Who may use the bot and where (lib/people.ts): a person saved or removed, a pairing request approved or
+// refused, a room kept or taken off the list. Each rule is checked on what is read back from the three
+// files it touches. Until 2026-11-11 these lived in server.ts and ran only inside a whole app (docs/ADR-011).
+import { seed } from './setup'
+import { beforeEach, describe, expect, test } from 'bun:test'
+import * as auth from '../../settings-app/lib/auth'
+import { approvePairing, deleteChannel, deleteUser, denyPairing, saveChannel, saveUser } from '../../settings-app/lib/people'
+import { COMMANDS, readAccess, readConfig, readRoles } from '../../settings-app/lib/store'
+
+const OWNER = '100000000000000001'
+const SECOND = '100000000000000002'
+const DEV = '100000000000000003'
+const NEW = '100000000000000009'
+const ROOM = '300000000000000001'
+const ROOM2 = '300000000000000002'
+const HOUR = 3_600_000
+
+type Pending = Record<string, { senderId: string; chatId: string; createdAt: number; expiresAt: number; replies: number }>
+function start(o: { owners?: string[]; pending?: Pending; rooms?: Record<string, { allowFrom: string[] }>; roles?: Record<string, unknown>; notifyFor?: unknown } = {}) {
+  const owners = o.owners ?? [OWNER]
+  seed({
+    config: { $schemaVersion: 6, owners, roomAccess: o.rooms ?? {}, ...(o.notifyFor ? { notifyFor: o.notifyFor } : {}) },
+    access: { dmPolicy: 'pairing', allowFrom: [...owners], groups: {}, pending: o.pending ?? {} },
+    roles: { users: { ...Object.fromEntries(owners.map(id => [id, { role: 'owner', commands: null, topics: [] }])), ...(o.roles ?? {}) } },
+  })
+}
+const status = (fn: () => unknown) => { try { fn() } catch (e) { return (e as { status?: number }).status } return 200 }
+const signedIn = (id: string) => auth.listSessions().some(s => s.userId === id)
+const ask = (code: string, senderId = NEW, expiresAt = Date.now() + HOUR): Pending => ({ [code]: { senderId, chatId: '200000000000000050', createdAt: Date.now() - 60_000, expiresAt, replies: 1 } })
+
+beforeEach(() => start())
+
+describe('a person saved', () => {
+  test('a dev gets a role and nothing more: the DM list, and the approval buttons that come with it, only when asked in so many words', () => {
+    saveUser(NEW, { role: 'dev' })
+    expect(readRoles().users[NEW]).toEqual({ role: 'dev', commands: null, topics: [] })
+    expect(readAccess().allowFrom).toEqual([OWNER])
+    expect(readConfig().owners).toEqual([OWNER])
+    saveUser(NEW, { role: 'dev', dm: 'yes' })
+    expect(readAccess().allowFrom).toEqual([OWNER])
+    saveUser(NEW, { role: 'dev', dm: true })
+    expect(readAccess().allowFrom).toEqual([OWNER, NEW])
+    // Saved again without it: off the DM list.
+    saveUser(NEW, { role: 'viewer' })
+    expect(readAccess().allowFrom).toEqual([OWNER])
+    expect(readRoles().users[NEW].role).toBe('viewer')
+  })
+
+  test('an owner is always on the DM list, where approval prompts go, and has every command', () => {
+    saveUser(NEW, { role: 'owner', dm: false, commands: ['progress'] })
+    expect(readConfig().owners).toEqual([OWNER, NEW])
+    expect(readAccess().allowFrom).toContain(NEW)
+    expect(readRoles().users[NEW]).toEqual({ role: 'owner', commands: null, topics: [] })
+    // Saved twice: listed once.
+    saveUser(NEW, { role: 'owner' })
+    expect(readConfig().owners).toEqual([OWNER, NEW])
+    expect(readAccess().allowFrom.filter(id => id === NEW).length).toBe(1)
+  })
+
+  test('the last owner cannot be made anything else, and nothing is written', () => {
+    expect(status(() => saveUser(OWNER, { role: 'dev' }))).toBe(400)
+    expect(readConfig().owners).toEqual([OWNER])
+    expect(readRoles().users[OWNER].role).toBe('owner')
+    expect(readAccess().allowFrom).toEqual([OWNER])
+  })
+
+  test('one of two owners steps down: off the owner list, signed out of the app at once, the other untouched', () => {
+    start({ owners: [OWNER, SECOND] })
+    auth.createSession(SECOND, 'discord-oauth', '203.0.113.5', 'a browser')
+    auth.createSession(OWNER, 'discord-oauth', '203.0.113.6', 'a browser')
+    saveUser(SECOND, { role: 'viewer' })
+    expect(readConfig().owners).toEqual([OWNER])
+    expect(readRoles().users[SECOND].role).toBe('viewer')
+    expect(readAccess().allowFrom).toEqual([OWNER])
+    expect(signedIn(SECOND)).toBe(false)
+    expect(signedIn(OWNER)).toBe(true)
+  })
+
+  test('saving someone who stays what they are signs nobody out', () => {
+    start({ owners: [OWNER, SECOND] })
+    auth.createSession(SECOND, 'discord-oauth', '203.0.113.5', 'a browser')
+    saveUser(SECOND, { role: 'owner' })
+    expect(signedIn(SECOND)).toBe(true)
+  })
+
+  test('commands: only the ones the bot knows are kept; none named means all; topics are trimmed, at most 20', () => {
+    const [one, two] = COMMANDS
+    expect(COMMANDS.length).toBeGreaterThanOrEqual(2)
+    saveUser(NEW, { role: 'dev', commands: [one, 'rm -rf', two, 7], topics: ['  api ', '', '   ', 'ui'] })
+    expect(readRoles().users[NEW]).toEqual({ role: 'dev', commands: [one, two], topics: ['api', 'ui'] })
+    saveUser(NEW, { role: 'dev', commands: one })
+    expect(readRoles().users[NEW].commands).toEqual([])
+    saveUser(NEW, { role: 'dev', commands: null, topics: Array.from({ length: 30 }, (_, i) => `t${i}`) })
+    expect(readRoles().users[NEW].commands).toBeNull()
+    expect(readRoles().users[NEW].topics.length).toBe(20)
+    saveUser(NEW, { role: 'dev', topics: 'api' })
+    expect(readRoles().users[NEW].topics).toEqual([])
+  })
+
+  test('a role given on the Roles page stays when this page saves the person, unless they lose owner rights', () => {
+    start({ roles: { [DEV]: { role: 'reviewer', commands: null, topics: [] } } })
+    saveUser(DEV, { role: 'dev', topics: ['api'] })
+    expect(readRoles().users[DEV]).toEqual({ role: 'reviewer', commands: null, topics: ['api'] })
+    // An owner who held such a role and steps down gets the role this page names.
+    start({ owners: [OWNER, SECOND], roles: { [SECOND]: { role: 'reviewer', commands: null, topics: [] } } })
+    saveUser(SECOND, { role: 'viewer' })
+    expect(readRoles().users[SECOND].role).toBe('viewer')
+  })
+
+  test('refused before anything is written: an id that is not a Discord id, a role this page does not know', () => {
+    for (const bad of ['', 'abc', '123', '1000000000000000091234']) expect(status(() => saveUser(bad, { role: 'dev' }))).toBe(400)
+    for (const role of ['admin', 'reviewer', '', undefined, null, ['dev']]) expect(status(() => saveUser(NEW, { role }))).toBe(400)
+    expect(readRoles().users[NEW]).toBeUndefined()
+    expect(readAccess().allowFrom).toEqual([OWNER])
+    expect(readConfig().owners).toEqual([OWNER])
+  })
+})
+
+describe('a person removed', () => {
+  test('leaves every list, is signed out, and a room left with nobody comes off the list', () => {
+    start({ rooms: { [ROOM]: { allowFrom: [DEV] }, [ROOM2]: { allowFrom: [DEV, OWNER] } }, roles: { [DEV]: { role: 'dev', commands: null, topics: [] } } })
+    saveUser(DEV, { role: 'dev', dm: true })
+    auth.createSession(DEV, 'discord-oauth', '203.0.113.5', 'a browser')
+    expect(deleteUser(DEV)).toEqual([ROOM])
+    expect(readRoles().users[DEV]).toBeUndefined()
+    expect(readAccess().allowFrom).toEqual([OWNER])
+    // Never widened: an empty list would mean everyone in the room.
+    expect(readConfig().roomAccess).toEqual({ [ROOM2]: { allowFrom: [OWNER] } })
+    expect(signedIn(DEV)).toBe(false)
+  })
+
+  test('an owner too, with their own notice switches; the last owner never', () => {
+    start({ owners: [OWNER, SECOND], notifyFor: { [SECOND]: { online: false } } })
+    expect(readConfig().notifyFor[SECOND]).toEqual({ online: false })
+    deleteUser(SECOND)
+    expect(readConfig().owners).toEqual([OWNER])
+    expect(readConfig().notifyFor[SECOND]).toBeUndefined()
+    expect(readAccess().allowFrom).toEqual([OWNER])
+    expect(status(() => deleteUser(OWNER))).toBe(400)
+    expect(readConfig().owners).toEqual([OWNER])
+    expect(readRoles().users[OWNER].role).toBe('owner')
+    expect(status(() => deleteUser('not-an-id'))).toBe(400)
+  })
+})
+
+describe('a pairing request', () => {
+  test('approved: the person is on the DM list with the role chosen, and the code is used up', () => {
+    start({ pending: ask('abc123') })
+    expect(approvePairing('abc123', 'dev')).toEqual({ senderId: NEW, chatId: '200000000000000050', owner: false, role: 'dev' })
+    expect(readAccess().allowFrom).toEqual([OWNER, NEW])
+    expect(readAccess().pending).toEqual({})
+    expect(readRoles().users[NEW]).toEqual({ role: 'dev', commands: null, topics: [] })
+    expect(readConfig().owners).toEqual([OWNER])
+    expect(status(() => approvePairing('abc123', 'dev'))).toBe(404)
+  })
+
+  test('the first person of an app with no owner becomes the owner, whatever role was chosen', () => {
+    start({ owners: [], pending: ask('first1') })
+    expect(approvePairing('first1', 'viewer')).toMatchObject({ senderId: NEW, owner: true, role: 'owner' })
+    expect(readConfig().owners).toEqual([NEW])
+    expect(readRoles().users[NEW].role).toBe('owner')
+  })
+
+  test('a role the person already has is kept, not replaced by the one chosen here', () => {
+    start({ pending: ask('abc123', DEV), roles: { [DEV]: { role: 'viewer', commands: ['progress'], topics: ['api'] } } })
+    expect(approvePairing('abc123', 'dev').role).toBe('viewer')
+    expect(readRoles().users[DEV]).toEqual({ role: 'viewer', commands: ['progress'], topics: ['api'] })
+  })
+
+  test('refused: an unknown code, one past its time, and a name every object has', () => {
+    start({ pending: { ...ask('old111', NEW, Date.now() - 1) } })
+    for (const code of ['nope', 'old111', '__proto__', 'constructor', 'toString', '']) {
+      expect(`${code} ${status(() => approvePairing(code, 'dev'))}`).toBe(`${code} 404`)
+    }
+    expect(readAccess().allowFrom).toEqual([OWNER])
+    expect(readRoles().users[NEW]).toBeUndefined()
+  })
+
+  test('denied: the code is gone and nobody is added', () => {
+    start({ pending: { ...ask('abc123'), ...ask('other9', DEV) } })
+    denyPairing('abc123')
+    expect(Object.keys(readAccess().pending)).toEqual(['other9'])
+    expect(readAccess().allowFrom).toEqual([OWNER])
+    for (const code of ['abc123', '__proto__', 'constructor']) expect(status(() => denyPairing(code))).toBe(404)
+    expect(Object.keys(readAccess().pending)).toEqual(['other9'])
+  })
+})
+
+describe('a room', () => {
+  test('is kept for the people named, each once, or for everyone in it', () => {
+    saveChannel(ROOM, { allowFrom: [DEV, OWNER, DEV] })
+    expect(readConfig().roomAccess[ROOM]).toEqual({ allowFrom: [DEV, OWNER] })
+    saveChannel(ROOM, { everyone: true, allowFrom: [DEV] })
+    expect(readConfig().roomAccess[ROOM]).toEqual({ allowFrom: [] })
+  })
+
+  test('nobody named is not "everyone": it is refused, as is anything that is not a list of Discord ids', () => {
+    expect(status(() => saveChannel(ROOM, { allowFrom: [] }))).toBe(400)
+    expect(status(() => saveChannel(ROOM, {}))).toBe(400)
+    expect(status(() => saveChannel(ROOM, { everyone: 'yes' }))).toBe(400)
+    expect(status(() => saveChannel(ROOM, { allowFrom: [DEV, 'x'] }))).toBe(400)
+    expect(status(() => saveChannel(ROOM, { allowFrom: DEV }))).toBe(400)
+    expect(status(() => saveChannel('room', { everyone: true }))).toBe(400)
+    expect(readConfig().roomAccess).toEqual({})
+  })
+
+  test('taken off the list, the others stay', () => {
+    start({ rooms: { [ROOM]: { allowFrom: [DEV] }, [ROOM2]: { allowFrom: [] } } })
+    deleteChannel(ROOM)
+    expect(readConfig().roomAccess).toEqual({ [ROOM2]: { allowFrom: [] } })
+    expect(status(() => deleteChannel('room'))).toBe(400)
+  })
+})

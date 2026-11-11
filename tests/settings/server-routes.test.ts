@@ -1,18 +1,24 @@
-// Every /api route of server.ts, asked on the real app in safe mode on made-up data (tests/web-fixture.ts).
-// The list of routes is read from server.ts itself, so a route added tomorrow is under these rules without
+// Every /api route of the app (server.ts, routes/, lib/roles/routes.ts), asked on the real app in safe mode on made-up data (tests/web-fixture.ts).
+// The list of routes is read from those files themselves, so a route added tomorrow is under these rules without
 // anyone adding it here: nothing without a session, no change without this app's header and origin, and no
 // body, however broken, that makes the app fall over. Then a few changes are followed through to what is read
 // back. Until 2026-11-11 the writes were tested only by the PowerShell suites on staging, run by hand
 // (docs/ADR-010). web-contract.test.ts holds the shape of what the routes answer.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import * as C from '../../settings-app/lib/contract/app'
 import { startFixture } from '../web-fixture'
 
-const SERVER = readFileSync(resolve(import.meta.dir, '..', '..', 'settings-app', 'server.ts'), 'utf8')
-const ROUTES = [...SERVER.matchAll(/^api\('(GET|POST|PUT|PATCH|DELETE)', '([^']+)'/gm)].map(m => ({ method: m[1], path: `/api/${m[2].replace(':id', 'x1')}` }))
+// Every file that declares routes: server.ts hands the same `api` to each file of routes/ and to the roles
+// routes (docs/ADR-011). A new file of routes is found here by its folder, not by a list.
+const APP = resolve(import.meta.dir, '..', '..', 'settings-app')
+const ROUTE_FILES = ['server.ts', join('lib', 'roles', 'routes.ts'), ...readdirSync(join(APP, 'routes')).filter(f => f.endsWith('.ts')).map(f => join('routes', f))]
+const SERVER = ROUTE_FILES.map(f => readFileSync(join(APP, f), 'utf8')).join('\n')
+const ROUTES = [...SERVER.matchAll(/^\s*api\('(GET|POST|PUT|PATCH|DELETE)', '([^']+)'/gm)].map(m => ({ method: m[1], path: `/api/${m[2].replace(':id', 'x1')}` }))
 const WRITES = ROUTES.filter(r => r.method !== 'GET')
+const ROUTE_COUNT = 53
+const WRITE_COUNT = 36
 const PORT = 8900 + (process.pid % 900)
 const app = startFixture(PORT, 'ignore')
 const OWNER = '100000000000000001'
@@ -45,9 +51,11 @@ beforeAll(async () => {
 afterAll(() => app.stop())
 
 describe('every route', () => {
-  test('server.ts still declares its routes the way this file reads them', () => {
-    expect(ROUTES.length).toBeGreaterThanOrEqual(45)
-    expect(WRITES.length).toBeGreaterThanOrEqual(28)
+  test('the app still declares its routes the way this file reads them', () => {
+    expect(ROUTE_FILES.length).toBeGreaterThanOrEqual(6)
+    // Counted on 2026-11-11, with the roles routes: a number that falls means routes this file no longer sees.
+    expect(ROUTES.length).toBeGreaterThanOrEqual(ROUTE_COUNT)
+    expect(WRITES.length).toBeGreaterThanOrEqual(WRITE_COUNT)
     expect(new Set(ROUTES.map(r => `${r.method} ${r.path}`)).size).toBe(ROUTES.length)
   })
 

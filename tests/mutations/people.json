@@ -1,0 +1,118 @@
+{
+  "source": "settings-app/lib/people.ts",
+  "test": "./tests/settings/people.test.ts",
+  "changes": [
+    {
+      "from": "  snowflake(id, 'User ID')\n  const role = oneOf(body.role, ROLES, 'บทบาท')",
+      "to": "  const role = oneOf(body.role, ROLES, 'บทบาท')"
+    },
+    {
+      "from": "const role = oneOf(body.role, ROLES, 'บทบาท')\n  const cfg = readConfig()\n  const wasOwner",
+      "to": "const role = body.role\n  const cfg = readConfig()\n  const wasOwner"
+    },
+    {
+      "from": "if (cfg.owners.length === 1) throw new HttpError(400, 'ต้องมี owner อย่างน้อย 1 คน เพิ่ม owner คนอื่นก่อน')",
+      "to": ""
+    },
+    {
+      "from": "const dm = role === 'owner' ? true : body.dm === true",
+      "to": "const dm = role === 'owner' ? true : !!body.dm"
+    },
+    {
+      "from": "const dm = role === 'owner' ? true : body.dm === true",
+      "to": "const dm = body.dm === true"
+    },
+    {
+      "from": "  if (!dm) a.allowFrom = a.allowFrom.filter(x => x !== id)\n",
+      "to": ""
+    },
+    {
+      "from": ".filter((c: string) => COMMANDS.includes(c))",
+      "to": ""
+    },
+    {
+      "from": "const commands = role === 'owner' || body.commands == null ? null",
+      "to": "const commands = body.commands == null ? null"
+    },
+    {
+      "from": ".filter(Boolean).slice(0, 20)",
+      "to": ".filter(Boolean)"
+    },
+    {
+      "from": "const keep = held !== undefined && !ROLES.includes(held) && !(wasOwner && role !== 'owner')",
+      "to": "const keep = held !== undefined && !ROLES.includes(held)"
+    },
+    {
+      "from": "const keep = held !== undefined && !ROLES.includes(held) && !(wasOwner && role !== 'owner')",
+      "to": "const keep = false"
+    },
+    {
+      "from": "  if (wasOwner && role !== 'owner') auth.revokeUser(id)\n",
+      "to": ""
+    },
+    {
+      "from": "  if (wasOwner && role !== 'owner') auth.revokeUser(id)\n",
+      "to": "  auth.revokeUser(id)\n"
+    },
+    {
+      "from": "    if (cfg.owners.length === 1) throw new HttpError(400, 'ลบ owner คนสุดท้ายไม่ได้ เพิ่ม owner คนอื่นก่อน')\n",
+      "to": ""
+    },
+    {
+      "from": "    delete cfg.notifyFor[id]\n",
+      "to": ""
+    },
+    {
+      "from": "  const closed = removeFromRooms(id)\n",
+      "to": "  const closed: string[] = []\n"
+    },
+    {
+      "from": "  delete r.users[id]\n  writeRoles(r)\n  auth.revokeUser(id)\n  return closed",
+      "to": "  delete r.users[id]\n  writeRoles(r)\n  return closed"
+    },
+    {
+      "from": "const p = Object.hasOwn(a.pending, code) ? a.pending[code] : undefined",
+      "to": "const p = a.pending[code]"
+    },
+    {
+      "from": "if (!p || p.expiresAt < Date.now()) throw new HttpError(404,",
+      "to": "if (!p) throw new HttpError(404,"
+    },
+    {
+      "from": "  delete a.pending[code]\n  writeAccess(a)\n  // No file in the plugin",
+      "to": "  writeAccess(a)\n  // No file in the plugin"
+    },
+    {
+      "from": "  const owner = cfg.owners.length === 0\n",
+      "to": "  const owner = false\n"
+    },
+    {
+      "from": "  if (!r.users[p.senderId]) { r.users[p.senderId] =",
+      "to": "  { r.users[p.senderId] ="
+    },
+    {
+      "from": "  if (!Object.hasOwn(a.pending, code)) throw new HttpError(404, 'ไม่พบรหัสนี้')\n",
+      "to": ""
+    },
+    {
+      "from": "  const allowFrom = everyone ? [] : snowflakes(body.allowFrom ?? [])",
+      "to": "  const allowFrom = snowflakes(body.allowFrom ?? [])"
+    },
+    {
+      "from": "  const everyone = body.everyone === true\n",
+      "to": "  const everyone = !!body.everyone\n"
+    },
+    {
+      "from": "  if (!everyone && !allowFrom.length) throw new HttpError(400,",
+      "to": "  if (false) throw new HttpError(400,"
+    },
+    {
+      "from": "  snowflake(id, 'Channel ID')\n  const everyone",
+      "to": "  const everyone"
+    },
+    {
+      "from": "  removeRoom(snowflake(id, 'Channel ID'))",
+      "to": "  removeRoom(id)"
+    }
+  ]
+}

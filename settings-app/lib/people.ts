@@ -1,0 +1,108 @@
+// Who may use the bot and where: a person saved or removed, a pairing request approved or refused, a room
+// kept or taken off the list. Each change touches bot.config.json, the plugin's access.json and roles.json
+// together, and ends the sessions of someone who lost owner rights. Moved out of server.ts unchanged
+// (docs/ADR-011), so these rules run in a unit test without a running app.
+import { COMMANDS, HttpError, readAccess, readConfig, readRoles, snowflake, snowflakes, syncOwners, writeAccess, writeConfig, writeRoles } from './store'
+import * as auth from './auth'
+import { removeFromRooms, removeRoom, saveRoomAccess } from './rooms'
+import { noteDenied } from './pairing'
+import { oneOf } from './requests'
+
+export const ROLES = ['owner', 'dev', 'viewer']
+
+export function saveUser(id: string, body: any): void {
+  snowflake(id, 'User ID')
+  const role = oneOf(body.role, ROLES, 'บทบาท')
+  const cfg = readConfig()
+  const wasOwner = cfg.owners.includes(id)
+  if (role === 'owner' && !wasOwner) cfg.owners.push(id)
+  if (role !== 'owner' && wasOwner) {
+    if (cfg.owners.length === 1) throw new HttpError(400, 'ต้องมี owner อย่างน้อย 1 คน เพิ่ม owner คนอื่นก่อน')
+    cfg.owners = cfg.owners.filter(o => o !== id)
+  }
+  writeConfig(cfg)
+
+  const a = readAccess()
+  // Owners always stay on the DM allowlist: permission prompts are relayed only there.
+  const dm = role === 'owner' ? true : body.dm === true // explicit only: the DM allowlist also gets the Allow buttons (audit R-4)
+  if (dm && !a.allowFrom.includes(id)) a.allowFrom.push(id)
+  if (!dm) a.allowFrom = a.allowFrom.filter(x => x !== id)
+  writeAccess(a)
+
+  const r = readRoles()
+  const commands = role === 'owner' || body.commands == null ? null
+    : (Array.isArray(body.commands) ? body.commands : []).filter((c: string) => COMMANDS.includes(c))
+  const topics = (Array.isArray(body.topics) ? body.topics : []).map((t: unknown) => String(t).trim()).filter(Boolean).slice(0, 20)
+  // A role set on the Roles page stays: this page only knows owner, dev and viewer. Losing owner rights
+  // takes it away.
+  const held = r.users[id]?.role
+  const keep = held !== undefined && !ROLES.includes(held) && !(wasOwner && role !== 'owner')
+  r.users[id] = { role: keep ? held : role, commands, topics }
+  writeRoles(r)
+  if (wasOwner && role !== 'owner') auth.revokeUser(id)
+}
+
+export function deleteUser(id: string): string[] {
+  snowflake(id, 'User ID')
+  const cfg = readConfig()
+  if (cfg.owners.includes(id)) {
+    if (cfg.owners.length === 1) throw new HttpError(400, 'ลบ owner คนสุดท้ายไม่ได้ เพิ่ม owner คนอื่นก่อน')
+    cfg.owners = cfg.owners.filter(o => o !== id)
+    delete cfg.notifyFor[id]
+    writeConfig(cfg)
+  }
+  const a = readAccess()
+  a.allowFrom = a.allowFrom.filter(x => x !== id)
+  writeAccess(a)
+  const closed = removeFromRooms(id)
+  const r = readRoles()
+  delete r.users[id]
+  writeRoles(r)
+  auth.revokeUser(id)
+  return closed
+}
+
+// Mirrors the plugin's /discord:access pair: allowlist the sender, drop the code, and leave
+// approved/<senderId> (contents = DM channel) so the channel server sends "you're in".
+export function approvePairing(code: string, role: 'viewer' | 'dev'): { senderId: string; chatId: string; owner: boolean; role: string } {
+  const a = readAccess()
+  // Own keys only: "__proto__" or "constructor" from the URL would otherwise read the prototype
+  // and push `undefined` into the DM allowlist.
+  const p = Object.hasOwn(a.pending, code) ? a.pending[code] : undefined
+  if (!p || p.expiresAt < Date.now()) throw new HttpError(404, 'ไม่พบรหัสนี้ หรือรหัสหมดอายุแล้ว')
+  if (!a.allowFrom.includes(p.senderId)) a.allowFrom.push(p.senderId)
+  delete a.pending[code]
+  writeAccess(a)
+  // No file in the plugin's approved/ folder: that makes the plugin say "Paired! Say hi to Claude." in
+  // English. The person hears it from the app instead (lib/pairing.ts tellApproved, in the route).
+  const cfg = readConfig()
+  const owner = cfg.owners.length === 0
+  if (owner) { cfg.owners.push(p.senderId); writeConfig(cfg) }
+  const r = readRoles()
+  if (!r.users[p.senderId]) { r.users[p.senderId] = { role: owner ? 'owner' : role, commands: null, topics: [] }; writeRoles(r) }
+  syncOwners()
+  return { senderId: p.senderId, chatId: p.chatId, owner, role: owner ? 'owner' : r.users[p.senderId].role }
+}
+
+export function denyPairing(code: string): void {
+  const a = readAccess()
+  if (!Object.hasOwn(a.pending, code)) throw new HttpError(404, 'ไม่พบรหัสนี้')
+  const who = a.pending[code]?.senderId
+  delete a.pending[code]
+  writeAccess(a)
+  // Refused: that person is not taken as a new request again for a day (lib/pairing.ts).
+  if (typeof who === 'string') noteDenied(who)
+}
+
+// The page keeps who may use a room. It never opens one: that is /on in the room, where people see it.
+export function saveChannel(id: string, body: any): void {
+  snowflake(id, 'Channel ID')
+  const everyone = body.everyone === true
+  const allowFrom = everyone ? [] : snowflakes(body.allowFrom ?? [])
+  if (!everyone && !allowFrom.length) throw new HttpError(400, 'เลือกคนที่ใช้ห้องนี้ได้อย่างน้อย 1 คน หรือเลือก "ทุกคนในห้อง"')
+  saveRoomAccess(id, allowFrom)
+}
+
+export function deleteChannel(id: string): void {
+  removeRoom(snowflake(id, 'Channel ID'))
+}

@@ -1,0 +1,10 @@
+{
+  "source": "settings-app/routes/app.ts",
+  "test": "./tests/settings/server-routes.test.ts",
+  "changes": [
+    {
+      "from": "const action = oneOf(id, ['start', 'stop', 'restart'] as const, 'คำสั่ง')",
+      "to": "const action = 'start' as const"
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+// The routes of the people, rooms and tool-permission pages. The rules are in lib/people.ts, lib/rooms.ts
+// and lib/store.ts; a route reads the request, calls them and writes the admin log. Moved out of server.ts
+// unchanged (docs/ADR-011).
+import { HttpError, SAFE, SNOWFLAKE, customRules, markRestartNeeded, readBotSettings, readConfig, saveNotifyFor, snowflake } from '../lib/store'
+import { settings } from '../lib/settings/service'
+import { approvePairing, deleteChannel, deleteUser, denyPairing, saveChannel, saveUser } from '../lib/people'
+import { clearRemovedDm } from '../lib/system-dm'
+import { tellApproved } from '../lib/pairing'
+import { closeRoom } from '../lib/rooms'
+import { postToChannel } from '../lib/discord'
+import { offCard } from '../lib/slash'
+import { broadRules } from '../lib/rules'
+import { ROUTE_FIELDS, confirmOf, deliveryChanges, need, oneOf, savePermissionsBody } from '../lib/requests'
+import type { NoticeKind } from '../lib/notices'
+import type { Api, Json, SaveLegacy } from './types'
+
+type Deps = {
+  saveLegacy: SaveLegacy
+  notifyOwners: (kind: NoticeKind, only?: string) => Promise<number>
+}
+
+export function registerAccessRoutes(api: Api, json: Json, deps: Deps): void {
+  const { saveLegacy, notifyOwners } = deps
+
+  api('PUT', 'dm-policy', async ({ ctx, body, log }) => {
+    await saveLegacy(ctx, [{ path: 'access.dmPolicy', to: body.dmPolicy }], confirmOf(body))
+    log('เปลี่ยนนโยบาย DM', settings().access.dmPolicy)
+    return json({ ok: true })
+  })
+  // One owner's own notice switches. Any owner may set them, for themself or for another owner: the
+  // owners are equals here, and the admin log says who did it.
+  api('PUT', 'notify/:id', ({ id, body, log }) => {
+    const notifyFor = saveNotifyFor(id, body)
+    log('ตั้งการแจ้งเตือนรายคน', `${id}: ปิด ${Object.keys(notifyFor[id] ?? {}).join(', ') || 'ไม่มี'}`)
+    return json({ ok: true, notifyFor })
+  })
+  api('PUT', 'users/:id', ({ id, body, log }) => {
+    saveUser(id, body)
+    log('บันทึกผู้ใช้', `${id} → ${body.role}${body.dm === false ? ' (ไม่ให้ DM)' : ''}`)
+    return json({ ok: true })
+  })
+  api('DELETE', 'users/:id', ({ id, actor, log }) => {
+    const closed = deleteUser(id)
+    void clearRemovedDm(id)
+    log('ลบผู้ใช้', id + (closed.length ? ` · ปิดห้องที่ไม่เหลือใคร: ${closed.join(', ')}` : ''))
+    return json({ ok: true, closedChannels: closed, signedOut: id === actor })
+  })
+  api('POST', 'pairing/:id/approve', ({ id, body, log }) => {
+    const { chatId, ...r } = approvePairing(id, oneOf(body.role ?? 'viewer', ['viewer', 'dev'] as const, 'บทบาท'))
+    log('อนุมัติการจับคู่', `${r.senderId} → ${r.role} (ได้ปุ่มอนุมัติเครื่องมือ)`)
+    if (SNOWFLAKE.test(chatId)) void tellApproved(chatId)
+    if (r.owner) void notifyOwners('paired', r.senderId).catch(e => console.error(`notify paired: ${(e as Error).message}`))
+    return json({ ok: true, ...r, approver: true })
+  })
+  api('POST', 'pairing/:id/deny', ({ id, log }) => { denyPairing(id); log('ปฏิเสธการจับคู่', id); return json({ ok: true }) })
+
+  api('PUT', 'channels/:id', ({ id, body, log }) => {
+    saveChannel(id, body)
+    log('บันทึกห้อง', `${id} · ${body.everyone ? 'ทุกคน' : `${(body.allowFrom ?? []).length} คน`}`)
+    return json({ ok: true })
+  })
+  api('DELETE', 'channels/:id', ({ id, log }) => { deleteChannel(id); log('เอาห้องออกจากรายการ', id); return json({ ok: true }) })
+  // "ปิดตอนนี้" on the page: when the connection for commands is down, /off cannot arrive.
+  api('DELETE', 'channels/:id/open', async ({ id, log }) => {
+    if (!closeRoom(snowflake(id, 'Channel ID'), 'page')) throw new HttpError(404, 'ห้องนี้ปิดอยู่แล้ว')
+    log('ปิดบอตในห้อง (จากแอป)', id)
+    const posted = await postToChannel(id, offCard(Date.now())).then(() => !SAFE, () => false)
+    return json({ ok: true, posted })
+  })
+  api('PUT', 'delivery', async ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.delivery); await saveLegacy(ctx, deliveryChanges(body), confirmOf(body)); log('แก้การส่งข้อความ'); return json({ ok: true }) })
+
+  // The bot reads its settings.json at start: a restart is asked for only when the file really changed (audit R-44).
+  function botSettingsChanged(write: () => void): boolean {
+    const before = JSON.stringify(readBotSettings())
+    write()
+    const changed = JSON.stringify(readBotSettings()) !== before
+    if (changed) markRestartNeeded()
+    return changed
+  }
+  api('PUT', 'permissions', ({ body, log }) => { need(body, ROUTE_FIELDS.permissions)
+    // A newly added rule that amounts to arbitrary code (allow or ask) is confirmed first (audit R-24).
+    const saved = customRules(readBotSettings().permissions ?? {})
+    const added = broadRules({ allow: body.custom?.allow, ask: body.custom?.ask }).filter(b => !saved[b.list].includes(b.rule))
+    if (added.length && !confirmOf(body).includes('permissions')) {
+      const text = `${added.map(b => `${b.rule} (${b.list === 'allow' ? 'อนุญาต' : 'ถามก่อน'}): ${b.why}`).join(' · ')} · ใครที่สั่งบอตได้หรือกดปุ่มอนุมัติได้ก็ใช้สิทธิ์นี้ได้`
+      return json({ error: 'กฎกว้างมาก ต้องยืนยันก่อนบันทึก', confirm: [{ path: 'permissions', title: 'กฎกว้างมาก', text }] }, 428)
+    }
+    const restart = botSettingsChanged(() => savePermissionsBody(body))
+    log('แก้สิทธิ์เครื่องมือ')
+    return json({ ok: true, restart })
+  })
+
+  api('PUT', 'notify', async ({ ctx, body, log }) => {
+    await saveLegacy(ctx, (['online', 'offline', 'url'] as const).filter(k => typeof body[k] === 'boolean').map(k => ({ path: `notify.${k}`, to: body[k] })), confirmOf(body))
+    const notify = readConfig().notify
+    log('แก้การแจ้งเตือนทาง DM', JSON.stringify(notify))
+    return json({ ok: true, notify })
+  })
+}

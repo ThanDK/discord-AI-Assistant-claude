@@ -180,7 +180,8 @@ describe('the page closes rooms and never opens one', () => {
   const CHANNELS = join(SRC, 'web', 'src', 'app', 'features', 'channels')
   const pageSrc = readFileSync(join(CHANNELS, 'channels-page.ts'), 'utf8')
   const dialogSrc = readFileSync(join(CHANNELS, 'room-dialog.ts'), 'utf8')
-  const server = readFileSync(join(SRC, 'server.ts'), 'utf8')
+  // The server and the files it hands its routes to (docs/ADR-011).
+  const server = ['server.ts', ...readdirSync(join(SRC, 'routes')).map(f => join('routes', f))].map(f => readFileSync(join(SRC, f), 'utf8')).join('\n')
 
   test('"ปิดตอนนี้" shows only on an open room, and calls the route that closes', () => {
     expect(pageSrc).toMatch(/@if \(r\.open\) \{ <button[^>]*\(click\)="close\(r\.c\.id\)">\{\{ t\.closeNow \}\}/)
