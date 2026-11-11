@@ -1,6 +1,6 @@
 ---
 name: coordinator-working-style
-description: How changes are made in this repo; root cause first, vetted parts, test on the safe copy then deploy once, cost, dependencies, secrets, Discord side effects. Use before editing code, installing, deploying, reviewing or investigating here (best practice, rework, audit, deploy).
+description: How changes are made in this repo; root cause first, vetted parts, test on the safe copy then deploy once, cost, dependencies, secrets, Discord side effects. Use before editing code, installing, deploying, reviewing or investigating here, in the settings app, discord-bot.ps1, the guard and hooks, the bot workspace or the tunnel and login (best practice, ultracode, rework, audit, deploy, release).
 ---
 
 # Working style for the coordinator bot
@@ -33,7 +33,7 @@ Report as measured: test numbers exactly, what was not verified, what failed and
   - Confirm the official repo and package name. Look-alikes exist: the real package is `graphifyy`.
   - Check OSV (`api.osv.dev`), and read the upstream repo's Security advisories and the release notes since the pinned version: Hono 4.13.13 was "OSV clean" while its repo had already published fixes in 4.13.16.
   - Take a release at least 14 days old unless a security fix needs a newer one. Pin the exact version, keep the lockfile, install isolated.
-  - Audit after installing, then record what was chosen and why.
+  - Audit after installing (`pip-audit`, OSV), then record what was chosen and why in `docs/DEPENDENCIES.md`.
 - **Secrets stay out of the conversation.** The owner enters them through local prompt scripts (`setup-token.cmd`). `.local/` and `logs/` are git-ignored and ACL-locked. Scan staged files for token shapes before each commit.
 - **What Discord can reach is enforced by code.** The plugin sends its Allow button to every DM-allowlisted user, and Discord content can carry prompt injection. So `settings-app/hooks/guard.ts` stays a dependency-free allowlist, and each change to it runs `bun tests/guard-test.ts`.
 - **The owner's decisions stay the owner's:** roles, trigger words, accounts, e-mails and paid choices. Warn, recommend and ask; their data changes on their word. When several decisions wait on them, ask in one message: numbered, each with your recommendation, worded so that "yes" accepts it. Facts you can look up are yours to find.
@@ -45,13 +45,13 @@ Report as measured: test numbers exactly, what was not verified, what failed and
 - **A change to the guard or the login code** also gets one focused verifier agent on its diff before deploy: production runs that code, and Discord input reaches it, long before the release audit.
 - **The full audit is once per version, at the release step:** call the Skill tool with "pre-release-audit" when the owner asks for it. It runs in the main session alone unless the owner asks for its agents (owner, 2026-11-10). The steps of closing a version: [RELEASE.md](RELEASE.md).
 - **Check each finding against the real code**, rank them, and fix root causes first.
-- **`/code-review ultra` (once `/ultrareview`) is the owner's to start, and it is billed.** Mention it at the release step.
+- **`/code-review ultra` (once `/ultrareview`) is the owner's to start, and it is billed.** Mention it at the release step; a session never launches it (HANDOFF rule 11).
 
 ## Token budget (owner, 2026-11-04: "optimize, same quality, drop or postpone what is not needed")
 
 - Long sessions cost the most. After each finished batch, update `docs/HANDOFF.md` and continue in a fresh session ("อ่าน docs/HANDOFF.md แล้วทำต่อ").
-- One agent at most, and only when the work needs it (owner, 2026-11-10 and 2026-11-11). An agent writes its full report to a file and returns a short summary.
-- Batch: edit everything, run all the suites once in one command, deploy once, commit once.
+- One agent at most, and only when the work needs it (owner, 2026-11-10 and 2026-11-11). An agent writes its full report to a file and returns a short summary; a large report stays out of the main context.
+- Batch: edit everything, run all the suites once in one command, deploy once, commit once. A full test run follows the batch, not each small edit.
 - Use lower effort for mechanical steps. Wait for another session's notification; it arrives by itself.
 - A workflow is one pipeline per item, so a step waits only on its own item (2026-11-04: three verifiers sat idle behind a long ops review). Keep each reviewer's scope small: its context, and the cost of every call, stays small.
 - Keep replies short: tables over prose, one recap.

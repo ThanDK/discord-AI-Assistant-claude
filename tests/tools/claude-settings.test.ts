@@ -65,7 +65,7 @@ describe('skills and the session-start text', () => {
   test('each skill has a name that matches its folder and a short description that parses', () => {
     for (const s of skills) {
       expect(s.named).toBe(s.name)
-      expect(`${s.name}: ${s.description.length > 0 && s.description.length <= 600}`).toBe(`${s.name}: true`)
+      expect(`${s.name}: ${s.description.length > 0 && s.description.length <= 700}`).toBe(`${s.name}: true`)
       // A colon followed by a space inside an unquoted YAML value ends the value early.
       expect(`${s.name}: ${/: /.test(s.description)}`).toBe(`${s.name}: false`)
     }
@@ -76,7 +76,7 @@ describe('skills and the session-start text', () => {
   test('the release audit stays reachable by the model, with a description of one line', () => {
     const audit = skills.find(s => s.name === 'pre-release-audit')!
     expect(audit.ownerOnly).toBe(false)
-    expect(audit.description.length).toBeLessThan(220)
+    expect(audit.description.length).toBeLessThan(300)
   })
 
   test('a file a skill points to is there', () => {

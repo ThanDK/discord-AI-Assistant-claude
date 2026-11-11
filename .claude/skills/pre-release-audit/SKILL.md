@@ -1,6 +1,6 @@
 ---
 name: pre-release-audit
-description: The one full audit of a version, at the release step. Use when the owner asks for the release audit (full audit, pre-release, ตรวจก่อนออกเวอร์ชัน) or a ROADMAP release step starts.
+description: The one full audit of a version, at the release step. Use when the owner asks for the release audit (full audit, pre-release, release audit, audit ก่อน release, ตรวจก่อนออกเวอร์ชัน) or a ROADMAP release step starts.
 ---
 
 # Pre-release audit (preset)

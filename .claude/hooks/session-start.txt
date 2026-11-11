@@ -8,5 +8,6 @@ Standing rules of this repo (the Discord coordinator bot), printed at every sess
    - Secrets stay unread: .local/*, the plugin's .env, tokens and keys. Check that a file exists, nothing more.
    - Push, merge and deploy on the owner's word, each time. A classifier denial goes to the owner with the command to run.
    - Test on the made-up preview or the staging copy. The real app is deployed once, through tests\detached.ps1 tests\restart-check.ps1.
-   - Free stays free. A dependency is official, checked on OSV and upstream, 14 days old, pinned exactly.
-   - The repo root holds no CLAUDE.md: the bot runs from bot/ and would load it as instructions.
+   - Free stays free: no extra usage, no dearer model and no paid service without asking. A dependency is official, checked on OSV and upstream, 14 days old, pinned exactly.
+   - /code-review ultra (once /ultrareview) is billed and is the owner's to start. A session mentions it and leaves it to them.
+   - The repo root holds no CLAUDE.md, and `graphify install` is not run there (it writes one): the bot runs from bot/ and would load it as instructions.

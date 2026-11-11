@@ -1,6 +1,6 @@
 ---
 name: project-handoff
-description: Session start and stop steps for this repo; docs/HANDOFF.md is the hand-off. Use when a session starts or resumes (ทำต่อ, อ่าน docs), before stopping or when context runs low (ส่งต่อ), and when asked what was done or what comes next (สรุป, ทำไรไปบ้าง).
+description: Session start and stop steps for this repo; docs/HANDOFF.md is the hand-off. Use when a session starts or resumes (ทำต่อ, ต่อจากเดิม, อ่าน docs, continue, resume), before stopping or when context or tokens run low (ส่งต่อ, hand off), and when asked what was done, what changed or what comes next (สรุป, ทำไรไปบ้าง, มีอะไรเปลี่ยน, ต้องทำอะไรต่อ).
 ---
 
 # Project hand-off
@@ -22,12 +22,12 @@ Four branches. Take the one that matches now.
    Test-Path .local\discord-oauth-secret   # exists only
    Get-ChildItem docs\research -Name
    ```
-   The settings app is not in `state`: ask `http://127.0.0.1:7878/health`.
+   The settings app is not in `state`: ask `http://127.0.0.1:7878/health`. Production runs from `C:\Discord Project` on the creator's PC; a developer's clone can live in any folder.
    Done when every line of HANDOFF's "ตอนนี้" is confirmed or contradicted by what you just saw.
    - Commits newer than the one HANDOFF names: someone continued without updating it. Read those commit messages before trusting the doc.
    - A clone with no `bot.config.json`, `.local\` or plugin state is a development machine. Test there on staging (`tests\staging.ps1 setup`). The production token starts one bot, on the creator's PC: two sessions on one token answer every message twice.
    - Who changed a setting: the tail of the admin log, read with `-Encoding UTF8`.
-3. **Tell the owner, in Thai, which of their own steps (§5) are still open.** Only what they must do themselves.
+3. **Check the owner's pending steps (§5) against the real state, then tell them in Thai which are still open.** Does the OAuth secret file exist now, is Funnel on. Only what they must do themselves.
 4. **Continue from the first unfinished item** in `docs/ROADMAP.md`, with the plan tool so the owner sees the steps. Call the Skill tool with "coordinator-working-style" before the first change.
 
 ## While working
@@ -44,7 +44,7 @@ A hand-off that exists only in chat is lost. In this order:
 
 1. **Update `docs/HANDOFF.md`:** the header (date, newest commit), "ตอนนี้", §5 (take out the owner's finished steps), §6 with `docs/ROADMAP.md` (what is done, what you learned, the next concrete action first), §10 open questions. A new trap is a new row in `docs/TRAPS.md`.
 2. **Update `docs/PROGRESS.md`**, and `docs/VERSIONS.md`, `docs/GAPS.md`, `docs/FEATURES.md` where something changed.
-3. **Update the project memory** of this machine (`~\.claude\projects\<folder>\memory\`): a short "Latest" block that points to HANDOFF.
+3. **Update the project memory** of this machine (`~\.claude\projects\<folder>\memory\`; on the creator's PC the branch state is `develop-branch.md` and the setup is `discord-bot-setup.md`): a short "Latest" block that points to HANDOFF. Add to memory; cutting from it loses what git cannot give back.
 4. **Commit** with `git commit -F <file>`, the Co-Authored-By line last. Pushing waits for the owner's word.
 5. **Tell the owner in Thai:** what is done, what was not verified, what they must do themselves, and that the next session starts with "อ่าน docs/HANDOFF.md แล้วทำต่อ".
 
