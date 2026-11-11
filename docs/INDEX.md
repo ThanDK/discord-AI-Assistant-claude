@@ -19,6 +19,7 @@
 | [VERSIONS.md](VERSIONS.md) | อยากรู้ว่ารุ่นไหนเปลี่ยนอะไร และผลทดสอบจริงของรุ่นนั้น |
 | [ANKIDUN.md](ANKIDUN.md) | session นี้เป็นของ ANKIDUN หรือจะบันทึกการตัดสินใจที่กระทบงานของเขา |
 | [HANDOFF-progress-record.md](HANDOFF-progress-record.md) | รับงาน `/progress-record` หรือ `/status` (อ่านไฟล์นั้นให้จบก่อนแตะอะไร) |
+| [HANDOFF-progress-settings.md](HANDOFF-progress-settings.md) | รับงานขั้นถัดไปของ `/progress-record`: ค่าตั้งขั้นสูง (โมเดล เครื่องมือ advisor repo ของเกม), อ่านห้องแบบฟอรัม, ลดการเขียนซ้ำ, คำสั่ง `/` จริง · มีผลของรอบแรกบนบอตจริง |
 | [VISION.md](VISION.md) | ต้องตัดสินว่างานชิ้นหนึ่งเข้ากับเป้าหมายของโปรเจกต์หรือไม่ |
 
 ## อ้างอิงระหว่างทำงาน
