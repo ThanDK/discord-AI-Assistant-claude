@@ -63,8 +63,8 @@
       "to": ""
     },
     {
-      "from": "    if (data && built.state === 'built') hooks.onBuilt?.(home, built.round)",
-      "to": "    if (built.state === 'built') hooks.onBuilt?.(home, built.round)"
+      "from": "    if (!first && built.state === 'built' && built.round > before) hooks.onBuilt?.(home, built.round)",
+      "to": "    if (!first && built.state === 'built') hooks.onBuilt?.(home, built.round)"
     },
     {
       "from": "  if (data || first) {\n    const built = buildReport(home)",
@@ -81,6 +81,10 @@
     {
       "from": "  try {\n    look(hooks, now)\n    lastFailure = ''\n  } catch (e) {",
       "to": "  look(hooks, now)\n  try {\n    lastFailure = ''\n  } catch (e) {"
+    },
+    {
+      "from": "    if (!first && built.state === 'built' && built.round > before) hooks.onBuilt?.(home, built.round)",
+      "to": "    if (built.state === 'built' && built.round > before) hooks.onBuilt?.(home, built.round)"
     }
   ]
 }

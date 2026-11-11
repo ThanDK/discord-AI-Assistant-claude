@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ALWAYS_DENY, DISCORD_TOOLS, PRESETS, PRESET_DEFAULTS, customRules, permissionsFor, presetState, savePermissions, snowflake, snowflakes, validateRules, writeJson,
+  repoInstructions,
 } from '../../settings-app/lib/store'
 
 const NONE = { allow: [], ask: [], deny: [] }
@@ -126,9 +127,18 @@ describe('saving into the settings.json of the bot', () => {
     writeJson(FILE, { claudeMdExcludes: ['**/old/CLAUDE.md', 5], permissions: {} })
     savePermissions({}, { allow: [], ask: [], deny: [] })
     const first = JSON.parse(readFileSync(FILE, 'utf8')).claudeMdExcludes
-    expect(first).toEqual(['**/old/CLAUDE.md', '**/repos/**/CLAUDE.md', '**/repos/**/CLAUDE.local.md', '**/repos/**/AGENTS.md', '**/repos/**/.claude/**'])
+    expect(first).toEqual(['**/old/CLAUDE.md', '**/bot/repos/**/CLAUDE.md', '**/bot/repos/**/CLAUDE.local.md', '**/bot/repos/**/AGENTS.md', '**/bot/repos/**/.claude/**'])
     savePermissions({}, { allow: [], ask: [], deny: [] })
     expect(JSON.parse(readFileSync(FILE, 'utf8')).claudeMdExcludes).toEqual(first)
+  })
+
+  // A checkout can itself sit under a folder named repos (Visual Studio's default: source\repos). The
+  // patterns are tied to the bot folder, or the bot's own CLAUDE.md and .claude would be skipped too.
+  test('the exclusions catch what is under repos/ of the bot folder, and never the instructions of the bot itself', () => {
+    const home = 'C:/Users/x/source/repos/project/bot'
+    const hit = (path: string) => repoInstructions(home).some(p => new Bun.Glob(p).match(path))
+    for (const path of [`${home}/repos/game/CLAUDE.md`, `${home}/repos/game/docs/CLAUDE.local.md`, `${home}/repos/game/src/AGENTS.md`, `${home}/repos/game/.claude/rules/style.md`, `${home}/repos/memory/notes/CLAUDE.md`]) expect(`${path}: ${hit(path)}`).toBe(`${path}: true`)
+    for (const path of [`${home}/CLAUDE.md`, `${home}/.claude/settings.json`, `${home}/.claude/progress-record.md`, 'C:/Users/x/source/repos/project/CLAUDE.md', `${home}/repos/game/README.md`]) expect(`${path}: ${hit(path)}`).toBe(`${path}: false`)
   })
 
   test('the advisor the setting names is written, and the switch that would silence it is taken out', () => {

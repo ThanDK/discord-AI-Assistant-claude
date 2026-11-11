@@ -217,6 +217,17 @@ describe('the once-a-second look', () => {
     expect(read(REPORT_FILE)).toContain('round: 13\nstate: built')
     expect(built).toEqual([13])
   })
+  // The bot writes assets.json first. For that moment the files still agree on the round before, and
+  // that is no round recorded: what was read for the new round must not be counted as read yet.
+  test('the first file of a new round does not count as a round recorded', () => {
+    round()
+    const built: number[] = []
+    tick({ onBuilt: (_h, r) => built.push(r) }, NOW)
+    touch(note('assets/assets.json'), example('assets'))
+    tick({ onBuilt: (_h, r) => built.push(r) }, NOW + 1000)
+    expect(read(REPORT_FILE)).toContain('round: 12\nstate: built')
+    expect(built).toEqual([])
+  })
   test('the bot\'s pull of the memory is told once, when FETCH_HEAD changes', () => {
     const pulls: string[] = []
     tick({ onPull: h => pulls.push(h) }, NOW)

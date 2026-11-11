@@ -266,8 +266,12 @@ function look(hooks: TickHooks, now: number): void {
   const pulled = changed('pull', join(clone, '.git', 'FETCH_HEAD'))
   if (data || first) {
     const built = buildReport(home)
-    // A round was just recorded (not the app's first look at an old one): what was read for it can go.
-    if (data && built.state === 'built') hooks.onBuilt?.(home, built.round)
+    // A round was just recorded when the report is built for a round above the last one built. Not the
+    // app's first look at an old round, and not the first file of a new round: the bot writes
+    // assets.json before status.json, and for that moment the files still agree on the round before.
+    const before = lastBuilt.get(home) ?? 0
+    if (built.state === 'built') lastBuilt.set(home, Math.max(before, built.round))
+    if (!first && built.state === 'built' && built.round > before) hooks.onBuilt?.(home, built.round)
   }
   // The day turns over without any file changing, so the settings file is looked at every minute too.
   const minute = Math.floor(now / 60_000) !== Math.floor((lastSettings.get(home) ?? 0) / 60_000)
@@ -279,4 +283,6 @@ function look(hooks: TickHooks, now: number): void {
   if (pulled) hooks.onPull?.(home)
 }
 const lastSettings = new Map<string, number>()
-export const resetTick = () => { seen.clear(); lastSettings.clear() }
+// The highest round the app has built a report for, by workspace.
+const lastBuilt = new Map<string, number>()
+export const resetTick = () => { seen.clear(); lastSettings.clear(); lastBuilt.clear() }

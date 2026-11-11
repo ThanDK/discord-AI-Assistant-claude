@@ -27,16 +27,20 @@
       "to": ""
     },
     {
-      "from": "  for (const pattern of REPO_INSTRUCTIONS) if (!excludes.includes(pattern)) excludes.push(pattern)",
-      "to": "  for (const pattern of REPO_INSTRUCTIONS) excludes.push(pattern)"
+      "from": "  for (const pattern of repoInstructions(botDir())) if (!excludes.includes(pattern)) excludes.push(pattern)",
+      "to": "  for (const pattern of repoInstructions(botDir())) excludes.push(pattern)"
     },
     {
-      "from": "  for (const pattern of REPO_INSTRUCTIONS) if (!excludes.includes(pattern)) excludes.push(pattern)\n",
+      "from": "  for (const pattern of repoInstructions(botDir())) if (!excludes.includes(pattern)) excludes.push(pattern)\n",
       "to": ""
     },
     {
       "from": "const excludes: string[] = Array.isArray(s.claudeMdExcludes) ? s.claudeMdExcludes.filter((x: unknown) => typeof x === 'string') : []",
       "to": "const excludes: string[] = []"
+    },
+    {
+      "from": ".map(f => `**/${basename(home)}/repos/**/${f}`)",
+      "to": ".map(f => `**/repos/**/${f}`)"
     }
   ]
 }
