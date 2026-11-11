@@ -11,12 +11,12 @@ description: How changes are made in this repo; root cause first, vetted parts, 
 
 1. **Start from the recorded state.** `docs/HANDOFF.md` through §2, then `git log -5`. Find code with `graphify query` and targeted Grep: the graph is cheaper on quota than reading files.
    Done when you can say which file and function the change belongs in.
-2. **Find the root cause.** Say in one sentence why it fails. A special case, a retry, a sleep, a skipped test or a widened regex hides the symptom: that is a band-aid. Fix the mechanism. When that cannot be done now, ship the band-aid and record it in its topic file under `docs/gaps/` (`docs/GAPS.md` lists them).
+2. **Find the root cause.** For a bug or a slowness, call the Skill tool with "root-cause". Say in one sentence why it fails. A special case, a retry, a sleep, a skipped test or a widened regex hides the symptom: that is a band-aid. Fix the mechanism. When that cannot be done now, ship the band-aid and record it in its topic file under `docs/gaps/` (`docs/GAPS.md` lists them).
    Done when the one sentence names a mechanism you have seen in the code or measured.
 3. **Build from vetted, maintained, free parts.** Most of all for auth, OAuth, sessions, cookies, CSRF and parsing; hand-write the glue. Current picks: `oauth4webapi` (Arctic is deprecated), Hono with zod, Tailscale Funnel (Cloudflare is off), Anthropic's bundled `/code-review` for the release audit.
-4. **Test on the safe copy, deploy once, then verify.** The feature gets its own tests, and a new guard rule gets attack vectors in its test file. `scripts\ci\checks.ps1` runs once before a commit or a deploy (the same set as CI). The commands and their latest numbers: `docs/TESTING.md`.
+4. **Test on the safe copy, deploy once, then verify.** The feature gets its own tests, and a new guard rule gets attack vectors in its test file. A test checks behaviour through the public way in (a route, an exported function, a page), with expected values that come from outside the code under test; `bun run mutate` proves it can fail. `scripts\ci\checks.ps1` runs once before a commit or a deploy (the same set as CI). The commands and their latest numbers: `docs/TESTING.md`.
    Done when the checks pass and you have said what they did not cover.
-5. **Commit each coherent step with its docs.** A quota cut-off then loses nothing. Pushing waits for the owner's word. Which doc holds what: [../project-handoff/DOCS.md](../project-handoff/DOCS.md).
+5. **Commit each coherent step with its docs.** A quota cut-off then loses nothing. Pushing waits for the owner's word. A PR body says three things: what changed, in the smallest picture that shows it; the evidence, before and after; and the merge danger, meaning whether it can be undone and what it could break. Which doc holds what: [../project-handoff/DOCS.md](../project-handoff/DOCS.md).
 
 Report as measured: test numbers exactly, what was not verified, what failed and its root cause.
 
@@ -36,7 +36,7 @@ Report as measured: test numbers exactly, what was not verified, what failed and
   - Audit after installing, then record what was chosen and why.
 - **Secrets stay out of the conversation.** The owner enters them through local prompt scripts (`setup-token.cmd`). `.local/` and `logs/` are git-ignored and ACL-locked. Scan staged files for token shapes before each commit.
 - **What Discord can reach is enforced by code.** The plugin sends its Allow button to every DM-allowlisted user, and Discord content can carry prompt injection. So `settings-app/hooks/guard.ts` stays a dependency-free allowlist, and each change to it runs `bun tests/guard-test.ts`.
-- **The owner's decisions stay the owner's:** roles, trigger words, accounts, e-mails and paid choices. Warn, recommend and ask; their data changes on their word.
+- **The owner's decisions stay the owner's:** roles, trigger words, accounts, e-mails and paid choices. Warn, recommend and ask; their data changes on their word. When several decisions wait on them, ask in one message: numbered, each with your recommendation, worded so that "yes" accepts it. Facts you can look up are yours to find.
 - **Windows PowerShell 5.1** has traps that already broke things here: [POWERSHELL.md](POWERSHELL.md), read before writing or running PowerShell.
 
 ## Reviews and audits

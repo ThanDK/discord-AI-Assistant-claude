@@ -37,7 +37,7 @@ describe('skills and the session-start text', () => {
   })
   // Needed in every session, so the start text names them. The release audit is asked for by the owner.
   const ALWAYS = ['best-practice-first', 'coordinator-working-style', 'project-handoff']
-  const ON_REQUEST = ['pre-release-audit']
+  const ON_REQUEST = ['explain-again', 'pre-release-audit', 'root-cause', 'session-retro', 'writing-docs']
   const start = readFileSync(join(ROOT, '.claude', 'hooks', 'session-start.txt'), 'utf8')
 
   test('the SessionStart hook prints the standing rules, well under the size Claude Code cuts off', () => {
@@ -49,7 +49,7 @@ describe('skills and the session-start text', () => {
 
   test('the text names the Skill tool and only skills the model can start', () => {
     const named = [...start.matchAll(/call the Skill tool with "([a-z-]+)"/g)].map(m => m[1])
-    expect(named.length).toBeGreaterThanOrEqual(3)
+    expect(named.length).toBe(3)
     for (const name of named) {
       const skill = skills.find(s => s.name === name)
       expect(`${name} ${skill ? 'exists' : 'is missing'}`).toBe(`${name} exists`)

@@ -32,7 +32,7 @@ Four branches. Take the one that matches now.
 
 ## While working
 
-- **A finding goes to a file the moment it exists.** A research agent's report is written to `docs/research/<topic>.md` before anything else, and the agent is told to write it there itself: its output file in the temp `tasks/` folder can be empty.
+- **A finding goes to a file the moment it exists,** each claim with the primary source it came from (official docs, the code, the tool's own output). A research agent's report is written to `docs/research/<topic>.md` before anything else, and the agent is told to write it there itself: its output file in the temp `tasks/` folder can be empty.
 - **Before a commit, each decision, gap and trap is in its file.** Which file holds what: [DOCS.md](DOCS.md).
 - **Read code narrowly:** `graphify query` or Grep for the function or route, then Read that range. A whole large file (`discord-bot.ps1`, `server.ts`) is read only by the session about to rewrite it.
 - **Mark what you did not check.** A claim from memory or a secondary source is written as UNVERIFIED until official docs, the local binary or the plugin source confirm it.
@@ -47,6 +47,8 @@ A hand-off that exists only in chat is lost. In this order:
 3. **Update the project memory** of this machine (`~\.claude\projects\<folder>\memory\`): a short "Latest" block that points to HANDOFF.
 4. **Commit** with `git commit -F <file>`, the Co-Authored-By line last. Pushing waits for the owner's word.
 5. **Tell the owner in Thai:** what is done, what was not verified, what they must do themselves, and that the next session starts with "อ่าน docs/HANDOFF.md แล้วทำต่อ".
+
+The hand-off points, it does not repeat: what a commit, an ADR or a diff already says is named by its path. Name the skills the next session will need for the work that is left.
 
 Done when `git status` shows the docs committed and HANDOFF's header names the newest commit.
 
