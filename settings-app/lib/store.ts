@@ -10,7 +10,7 @@ import { CLAUDE_CONFIG_DIR } from './settings/schema/bot'
 import { EMAIL_RE } from './settings/schema/remote'
 import { WORKSPACE_ID } from './settings/schema/workspace'
 import { guardPolicy, hookCommands, subagentModels } from './project'
-import { compilePeople, settingsNeeds } from './roles/compile'
+import { addedRisk, compilePeople, settingsNeeds } from './roles/compile'
 import { OWNER_ROLES, ROLE_COMMANDS, parseRoleDefs, type RoleDef } from './settings/schema/roles'
 export { EMAIL_RE }
 
@@ -387,7 +387,12 @@ export function writeRoles(r: Roles): void {
 
 // Owners are config.owners; everything else follows from it: owners can always DM the bot
 // (permission prompts are relayed to the DM allowlist) and carry the owner role.
+// This is a repair that runs when the app and the bot start, and asks nobody. Owner can hold rights
+// since 2026-11-11, so a move that would add rights to the person is not made here: they stay on the
+// role they have until someone gives them the other on the Roles page, where it is asked (ADR-005).
 export function syncOwners(): void {
+  const defs = roleDefs()
+  const adds = (from: string | undefined, to: string) => addedRisk(from !== undefined && Object.hasOwn(defs, from) ? defs[from] : null, defs[to]) !== 'low'
   const owners = readConfig().owners
   const a = readAccess()
   let accessChanged = false
@@ -398,10 +403,10 @@ export function syncOwners(): void {
   const r = readRoles()
   let rolesChanged = false
   for (const id of owners) {
-    if (!OWNER_ROLES.includes(r.users[id]?.role)) { r.users[id] = { role: 'owner', commands: null, topics: r.users[id]?.topics ?? [] }; rolesChanged = true }
+    if (!OWNER_ROLES.includes(r.users[id]?.role) && !adds(r.users[id]?.role, 'owner')) { r.users[id] = { role: 'owner', commands: null, topics: r.users[id]?.topics ?? [] }; rolesChanged = true }
   }
   for (const [id, u] of Object.entries(r.users)) {
-    if (u.role === 'owner' && !owners.includes(id)) { u.role = 'dev'; rolesChanged = true }
+    if (u.role === 'owner' && !owners.includes(id) && !adds('owner', 'dev')) { u.role = 'dev'; rolesChanged = true }
   }
   if (rolesChanged) writeRoles(r)
 }

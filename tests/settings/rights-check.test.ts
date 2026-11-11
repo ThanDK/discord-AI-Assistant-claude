@@ -64,6 +64,33 @@ describe('what the guard says to one person', () => {
   test('asking writes no log line', () => expect(readdirSync(LOGS)).toEqual([]))
 })
 
+// The role page says, behind its "?", what everyone may do before any role unlocks anything
+// (core/i18n/roles.ts baseRights). Each part of that sentence is asked of the real guard here, as a
+// person with no role, so the page cannot say more than the guard gives.
+describe('what a person may do with nothing unlocked, as the role page says it', () => {
+  const INBOX = join(process.env.DISCORD_STATE_DIR!, 'inbox')
+  for (const [what, action, target, allowed] of [
+    ['reads a file in the bot folder', 'read', join(BOT, 'notes.md'), true],
+    ['writes a file in the bot folder', 'write', join(BOT, 'notes.md'), true],
+    ['but not the bot\'s standing instructions', 'write', join(BOT, 'CLAUDE.md'), false],
+    ['nor its settings', 'write', join(BOT, '.claude', 'settings.json'), false],
+    ['reads a Discord attachment', 'read', join(INBOX, 'picture.png'), true],
+    ['but does not write there', 'write', join(INBOX, 'picture.png'), false],
+    ['reads nothing outside', 'read', `${OUT_DIR}/a.txt`, false],
+    ['writes nothing outside', 'write', `${OUT_DIR}/a.txt`, false],
+    ['attaches a file of the bot folder to a Discord message', 'attach', join(BOT, 'notes.md'), true],
+    ['but not one from outside', 'attach', `${OUT_DIR}/a.txt`, false],
+    ['searches the web', 'tool', 'WebSearch', true],
+    ['opens a public page', 'web', 'https://example.com/', true],
+    ['but not one on this PC', 'web', 'http://127.0.0.1:7878/', false],
+    ['reads a Discord room', 'tool', 'mcp__plugin_discord_discord__fetch_messages', true],
+    ['runs no command the permissions page does not list', 'shell', 'rm -rf x', false],
+    ['uses no tool the guard does not know', 'tool', 'SomeNewTool', false],
+  ] as [string, (typeof CHECK_ACTIONS)[number], string, boolean][]) {
+    test(what, () => expect(ask(NOBODY, action, target).allowed).toBe(allowed))
+  }
+})
+
 // The "advanced" part of a role on the page: tool names, and rules ticked one by one. From what the
 // page saves (a role, and who holds it), through the same compile step the app uses, to the real guard.
 describe('the advanced part of a role, from what the page saves to the real guard', () => {

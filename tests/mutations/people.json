@@ -47,28 +47,48 @@
       "to": "const keep = false"
     },
     {
-      "from": "  gateRoleGain(id, held, keep ? held : role, from)\n",
+      "from": "  gateRoleGain(id, held, next, from)\n",
       "to": ""
     },
     {
-      "from": "gateRoleGain(id, held, keep ? held : role, from)",
-      "to": "gateRoleGain(id, undefined, keep ? held : role, from)"
+      "from": "gateRoleGain(id, held, next, from)",
+      "to": "gateRoleGain(id, undefined, next, from)"
     },
     {
-      "from": "gateRoleGain(id, held, keep ? held : role, from)",
+      "from": "gateRoleGain(id, held, next, from)",
       "to": "gateRoleGain(id, held, role, from)"
+    },
+    {
+      "from": "const next = role === 'owner' ? (held !== undefined && OWNER_ROLES.includes(held) ? held : 'owner') : keep ? held : role",
+      "to": "const next = keep ? held : role"
+    },
+    {
+      "from": "const next = role === 'owner' ? (held !== undefined && OWNER_ROLES.includes(held) ? held : 'owner') : keep ? held : role",
+      "to": "const next = role === 'owner' ? 'owner' : keep ? held : role"
     },
     {
       "from": "const FROM_WEB: RoleOptions = { local: false }",
       "to": "const FROM_WEB: RoleOptions = { local: true }"
     },
     {
-      "from": "  gateRoleGain(p.senderId, held, owner ?",
-      "to": "  if (false) gateRoleGain(p.senderId, held, owner ?"
+      "from": "  gateRoleGain(p.senderId, held, next, from)\n",
+      "to": ""
     },
     {
-      "from": ": 'owner') : held ?? role, from)",
-      "to": ": 'owner') : role, from)"
+      "from": ": 'owner') : held ?? role\n",
+      "to": ": 'owner') : role\n"
+    },
+    {
+      "from": "const next = owner ? (held !== undefined && OWNER_ROLES.includes(held) ? held : 'owner') : held ?? role",
+      "to": "const next = held ?? role"
+    },
+    {
+      "from": "const next = owner ? (held !== undefined && OWNER_ROLES.includes(held) ? held : 'owner') : held ?? role",
+      "to": "const next = owner ? (held ?? 'owner') : held ?? role"
+    },
+    {
+      "from": "  if (r.users[p.senderId].role !== next) { r.users[p.senderId] = { role: next, commands: null, topics: r.users[p.senderId].topics ?? [] }; writeRoles(r) }\n",
+      "to": ""
     },
     {
       "from": "  if (wasOwner && role !== 'owner') auth.revokeUser(id)\n",

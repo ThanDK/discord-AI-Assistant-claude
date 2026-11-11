@@ -29,9 +29,12 @@ export function saveUser(id: string, body: any, from: RoleOptions = FROM_WEB): v
   const r = readRoles()
   const held = r.users[id]?.role
   const keep = held !== undefined && !ROLES.includes(held) && !(wasOwner && role !== 'owner')
+  // An owner holds Owner or Admin only, so someone made an owner ends on Owner here. Kept on an older
+  // role, they were moved to Owner by syncOwners at the next start, past the gate (review, 2026-11-11).
+  const next = role === 'owner' ? (held !== undefined && OWNER_ROLES.includes(held) ? held : 'owner') : keep ? held : role
   // The role this ends on may unlock the guard (docs/ADR-005), so what the person gains passes the gate
   // of the Roles page, before anything is written.
-  gateRoleGain(id, held, keep ? held : role, from)
+  gateRoleGain(id, held, next, from)
   writeConfig(cfg)
 
   const a = readAccess()
@@ -44,7 +47,7 @@ export function saveUser(id: string, body: any, from: RoleOptions = FROM_WEB): v
   const commands = role === 'owner' || body.commands == null ? null
     : (Array.isArray(body.commands) ? body.commands : []).filter((c: string) => COMMANDS.includes(c))
   const topics = (Array.isArray(body.topics) ? body.topics : []).map((t: unknown) => String(t).trim()).filter(Boolean).slice(0, 20)
-  r.users[id] = { role: keep ? held : role, commands, topics }
+  r.users[id] = { role: next, commands, topics }
   writeRoles(r)
   if (wasOwner && role !== 'owner') auth.revokeUser(id)
 }
@@ -80,10 +83,12 @@ export function approvePairing(code: string, role: 'viewer' | 'dev', from: RoleO
   const cfg = readConfig()
   const owner = cfg.owners.length === 0
   const r = readRoles()
-  // The role the person ends on, as the lines below and syncOwners leave it, passes the gate of the
-  // Roles page before the code is used up.
+  // The role the person ends on passes the gate of the Roles page before the code is used up. The
+  // first owner ends on Owner (or stays Admin), whatever role they had; anyone else keeps a role they
+  // already have.
   const held = r.users[p.senderId]?.role
-  gateRoleGain(p.senderId, held, owner ? (held !== undefined && OWNER_ROLES.includes(held) ? held : 'owner') : held ?? role, from)
+  const next = owner ? (held !== undefined && OWNER_ROLES.includes(held) ? held : 'owner') : held ?? role
+  gateRoleGain(p.senderId, held, next, from)
   if (!a.allowFrom.includes(p.senderId)) a.allowFrom.push(p.senderId)
   delete a.pending[code]
   writeAccess(a)
@@ -91,6 +96,9 @@ export function approvePairing(code: string, role: 'viewer' | 'dev', from: RoleO
   // English. The person hears it from the app instead (lib/pairing.ts tellApproved, in the route).
   if (owner) { cfg.owners.push(p.senderId); writeConfig(cfg) }
   if (!r.users[p.senderId]) { r.users[p.senderId] = { role: owner ? 'owner' : role, commands: null, topics: [] }; writeRoles(r) }
+  // A first owner who already had a role is put on the one the gate was asked about, here: syncOwners
+  // never adds rights, so it would leave them where they were.
+  if (r.users[p.senderId].role !== next) { r.users[p.senderId] = { role: next, commands: null, topics: r.users[p.senderId].topics ?? [] }; writeRoles(r) }
   syncOwners()
   return { senderId: p.senderId, chatId: p.chatId, owner, role: owner ? 'owner' : r.users[p.senderId].role }
 }

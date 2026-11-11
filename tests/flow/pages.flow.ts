@@ -6,7 +6,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { LOGS } from '../../settings-app/web/src/app/core/i18n/log-pages'
 import { PEOPLE } from '../../settings-app/web/src/app/core/i18n/people'
 import { PERMISSIONS } from '../../settings-app/web/src/app/core/i18n/permissions'
-import { ROLES } from '../../settings-app/web/src/app/core/i18n/roles'
+import { GROUP_TEXT, ROLES } from '../../settings-app/web/src/app/core/i18n/roles'
 import { ROOMS } from '../../settings-app/web/src/app/core/i18n/rooms'
 import { FIELD_TEXT, SHELL } from '../../settings-app/web/src/app/core/i18n/text'
 import { TH } from '../../settings-app/web/src/app/core/i18n/th'
@@ -367,6 +367,31 @@ test.describe('roles', () => {
     await page.getByRole('button', { name: ROLES.remove, exact: true }).click()
     await popup(page).getByRole('button', { name: ROLES.remove, exact: true }).click()
     await expect.poll(() => roles(page)).not.toContain('flow-role')
+  })
+
+  // The creator's decision of 2026-11-11: Owner is a role like the others on this page.
+  test('Owner can be given a group, only after a yes, and what everyone may do anyway is behind the "?"', async ({ page }) => {
+    await signIn(page, 'roles')
+    const owner = async () => (await api<{ roles: Record<string, { label: string; groups: string[] }> }>(page, '/api/roles')).roles['owner']
+    const before = await owner()
+    expect(before.groups).toEqual([])
+    try {
+      await page.locator('.pick-item').filter({ hasText: before.label }).click()
+      const git = page.locator('.check-row').filter({ hasText: GROUP_TEXT['git.projects'].label }).first().locator('mat-checkbox')
+      await git.click()
+      await page.getByRole('button', { name: ROLES.save, exact: true }).click()
+      await popup(page).getByRole('button', { name: TH.confirm.cancel }).click()
+      expect((await owner()).groups).toEqual([])
+      await page.getByRole('button', { name: ROLES.save, exact: true }).click()
+      await popup(page).getByRole('button', { name: TH.confirm.ok }).click()
+      await expect.poll(async () => (await owner()).groups).toEqual(['git.projects'])
+      // The line that says what a person may do with nothing unlocked shows only when asked for.
+      await expect(page.getByText(ROLES.baseRights)).toHaveCount(0)
+      await page.locator('.sub-head').filter({ hasText: ROLES.groups }).locator('app-help button').click()
+      await expect(page.getByText(ROLES.baseRights)).toBeVisible()
+    } finally {
+      expect((await send(page, 'PUT', '/api/roles/owner', { role: before })).status()).toBe(200)
+    }
   })
 
   test('a name the app would refuse cannot be saved from the page', async ({ page }) => {

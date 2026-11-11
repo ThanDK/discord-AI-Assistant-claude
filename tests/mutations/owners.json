@@ -1,0 +1,22 @@
+{
+  "source": "settings-app/lib/store.ts",
+  "test": "./tests/settings/roles.test.ts",
+  "changes": [
+    {
+      "from": "if (!OWNER_ROLES.includes(r.users[id]?.role) && !adds(r.users[id]?.role, 'owner')) {",
+      "to": "if (!OWNER_ROLES.includes(r.users[id]?.role)) {"
+    },
+    {
+      "from": "if (u.role === 'owner' && !owners.includes(id) && !adds('owner', 'dev')) {",
+      "to": "if (u.role === 'owner' && !owners.includes(id)) {"
+    },
+    {
+      "from": "defs[from] : null, defs[to]) !== 'low'",
+      "to": "defs[from] : null, defs[to]) === 'critical'"
+    },
+    {
+      "from": "if (!OWNER_ROLES.includes(r.users[id]?.role) && !adds(r.users[id]?.role, 'owner')) {",
+      "to": "if (!OWNER_ROLES.includes(r.users[id]?.role) && adds(r.users[id]?.role, 'owner')) {"
+    }
+  ]
+}

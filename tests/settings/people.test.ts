@@ -169,11 +169,48 @@ describe('a role that unlocks the guard, given on this page', () => {
     expect(readRoles().users[NEW].role).toBe('viewer')
   })
 
+  const reviewer: RoleDef = { label: 'Reviewer', commands: ['chat'], groups: [], rules: [], tools: [], read: [], write: [], approval: 'ask' }
+
   test('a role kept from the Roles page is no gain, whatever this page names', () => {
     start({ roles: { [DEV]: { role: 'reviewer', commands: null, topics: [] } } })
+    saveRole('reviewer', reviewer, undefined, PC)
     unlock('dev', { groups: ['shell.any'] })
     saveUser(DEV, { role: 'dev' }, WEB)
     expect(readRoles().users[DEV].role).toBe('reviewer')
+  })
+
+  // An owner holds Owner or Admin only. Found in review, 2026-11-11: this page kept the old role of
+  // someone it made an owner, asked the gate about that old role, and the repair at the next start
+  // (syncOwners) moved them to Owner with nobody asked.
+  test('made an owner while holding a role from the Roles page: they end on Owner now, through the gate', () => {
+    start({ roles: { [DEV]: { role: 'reviewer', commands: null, topics: [] } } })
+    saveRole('reviewer', reviewer, undefined, PC)
+    unlock('owner', { groups: ['shell.any'] })
+    expect(status(() => saveUser(DEV, { role: 'owner' }, yes(DEV, WEB)))).toBe(403)
+    expect(status(() => saveUser(DEV, { role: 'owner' }, PC))).toBe(428)
+    expect(readConfig().owners).toEqual([OWNER])
+    expect(readRoles().users[DEV].role).toBe('reviewer')
+    saveUser(DEV, { role: 'owner' }, yes(DEV))
+    expect(readConfig().owners).toEqual([OWNER, DEV])
+    expect(readRoles().users[DEV].role).toBe('owner')
+  })
+
+  test('an owner who is Admin stays Admin when this page saves them as owner', () => {
+    start({ owners: [OWNER, SECOND], roles: { [SECOND]: { role: 'admin', commands: null, topics: [] } } })
+    unlock('owner', { groups: ['web.private'] })
+    saveUser(SECOND, { role: 'owner' }, WEB)
+    expect(readRoles().users[SECOND].role).toBe('admin')
+  })
+
+  test('the first owner already had a role: the gate is asked about Owner, which is what they end on', () => {
+    start({ owners: [], pending: ask('first1', DEV), roles: { [DEV]: { role: 'viewer', commands: null, topics: ['api'] } } })
+    unlock('owner', { groups: ['shell.any'] })
+    expect(status(() => approvePairing('first1', 'viewer', yes(DEV, WEB)))).toBe(403)
+    expect(readConfig().owners).toEqual([])
+    expect(readRoles().users[DEV].role).toBe('viewer')
+    approvePairing('first1', 'viewer', yes(DEV))
+    expect(readConfig().owners).toEqual([DEV])
+    expect(readRoles().users[DEV]).toEqual({ role: 'owner', commands: null, topics: ['api'] })
   })
 
   test('a pairing request: the role it would give passes the same gate, and a refusal uses nothing up', () => {
@@ -186,6 +223,29 @@ describe('a role that unlocks the guard, given on this page', () => {
     untouched()
     // The other role unlocks nothing, so it needs no yes.
     expect(approvePairing('abc123', 'viewer', WEB).role).toBe('viewer')
+  })
+
+  // Owner can hold rights since 2026-11-11, so becoming an owner can be a gain like any other.
+  test('becoming an owner is a gain when Owner unlocks something, and a refusal leaves the owner list alone', () => {
+    unlock('owner', { groups: ['shell.any'] })
+    expect(status(() => saveUser(NEW, { role: 'owner' }, yes(NEW, WEB)))).toBe(403)
+    expect(status(() => saveUser(NEW, { role: 'owner' }, PC))).toBe(428)
+    untouched()
+    saveUser(NEW, { role: 'owner' }, yes(NEW))
+    expect(readConfig().owners).toEqual([OWNER, NEW])
+    expect(readRoles().users[NEW].role).toBe('owner')
+    // An owner saved again as owner gains nothing.
+    saveUser(NEW, { role: 'owner' }, WEB)
+    expect(readConfig().owners).toEqual([OWNER, NEW])
+  })
+
+  test('the first person of an app with no owner gets the Owner role through the same gate', () => {
+    start({ owners: [], pending: ask('first1') })
+    unlock('owner', { groups: ['shell.any'] })
+    expect(status(() => approvePairing('first1', 'viewer', yes(NEW, WEB)))).toBe(403)
+    expect(readConfig().owners).toEqual([])
+    expect(Object.keys(readAccess().pending)).toEqual(['first1'])
+    expect(approvePairing('first1', 'viewer', yes(NEW))).toMatchObject({ owner: true, role: 'owner' })
   })
 
   test('a pairing request from someone who already has a role gains nothing, so it is not asked about', () => {

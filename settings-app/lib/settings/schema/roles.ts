@@ -40,8 +40,10 @@ export type RoleDef = z.output<typeof Role>
 const NO_RIGHTS = { rules: [], groups: [], tools: [], read: [], write: [], approval: 'ask' } as const
 const role = (label: string, commands: RoleDef['commands'], rights: Partial<RoleDef> = {}): RoleDef => ({ ...structuredClone(NO_RIGHTS) as unknown as RoleDef, label, commands, ...rights })
 
-// `owner` keeps the rights it has always had, so nothing opens by itself on deploy: an owner who wants
-// more picks Admin. dev and viewer are what the people page offers until it moves to the new page.
+// `owner` ships unlocking nothing, so nothing opens by itself on deploy. Since 2026-11-11 (the creator's
+// decision) it can be given rights on the Roles page like any other role, through the same gate, so an
+// owner need not be Admin to get one group; it still holds every command. dev and viewer are what the
+// people page offers until it moves to the new page.
 export const BUILTIN_ROLES: Record<string, RoleDef> = {
   admin: role('Admin', ['*'], { groups: [...GROUP_IDS] }),
   owner: role('Owner', ['*']),
@@ -51,8 +53,6 @@ export const BUILTIN_ROLES: Record<string, RoleDef> = {
 // What an owner may hold: the people page shows them as owner either way.
 export const OWNER_ROLES: readonly string[] = ['owner', 'admin']
 
-const holdsRights = (d: RoleDef) => d.groups.length + d.rules.length + d.tools.length + d.read.length + d.write.length > 0 || d.approval === 'auto'
-
 export const Roles = z.object({
   defs: z.record(z.string().regex(ROLE_ID), Role, { error: iss => (iss.code === 'invalid_key' ? ROLE_ID_TEXT : undefined) })
     .default(() => structuredClone(BUILTIN_ROLES))
@@ -60,7 +60,7 @@ export const Roles = z.object({
       const issue = (message: string) => ctx.addIssue({ code: 'custom', message })
       for (const id of Object.keys(BUILTIN_ROLES)) if (!Object.hasOwn(defs, id)) issue(`ลบ role ${id} ไม่ได้`)
       if (Object.hasOwn(defs, 'admin') && (!GROUP_IDS.every(g => defs.admin.groups.includes(g)) || !defs.admin.commands.includes('*'))) issue('Admin ต้องปลดทุกหมวดและใช้ได้ทุกคำสั่ง')
-      if (Object.hasOwn(defs, 'owner') && (holdsRights(defs.owner) || !defs.owner.commands.includes('*'))) issue('Owner ไม่ปลดการ์ด ถ้าต้องการให้เลือก Admin')
+      if (Object.hasOwn(defs, 'owner') && !defs.owner.commands.includes('*')) issue('Owner ต้องใช้ได้ทุกคำสั่ง')
     })
     .meta(m({
       title: 'Role ทั้งหมด', description: 'แต่ละ role ใช้คำสั่งอะไรได้ และปลดการ์ดหมวดไหน · แก้ในหน้า Roles',

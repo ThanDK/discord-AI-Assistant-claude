@@ -139,6 +139,29 @@ describe('a change is what is read back', () => {
     }
   }, 60_000)
 
+  // The same on the other route that hands out a role. Not checked here or anywhere in these suites:
+  // that a request from the internet is refused a role as strong as Admin. This app signs in with the
+  // local key, which only this PC may use, so no test request can come "from the internet" with a
+  // session (tried 2026-11-11: 401). That rule is checked one layer down, in people.test.ts.
+  test('approving a request for a role that unlocks the guard asks first too, and a "no" uses nothing up', async () => {
+    const viewer = ((await (await call('GET', '/api/roles')).json()) as { roles: Record<string, Record<string, unknown>> }).roles.viewer
+    const asking = ((await state()) as unknown as { pending: { code: string; senderId: string }[] }).pending[0]
+    expect(asking).toBeDefined()
+    const approve = `/api/pairing/${asking.code}/approve`
+    expect((await call('PUT', '/api/roles/viewer', { role: { ...viewer, groups: ['web.private'] }, confirm: ['roles.defs.viewer'] })).status).toBe(200)
+    try {
+      const asked = await call('POST', approve, { role: 'viewer' })
+      expect(asked.status).toBe(428)
+      expect(((await asked.json()) as { confirm: { path: string }[] }).confirm[0].path).toBe(`roles.people.${asking.senderId}`)
+      expect((await state()).users.some(u => u.id === asking.senderId)).toBe(false)
+      expect((await call('POST', approve, { role: 'viewer', confirm: [`roles.people.${asking.senderId}`] })).status).toBe(200)
+      expect((await state()).users.find(u => u.id === asking.senderId)?.role).toBe('viewer')
+    } finally {
+      await call('DELETE', C.API.user(asking.senderId))
+      expect((await call('PUT', '/api/roles/viewer', { role: viewer })).status).toBe(200)
+    }
+  }, 60_000)
+
   test('each change is in the admin log with who made it, newest first', async () => {
     await call('PUT', C.API.user(NEW), { role: 'dev' })
     await call('DELETE', C.API.user(NEW))

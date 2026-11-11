@@ -52,23 +52,20 @@
               <div class="field-control"><input id="role-label" class="plain-input" [value]="draft.def.label" (input)="store.change({ label: valueOf($event) })" /></div>
             </div>
           </div>
-          @if (!isOwner()) {
-            <div class="field">
-              <div class="field-line">
-                <div class="field-text"><div class="field-head"><span class="field-title">{{ t.autoApproval }}</span><app-help #auto /></div></div>
-                <div class="field-control"><mat-slide-toggle [checked]="draft.def.approval === 'auto'" [aria-label]="t.autoApproval" (change)="store.change({ approval: $event.checked ? 'auto' : 'ask' })" /></div>
-              </div>
-              @if (auto.open()) { <p class="help-text">{{ t.autoHelp }}</p> }
-              @if (draft.def.approval === 'auto') { <div class="notice warn" role="alert">{{ t.warnAuto }}</div> }
+          <div class="field">
+            <div class="field-line">
+              <div class="field-text"><div class="field-head"><span class="field-title">{{ t.autoApproval }}</span><app-help #auto /></div></div>
+              <div class="field-control"><mat-slide-toggle [checked]="draft.def.approval === 'auto'" [aria-label]="t.autoApproval" (change)="store.change({ approval: $event.checked ? 'auto' : 'ask' })" /></div>
             </div>
-          }
+            @if (auto.open()) { <p class="help-text">{{ t.autoHelp }}</p> }
+            @if (draft.def.approval === 'auto') { <div class="notice warn" role="alert">{{ t.warnAuto }}</div> }
+          </div>
         </div>
 
-        <div class="sub-head"><h3>{{ t.groups }}</h3></div>
+        <div class="field-head sub-head"><h3>{{ t.groups }}</h3><app-help #base /></div>
+        @if (base.open()) { <p class="help-text">{{ t.baseRights }}</p> }
         @if (isAdmin()) {
           <p class="hint">{{ t.allGroups }}</p>
-        } @else if (isOwner()) {
-          <p class="hint">{{ t.noGroups }}</p>
         } @else {
           <div>
             @for (group of view.groups; track group.id) {
@@ -85,47 +82,43 @@
         }
         @if (store.strong().length && !isAdmin()) { <div class="notice warn" role="alert">{{ t.warnStrong(strongNames()) }}</div> }
 
-        @if (!isOwner()) {
-          <div class="field-head sub-head"><h3>{{ t.folders }}</h3><app-help #fh /></div>
-          @if (fh.open()) { <p class="help-text">{{ t.foldersHelp }}</p> }
-          <div>
-            <!-- The inbox is always there and cannot be taken out. Its path is long and the same for everyone: it shows on hover. -->
-            <div class="folder-row" [title]="view.folders.inbox">
-              <app-icon name="lock" />
-              <span class="folder-fixed"><span>{{ t.inbox }}</span><span class="sub">{{ t.inboxNote }}</span></span>
-            </div>
-            @for (row of folders(); track $index) {
-              <div class="folder-row">
-                <app-icon name="folder" />
-                <input class="plain-input mono" type="text" spellcheck="false" [value]="row.path" [placeholder]="t.folderPlaceholder" [attr.aria-label]="t.folderPath" (change)="setFolderPath($index, $event)" />
-                <select class="plain-input folder-mode" [attr.aria-label]="t.folderMode" (change)="setFolderMode($index, $event)">
-                  <option value="read" [selected]="row.mode === 'read'">{{ t.modeRead }}</option>
-                  <option value="both" [selected]="row.mode === 'both'">{{ t.modeBoth }}</option>
-                  <option value="write" [selected]="row.mode === 'write'">{{ t.modeWrite }}</option>
-                </select>
-                <button type="button" class="icon-action danger" [title]="t.removeFolder" [attr.aria-label]="t.removeFolder + ' ' + row.path" (click)="removeFolder($index)"><app-icon name="trash" /></button>
-              </div>
-              @if (row.missing) { <p class="folder-note" role="status">{{ t.folderMissing }}</p> }
-            }
-            <div class="btn-row"><button matButton type="button" (click)="addFolder()"><span class="with-icon"><app-icon name="plus" />{{ t.addFolder }}</span></button></div>
+        <div class="field-head sub-head"><h3>{{ t.folders }}</h3><app-help #fh /></div>
+        @if (fh.open()) { <p class="help-text">{{ t.foldersHelp }}</p> }
+        <div>
+          <!-- The inbox is always there and cannot be taken out. Its path is long and the same for everyone: it shows on hover. -->
+          <div class="folder-row" [title]="view.folders.inbox">
+            <app-icon name="lock" />
+            <span class="folder-fixed"><span>{{ t.inbox }}</span><span class="sub">{{ t.inboxNote }}</span></span>
           </div>
-        }
+          @for (row of folders(); track $index) {
+            <div class="folder-row">
+              <app-icon name="folder" />
+              <input class="plain-input mono" type="text" spellcheck="false" [value]="row.path" [placeholder]="t.folderPlaceholder" [attr.aria-label]="t.folderPath" (change)="setFolderPath($index, $event)" />
+              <select class="plain-input folder-mode" [attr.aria-label]="t.folderMode" (change)="setFolderMode($index, $event)">
+                <option value="read" [selected]="row.mode === 'read'">{{ t.modeRead }}</option>
+                <option value="both" [selected]="row.mode === 'both'">{{ t.modeBoth }}</option>
+                <option value="write" [selected]="row.mode === 'write'">{{ t.modeWrite }}</option>
+              </select>
+              <button type="button" class="icon-action danger" [title]="t.removeFolder" [attr.aria-label]="t.removeFolder + ' ' + row.path" (click)="removeFolder($index)"><app-icon name="trash" /></button>
+            </div>
+            @if (row.missing) { <p class="folder-note" role="status">{{ t.folderMissing }}</p> }
+          }
+          <div class="btn-row"><button matButton type="button" (click)="addFolder()"><span class="with-icon"><app-icon name="plus" />{{ t.addFolder }}</span></button></div>
+        </div>
 
         <details class="sub-head">
           <summary><span class="field-title">{{ t.advanced }}</span></summary>
-          @if (!isOwner()) {
-            <label class="stack-label">{{ t.tools }}
-              <textarea class="plain-input mono" rows="2" spellcheck="false" [value]="draft.def.tools.join('\n')" (change)="setLines('tools', $event)"></textarea>
-            </label>
-            @if (!isAdmin()) {
-              <h3>{{ t.rules }}</h3>
-              @for (group of view.groups; track group.id) {
-                @for (rule of group.rules; track rule) {
-                  <!-- The rule's code is what the log shows: it waits on hover, the page says it in words. -->
-                  <div class="check-row" [title]="rule">
-                    <mat-checkbox [checked]="hasRule(rule) || draft.def.groups.includes(group.id)" [disabled]="draft.def.groups.includes(group.id)" (change)="toggleRule(rule, $event.checked)">{{ ruleLabel(rule) }}</mat-checkbox>
-                  </div>
-                }
+          <label class="stack-label">{{ t.tools }}
+            <textarea class="plain-input mono" rows="2" spellcheck="false" [value]="draft.def.tools.join('\n')" (change)="setLines('tools', $event)"></textarea>
+          </label>
+          @if (!isAdmin()) {
+            <h3>{{ t.rules }}</h3>
+            @for (group of view.groups; track group.id) {
+              @for (rule of group.rules; track rule) {
+                <!-- The rule's code is what the log shows: it waits on hover, the page says it in words. -->
+                <div class="check-row" [title]="rule">
+                  <mat-checkbox [checked]="hasRule(rule) || draft.def.groups.includes(group.id)" [disabled]="draft.def.groups.includes(group.id)" (change)="toggleRule(rule, $event.checked)">{{ ruleLabel(rule) }}</mat-checkbox>
+                </div>
               }
             }
           }
@@ -145,7 +138,7 @@
             <span class="hint" role="status">{{ t.saved }}</span>
           }
           <span class="grow"></span>
-          @if (!draft.isNew && !isOwner() && !store.dirty()) { <button matButton type="button" (click)="store.copy(t.copyLabel(draft.def.label))">{{ t.copy }}</button> }
+          @if (!draft.isNew && !store.dirty()) { <button matButton type="button" (click)="store.copy(t.copyLabel(draft.def.label))">{{ t.copy }}</button> }
           @if (!draft.isNew && !isBuiltin()) { <button matButton class="danger" type="button" (click)="remove()">{{ t.remove }}</button> }
         </div>
       } @else {
@@ -155,7 +148,8 @@
   </div>
 
   <section class="card">
-    <div class="card-head"><h2>{{ t.people }}</h2></div>
+    <div class="card-head"><h2>{{ t.people }}</h2><app-help #ph /></div>
+    @if (ph.open()) { <p class="help-text">{{ t.baseRights }}</p> }
     @for (row of rows(); track row.key) {
       <div class="row">
         <div class="main-text" [title]="row.id">

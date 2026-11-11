@@ -141,8 +141,31 @@ describe('saving a role', () => {
   test('Admin can be renamed and set to skip the Allow button', () => {
     expect(saveRole('admin', { ...BUILTIN_ROLES.admin, label: 'Boss', approval: 'auto' }, undefined, yes('roles.defs.admin')).roles.admin).toMatchObject({ label: 'Boss', approval: 'auto' })
   })
-  test('Owner cannot unlock anything: that is what Admin is for', () => {
-    expect(fails(() => saveRole('owner', { ...BUILTIN_ROLES.owner, groups: ['agents'] }, undefined, PC)).status).toBe(400)
+  // The creator's decision of 2026-11-11: an owner need not be Admin to get one group. Owner ships
+  // unlocking nothing (above), and what is added to it passes the gate every role passes.
+  test('Owner can be given rights like any role: it asks first, and the guard\'s policy then holds every owner who has it', () => {
+    const git = { ...BUILTIN_ROLES.owner, groups: ['git.projects' as const] }
+    const e = fails(() => saveRole('owner', git, undefined, WEB))
+    expect(e.status).toBe(428)
+    expect((e as any).extra.confirm[0].path).toBe('roles.defs.owner')
+    expect(settings().roles.defs.owner.groups).toEqual([])
+    expect(saveRole('owner', git, undefined, yes('roles.defs.owner', WEB)).roles.owner.groups).toEqual(['git.projects'])
+    expect(policy().people).toEqual({ [OWNER]: { role: 'owner', rules: ['git.projects'], tools: [], read: [], write: [], auto: false } })
+    // Taken away again from anywhere, with no question.
+    expect(saveRole('owner', BUILTIN_ROLES.owner, undefined, WEB).roles.owner.groups).toEqual([])
+    expect(policy().people).toBeUndefined()
+  })
+  test('Owner made as strong as Admin: only from this PC, and it still asks', () => {
+    const strong = { ...BUILTIN_ROLES.owner, groups: ['shell.any' as const] }
+    expect(fails(() => saveRole('owner', strong, undefined, yes('roles.defs.owner', WEB))).status).toBe(403)
+    expect(fails(() => saveRole('owner', strong, undefined, PC)).status).toBe(428)
+    expect(settings().roles.defs.owner.groups).toEqual([])
+    expect(saveRole('owner', strong, undefined, yes('roles.defs.owner')).roles.owner.groups).toEqual(['shell.any'])
+  })
+  test('Owner keeps every command, whatever else changes', () => {
+    expect(fails(() => saveRole('owner', { ...BUILTIN_ROLES.owner, commands: ['chat'] }, undefined, PC)).status).toBe(400)
+    expect(fails(() => saveRole('owner', { ...BUILTIN_ROLES.owner, commands: [], groups: ['agents'] }, undefined, PC)).status).toBe(400)
+    expect(settings().roles.defs.owner.commands).toEqual(['*'])
   })
   test('the general settings route cannot go round this from the internet', () => {
     const next = { ...BUILTIN_ROLES, sneaky: role({ groups: ['shell.any'] }) }
@@ -303,6 +326,30 @@ describe('owners', () => {
     writeRoles({ ...readRoles(), users: { [OWNER]: { role: 'viewer', commands: null, topics: [] } } })
     syncOwners()
     expect(readRoles().users[OWNER].role).toBe('owner')
+  })
+  // This repair runs when the app starts and when the bot starts, and asks nobody. Owner can hold
+  // rights since 2026-11-11, so a move that would add rights is left for the Roles page, where it is asked.
+  test('an owner with another role is not moved to Owner while that would add rights', () => {
+    saveRole('owner', { ...BUILTIN_ROLES.owner, groups: ['git.projects'] }, undefined, yes('roles.defs.owner'))
+    writeRoles({ ...readRoles(), users: { [OWNER]: { role: 'viewer', commands: null, topics: [] } } })
+    syncOwners()
+    expect(readRoles().users[OWNER].role).toBe('viewer')
+    expect(policy().people).toBeUndefined()
+    // Once Owner unlocks nothing more than they have, the move is made.
+    saveRole('owner', BUILTIN_ROLES.owner, undefined, PC)
+    syncOwners()
+    expect(readRoles().users[OWNER].role).toBe('owner')
+  })
+  test('someone who is no owner but holds Owner goes to Dev, unless Dev would add rights', () => {
+    const users = { [OWNER]: { role: 'owner', commands: null, topics: [] }, [OTHER]: { role: 'owner', commands: null, topics: [] } }
+    writeRoles({ ...readRoles(), users: structuredClone(users) })
+    syncOwners()
+    expect(readRoles().users[OTHER].role).toBe('dev')
+    saveRole('dev', { ...BUILTIN_ROLES.dev, groups: ['web.private'] }, undefined, yes('roles.defs.dev'))
+    writeRoles({ ...readRoles(), users: structuredClone(users) })
+    syncOwners()
+    expect(readRoles().users[OTHER].role).toBe('owner')
+    expect(policy().people).toBeUndefined()
   })
   test('the view says who the owners are', () => expect(rolesView().owners).toEqual([OWNER]))
   test('the view is what the shared contract says it is', () => {

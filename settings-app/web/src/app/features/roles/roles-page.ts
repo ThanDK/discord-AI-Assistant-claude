@@ -32,7 +32,6 @@ export class RolesPage implements OnInit {
 
   protected readonly roleIds = computed(() => Object.keys(this.store.view()?.roles ?? {}));
   protected readonly isAdmin = computed(() => this.store.draft()?.id === 'admin');
-  protected readonly isOwner = computed(() => this.store.draft()?.id === 'owner');
   protected readonly isBuiltin = computed(() => {
     const d = this.store.draft();
     return !!d && (this.store.view()?.builtin ?? []).includes(d.id);
