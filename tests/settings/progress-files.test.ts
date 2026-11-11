@@ -238,6 +238,24 @@ describe('the once-a-second look', () => {
     expect(minutes).toEqual([NOW + 25 * 3_600_000])
     expect(JSON.parse(read(SETTINGS_FILE)!).question.expired).toBe(true)
   })
+  // It runs on a timer, and an error out of a timer ends the app (review of 2026-11-11, finding 1).
+  test('a bot.config.json that cannot be read for a moment does not throw out of the look, and the next look works again', () => {
+    round()
+    const file = join(ROOT, 'bot.config.json')
+    const good = readFileSync(file, 'utf8')
+    writeFileSync(file, '{ broken')
+    expect(() => tick({}, NOW)).not.toThrow()
+    expect(read(REPORT_FILE)).toBe(null)
+    writeFileSync(file, good)
+    expect(() => tick({}, NOW + 1000)).not.toThrow()
+    expect(read(REPORT_FILE)).toContain('state: built')
+  })
+  test('a hook that throws does not throw out of the look either', () => {
+    round()
+    tick({}, NOW)
+    touch(join(CLONE(), '.git', 'FETCH_HEAD'), 'x')
+    expect(() => tick({ onPull: () => { throw new Error('no') } }, NOW + 1000)).not.toThrow()
+  })
   test('no memory clone in the workspace: nothing is looked at and nothing written', () => {
     rmSync(CLONE(), { recursive: true, force: true })
     tick({}, NOW)

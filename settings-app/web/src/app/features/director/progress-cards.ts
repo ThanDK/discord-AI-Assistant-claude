@@ -73,7 +73,7 @@ export class ProgressStateCard implements OnInit {
         @if (g.token === false && needsToken(g)) { <div class="notice">{{ t.noGameToken }}</div> }
         @for (r of g.repos; track r.repo) {
           <div class="row">
-            <div class="grow"><div class="mono">{{ r.repo }}</div>@if (r.error) { <div class="hint">{{ r.error }}</div> } @else if (r.commit) { <div class="hint mono">{{ r.folder }} · {{ r.commit }}</div> }</div>
+            <div class="grow"><div class="mono">{{ r.repo }}</div>@if (r.error) { <div class="hint">{{ r.error }}</div> } @else if (r.commit) { <div class="hint mono">{{ r.folder }} · {{ r.commit }}</div> }@if (r.note) { <div class="hint">{{ r.note }}</div> }</div>
             <span class="pill" [class]="r.state === 'ready' && !r.error ? 'on' : r.state === 'missing' ? 'mid' : 'off'">{{ t.repoState[r.state] }}</span>
           </div>
         } @empty {

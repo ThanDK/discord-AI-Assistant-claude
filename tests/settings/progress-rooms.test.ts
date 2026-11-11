@@ -293,6 +293,16 @@ describe('a forum with more than one round can read', () => {
     await readRooms(HOME(), deps)
     expect(read()).toEqual(Array.from({ length: 50 }, (_, i) => 200 + i))
   })
+  test('a round recorded in another workspace does not keep the points of this one', async () => {
+    const p = post(1, 'โพสต์', [msg(1), msg(2)])
+    await tell(FORUM)
+    await readRooms(HOME(), deps)
+    commitRead(join(ROOT, 'another-workspace'))
+    channels[p].messages.push(msg(3))
+    threads.active[0].last_message_id = id(3)
+    await readRooms(HOME(), deps)
+    expect(read()).toEqual([1, 2, 3])
+  })
   test('a round that stopped before it recorded reads the same messages again', async () => {
     const p = post(1, 'โพสต์', [msg(1), msg(2)])
     await tell(FORUM)

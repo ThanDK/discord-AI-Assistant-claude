@@ -173,7 +173,7 @@ export type Memory = z.output<typeof Memory>
 // The game repositories /progress-record reads (lib/game-repos.ts), as the workspace in use has them.
 export const GameRepos = z.looseObject({
   workspace: text, token: z.boolean().nullable().optional(), safe: z.boolean().optional(),
-  repos: z.array(z.looseObject({ repo: z.string(), folder: z.string(), state: z.enum(['ready', 'missing', 'other', 'not-a-clone']), commit: text, at: z.number().nullable().optional(), error: text })),
+  repos: z.array(z.looseObject({ repo: z.string(), folder: z.string(), state: z.enum(['ready', 'missing', 'other', 'not-a-clone']), commit: text, at: z.number().nullable().optional(), error: text, note: text })),
 })
 export type GameRepos = z.output<typeof GameRepos>
 // The rooms /progress-record can be told to read (lib/progress-rooms.ts): every text and forum room of the server.

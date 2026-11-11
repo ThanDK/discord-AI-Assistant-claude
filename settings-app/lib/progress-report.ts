@@ -110,16 +110,8 @@ export function summaryText(d: Data, link: string): string {
     const text = build(per, max)
     if (text.length <= SUMMARY_MAX) return text
   }
-  // Still over (hundreds of stage criteria, ten sides to a conflict): the longest item lines are halved
-  // until it fits. A heading and the last line, with its link, are never cut.
-  const out = build(1, 12).split('\n')
-  for (let n = 0; n < 200 && out.join('\n').length > SUMMARY_MAX; n++) {
-    let longest = -1
-    for (let i = 0; i < out.length - 1; i++) if (!out[i].startsWith('**') && (longest < 0 || out[i].length > out[longest].length)) longest = i
-    if (longest < 0 || out[longest].length < 8) break
-    out[longest] = `${out[longest].slice(0, Math.ceil(out[longest].length / 2))}…`
-  }
-  return out.join('\n')
+  // Every part follows the width of the round of cutting (`w`), so the last round always fits.
+  return build(1, 12)
 }
 
 // ---------- the deep version: notes/progress/STATUS.md (hand-off 10.4) ----------

@@ -120,6 +120,17 @@ describe('saving into the settings.json of the bot', () => {
     expect(saved.env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL).toBe('1')
   })
 
+  // A game repository made with Claude Code carries its own CLAUDE.md. Claude Code loads one as
+  // instructions when the bot reads a file beside it, so the bot is told to skip those under repos/.
+  test('instruction files under repos/ are never loaded by the bot, and the exclusions the owner added stay', () => {
+    writeJson(FILE, { claudeMdExcludes: ['**/old/CLAUDE.md', 5], permissions: {} })
+    savePermissions({}, { allow: [], ask: [], deny: [] })
+    const first = JSON.parse(readFileSync(FILE, 'utf8')).claudeMdExcludes
+    expect(first).toEqual(['**/old/CLAUDE.md', '**/repos/**/CLAUDE.md', '**/repos/**/CLAUDE.local.md', '**/repos/**/AGENTS.md', '**/repos/**/.claude/**'])
+    savePermissions({}, { allow: [], ask: [], deny: [] })
+    expect(JSON.parse(readFileSync(FILE, 'utf8')).claudeMdExcludes).toEqual(first)
+  })
+
   test('the advisor the setting names is written, and the switch that would silence it is taken out', () => {
     seed({ config: { $schemaVersion: 6, owners: ['100000000000000001'], bot: { advisor: 'opus' } } })
     writeJson(FILE, { env: { CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1', A_SETTING: '1' }, permissions: {} })

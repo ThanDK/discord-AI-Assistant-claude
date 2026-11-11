@@ -45,7 +45,7 @@ test.beforeAll(async ({ browser }, info) => {
     { id: '200000000000000002', name: 'dev-room-with-a-rather-long-name-for-a-phone', category: 'Text', kind: 'text', listed: false, told: false },
   ] } }))
   await page.route('**/api/game-repos', route => route.fulfill({ json: { workspace: 'coordinator', token: false, safe: true, repos: [
-    { repo: 'NEJGameStudio/prototype-game', folder: 'prototype-game', state: 'ready', commit: '0a1b2c3', at: Date.now(), error: null },
+    { repo: 'NEJGameStudio/prototype-game', folder: 'prototype-game', state: 'ready', commit: '0a1b2c3', at: Date.now(), error: null, note: 'repo นี้มีไฟล์คำสั่งของ Claude 3 จุด (CLAUDE.md, AGENTS.md หรือโฟลเดอร์ .claude): บอตถูกตั้งให้ไม่โหลดเป็นคำสั่ง มีผลตั้งแต่บอตเริ่มครั้งถัดไป' },
     { repo: 'NEJGameStudio/another-rather-long-repository-name', folder: 'another-rather-long-repository-name', state: 'missing', commit: null, at: Date.now(), error: 'GitHub ไม่ให้อ่าน repo นี้: ถ้าเป็น repo ส่วนตัว ดับเบิลคลิก setup-game-token.cmd บนคอมที่รันบอต แล้วใส่ token ที่อ่าน repo นี้ได้' },
   ] } }))
   await page.route('**/api/progress', route => route.fulfill({ json: {

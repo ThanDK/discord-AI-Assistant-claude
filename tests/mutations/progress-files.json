@@ -55,28 +55,32 @@
       "to": "    return st.isFile() ? readFileSync(file, 'utf8') : null"
     },
     {
-      "from": "      if (data && built.state === 'built') hooks.onBuilt?.(home, built.round)",
-      "to": "      if (built.state === 'built') hooks.onBuilt?.(home, built.round)"
-    },
-    {
-      "from": "    if (data || first) {\n      const built = buildReport(home)",
-      "to": "    {\n      const built = buildReport(home)"
-    },
-    {
       "from": "  if (pulled) hooks.onPull?.(home)",
       "to": "  hooks.onPull?.(home)"
     },
     {
-      "from": "    if (minute) hooks.onMinute?.(home, now)",
-      "to": "    hooks.onMinute?.(home, now)"
-    },
-    {
-      "from": "    if (data || questions || first || minute) {",
-      "to": "    if (data || first || minute) {"
-    },
-    {
       "from": "  if (!existsSync(join(clone, '.git'))) return\n",
       "to": ""
+    },
+    {
+      "from": "    if (data && built.state === 'built') hooks.onBuilt?.(home, built.round)",
+      "to": "    if (built.state === 'built') hooks.onBuilt?.(home, built.round)"
+    },
+    {
+      "from": "  if (data || first) {\n    const built = buildReport(home)",
+      "to": "  {\n    const built = buildReport(home)"
+    },
+    {
+      "from": "  if (minute) hooks.onMinute?.(home, now)",
+      "to": "  hooks.onMinute?.(home, now)"
+    },
+    {
+      "from": "  if (data || questions || first || minute) {",
+      "to": "  if (data || first || minute) {"
+    },
+    {
+      "from": "  try {\n    look(hooks, now)\n    lastFailure = ''\n  } catch (e) {",
+      "to": "  look(hooks, now)\n  try {\n    lastFailure = ''\n  } catch (e) {"
     }
   ]
 }

@@ -485,6 +485,8 @@ export const readBotSettings = () => readJson<any>(botSettingsFile(), {})
 // claude.ai connectors or synced plugins, and its file tools stay inside its own folder
 // (plus the attachment inbox). Re-applied on every write so nothing can drop it silently.
 const DENIED_SERVERS = ['claude-in-chrome']
+// Instruction files under any repos/ folder, as globs on absolute paths: never loaded by the bot.
+export const REPO_INSTRUCTIONS = ['**/repos/**/CLAUDE.md', '**/repos/**/CLAUDE.local.md', '**/repos/**/AGENTS.md', '**/repos/**/.claude/**']
 // The advisor the settings name, or null for off. Anything else in the file (a hand edit, fable) is off.
 export const advisorOf = (config: any): 'sonnet' | 'opus' | null => (config?.bot?.advisor === 'sonnet' || config?.bot?.advisor === 'opus' ? config.bot.advisor : null)
 export function applyLockdown(s: any): any {
@@ -510,6 +512,15 @@ export function applyLockdown(s: any): any {
   // the user's (docs: output-styles), so the bot gets the default style unless this file already names
   // one: a style chosen for the bot on purpose stays.
   if (s.outputStyle === undefined) s.outputStyle = 'default'
+  // What sits under repos/ comes from outside: a game repository the app cloned, and the notes of
+  // the memory repository. Claude Code loads a CLAUDE.md, a CLAUDE.local.md, an AGENTS.md and the
+  // rules of a .claude folder as instructions the moment the bot reads a file beside them (docs:
+  // memory, "files in subdirectories load on demand"), and a game made with Claude Code has them.
+  // The guard keeps the bot from writing such files; this keeps it from obeying ones that arrive
+  // by a clone (docs: memory, "Exclude specific CLAUDE.md files"). The owner's own entries stay.
+  const excludes: string[] = Array.isArray(s.claudeMdExcludes) ? s.claudeMdExcludes.filter((x: unknown) => typeof x === 'string') : []
+  for (const pattern of REPO_INSTRUCTIONS) if (!excludes.includes(pattern)) excludes.push(pattern)
+  s.claudeMdExcludes = excludes
   const denied: any[] = s.deniedMcpServers ?? []
   for (const name of DENIED_SERVERS) if (!denied.some(d => d.serverName === name)) denied.push({ serverName: name })
   s.deniedMcpServers = denied

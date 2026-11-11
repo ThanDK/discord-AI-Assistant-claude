@@ -15,10 +15,6 @@
       "to": ""
     },
     {
-      "from": "        if (after && BigInt(p.last ?? p.id) <= BigInt(after)) continue\n",
-      "to": ""
-    },
-    {
       "from": "  const add = (t: any) => { if (t && String(t.parent_id) === forum && ",
       "to": "  const add = (t: any) => { if (t && "
     },
@@ -29,10 +25,6 @@
     {
       "from": "    if (out.length > budget) return done(out.slice(0, budget).reverse(), true)",
       "to": "    if (out.length > budget) return done(out.slice(0, budget).reverse(), false)"
-    },
-    {
-      "from": "        if (left <= 0) { cuts.push(",
-      "to": "        if (false) { cuts.push("
     },
     {
       "from": "  const one = String(s ?? '').replace(CONTROL, ' ').replace(/\\s+/g, ' ').trim()",
@@ -77,6 +69,46 @@
     {
       "from": "blank: seen >= 10 && list.length === 0 })",
       "to": "blank: list.length === 0 })"
+    },
+    {
+      "from": "        if (from && BigInt(p.last ?? p.id) <= BigInt(from)) { next[p.id] = from; continue }\n",
+      "to": ""
+    },
+    {
+      "from": "        const from = read[p.id] ?? after",
+      "to": "        const from = after"
+    },
+    {
+      "from": "          next[p.id] = from ?? '0'\n          continue",
+      "to": "          continue"
+    },
+    {
+      "from": "        next[p.id] = r.list.at(-1)?.id ?? from ?? '0'",
+      "to": "        next[p.id] = from ?? '0'"
+    },
+    {
+      "from": "  if (!state.pending || state.pending.home !== home) return\n",
+      "to": ""
+    },
+    {
+      "from": "    if (waiting(home)) return { rooms: 0, messages: 0, errors: 0, untold: 0, file: existsSync(file) }\n",
+      "to": ""
+    },
+    {
+      "from": "    writeJson(NOTIFIED_FILE, { ...notified(), pending: { home, posts: next } })\n",
+      "to": ""
+    },
+    {
+      "from": ".filter(([k, v]) => /^\\d{17,20}$/.test(k) && typeof v === 'string' && /^\\d{1,20}$/.test(v))",
+      "to": ".filter(([, v]) => typeof v === 'string')"
+    },
+    {
+      "from": ".replace(/[:·()]/g, ' ')",
+      "to": ""
+    },
+    {
+      "from": "${m.whoId}${m.bot ? ' · bot' : ''} · ${m.who}: ",
+      "to": "${m.who} (${m.whoId})${m.bot ? ' · bot' : ''}: "
     }
   ]
 }

@@ -57,6 +57,14 @@
     {
       "from": "const none = (items: string[]) => (items.length ? items : ['ไม่มี'])",
       "to": "const none = (items: string[]) => items"
+    },
+    {
+      "from": "const countOf = (assets: Record<string, number>, kind: string): number => (Object.hasOwn(assets, kind) ? assets[kind] : 0)",
+      "to": "const countOf = (assets: Record<string, number>, kind: string): number => (assets[kind] ?? 0)"
+    },
+    {
+      "from": "    const w = (n: number) => Math.min(n, max)",
+      "to": "    const w = (n: number) => n"
     }
   ]
 }

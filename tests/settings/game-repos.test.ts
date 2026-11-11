@@ -4,13 +4,13 @@
 // as plain as a clone's own, because the real guard closes a project repository with more in it.
 import './setup'
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ROOT, TMP, seed } from './setup'
 import { applyChanges } from '../../settings-app/lib/settings/service'
 import { repoFolder } from '../../settings-app/lib/settings/schema/director'
-import { gameRemote, gameRepos, syncGameRepos } from '../../settings-app/lib/game-repos'
+import { gameRemote, gameRepos, instructionFiles, oddConfig, syncGameRepos } from '../../settings-app/lib/game-repos'
 
 const REPO = resolve(import.meta.dir, '..', '..')
 const HOME = () => join(ROOT, 'bot')
@@ -104,6 +104,81 @@ describe('clone and pull', () => {
     const s = await syncGameRepos('setup')
     expect(s.repos[0].state).toBe('not-a-clone')
     expect(s.repos[0].commit).toBe(null)
+  })
+  // The app's git carries the game token. A clone whose config holds anything a plain clone's does not
+  // could send that git anywhere, so it is not run there at all (review of 2026-11-11, finding 3).
+  test('a clone whose .git/config was changed is not pulled, whatever the change, and the page says which setting', async () => {
+    const work = remote('acme/game')
+    set('director.gameRepos', ['acme/game'])
+    await syncGameRepos('setup')
+    const config = join(HOME(), 'repos', 'game', '.git', 'config')
+    const plain = readFileSync(config, 'utf8')
+    writeFileSync(join(work, 'assets', 'new.png'), 'png')
+    git(['add', '-A'], work)
+    git([...ident, 'commit', '-q', '-m', 'new'], work)
+    git(['push', '-q', 'origin', 'main'], work)
+    for (const [extra, says] of [
+      ['[url "ext::cmd /c calc "]\n\tinsteadOf = https://github.com/\n', 'url.insteadof'],
+      ['[protocol "ext"]\n\tallow = always\n', 'protocol.allow'],
+      ['[core]\n\taskPass = C:/x.exe\n', 'core.askpass'],
+      ['[core]\n\tsshCommand = C:/x.exe\n', 'core.sshcommand'],
+      ['[http]\n\tproxy = http://127.0.0.1:9\n', 'http.proxy'],
+      ['[include]\n\tpath = ../evil\n', 'include.path'],
+      ['[credential]\n\thelper = store\n', 'credential.helper'],
+    ] as [string, string][]) {
+      writeFileSync(config, plain + extra)
+      const s = await syncGameRepos('round')
+      expect(`${says}: ${s.repos[0].state}`).toBe(`${says}: other`)
+      expect(s.repos[0].error).toContain(says)
+      expect(existsSync(join(HOME(), 'repos', 'game', 'assets', 'new.png'))).toBe(false)
+    }
+    // A second remote: two addresses in one config is already not the clone the app made.
+    writeFileSync(config, plain + '[remote "other"]' + String.fromCharCode(10) + '  url = https://example.invalid/x.git' + String.fromCharCode(10))
+    expect((await syncGameRepos('round')).repos[0]).toMatchObject({ state: 'other' })
+    expect(oddConfig(join(HOME(), 'repos', 'game'))).toBe('มี remote อื่นนอกจาก origin')
+    expect(existsSync(join(HOME(), 'repos', 'game', 'assets', 'new.png'))).toBe(false)
+    // A branch made to follow another place, with the address of origin left as it was.
+    writeFileSync(config, plain.replace(/(\[branch "main"\][^[]*?)remote = origin/, '$1remote = https://example.invalid/x.git'))
+    expect((await syncGameRepos('round')).repos[0]).toMatchObject({ state: 'other' })
+    expect(oddConfig(join(HOME(), 'repos', 'game'))).toBe('มี branch ที่ตามที่อื่นนอกจาก origin')
+    // Put back as the clone wrote it: pulled again.
+    writeFileSync(config, plain)
+    expect(oddConfig(join(HOME(), 'repos', 'game'))).toBe(null)
+    expect((await syncGameRepos('round')).repos[0]).toMatchObject({ state: 'ready', error: null })
+    expect(existsSync(join(HOME(), 'repos', 'game', 'assets', 'new.png'))).toBe(true)
+  })
+  test('a clone that fails leaves no folder behind, so the next try starts clean; a leftover of a run that was cut short is cleared', async () => {
+    mkdirSync(join(HOME(), 'repos', 'nowhere.cloning-123', '.git'), { recursive: true })
+    writeFileSync(join(HOME(), 'repos', 'nowhere.cloning-123', '.git', 'config'), '[remote "origin"]\n\turl = x\n')
+    mkdirSync(join(HOME(), 'repos', 'nowhere-else'), { recursive: true })
+    set('director.gameRepos', ['acme/nowhere'])
+    const s = await syncGameRepos('setup')
+    expect(s.repos[0].state).toBe('missing')
+    expect(readdirSync(join(HOME(), 'repos')).sort()).toEqual(['nowhere-else'])
+  })
+  test('instruction files a game repository carries are counted and said on the page; the files themselves are left alone', async () => {
+    const work = remote('acme/game')
+    // What a package brought along under node_modules is not the repository's own, and is not counted.
+    for (const f of ['CLAUDE.md', 'docs/claude.local.md', 'src/AGENTS.md', '.claude/rules/style.md', 'tools/.claude/settings.json', 'README.md', 'node_modules/some-package/CLAUDE.md']) {
+      mkdirSync(join(work, f, '..'), { recursive: true })
+      writeFileSync(join(work, f), 'x')
+    }
+    git(['add', '-A'], work)
+    git([...ident, 'commit', '-q', '-m', 'instructions'], work)
+    git(['push', '-q', 'origin', 'main'], work)
+    set('director.gameRepos', ['acme/game'])
+    const s = await syncGameRepos('setup')
+    expect(s.repos[0]).toMatchObject({ state: 'ready', error: null })
+    expect(s.repos[0].note).toContain('ไฟล์คำสั่งของ Claude 5 จุด')
+    expect(instructionFiles(join(HOME(), 'repos', 'game'))).toBe(5)
+    expect(existsSync(join(HOME(), 'repos', 'game', 'CLAUDE.md'))).toBe(true)
+    // The look has a limit of its own: a huge tree is not walked to its end.
+    expect(instructionFiles(join(HOME(), 'repos', 'game'), 1)).toBeLessThan(5)
+  })
+  test('a repository with none of them says nothing', async () => {
+    remote('acme/game')
+    set('director.gameRepos', ['acme/game'])
+    expect((await syncGameRepos('setup')).repos[0].note).toBe(null)
   })
   test('a repository that cannot be reached says why, and names the token file for a private one', async () => {
     set('director.gameRepos', ['acme/nowhere'])

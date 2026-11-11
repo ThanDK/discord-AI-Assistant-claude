@@ -23,12 +23,60 @@
       "to": "  const proc = Bun.spawn(['git', ...args.slice(0, 1), ...quiet(), ...args.slice(1)], {"
     },
     {
-      "from": "        : await git('pull', ['pull', '--ff-only', '--no-rebase'], s.dir)",
-      "to": "        : { code: 0, out: '', err: '' }"
+      "from": "        r = await git('pull', ['pull', '--ff-only', '--no-rebase'], s.dir, Math.max(60, settings().system.scriptTimeoutSec) * 1000)",
+      "to": "        r = { code: 0, out: '', err: '' }"
     },
     {
-      "from": "      last.set(s.dir, { at: Date.now(), error: r.code === 0 ? null : hint(reason(r)) })",
-      "to": "      last.set(s.dir, { at: Date.now(), error: null })"
+      "from": "error: r.code === 0 ? null : hint(reason(r)), note: r.code === 0 ? noteOf(s.dir) : null })",
+      "to": "error: null, note: r.code === 0 ? noteOf(s.dir) : null })"
+    },
+    {
+      "from": "error: r.code === 0 ? null : hint(reason(r)), note: r.code === 0 ? noteOf(s.dir) : null })",
+      "to": "error: r.code === 0 ? null : hint(reason(r)), note: null })"
+    },
+    {
+      "from": "  if (odd) return { ...base, state: 'other', error:",
+      "to": "  if (false) return { ...base, state: 'other', error:"
+    },
+    {
+      "from": "    if (!key || !Object.hasOwn(PLAIN, section) || !PLAIN[section].test(key)) return",
+      "to": "    if (!key) return"
+    },
+    {
+      "from": "      if (section === 'remote' && head[2] !== 'origin') return `มี remote อื่นนอกจาก origin`\n",
+      "to": ""
+    },
+    {
+      "from": "    if (section === 'branch' && (key === 'remote' || key === 'pushremote') && !/=\\s*\"?origin\"?\\s*$/.test(line)) return 'มี branch ที่ตามที่อื่นนอกจาก origin'\n",
+      "to": ""
+    },
+    {
+      "from": "        r = await git('clone', ['clone', '--no-hardlinks', '--', gameRemote(repo), tmp], undefined, CLONE_LIMIT_MS)",
+      "to": "        r = await git('clone', ['clone', '--no-hardlinks', '--', gameRemote(repo), s.dir], undefined, CLONE_LIMIT_MS)"
+    },
+    {
+      "from": "        clearLeftovers(home, s.folder)\n",
+      "to": ""
+    },
+    {
+      "from": "      if (e.isDirectory() && e.name.startsWith(`${folder}.cloning-`)) rmSync(",
+      "to": "      if (e.isDirectory()) rmSync("
+    },
+    {
+      "from": "        if (name === '.claude') { found++; continue }\n",
+      "to": ""
+    },
+    {
+      "from": "      } else if (name === 'claude.md' || name === 'claude.local.md' || name === 'agents.md') found++",
+      "to": "      } else if (name === 'claude.md') found++"
+    },
+    {
+      "from": "        if (name === '.git' || name === 'node_modules') continue\n",
+      "to": ""
+    },
+    {
+      "from": "      if (++looked > limit) return\n",
+      "to": ""
     }
   ]
 }
