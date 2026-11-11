@@ -20,7 +20,7 @@ A document here is read by an AI session with a limited window. These rules deci
 - **Each step ends on a check.** "Done when ..." names something the session can see, and asks for all of it ("every route", "each row").
 - **Say what to do.** A ban stays only as a hard rule, next to the action that replaces it.
 - **One meaning, one place.** A second copy becomes a pointer. What a command, a config file or `git log` already tells is left to them; write down what cannot be looked up: the reason, the trap, the owner's decision.
-- **Use the words of `docs/GLOSSARY.md`.** When the owner or a document uses a word against it, say so and settle it; a settled word goes into the glossary in the same edit.
+- **Use the words of `docs/GLOSSARY.md`** (the guard is "guard": the owner, 2026-11-11). When the owner or a document uses a word against it, say so and settle it; a settled word goes into the glossary in the same edit.
 - **A sentence that changes nothing is cut whole.** The test: would a session act differently without it.
 - **An ADR is for a decision that is hard to undo, surprising later, and chosen over a real alternative.** Results may be added to one; its reasons stay as written.
 

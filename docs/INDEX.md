@@ -45,7 +45,7 @@
 | [ADR-002](ADR-002-settings-schema-and-workspaces.md) | ตั้งค่าแบบ schema เดียว, botctl, workspace | เพิ่ม setting · การสลับหรือย้าย workspace |
 | [ADR-003](ADR-003-director-workers-and-memory.md) | ช่องทาง director กับ worker, repo `memory` | director, worker kit, repo memory |
 | [ADR-004](ADR-004-slash-commands-and-system-dms.md) | คำสั่ง slash, ห้องที่ปิดจริง, การแจ้งเตือนทาง DM | `/on` `/off` `/clear`, ห้อง, ข้อความระบบใน DM |
-| [ADR-005](ADR-005-roles-and-angular-web.md) | ระบบ role, การ์ดที่มีชื่อ, หน้าเว็บ Angular | role, สิทธิ์ของการ์ด, โครงของหน้าเว็บ |
+| [ADR-005](ADR-005-roles-and-angular-web.md) | ระบบ role, การ์ดที่มีชื่อ, หน้าเว็บ Angular | role, สิทธิ์ของ guard, โครงของหน้าเว็บ |
 | [ADR-006](ADR-006-web-speed-over-tailscale.md) | ความเร็วหน้าเว็บผ่าน Tailscale | ขนาดไฟล์หน้าเว็บ การจำไฟล์ การบีบอัด |
 | [ADR-007](ADR-007-ui-rework.md) | ปรับหน้าเว็บให้ใช้ง่ายและอ่านง่าย | หน้าตาและข้อความของหน้าเว็บ |
 | [ADR-008](ADR-008-new-machine.md) | ย้ายไปเครื่องใหม่ด้วยคำสั่งเดียว | การย้ายเครื่อง ไฟล์ส่งออกและนำเข้า |
