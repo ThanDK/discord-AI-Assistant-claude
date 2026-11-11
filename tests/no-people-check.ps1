@@ -34,6 +34,8 @@ BunTests 'What each person may do, judged by the real guard: no role, a folder i
 BunTests 'The guard and the sender: two people in one turn, a message that arrives mid-turn, a forged sender, config planted in a role folder' @('guard-roles.test.ts')
 BunTests 'The roles page: saving a role (built-in ones too), folders, the restart notice, the try-a-right box, the answers the page parses' @('roles.test.ts', 'roles-routes.test.ts', 'role-draft.test.ts')
 BunTests 'Notices: which owner gets which (the switch for everyone, then each owner''s own), the clean-up of the bot''s own notices, a removed person''s DM' @('notify-for.test.ts', 'notify-switch.test.ts', 'system-dm.test.ts')
+BunTests 'Someone asks for the last recorded progress with /status: a recorded round, nothing recorded yet, a file that cannot be read or is too big, no memory set up, a question waiting, someone with no right in the room, text in the file that tries to ping or link' @('progress.test.ts', 'slash.test.ts')
+BunTests 'Someone who holds only the project-git group orders /progress-record: every command the bot''s steps name passes the real guard on production''s rules, the notes are written, and the steps themselves cannot be rewritten' @('progress-steps.test.ts')
 
 if ($Real) {
   $t0 = Get-Date

@@ -74,6 +74,10 @@ describe('what a person may do with nothing unlocked, as the role page says it',
     ['writes a file in the bot folder', 'write', join(BOT, 'notes.md'), true],
     ['but not the bot\'s standing instructions', 'write', join(BOT, 'CLAUDE.md'), false],
     ['nor its settings', 'write', join(BOT, '.claude', 'settings.json'), false],
+    // Where the steps of /progress-record live (bot/.claude/progress-record.md): read by anyone the bot
+    // answers, rewritten by nobody who has not unlocked the protected files.
+    ['reads the steps of /progress-record', 'read', join(BOT, '.claude', 'progress-record.md'), true],
+    ['but does not rewrite them', 'write', join(BOT, '.claude', 'progress-record.md'), false],
     ['reads a Discord attachment', 'read', join(INBOX, 'picture.png'), true],
     ['but does not write there', 'write', join(INBOX, 'picture.png'), false],
     ['reads nothing outside', 'read', `${OUT_DIR}/a.txt`, false],

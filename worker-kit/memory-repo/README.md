@@ -7,7 +7,7 @@ repo นี้คือช่องทางระหว่าง director (บ�
 | Issues ที่มี label `task` | งานหนึ่งชิ้นต่อ Issue | director หรือ owner |
 | `reports/<เลข Issue>/` | รายงานของงานนั้น (`README.md` + รูปไม่เกิน 5 MB ต่อรูป) | worker ผ่าน `/director-inbox` |
 | `templates/` | หัวข้อของงาน (`task.md`) และรายงาน (`report.md`) | owner |
-| `notes/` | ความจำระยะยาวของ director (ยังไม่เปิดใช้) | director |
+| `notes/` | ความจำของ director: ความคืบหน้าของเกม (`progress/`), รายการ asset (`assets/`), เอกสารของเกม (`docs/`), งานส่งต่อ (`handoff/`) และร่าง skill (`skills/`) · director เขียนเองจากคำสั่ง `/progress-record` ไฟล์ทั้งหมดมีสารบัญที่ `notes/INDEX.md` · ฉบับอ่านของคนคือ `notes/progress/STATUS.md` | director |
 
 ## label ของงาน
 
