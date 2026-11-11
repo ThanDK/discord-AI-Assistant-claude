@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "git -C \"$CLAUDE_PROJECT_DIR\" status -sb | head -n 20; git -C \"$CLAUDE_PROJECT_DIR\" log --oneline -3; echo 'If a tool errors, returns nothing, or you are not confident in its answer, check manually (Grep, then Read the line range) and tell the owner it did not settle the question.'",
+            "command": "git -C \"$CLAUDE_PROJECT_DIR\" status -sb | head -n 20; git -C \"$CLAUDE_PROJECT_DIR\" log --oneline -3; echo 'If a tool errors, returns nothing, or you are not confident in its answer, check manually (Grep, then Read the line range) and tell the owner it did not settle the question.'; cat \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.txt\"",
             "timeout": 15
           },
           {

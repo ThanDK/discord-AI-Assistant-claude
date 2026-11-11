@@ -1,0 +1,12 @@
+Standing rules of this repo (the Discord coordinator bot), printed at every session start:
+1. First, call the Skill tool with "project-handoff": the session start steps. docs/HANDOFF.md is the hand-off.
+2. Before you edit code, install, deploy, review or investigate: call the Skill tool with "coordinator-working-style".
+3. When the owner floats an idea or asks which way to go (ดีไหม, ได้ไหม, คิดว่าไง): call the Skill tool with "best-practice-first" before forming a view.
+4. Reply to the owner in Thai, in plain words. Code, identifiers, commit messages and skill text are English.
+5. Hard rules, in force before any skill loads (docs/HANDOFF.md §2 gives each one's reason):
+   - Ask the owner before anything that reaches Discord. A bot restart, a DM-link login and a new tunnel each DM every owner.
+   - Secrets stay unread: .local/*, the plugin's .env, tokens and keys. Check that a file exists, nothing more.
+   - Push, merge and deploy on the owner's word, each time. A classifier denial goes to the owner with the command to run.
+   - Test on the made-up preview or the staging copy. The real app is deployed once, through tests\detached.ps1 tests\restart-check.ps1.
+   - Free stays free. A dependency is official, checked on OSV and upstream, 14 days old, pinned exactly.
+   - The repo root holds no CLAUDE.md: the bot runs from bot/ and would load it as instructions.

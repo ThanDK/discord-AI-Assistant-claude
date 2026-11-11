@@ -1,0 +1,107 @@
+# แผนที่ระบบ
+
+ย้ายมาจาก [HANDOFF.md](HANDOFF.md) หมวด 3. เมื่อ 2026-11-11 โดยไม่แก้เนื้อหา · ระบบประกอบด้วยอะไร อะไรเชื่อได้แค่ไหน ไฟล์และข้อมูลอยู่ที่ไหน และข้อเท็จจริงของ plugin ที่ต้องออกแบบรอบมัน
+
+```
+                 Internet
+   ┌───────────────┴────────────────────────────┐
+   │ Cloudflare Quick Tunnel (*.trycloudflare)   │ Tailscale Funnel https://sonyae.tail90a0b5.ts.net
+   │  + Cloudflare email-OTP gate (--allowed-mail)│  (Funnel เปิดอยู่ · Cloudflare ปิดอยู่)
+   └──────┬──────────────────────────────────────┘        │
+          │ cloudflared (persistent, pid ใน .local/tunnel.json)  │ tailscaled (Windows service)
+          ▼                                                 ▼
+   127.0.0.1:7878  ◄── local listener ──┐      127.0.0.1:7879  ◄── public listener (viaPublic)
+   (settings app: Bun, server.ts)        └──── same handle(req, viaPublic) ────┘
+          │  runScript() → powershell discord-bot.ps1 <cmd>
+          ▼
+   discord-bot.ps1 ── start/stop ──► claude --channels plugin:discord@claude-plugins-official
+                                         (cwd = bot/, window แยก, pid ใน .local\bot.pid)
+                                         └─ Bun MCP server ของ plugin ─► Discord Gateway
+   hooks ของบอต (bot/.claude/settings.json): guard.ts (PreToolUse *), audit.ts (PostToolUse *), notify.ts (SessionStart)
+```
+
+### ความเชื่อใจ (trust model)
+
+- **local**
+  - request บน 7878 ที่ Host = `localhost:7878`/`127.0.0.1:7878` และไม่มี header `cf-connecting-ip`/`cf-ray`
+  - ใช้ key บนเครื่องได้ (`settings.cmd` เปิดพร้อม key)
+- **tunneled (Cloudflare):** มี header ของ Cloudflare ใช้ได้แค่ session ที่ได้จาก login แบบ DM-link หรือ OAuth
+- **viaPublic (Funnel)**
+  - ทุก request บนพอร์ต 7879
+  - ไม่เชื่อ header ใด ๆ, ไม่เคยเป็น local, ถือเป็น https เสมอ
+  - IP = ค่า**สุดท้าย**ของ `X-Forwarded-For` (Tailscale เขียนค่านี้เอง)
+  - ตอบเฉพาะ Host = `oauthBaseUrl` (ไม่ตรงได้ 421)
+  - login ได้ทาง **Discord OAuth เท่านั้น** (ไม่มี DM-link, ไม่มี key)
+- **session:** owner เท่านั้น (ตรวจกับ `owners` ทุก request)
+  - hash เก็บใน `.local/sessions.json`
+  - cookie `sid` เป็น HttpOnly + SameSite=Lax (+Secure เมื่อเป็น https)
+  - หมดอายุเมื่อไม่ใช้ 3 วัน และไม่เกิน 7 วันนับจาก login
+- **CSRF:** ทุก mutation ต้องมี `X-Requested-With` + Origin อยู่ใน allowlist (local หรือ tunnel URL ปัจจุบัน หรือ `oauthBaseUrl`)
+- **Host allowlist:** กัน DNS rebinding (421) และมี rate limit ต่อ IP ทุกทาง login
+
+### ไฟล์และข้อมูล
+
+| ที่อยู่ | คืออะไร | git |
+|---|---|---|
+| `bot.config.json` | config หลักของแอป | ignore (มี `bot.config.example.json`) |
+| ↳ ค่าใน config | `owners` model effort permissionMode sessionName settingsPort remoteAccess autoStartBot `roomAccess` (ใครใช้ห้องได้, ADR-004) notify + ค่าที่ยังไม่มี type: `remoteEmails` `oauthBaseUrl` `publicPort` (type `Config` ใน `lib/store.ts` มี `[k: string]: unknown`) | |
+| `~/.claude/channels/discord/access.json` | ของ plugin: dmPolicy allowFrom groups pending ackReaction replyToMode textChunkLimit chunkMode (plugin อ่านใหม่ทุกข้อความ) · `groups` เป็นผลที่แอปเขียนจากสถานะห้อง (`lib/rooms.ts`) ห้ามเก็บข้อมูลอื่นไว้ที่นี่ · แอปลบ `mentionPatterns` | นอก repo |
+| `~/.claude/channels/discord/.env` | **token บอต ห้ามอ่าน** | นอก repo |
+| `bot/.claude/settings.json` | สิทธิ์ของบอต + hooks + `disableClaudeAiConnectors` + `deniedMcpServers` (แอปเขียน) | track (GAPS: ควร generate) |
+| `bot/.claude/settings.local.json` | `syncClaudeAiPlugins/Skills: false` | track |
+| `bot/CLAUDE.md` | คำสั่งประจำของบอต | track |
+| `bot/roles.json` | บทบาท owner/dev/viewer + คำสั่งที่แต่ละคนใช้ได้ | ignore |
+| `.local/` | ACL ให้เฉพาะ owner: `settings.key` `sessions.json` `tunnel.json` `tunnel.log*` `tunnel-notified.json` `rooms.json` (เวลาเปิดห้อง) `gateway.json` (ตัวนับ IDENTIFY) `slash-commands.json` (รายการคำสั่งที่ลงทะเบียนแล้ว) `restart.json` `settings.pid` `devlog.json` (หน้าต่าง debug) `discord-oauth-secret` (ตั้งแล้ว) `backups/` | ignore |
+| `%USERPROFILE%\DiscordBotReleases\<12 hex>` | **release copy (1.1):** แอปตั้งค่า production รันจากที่นี่ สร้างด้วย `discord-bot.ps1 deploy` (`git archive` ของ HEAD + `bun install --frozen-lockfile`) มี `release.json` (commit + โฟลเดอร์ข้อมูล) · เก็บ 3 ชุดล่าสุด + ชุดปัจจุบันและก่อนหน้าเสมอ · hook ของบอตยังรันจาก checkout (S3 ย้าย) | นอก repo |
+| `.local/botctl.json` · `quiet.json` · `launch.json` · `discord-app.json` · `bot.pid` | **W2 (1.4):** journal ของ botctl (งานล่าสุด, งานก่อนหน้า 10 งาน, เวลาที่สลับ/ย้ายในชั่วโมงนี้) · quiet = ช่วงที่ไม่ส่ง DM ออนไลน์/ออฟไลน์ (หมดอายุเอง 5 นาที) · launch.json = คำขอเปิดครั้งเดียว (workspace + session ที่จะ resume) แอปเขียนก่อนสั่ง start และ `discord-bot.ps1 start` ลบทิ้ง · discord-app.json = application id ของบอต (เดิมอยู่ใน bot.config.json) · bot.pid ย้ายมาจาก `bot\.bot.pid` · staging มี `botctl-dry.json` (บอตจำลอง) เพิ่ม |
+| `.local/release.json` · `.local/supervisor.json` | ชุดที่รันอยู่ + ชุดก่อนหน้า (deploy เขียน, boot/settings-start อ่าน) · pid ของ supervisor + cmd.exe ที่มันเปิดแอปไว้ (`settings-stop` ใช้หยุดให้ตรงตัว) | ignore |
+| `logs/admin-YYYY-MM.jsonl` | ใครแก้อะไร (แหล่งความจริงเมื่อสงสัยว่าใครเปลี่ยนค่า) อ่านใน PS 5.1 ด้วย `-Encoding UTF8` | ignore |
+| `logs/audit-*.jsonl` | ทุกเครื่องมือที่บอตใช้ + การบล็อกของ guard | ignore |
+| `logs/app-YYYY-MM-DD.jsonl` | **devlog** ของแอปเอง (เริ่ม/หยุด/ล้ม, login, การเขียนค่า, tunnel/Funnel/listen, debug ทุก request เมื่อ owner เปิด) ไม่มีความลับ อ่านได้ (แท็บ devlog หรือ `Select-Object -Last N`) · `logs/app-stdout.log` `app-stderr.log` (+ `.1` `.2`) = output ดิบของแอป | ignore |
+
+### โค้ด (บรรทัดโดยประมาณ)
+
+| ไฟล์ | บรรทัด | หน้าที่ |
+|---|---|---|
+| `settings-app/server.ts` | ~1,220 | **Hono** (P2): middleware `secureHeaders` → no-store → host check + `makeCtx` → `bodyLimit`; route `app.get/post(...)` ของ auth, `api(method, path, fn)` ของ `/api/*`; `afterChange`/`saveLegacy` (S1); 2 listener ส่ง `viaPublic` เข้า `app.fetch` |
+| `lib/settings/` | ~1,020 | **S1** schema เดียว: `meta.ts` (`m()`, `SCHEMA_VERSION`, `newerLayout()` กฎเดียวของไฟล์จากแอปที่ใหม่กว่า), `schema/*.ts` (46 ค่า 12 กลุ่ม: 14 ช่องบนเว็บ, 32 ค่า `internal`), `leaves.ts`, `migrations.ts` (v1-v6 โดยขั้น v3 และ v4 เอาออกแล้ว เพราะ v6 ลบสิ่งที่สองขั้นนั้นเพิ่ม), `service.ts` (`settings()`, `applyChanges`, `riskGate`, `schemaInfo`) |
+| `lib/store.ts` | ~500 | อ่าน/เขียนไฟล์ทั้งหมด, defaults (มาจาก schema แล้ว), presets สิทธิ์, HOOKS, roles · import schema ได้ (pure) แต่ห้าม import `settings/service` (วน) |
+| `lib/auth.ts` | 179 | sessions, key, one-time link, rate limit, cookie |
+| `lib/oauth.ts` | 80 | Discord OAuth2 + PKCE (oauth4webapi 3.8.8) |
+| `lib/tunnel.ts` | 165 | คุม cloudflared ผ่านสคริปต์, adopt หลังรีสตาร์ต, backoff |
+| `lib/rooms.ts` | ~215 | **ADR-004** สถานะห้อง (ปิด, เปิด, ช่วงผ่อน) ใครสั่งได้ เวลาหมดอายุ และเขียน `access.groups` |
+| `lib/slash.ts` | ~390 | **ADR-004** `/on` `/off` `/clear` `/help`: รายการเดียวของคำสั่ง, ตัดสินจาก payload ทุกครั้ง, ลงทะเบียน, `removeCommands` |
+| `lib/gateway.ts` | ~215 | **ADR-004** การเชื่อมต่อคำสั่งแบบ intents 0 ด้วย `@discordjs/ws`, เพดาน IDENTIFY ข้ามการรีสตาร์ต |
+| `lib/notices.ts` | ~125 | **ADR-004** การ์ดรูปแบบเดียวของทุกข้อความที่แอปส่งเอง (`card`, `FOOTER`), DM แจ้งเตือน, ลิงก์ login แบบข้อความธรรมดา |
+| `lib/system-dm.ts` | ~180 | **ADR-004** จับและกวาด DM ระบบ, `cleanDm` ของ `dm-clean` · การ์ดจับจาก footer ข้อความเก่าจับจากข้อความเดิม ทั้งคู่มาจาก `lib/notices.ts` |
+| `cli/*.ts` | ~45 | คำสั่งบนเครื่องผ่าน `discord-bot.ps1`: `dm-clean.ts`, `slash-remove.ts` · ปฏิเสธใน safe mode |
+| `lib/discord.ts` | 127 | REST ของ Discord (users, channels, DM) |
+| `lib/script.ts` | 68 | `runScript` (safe mode ยอมแค่ `state` `tunnel-status` `funnel-status`) |
+| `lib/logs.ts` | 71 | admin log, อ่าน audit log, prune audit |
+| `lib/devlog.ts` | ~360 | **devlog** (ROADMAP 1.1): JSON lines `logs/app-YYYY-MM-DD.jsonl`, ระดับ debug/info/warn/error, `redact()`/`scrub()`, เพดานต่อวัน, retention, หน้าต่าง debug ที่ปิดเอง, `previousRun()`, process hooks, จับ `console.error/warn` · เทสต์ `tests/settings/devlog.test.ts` |
+| `hooks/guard.ts` | 371 | allowlist ทุกเครื่องมือของบอต (ไม่พึ่งไฟล์อื่น) |
+| `hooks/audit.ts`, `notify.ts` | 22, 39 | log, DM online/offline |
+| `web/src/app/` | Angular ต้อง build (deploy ทำให้) | `core/` (api, i18n, settings = ฟอร์มที่สร้างจาก `GET /api/schema`, state, ui), `features/` (หน้าละโฟลเดอร์), `shell/` · กฎอยู่ใน `settings-app/web/CLAUDE.md` |
+| `discord-bot.ps1` | ~1,300 | ทุกคำสั่งจัดการ (ดู `ValidateSet`) รวม `funnel-*`, `env-check` · env ของ child มาจาก allowlist `lib/child-env.json` (R-2) |
+| `scripts/ci/`, `.github/workflows/ci.yml`, `.githooks/pre-push`, `toolchain.json` | — | DevOps (`f92a7bf`) ดู [DEVOPS.md](DEVOPS.md) |
+
+**route ของ API** (`/api/...`, รายการ ณ S1 · S2 `28f3de5` ใส่ confirm gate ให้ทุกการเขียน setting · ดูของจริงด้วย Grep `api(` ใน server.ts)
+- **S1:** `GET schema` (JSON Schema + `x-*` + defaults + groups, ETag), `GET settings`, `PATCH settings` `{changes:[{path,from,to}], confirm?}` → 409 (ชนกันรายช่อง) / 428 (ต้องยืนยัน) / 403 (ล็อก หรือ critical จากนอกคอม)
+- `GET` me, state, lookup/:id, status, logs, devlog, funnel
+- `PUT` config, dm-policy, users/:id, channels/:id (`{everyone, allowFrom}`: ใครใช้ห้องได้ ไม่ใช่การเปิดห้อง), delivery, permissions, remote, oauth, funnel, remote-emails, notify, autostart (`hooks` เอาออกแล้ว: hook เปิดเสมอ)
+- `POST` bot/:id, pairing/:id/approve|deny, remote/rotate, key/rotate
+- `DELETE` users/:id, channels/:id (เอาออกจากรายการ), channels/:id/open (ปุ่ม "ปิดตอนนี้"), sessions/:id, sessions
+
+**route ของ auth**
+- `GET` /auth/methods, /auth/discord/start, /auth/discord/callback
+- `POST` /auth/link, /auth/key, /auth/dm, /auth/logout
+
+### ข้อเท็จจริงของ plugin ที่ต้องออกแบบรอบมัน (อย่า fork plugin)
+
+- อ่าน `access.json` ใหม่ทุกข้อความ จึงแก้แล้วมีผลทันทีโดยไม่ต้องรีสตาร์ต
+- ปุ่มอนุมัติสิทธิ์ไปถึง**ทุกคน**ใน `allowFrom` ([#6535](https://github.com/anthropics/claude-plugins-official/issues/6535))
+- ห้องที่ไม่มีรายการใน `groups` ถูกทิ้งทุกข้อความ และเครื่องมือของ plugin ใช้ไม่ได้ (`server.ts:283-284`, `:405-415`) · `mentionPatterns` และ `@everyone` ปลุกบอตได้เฉพาะห้องที่มีรายการแบบ `requireMention: true` แอปจึงลบ `mentionPatterns` และใช้แบบนั้นเฉพาะช่วงผ่อนที่ไม่มีใครตรงรายชื่อ (ADR-004)
+- ไม่สนข้อความจากบอตหรือ webhook (`server.ts:806`)
+- ไม่ส่ง interaction ที่ไม่ใช่ปุ่ม `perm:*` ให้ Claude (`server.ts:747-750`): **คำสั่ง slash ปลุก Claude ไม่ได้**
+- ที่อยู่ state ไม่ตาม `CLAUDE_CONFIG_DIR` อยู่ที่ `~/.claude/channels/discord` เสมอ (`server.ts:37`)
+- `fetch_messages` อ่านได้เฉพาะห้องใน allowlist, 100 ข้อความล่าสุด, ไม่มี pagination

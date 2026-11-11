@@ -1,9 +1,14 @@
 ---
 name: pre-release-audit
-description: The one full audit of the Discord coordinator bot project (repo ThanDK/discord-AI-Assistant-claude), run once per version at the release step and never during feature work. Use it when the owner says full audit, pre-release, release audit, audit ก่อน release, ตรวจก่อนออกเวอร์ชัน, or when a ROADMAP release step starts (v0.5.0 = ROADMAP 1.6). It runs the automated suites, Anthropic's bundled /code-review at level high, and the saved 8-agent workflow pre-release-audit (four project lenses, one refuting verifier each), then writes the report under docs/review/. Use together with coordinator-working-style.
+description: The one full audit of a version, run by the owner at the release step.
+disable-model-invocation: true
 ---
 
 # Pre-release audit (preset)
+
+**Who starts this.** The owner, by typing `/pre-release-audit` at a release step (ROADMAP 1.6). The model cannot start it.
+
+**Owner's later rule (2026-11-10): "อย่าให้หลายตัว audit มันกินเยอะเกิน".** The audit runs in the main session alone: the suites first, then the bundled review. Two agent runs hit the usage limit that day. Step 3, the 8-agent workflow, runs only when the owner asks for it in this request.
 
 **Owner's rule (2026-11-04).**
 - During feature work: write the feature's own tests and run the existing automated suites once before commit or deploy. No multi-agent review.
@@ -22,7 +27,7 @@ description: The one full audit of the Discord coordinator bot project (repo Tha
 |---|---|---|
 | 1. Automated suites and scans | 0 | Claude |
 | 2. `/code-review high --max-findings all .` | the bundled skill's own reviewers | Claude |
-| 3. Workflow `pre-release-audit` | 8 (4 finders + 4 verifiers) | Claude |
+| 3. Workflow `pre-release-audit` | 8 (4 finders + 4 verifiers) | Claude, **only when the owner asks for it** (2026-11-10) |
 | 4. `/code-review ultra` (cloud, billed) | cloud | **owner only**; mention it, never launch it |
 
 Never use the `max` level yourself.
@@ -34,11 +39,11 @@ Never use the `max` level yourself.
    - Base = the last tag (`git describe --tags --abbrev=0`, e.g. `v0.4.0`). Version = the one being released.
    - Rebuild the Graphify graph (offline, free; command in coordinator-working-style).
 1. **Run the automated suites in one batch.**
-   - Run the "Finishing a version" list in coordinator-working-style, plus `scripts\ci\checks.ps1`, `bun scripts/ci/scan.ts` and `scripts\check-toolchain.ps1`.
+   - Run the list in `.claude/skills/coordinator-working-style/RELEASE.md`, plus `scripts\ci\checks.ps1`, `bun scripts/ci/scan.ts` and `scripts\check-toolchain.ps1`.
    - Record the exact numbers.
    - A failure is fixed at its root cause before the audit goes on. It is not an audit finding.
 2. **Run the bundled review:** `/code-review high --max-findings all .` (through the Skill tool, skill `code-review`).
-3. **Run the preset workflow:**
+3. **Run the preset workflow, when the owner asked for it** (otherwise go through the four lenses of `docs/review/ANGLES.md` yourself, in this session):
    - Call `Workflow({ name: 'pre-release-audit', args: { base: '<tag>', version: '<version>' } })`. The script is `.claude/workflows/pre-release-audit.js`; if the name doesn't resolve, pass `scriptPath`.
    - It returns findings with verdicts as data. Agents never write files.
    - If a lens failed, rerun only that one. In the same session, use `resumeFromRunId`.

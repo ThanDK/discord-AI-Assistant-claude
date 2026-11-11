@@ -2,7 +2,7 @@
 // these tests stop the rules being dropped and cover the script's own decisions.
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { checkoutOf, checkoutOfFile } from '../../.claude/hooks/work-root.mjs'
@@ -23,6 +23,64 @@ function check(payload: Record<string, unknown>, projectDir = ROOT, input?: stri
   })
   return { status: r.status, text: r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : '' }
 }
+
+// What a session is told before anything else, and the skills it can reach (docs/ADR-012). A rule that must
+// hold in every session is printed by the SessionStart hook; a skill's description is a pointer the model
+// sees all the time, so it stays short; a skill only the owner starts keeps its description out of context.
+describe('skills and the session-start text', () => {
+  const SKILLS = join(ROOT, '.claude', 'skills')
+  const skills = readdirSync(SKILLS).map(name => {
+    const text = readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n')
+    const head = text.slice(4, text.indexOf('\n---\n', 4))
+    const field = (key: string) => new RegExp(`^${key}: (.*)$`, 'm').exec(head)?.[1] ?? ''
+    return { name, text, head, named: field('name'), description: field('description'), ownerOnly: field('disable-model-invocation') === 'true' }
+  })
+  const start = readFileSync(join(ROOT, '.claude', 'hooks', 'session-start.txt'), 'utf8')
+
+  test('the SessionStart hook prints the standing rules, well under the size Claude Code cuts off', () => {
+    const command: string = settings.hooks.SessionStart[0].hooks[0].command
+    expect(command).toContain('cat "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.txt"')
+    // Claude Code replaces hook output over 10,000 characters with a file path (hooks reference).
+    expect(start.length).toBeLessThan(2500)
+  })
+
+  test('the text names the Skill tool and only skills the model can start', () => {
+    const named = [...start.matchAll(/call the Skill tool with "([a-z-]+)"/g)].map(m => m[1])
+    expect(named.length).toBeGreaterThanOrEqual(3)
+    for (const name of named) {
+      const skill = skills.find(s => s.name === name)
+      expect(`${name} ${skill ? 'exists' : 'is missing'}`).toBe(`${name} exists`)
+      expect(`${name} owner-only: ${skill!.ownerOnly}`).toBe(`${name} owner-only: false`)
+    }
+    // Every skill the model can start is named there: none waits to be remembered.
+    expect(skills.filter(s => !s.ownerOnly).map(s => s.name).sort()).toEqual([...named].sort())
+  })
+
+  test('each skill has a name that matches its folder and a short description that parses', () => {
+    for (const s of skills) {
+      expect(s.named).toBe(s.name)
+      expect(`${s.name}: ${s.description.length > 0 && s.description.length <= 600}`).toBe(`${s.name}: true`)
+      // A colon followed by a space inside an unquoted YAML value ends the value early.
+      expect(`${s.name}: ${/: /.test(s.description)}`).toBe(`${s.name}: false`)
+    }
+  })
+
+  test('the release audit is started by the owner, so its description stays out of every session', () => {
+    expect(skills.find(s => s.name === 'pre-release-audit')?.ownerOnly).toBe(true)
+  })
+
+  test('a file a skill points to is there', () => {
+    for (const s of skills) {
+      for (const [, target] of s.text.matchAll(/\]\(([^)#]+\.md)\)/g)) {
+        if (/^https?:/.test(target)) continue
+        expect(`${s.name} -> ${target}: ${existsSync(join(SKILLS, s.name, target))}`).toBe(`${s.name} -> ${target}: true`)
+      }
+      for (const [, doc] of s.text.matchAll(/`(docs\/[A-Za-z0-9_./-]+\.md)`/g)) {
+        expect(`${s.name} -> ${doc}: ${existsSync(join(ROOT, doc))}`).toBe(`${s.name} -> ${doc}: true`)
+      }
+    }
+  })
+})
 
 describe('settings', () => {
   const deny: string[] = settings.permissions.deny

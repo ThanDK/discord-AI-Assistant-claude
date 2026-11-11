@@ -1,6 +1,6 @@
 ---
 name: best-practice-first
-description: How to answer when the owner of the Discord coordinator bot project (repo ThanDK/discord-AI-Assistant-claude) floats an idea or asks which way to go. Look first for a ready-made framework and for what real products do, try to make the owner's idea work, then give the verdict first (can or can't, good or bad) on one screen. Use this skill whenever the question is about a design, an approach, a tool choice or whether to build something, even if the owner doesn't ask for research, for example คิดว่าไง, ความเห็น, ดีไหม, ได้ไหม, ควรทำไง, แบบไหนดี, ใช้อะไรดี, เขียนเองดีไหม, มีเครื่องมือไหม, ไอเดีย, ออกแบบ, รื้อ, framework, best practice. Skip it for debugging a specific failure, status questions, summaries of past work, and carrying out a decision already made.
+description: Answering when the owner floats an idea or asks which way to go; search for a ready-made framework and what real products do, try to make the idea work, then give the verdict first on one screen. Use for a question about a design, an approach, a tool choice or whether to build something (ดีไหม, ได้ไหม, คิดว่าไง, ควรทำไง, ใช้อะไรดี, มีเครื่องมือไหม, best practice), also when no research is asked for. Debugging, status, summaries and carrying out a decision already made are answered directly.
 ---
 
 # Best practice first

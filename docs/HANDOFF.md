@@ -1,6 +1,6 @@
 # HANDOFF: ส่งต่องานให้ session ถัดไป (จัดใหม่ 2026-11-10 · v0.6.1 อยู่ใน `main`)
 
-> **ถ้าคุณคือ Claude ที่เพิ่งเริ่ม session ใหม่ในโปรเจกต์นี้ ให้อ่านไฟล์นี้ก่อน** แล้วทำตาม skill `project-handoff` (โหลดเองอัตโนมัติ)
+> **ถ้าคุณคือ Claude ที่เพิ่งเริ่ม session ใหม่ในโปรเจกต์นี้ ให้อ่านไฟล์นี้ก่อน** แล้วทำตาม skill `project-handoff` (ข้อความที่ hook พิมพ์ตอนเริ่ม session สั่งให้เรียกผ่านเครื่องมือ Skill · [ADR-012](ADR-012-skills-and-docs-for-agents.md))
 > ไฟล์นี้คือ "สมองที่ส่งต่อ" ของโปรเจกต์ ทุก session ต้องอัปเดตก่อนจบงานหรือก่อน context เต็ม
 > **ไฟล์นี้ถูกจัดใหม่เมื่อ 2026-11-10 ตามที่ผู้สร้างสั่ง** ("เอกสารเก่า ข้อความยืด เคลียร์ให้งานล่าสุดชัด"): ประวัติของ 2026-11-05 ถึง 11-10 ย้ายไป [archive/HANDOFF-2026-11-05-to-11-10.md](archive/HANDOFF-2026-11-05-to-11-10.md) ทั้งก้อน **ไม่มีอะไรถูกลบ** · หัวข้อ 1-3 และ 6-11 ย้ายมาตามเดิมทุกตัวอักษร **ยังไม่ได้ตรวจใหม่ทีละบรรทัด** ถ้าเจอข้อที่ขัดกับหัวข้อ "ตอนนี้" ให้เชื่อ "ตอนนี้" · **เรื่องตัวกัน (guard) ไม่ได้แตะในการจัดรอบนี้**
 
@@ -79,7 +79,8 @@
 
 ## 0. ลำดับการอ่าน (ใช้ context น้อยที่สุด)
 
-1. ไฟล์นี้: หัวข้อ "ตอนนี้" แล้ว §2 กฎเหล็ก
+1. ไฟล์นี้: หัวข้อ "ตอนนี้" แล้ว §2 กฎเหล็ก แล้ว §5 และ §6
+   - สามหมวดย้ายออกเป็นไฟล์ของตัวเองเมื่อ 2026-11-11 (ADR-012) เปิดเมื่อเข้าเงื่อนไขเท่านั้น: [SYSTEM-MAP](SYSTEM-MAP.md) ก่อนแก้ส่วนที่ยังไม่รู้จัก · [TESTING](TESTING.md) ก่อนรันเทสต์ deploy หรือบอกว่างานผ่าน · [TRAPS](TRAPS.md) ค้นด้วยคำเมื่อเจออาการที่อธิบายไม่ได้
 2. งานที่จะทำ: `/progress-record` → [HANDOFF-progress-record.md](HANDOFF-progress-record.md) · บุคลิกของบอต → [research/bot-persona.md](research/bot-persona.md)
 3. [ROADMAP](ROADMAP.md) ลำดับงาน · [FEATURES](FEATURES.md) ทำแล้วหรือยังขาด · [PROGRESS](PROGRESS.md) จุดที่ค้าง · [GAPS](GAPS.md) สิ่งที่ยังขาด
 4. [VERSIONS](VERSIONS.md) เมื่ออยากรู้ว่าอะไรเปลี่ยน · ADR ของเรื่องที่จะแตะ
@@ -150,109 +151,9 @@
 
 ## 3. แผนที่ระบบ
 
-```
-                 Internet
-   ┌───────────────┴────────────────────────────┐
-   │ Cloudflare Quick Tunnel (*.trycloudflare)   │ Tailscale Funnel https://sonyae.tail90a0b5.ts.net
-   │  + Cloudflare email-OTP gate (--allowed-mail)│  (Funnel เปิดอยู่ · Cloudflare ปิดอยู่)
-   └──────┬──────────────────────────────────────┘        │
-          │ cloudflared (persistent, pid ใน .local/tunnel.json)  │ tailscaled (Windows service)
-          ▼                                                 ▼
-   127.0.0.1:7878  ◄── local listener ──┐      127.0.0.1:7879  ◄── public listener (viaPublic)
-   (settings app: Bun, server.ts)        └──── same handle(req, viaPublic) ────┘
-          │  runScript() → powershell discord-bot.ps1 <cmd>
-          ▼
-   discord-bot.ps1 ── start/stop ──► claude --channels plugin:discord@claude-plugins-official
-                                         (cwd = bot/, window แยก, pid ใน .local\bot.pid)
-                                         └─ Bun MCP server ของ plugin ─► Discord Gateway
-   hooks ของบอต (bot/.claude/settings.json): guard.ts (PreToolUse *), audit.ts (PostToolUse *), notify.ts (SessionStart)
-```
+ย้ายไป **[SYSTEM-MAP.md](SYSTEM-MAP.md)** (2026-11-11) · ระบบประกอบด้วยอะไร อะไรเชื่อได้แค่ไหน ไฟล์และข้อมูลอยู่ที่ไหน และข้อเท็จจริงของ plugin ที่ต้องออกแบบรอบมัน
 
-### ความเชื่อใจ (trust model)
-
-- **local**
-  - request บน 7878 ที่ Host = `localhost:7878`/`127.0.0.1:7878` และไม่มี header `cf-connecting-ip`/`cf-ray`
-  - ใช้ key บนเครื่องได้ (`settings.cmd` เปิดพร้อม key)
-- **tunneled (Cloudflare):** มี header ของ Cloudflare ใช้ได้แค่ session ที่ได้จาก login แบบ DM-link หรือ OAuth
-- **viaPublic (Funnel)**
-  - ทุก request บนพอร์ต 7879
-  - ไม่เชื่อ header ใด ๆ, ไม่เคยเป็น local, ถือเป็น https เสมอ
-  - IP = ค่า**สุดท้าย**ของ `X-Forwarded-For` (Tailscale เขียนค่านี้เอง)
-  - ตอบเฉพาะ Host = `oauthBaseUrl` (ไม่ตรงได้ 421)
-  - login ได้ทาง **Discord OAuth เท่านั้น** (ไม่มี DM-link, ไม่มี key)
-- **session:** owner เท่านั้น (ตรวจกับ `owners` ทุก request)
-  - hash เก็บใน `.local/sessions.json`
-  - cookie `sid` เป็น HttpOnly + SameSite=Lax (+Secure เมื่อเป็น https)
-  - หมดอายุเมื่อไม่ใช้ 3 วัน และไม่เกิน 7 วันนับจาก login
-- **CSRF:** ทุก mutation ต้องมี `X-Requested-With` + Origin อยู่ใน allowlist (local หรือ tunnel URL ปัจจุบัน หรือ `oauthBaseUrl`)
-- **Host allowlist:** กัน DNS rebinding (421) และมี rate limit ต่อ IP ทุกทาง login
-
-### ไฟล์และข้อมูล
-
-| ที่อยู่ | คืออะไร | git |
-|---|---|---|
-| `bot.config.json` | config หลักของแอป | ignore (มี `bot.config.example.json`) |
-| ↳ ค่าใน config | `owners` model effort permissionMode sessionName settingsPort remoteAccess autoStartBot `roomAccess` (ใครใช้ห้องได้, ADR-004) notify + ค่าที่ยังไม่มี type: `remoteEmails` `oauthBaseUrl` `publicPort` (type `Config` ใน `lib/store.ts` มี `[k: string]: unknown`) | |
-| `~/.claude/channels/discord/access.json` | ของ plugin: dmPolicy allowFrom groups pending ackReaction replyToMode textChunkLimit chunkMode (plugin อ่านใหม่ทุกข้อความ) · `groups` เป็นผลที่แอปเขียนจากสถานะห้อง (`lib/rooms.ts`) ห้ามเก็บข้อมูลอื่นไว้ที่นี่ · แอปลบ `mentionPatterns` | นอก repo |
-| `~/.claude/channels/discord/.env` | **token บอต ห้ามอ่าน** | นอก repo |
-| `bot/.claude/settings.json` | สิทธิ์ของบอต + hooks + `disableClaudeAiConnectors` + `deniedMcpServers` (แอปเขียน) | track (GAPS: ควร generate) |
-| `bot/.claude/settings.local.json` | `syncClaudeAiPlugins/Skills: false` | track |
-| `bot/CLAUDE.md` | คำสั่งประจำของบอต | track |
-| `bot/roles.json` | บทบาท owner/dev/viewer + คำสั่งที่แต่ละคนใช้ได้ | ignore |
-| `.local/` | ACL ให้เฉพาะ owner: `settings.key` `sessions.json` `tunnel.json` `tunnel.log*` `tunnel-notified.json` `rooms.json` (เวลาเปิดห้อง) `gateway.json` (ตัวนับ IDENTIFY) `slash-commands.json` (รายการคำสั่งที่ลงทะเบียนแล้ว) `restart.json` `settings.pid` `devlog.json` (หน้าต่าง debug) `discord-oauth-secret` (ตั้งแล้ว) `backups/` | ignore |
-| `%USERPROFILE%\DiscordBotReleases\<12 hex>` | **release copy (1.1):** แอปตั้งค่า production รันจากที่นี่ สร้างด้วย `discord-bot.ps1 deploy` (`git archive` ของ HEAD + `bun install --frozen-lockfile`) มี `release.json` (commit + โฟลเดอร์ข้อมูล) · เก็บ 3 ชุดล่าสุด + ชุดปัจจุบันและก่อนหน้าเสมอ · hook ของบอตยังรันจาก checkout (S3 ย้าย) | นอก repo |
-| `.local/botctl.json` · `quiet.json` · `launch.json` · `discord-app.json` · `bot.pid` | **W2 (1.4):** journal ของ botctl (งานล่าสุด, งานก่อนหน้า 10 งาน, เวลาที่สลับ/ย้ายในชั่วโมงนี้) · quiet = ช่วงที่ไม่ส่ง DM ออนไลน์/ออฟไลน์ (หมดอายุเอง 5 นาที) · launch.json = คำขอเปิดครั้งเดียว (workspace + session ที่จะ resume) แอปเขียนก่อนสั่ง start และ `discord-bot.ps1 start` ลบทิ้ง · discord-app.json = application id ของบอต (เดิมอยู่ใน bot.config.json) · bot.pid ย้ายมาจาก `bot\.bot.pid` · staging มี `botctl-dry.json` (บอตจำลอง) เพิ่ม |
-| `.local/release.json` · `.local/supervisor.json` | ชุดที่รันอยู่ + ชุดก่อนหน้า (deploy เขียน, boot/settings-start อ่าน) · pid ของ supervisor + cmd.exe ที่มันเปิดแอปไว้ (`settings-stop` ใช้หยุดให้ตรงตัว) | ignore |
-| `logs/admin-YYYY-MM.jsonl` | ใครแก้อะไร (แหล่งความจริงเมื่อสงสัยว่าใครเปลี่ยนค่า) อ่านใน PS 5.1 ด้วย `-Encoding UTF8` | ignore |
-| `logs/audit-*.jsonl` | ทุกเครื่องมือที่บอตใช้ + การบล็อกของ guard | ignore |
-| `logs/app-YYYY-MM-DD.jsonl` | **devlog** ของแอปเอง (เริ่ม/หยุด/ล้ม, login, การเขียนค่า, tunnel/Funnel/listen, debug ทุก request เมื่อ owner เปิด) ไม่มีความลับ อ่านได้ (แท็บ devlog หรือ `Select-Object -Last N`) · `logs/app-stdout.log` `app-stderr.log` (+ `.1` `.2`) = output ดิบของแอป | ignore |
-
-### โค้ด (บรรทัดโดยประมาณ)
-
-| ไฟล์ | บรรทัด | หน้าที่ |
-|---|---|---|
-| `settings-app/server.ts` | ~1,220 | **Hono** (P2): middleware `secureHeaders` → no-store → host check + `makeCtx` → `bodyLimit`; route `app.get/post(...)` ของ auth, `api(method, path, fn)` ของ `/api/*`; `afterChange`/`saveLegacy` (S1); 2 listener ส่ง `viaPublic` เข้า `app.fetch` |
-| `lib/settings/` | ~1,020 | **S1** schema เดียว: `meta.ts` (`m()`, `SCHEMA_VERSION`, `newerLayout()` กฎเดียวของไฟล์จากแอปที่ใหม่กว่า), `schema/*.ts` (46 ค่า 12 กลุ่ม: 14 ช่องบนเว็บ, 32 ค่า `internal`), `leaves.ts`, `migrations.ts` (v1-v6 โดยขั้น v3 และ v4 เอาออกแล้ว เพราะ v6 ลบสิ่งที่สองขั้นนั้นเพิ่ม), `service.ts` (`settings()`, `applyChanges`, `riskGate`, `schemaInfo`) |
-| `lib/store.ts` | ~500 | อ่าน/เขียนไฟล์ทั้งหมด, defaults (มาจาก schema แล้ว), presets สิทธิ์, HOOKS, roles · import schema ได้ (pure) แต่ห้าม import `settings/service` (วน) |
-| `lib/auth.ts` | 179 | sessions, key, one-time link, rate limit, cookie |
-| `lib/oauth.ts` | 80 | Discord OAuth2 + PKCE (oauth4webapi 3.8.8) |
-| `lib/tunnel.ts` | 165 | คุม cloudflared ผ่านสคริปต์, adopt หลังรีสตาร์ต, backoff |
-| `lib/rooms.ts` | ~215 | **ADR-004** สถานะห้อง (ปิด, เปิด, ช่วงผ่อน) ใครสั่งได้ เวลาหมดอายุ และเขียน `access.groups` |
-| `lib/slash.ts` | ~390 | **ADR-004** `/on` `/off` `/clear` `/help`: รายการเดียวของคำสั่ง, ตัดสินจาก payload ทุกครั้ง, ลงทะเบียน, `removeCommands` |
-| `lib/gateway.ts` | ~215 | **ADR-004** การเชื่อมต่อคำสั่งแบบ intents 0 ด้วย `@discordjs/ws`, เพดาน IDENTIFY ข้ามการรีสตาร์ต |
-| `lib/notices.ts` | ~125 | **ADR-004** การ์ดรูปแบบเดียวของทุกข้อความที่แอปส่งเอง (`card`, `FOOTER`), DM แจ้งเตือน, ลิงก์ login แบบข้อความธรรมดา |
-| `lib/system-dm.ts` | ~180 | **ADR-004** จับและกวาด DM ระบบ, `cleanDm` ของ `dm-clean` · การ์ดจับจาก footer ข้อความเก่าจับจากข้อความเดิม ทั้งคู่มาจาก `lib/notices.ts` |
-| `cli/*.ts` | ~45 | คำสั่งบนเครื่องผ่าน `discord-bot.ps1`: `dm-clean.ts`, `slash-remove.ts` · ปฏิเสธใน safe mode |
-| `lib/discord.ts` | 127 | REST ของ Discord (users, channels, DM) |
-| `lib/script.ts` | 68 | `runScript` (safe mode ยอมแค่ `state` `tunnel-status` `funnel-status`) |
-| `lib/logs.ts` | 71 | admin log, อ่าน audit log, prune audit |
-| `lib/devlog.ts` | ~360 | **devlog** (ROADMAP 1.1): JSON lines `logs/app-YYYY-MM-DD.jsonl`, ระดับ debug/info/warn/error, `redact()`/`scrub()`, เพดานต่อวัน, retention, หน้าต่าง debug ที่ปิดเอง, `previousRun()`, process hooks, จับ `console.error/warn` · เทสต์ `tests/settings/devlog.test.ts` |
-| `hooks/guard.ts` | 371 | allowlist ทุกเครื่องมือของบอต (ไม่พึ่งไฟล์อื่น) |
-| `hooks/audit.ts`, `notify.ts` | 22, 39 | log, DM online/offline |
-| `web/src/app/` | Angular ต้อง build (deploy ทำให้) | `core/` (api, i18n, settings = ฟอร์มที่สร้างจาก `GET /api/schema`, state, ui), `features/` (หน้าละโฟลเดอร์), `shell/` · กฎอยู่ใน `settings-app/web/CLAUDE.md` |
-| `discord-bot.ps1` | ~1,300 | ทุกคำสั่งจัดการ (ดู `ValidateSet`) รวม `funnel-*`, `env-check` · env ของ child มาจาก allowlist `lib/child-env.json` (R-2) |
-| `scripts/ci/`, `.github/workflows/ci.yml`, `.githooks/pre-push`, `toolchain.json` | — | DevOps (`f92a7bf`) ดู [DEVOPS.md](DEVOPS.md) |
-
-**route ของ API** (`/api/...`, รายการ ณ S1 · S2 `28f3de5` ใส่ confirm gate ให้ทุกการเขียน setting · ดูของจริงด้วย Grep `api(` ใน server.ts)
-- **S1:** `GET schema` (JSON Schema + `x-*` + defaults + groups, ETag), `GET settings`, `PATCH settings` `{changes:[{path,from,to}], confirm?}` → 409 (ชนกันรายช่อง) / 428 (ต้องยืนยัน) / 403 (ล็อก หรือ critical จากนอกคอม)
-- `GET` me, state, lookup/:id, status, logs, devlog, funnel
-- `PUT` config, dm-policy, users/:id, channels/:id (`{everyone, allowFrom}`: ใครใช้ห้องได้ ไม่ใช่การเปิดห้อง), delivery, permissions, remote, oauth, funnel, remote-emails, notify, autostart (`hooks` เอาออกแล้ว: hook เปิดเสมอ)
-- `POST` bot/:id, pairing/:id/approve|deny, remote/rotate, key/rotate
-- `DELETE` users/:id, channels/:id (เอาออกจากรายการ), channels/:id/open (ปุ่ม "ปิดตอนนี้"), sessions/:id, sessions
-
-**route ของ auth**
-- `GET` /auth/methods, /auth/discord/start, /auth/discord/callback
-- `POST` /auth/link, /auth/key, /auth/dm, /auth/logout
-
-### ข้อเท็จจริงของ plugin ที่ต้องออกแบบรอบมัน (อย่า fork plugin)
-
-- อ่าน `access.json` ใหม่ทุกข้อความ จึงแก้แล้วมีผลทันทีโดยไม่ต้องรีสตาร์ต
-- ปุ่มอนุมัติสิทธิ์ไปถึง**ทุกคน**ใน `allowFrom` ([#6535](https://github.com/anthropics/claude-plugins-official/issues/6535))
-- ห้องที่ไม่มีรายการใน `groups` ถูกทิ้งทุกข้อความ และเครื่องมือของ plugin ใช้ไม่ได้ (`server.ts:283-284`, `:405-415`) · `mentionPatterns` และ `@everyone` ปลุกบอตได้เฉพาะห้องที่มีรายการแบบ `requireMention: true` แอปจึงลบ `mentionPatterns` และใช้แบบนั้นเฉพาะช่วงผ่อนที่ไม่มีใครตรงรายชื่อ (ADR-004)
-- ไม่สนข้อความจากบอตหรือ webhook (`server.ts:806`)
-- ไม่ส่ง interaction ที่ไม่ใช่ปุ่ม `perm:*` ให้ Claude (`server.ts:747-750`): **คำสั่ง slash ปลุก Claude ไม่ได้**
-- ที่อยู่ state ไม่ตาม `CLAUDE_CONFIG_DIR` อยู่ที่ `~/.claude/channels/discord` เสมอ (`server.ts:37`)
-- `fetch_messages` อ่านได้เฉพาะห้องใน allowlist, 100 ข้อความล่าสุด, ไม่มี pagination
+**อ่านเมื่อ:** จะแก้ส่วนที่ยังไม่รู้จัก · ต้องรู้ว่าไฟล์หรือข้อมูลอยู่ที่ไหน · ต้องตัดสินว่าข้อมูลจากทางไหนเชื่อได้ (trust model) · หาโค้ดด้วย Graphify ก่อน (§8) ตารางบรรทัดในไฟล์นั้นเป็นค่าประมาณ
 
 ## 4. สถานะ
 
@@ -309,53 +210,9 @@
 
 ## 7. ทดสอบและ deploy
 
-**ตัวเลขล่าสุด (v0.6.1 บนเครื่องผู้สร้าง, 2026-11-10):** `checks.ps1` 9/9 (guard **490/490**, settings unit **1,574** ใน 44 ไฟล์, hooks 68, zip ที่ถูกดัดแปลง 15/15) · บน staging ที่ตั้งใหม่: settings-api 35/35, staging 23/23, local-api 53/54 (ข้อ lookup owner ต้องใช้ token จริง), oauth 11/11, funnel 18/18, http 64/64, shutdown 12/12, attack 82/82 · no-people-check 5/5 (วัดที่ `2941e61`) · scan สะอาด · ชุดตรวจของ GitHub บน `main` ผ่าน (บนเครื่องของ GitHub คำสั่ง `discord-bot.ps1` แต่ละครั้งใช้ 24-34 วินาที ยังไม่ได้วัดสาเหตุ) · ตัวเลขของรุ่นก่อนอยู่ใน [VERSIONS](VERSIONS.md) และ [archive](archive/HANDOFF-2026-11-05-to-11-10.md)
+ย้ายไป **[TESTING.md](TESTING.md)** (2026-11-11) · คำสั่งทดสอบทุกชุดพร้อมตัวเลขล่าสุด ชุดไหนปลอดภัย ชุดไหนแตะของจริง และขั้นตอน deploy
 
-```powershell
-scripts\ci\checks.ps1                   # 9/9 (guard, web pages build, hooks, settings unit, zip ย้ายเครื่องที่ถูกดัดแปลง, build ทุก entry, parse .ps1, launcher ใช้ path เต็ม, parse .json) = ชุดเดียวกับ CI และ pre-push, exit 1 เมื่อล้ม
-bun tests/guard-test.ts                 # 490 (รวม 133 แบบจากการลองเจาะ 2026-11-10 ใน tests/guard-attack-vectors.ts · 1.2: R-8 allowlist ของเครื่องมือ + กรณี --policy · 1.6: key/model/agent/background ของ subagent, ชื่อ LAN · ADR-004: โฟลเดอร์ Claude Code ของบอต)
-bun test ./tests/tools/                 # hook ของ Claude Code: settings ของเครื่องมือ dev, guard-check และ hook-failure (claude ตัวจริงกับ API จำลอง ไม่กินโควตา ~35 วินาที ข้ามถ้าไม่มี claude) · รันซ้ำทุกครั้งที่อัปเกรด Claude Code
-.\discord-bot.ps1 guard-check           # JSON: guard พร้อมให้เปิดบอตหรือไม่ (ขั้นต่ำ claude, onFailure ใน settings, guard ตอบถูก) · อ่านอย่างเดียว · การเปิดบอตทุกครั้งตรวจข้อนี้
-bun run look                            # 48/48 ตัวตรวจหน้าจอ (ADR-009, 2026-11-11): Playwright เปิด 12 หน้า pop-up 2 ตัว และหน้าเข้าสู่ระบบของแอปจำลองที่จอ 375, 900 และ 1280 px หลัง build หน้าเว็บ · ราว 20 วินาที · ภาพอยู่ที่ tests/look/shots · อยู่ใน checks.ps1 (SKIP ถ้าเครื่องยังไม่ได้ติดตั้งเบราว์เซอร์ของ Playwright)
-bun run mutate                          # 52/52 (ADR-010, 2026-11-11) แกล้งทำโค้ดให้ผิดทีละจุดตามรายการใน tests/mutations (auth, discord, oauth, server) เทสต์ต้องล้มทุกจุด · รันด้วยมือหลังแก้เทสต์ของส่วนนั้น
-bun scripts/ci/coverage.ts <lcov.info>  # ด่านความครอบคลุม (ADR-010): อยู่ในขั้น unit test ของ checks.ps1 · เกณฑ์และข้อยกเว้นอยู่ใน tests/coverage.json
-bun run flow                            # 21/21 เทสต์การกดใช้งานหน้าเว็บ (ADR-010 ช่วง 3): Playwright ใช้หน้าของแอปจำลอง (พอร์ต 7986) แบบที่คนใช้ แล้วอ่านผลกลับจากแอป · ล็อกอินด้วย key ครั้งเดียวทั้งรอบ เพราะแอปรับการลอง key 20 ครั้งต่อ 10 นาที · ราว 25 วินาที อยู่ใน checks.ps1
-bun run lint                            # 0 ปัญหา เป็นด่านใน checks.ps1 ตั้งแต่ 2026-11-11 · กฎที่ผ่อนทุกข้อมีเหตุผลเขียนไว้ใน eslint.config.mjs · guard.ts ยกเว้น 3 กฎผ่านไฟล์ตั้งค่า ไม่ได้แก้ตัวไฟล์
-tests\release-test.ps1                  # 34 ข้อ โหมดทดสอบ: deploy สำเนาจาก working tree นี้บนพอร์ต 7989 แล้วลอง rollback และ supervisor · ต้องมี tests\staging.ps1 setup ก่อน · รันเมื่อเพิ่มโฟลเดอร์หรือไฟล์ที่แอปต้องใช้ตอนเริ่ม (checks.ps1 ไม่ได้ทดสอบจากสำเนา) · อย่ารันพร้อมงานหนักอื่น ขั้น "hung deploy" มีเส้นตาย 5 นาที
-bun test ./tests/settings/              # 1,574 ใน 44 ไฟล์ ณ v0.6.1 · หลัง ADR-010 (2026-11-11) ดูตัวเลขในเอกสารนั้น: เพิ่ม auth, discord, oauth, account, script, tunnel, web-address, server-routes (web-contract ตรวจกฎการจำไฟล์และขนาดหน้าเว็บ, log-digest, persona-preview, schema-lint, defaults, migration, service, notices, log retention, settings-fields, workspace, childenv, botctl, usage, rooms, slash, gateway, system-dm, config-dir, ...) บนโฟลเดอร์ชั่วคราว ไม่แตะไฟล์จริง
-bun scripts/ci/scan.ts                  # OSV (--no-resolve) + gitleaks: สะอาด
-scripts\check-toolchain.ps1             # FAIL ที่ git จนกว่า owner อัปเดต
-tests\staging.ps1 setup                 # คัดลอกข้อมูลไป tests/staging (ไม่มี token/key/sessions)
-tests\staging.ps1 start                 # staging บน 7979 (+ public 7980), SETTINGS_SAFE=1
-tests\settings-api-test.ps1             # 35/35 (รันก่อนชุดอื่น: ตรวจ migration ของสำเนาจริง รวม layout v6)
-tests\staging-test.ps1                  # 23/23
-tests\oauth-test.ps1                    # 11/11
-tests\funnel-test.ps1                   # 18/18
-tests\local-api-test.ps1                # 53/54 บน staging (ข้อ lookup owner ต้องใช้ token บอตจริง = ปกติ)
-tests\http-test.ps1                     # 64/64 (header, %0A, 401/403/404, body limit, body เสีย/ขาดช่อง, ผู้อนุมัติ, prototype key)
-tests\shutdown-test.ps1                 # 12/12 รันท้ายสุด (ปิด/เปิด staging เอง, ห้องปิดเมื่อแอปปิด, เปิดกลับเฉพาะที่ยังมีเวลา, ตรวจ app.stop/previous-run ใน devlog)
-tests\attack-test.ps1                   # 82/82 ลองเจาะประตูของแอปบน staging: ทุก route โดยไม่ล็อกอิน, cookie ปลอม, คำขอข้ามเว็บ, ปลอม host, ปีน path, เดา key · รันหลัง shutdown-test เป็นชุดสุดท้ายบน staging เพราะการเดา key ล็อกการเข้าด้วย key จากคอมนี้ 10 นาที (เฉพาะ staging)
-tests\bundle-attack-test.ps1            # 15/15 zip ย้ายเครื่องที่ถูกดัดแปลง ส่งให้ machine.ps1 import บนเครื่องจำลองในโฟลเดอร์ชั่วคราว · ไม่ต้องมี staging · อยู่ใน checks.ps1 แล้ว
-tests\launcher-test.ps1                 # 5/5 Start-Clean ที่เก็บ output ต้องคืนทันที (ไม่แตะแอป/บอต) · รันทุกครั้งที่แก้ Start-Clean
-tests\workspaces-test.ps1               # 20/20 (1.3) API ของ workspace บน staging: สร้าง, แก้ CLAUDE.md, preflight, เปลี่ยนชื่อ, เอาออก · staging เก็บ workspace ใน tests\staging\workspaces
-tests\switch-test.ps1                   # 47/47 (1.4, 1.6) launch-args ของ discord-bot.ps1 บนโฟลเดอร์ชั่วคราว (โฟลเดอร์ที่ใช้, คำขอ resume ที่รับ/ไม่รับ) + การสลับผ่านแอปบน staging ด้วยบอตจำลอง (.local\botctl-dry.json): ลำดับขั้น, quiet, resume, rollback, กันสลับตอนบอตทำงาน, งานค้าง, ย้ายออกจาก repo · หลัง workspaces-test
-tests\memory-test.ps1                   # 11/11 (2.2) /api/memory บน staging: clone จาก bare repo ใน tests\staging\test-remotes, credential helper, hash ใน guard policy, ทำซ้ำได้, config ที่เปลี่ยนไม่ ready, โฟลเดอร์ที่ไม่ใช่ clone ไม่ถูกทับ · หลัง usage-test
-tests\director-test.ps1                 # 11/11 (2.3) /api/claude-account (ฟิลด์ที่อนุญาตเท่านั้น, เก็บ 30 วินาที), director.workers ผ่าน PATCH /api/settings, หน้าที่ยังอยู่ถูกเสิร์ฟ, route และหน้าที่เอาออกตอบ 404 · หลัง memory-test
-tests\usage-test.ps1                    # 14/14 (1.5) GET /api/usage บน staging ด้วยไฟล์ session และ audit ที่สร้างขึ้นเอง (ไม่ใช้ข้อมูลจริง): นับคำตอบครั้งเดียวต่อ message id, subagent แยก, วัน, ค่าประมาณ, เครื่องมือ/ที่ถูกกัน, ช่วงวัน, ไฟล์ที่อ่านไม่ออก, ไม่มีข้อความแชตในผล · หลัง switch-test
-tests\release-test.ps1                  # 31/31 (1.1) deploy/rollback/settings-stop/supervisor บน checkout ชั่วคราว พอร์ต 7989 · ต้องมี staging ขึ้นอยู่ ~3 นาที
-.\discord-bot.ps1 env-check             # ชื่อ env ที่บอต/แอปได้รับ (ไม่มีค่า) · หลัง OPS-1: ต้อง exit 0 (ชื่อนอก allowlist = exit 1) · บนเครื่องที่มี token ให้ตั้ง SETTINGS_SAFE, SETTINGS_ROOT, DISCORD_STATE_DIR ก่อน (§9)
-tests\staging.ps1 stop                  # ต้องหยุดก่อน deploy
-tests\restart-check.ps1                 # deploy: รีสตาร์ตแอปจริง, ต้องได้ True ทุกบรรทัด, ไม่มี DM
-```
-
-- **`http-test`, `settings-api-test`, `shutdown-test` exit 0 เสมอ** (delta OPS-10/R-58) → อ่านบรรทัดผลรวม ไม่ใช่ exit code
-- **deploy production ครั้งเดียวตอนจบงาน** จากสถานะที่เทสต์แล้ว · ระหว่างทำงานใช้ staging เท่านั้น
-- `discord-bot.ps1 settings-stop` หยุดเฉพาะแอปของโฟลเดอร์นั้นแล้ว (R-19 แก้ใน 1.1) ไม่ทำให้ staging ดับอีก · แต่ยังห้ามหยุดหรือรีสตาร์ต production ระหว่างทำงาน (กฎข้อ 5)
-- **`tests\release-test.ps1`** (1.1, 31/31, ~3 นาที): release copy, rollback เมื่อ build ล้มหรือค้าง, `settings-stop` แบบระบุตัว, supervisor · รันบน checkout ชั่วคราวใน `%TEMP%` (safe mode, พอร์ต 7989/7990, โฟลเดอร์ release ชั่วคราว) ต้องมี staging ขึ้นอยู่ (ตรวจว่า staging ไม่ดับ) · ไม่แตะ production หรือ `%USERPROFILE%\DiscordBotReleases`
-- **build check:** `bun build settings-app/server.ts --target bun --outdir <scratchpad>` และ `node node_modules/@angular/cli/bin/ng.js build` ใน `settings-app/web` (อยู่ใน `checks.ps1` แล้ว)
-- **parse check ps1:** `[void][scriptblock]::Create((Get-Content discord-bot.ps1 -Raw))`
-- **ห้ามรัน `local-api-test.ps1 -Production`** ตอนที่ owner ใช้แอปอยู่ เพราะการเขียนค่าเดิมซ้ำอาจทับการแก้ที่เกิดพร้อมกัน
-- **`public-test.ps1`** ไม่ส่ง DM (ใช้ชื่อที่ไม่ใช่ owner) แต่ยังเขียนไว้สำหรับ URL ของ tunnel ต้องปรับก่อนใช้กับ Funnel
+**อ่านก่อน:** รันหรือเพิ่มเทสต์ · deploy · บอกผู้สร้างว่างานผ่านแล้ว · ชุดที่รันทุกครั้งก่อน commit คือ `scripts\ci\checks.ps1` (ชุดเดียวกับ CI)
 
 ## 8. เครื่องมือประหยัด context
 
@@ -386,93 +243,9 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 
 ## 9. กับดักที่เคยเจอ (และวิธีที่ถูก)
 
-| อาการ | ต้นเหตุ | วิธีที่ถูก |
-|---|---|---|
-| ป้ายใต้กราฟกว้าง 110 px ทุกตัวและวางผิดที่ (2026-11-11) | ตั้งชื่อ class ว่า `wide` กับ `narrow` ซึ่งสไตล์ส่วนกลางมีอยู่แล้วเป็นตัวกำหนดความกว้าง | แก้ที่โครงแล้ว (ADR-009): ของหน้าเดียวอยู่ไฟล์ของหน้านั้น และ `web-rules.test.ts` ล้มเมื่อ class ที่หน้าตั้งเองซ้ำกับของส่วนกลาง · ก่อนตั้งชื่อใหม่ Grep ชื่อนั้นใน `settings-app/web/src/styles/` |
-| เปิด Edge แบบ headless ด้วยโฟลเดอร์โปรไฟล์ใหม่ (`--user-data-dir`) แล้ว Edge ล็อกอินบัญชี Microsoft ของ owner เอง เริ่ม sync และติดตั้งส่วนขยายลงโปรไฟล์นั้น (2026-11-11) | Edge ล็อกอินบัญชีของ Windows ให้โปรไฟล์ใหม่เอง | อย่าสร้างโปรไฟล์ Edge ใหม่จากสคริปต์ · ดูหน้าเว็บด้วย `bun run look` แล้วเปิดภาพใน `tests/look/shots/` (ภาพเต็มความละเอียดทุกหน้า สองขนาดจอ ใช้เบราว์เซอร์ของ Playwright เอง ไม่เกี่ยวกับบัญชีใด) · browser ของ Claude ย่อจอกว้างจนอ่านไม่ออก ใช้ดูได้แค่โครง |
-| ตัวตรวจหน้าจอบอกว่าคำทับกันทั้งที่ภาพปกติ (2026-11-11) | มันวัดของที่มองไม่เห็น: ข้อความในส่วนที่พับปิดยังมีขนาด และหน้าที่อยู่หลัง pop-up ยังอยู่ใน DOM · หรือวัดตอนสีกำลังค่อย ๆ เปลี่ยน | `tests/look/lint.ts` ข้ามของที่ `checkVisibility()` บอกว่าไม่เห็น วัดเฉพาะ pop-up เมื่อมี pop-up เปิด และรันแบบปิดการเคลื่อนไหว (`reducedMotion`) · กฎใหม่ใน lint ต้องลองกับ `095551c` ว่ายังจับของจริงได้ |
-| เทสต์ที่ให้แอปเรียก `discord-bot.ps1` ใช้ 12–47 วินาทีต่อข้อบน GitHub แต่ไม่ถึงวินาทีบนเครื่องนี้ (2026-11-11) | แอปส่งตัวแปรให้สคริปต์เฉพาะชื่อใน `child-env.json` · เครื่องของ GitHub บอกที่เก็บรายการคำสั่งของ PowerShell ผ่าน `PSModuleAnalysisCachePath` ซึ่งไม่อยู่ในรายการ PowerShell จึงอ่านโมดูล 264 ตัวใหม่ทุกครั้ง · **วัดก่อนแก้:** เรียกสคริปต์ตรง ๆ กับเรียกแบบที่แอปเรียก แล้วเทียบกัน (`scripts\ci\measure.ps1`, `-Before` วัดแบบเดิม) |
-| เทสต์การกดใช้งานข้อที่ 21 เข้าหน้าไม่ได้ ทั้งที่ 20 ข้อแรกผ่าน (2026-11-11) | แต่ละข้อล็อกอินด้วย key ใหม่ และแอปรับการลอง key 20 ครั้งต่อ 10 นาทีต่อที่อยู่ · ล็อกอินครั้งเดียวแล้วใช้ cookie ร่วมกัน (`signIn` ใน `tests/flow/pages.flow.ts`) ข้อที่ออกจากระบบใช้ session ของตัวเอง |
-| สร้าง workspace ในแอปจำลองไม่ได้บน GitHub แต่ได้บนเครื่องนี้ (2026-11-11) | TEMP ของ GitHub สะกดแบบย่อ (`RUNNER~1`) และแอปไม่รับโฟลเดอร์ workspace ที่ชื่อจริงสะกดต่างจากที่ให้มา · ทุกตัวจำลองต้องใช้ `realpathSync.native(tmpdir())` (`tests/settings/setup.ts`, `tests/web-fixture.ts`) |
-| ย้ายโค้ดออกจากไฟล์แล้วชุดทดสอบที่รันด้วยมือหาเส้นทางไม่เจอ (2026-11-11) | `tests\attack-test.ps1` อ่านรายชื่อเส้นทางจากข้อความใน `server.ts` · ก่อนย้ายหรือเปลี่ยนชื่อไฟล์ ให้ค้นชื่อไฟล์นั้นทั้ง repo แล้ว **เปิดดูทุกไฟล์ที่เจอ รวม `.ps1`** ไม่ใช่เฉพาะที่ `checks.ps1` รัน |
-| คำสั่งที่มี `\\` หรือ heredoc ซ้อนกันผ่านเครื่องมือ Bash ของ Claude แล้วได้ `\` เดียวหรือพังตอน parse (2026-11-11) | เครื่องมือยุบ backslash คู่ก่อนถึง shell · เขียนสคริปต์เป็นไฟล์ด้วยเครื่องมือ Write แล้วรันไฟล์นั้น และแก้ข้อความที่มี backslash ด้วยเครื่องมือ Edit |
-| แอปตั้งค่าและบอตดับพร้อมกัน ไม่มี `app.stop` ใน log และไม่มี error (2026-11-10 14:16) | ทั้งคู่ถูกเปิดจาก session ของ AI ในแอป Claude บนเครื่อง ซึ่งรันทุกอย่างใน Windows job ของตัวเอง พอแอป Claude เริ่มใหม่ ลูกทั้งหมดถูกปิด | AI รัน `testsdetached.ps1 testsestart-check.ps1` และ `testsdetached.ps1 discord-bot.ps1 start` (สร้างโปรเซสผ่าน WMI นอก job) · อย่ารัน `restart-check` หรือ `start` ตรง ๆ จาก shell ของ session · รอ 30 วินาทีก่อนเชื่อ `state` หลังเปิดบอต |
-| บอตอ่านไฟล์แนบจาก Discord ไม่ได้ ขึ้นว่าอยู่นอกโฟลเดอร์และให้ใช้ `/add-dir` ทั้งที่ inbox อยู่ใน `additionalDirectories` (2026-11-10) | ตอน `blockReadsOutsideWorkingDirectories` เปิด Claude Code 2.1.302 ไม่นับรายการนั้นถ้ามาจาก settings.json ของโฟลเดอร์ นับเฉพาะที่มาจาก `--settings` หรือ `--add-dir` · ข้อความ error นี้มาจาก Claude Code ไม่ใช่การ์ด | สคริปต์เปิดบอตส่งรายการด้วยไฟล์ `--settings` แล้ว ดูได้จาก `launch-args` ช่อง `readDirs` · อย่าใช้ `--add-dir`: มันโหลด skill คำสั่ง และ agent จากโฟลเดอร์นั้นเข้าบอต (วัดแล้ว) · เพิ่มโฟลเดอร์ให้เพิ่มใน role ที่หน้า `/app/roles` ที่เดียว แล้วรีสตาร์ตบอต |
-| owner DM หาบอตแล้วได้ "Pairing required" และลิงก์เว็บในแชตนั้นเปิดไม่ได้ (2026-11-10) | DM มาจากบัญชีทดสอบ "Muedutun" ที่ถูกลบจากรายชื่อเมื่อ 11-04 บอตจึงเห็นเป็นคนแปลกหน้า ซึ่งถูกแล้ว · ลิงก์คือข้อความระบบเก่า 21 ข้อความในแชตนั้น ชี้ไป Cloudflare ที่ปิดแล้ว เพราะตัวกวาดดูเฉพาะคนที่ยังอยู่ในรายชื่อ | ก่อนสรุปว่าโค้ดพัง ดู `senderId` ใน `pending` ของ `access.json` เทียบกับ owner (ดูแค่ท้าย id) แล้วดู admin log ว่าใครลบใคร · ลอง DM จากบัญชี owner · แอปลบข้อความระบบของคนที่ถูกลบให้แล้ว และมี `dm-clean -Removed <id>` สำหรับคนที่ถูกลบก่อนหน้า |
-| เปิดที่อยู่ Funnel ใน browser ของ Claude แล้วหน้าขาว ไฟล์ทุกไฟล์ขึ้น `ERR_BLOCKED_BY_CLIENT` | บนเครื่องนี้ชื่อ `*.ts.net` ชี้ไป IP ของ tailnet และ browser ของ Claude ไม่ยอมโหลดไฟล์ย่อยจากที่อยู่แบบนั้น · ไม่ใช่สิ่งที่ผู้ใช้เห็น | ตรวจด้วย Edge แบบ headless: `msedge --headless=new --dump-dom <url>` (ทาง tailnet) และเพิ่ม `--host-resolver-rules="MAP <host> <IP สาธารณะ>"` เพื่อให้วิ่งผ่าน relay จริง |
-| บอตเงียบทุกข้อความ ไม่ตอบแม้แต่คำเดียว แต่หน้าเว็บบอกว่าออนไลน์ (ตั้งแต่ 2026-11-05) | guard รันไม่ได้: `onFailure: "block"` หยุดทุกเครื่องมือรวมถึง `reply` และไม่มีบรรทัดใน audit log เพราะโค้ด guard ไม่ได้ทำงาน | `.\discord-bot.ps1 guard-check` บอกสาเหตุ (อ่านอย่างเดียว ไม่ส่งอะไร) · ในหน้าต่างบอตจะเห็น `blocking because onFailure is "block"` · การเปิดบอตครั้งใหม่ถูกปฏิเสธด้วยเหตุผลเดียวกัน: ปุ่มบนหน้าเว็บแสดงเหตุผลเลย ส่วน `start-bot.cmd` พิมพ์ในหน้าต่าง และลง log ของแอปเป็น `bot.start-refused` · การรีสตาร์ตตรวจก่อนหยุดบอต บอตเดิมจึงไม่ดับ (ยกเว้นการสลับ workspace) · ถ้าเหตุผลคือ hook ไม่ตรงกับที่แอปเขียน: กดเปิดจากหน้าเว็บ ซึ่งเขียนไฟล์ให้ใหม่ หรือเริ่มแอปใหม่ · **เมื่อเปลี่ยนรูปแบบ hook:** สคริปต์ใน checkout จะใหม่กว่าแอปที่รันจาก release copy จนกว่าจะ deploy ระหว่างนั้น `start-bot.cmd` และ `restart-bot.cmd` จะปฏิเสธ ให้ commit แล้ว deploy ต่อทันที |
-| แก้ `settings-app/hooks/guard.ts` หรือสลับ branch ตอนบอตเปิดอยู่ | บอตใช้ไฟล์นี้จาก checkout ทันที และไฟล์ที่ว่างหรือขาดกลางไฟล์ exit 0 ซึ่ง `onFailure` จับไม่ได้ เครื่องมือจึงผ่านโดยไม่ตรวจ | ปิดบอตก่อน · `guard-check` จับไฟล์แบบนี้ได้ตอนเปิดบอตเท่านั้น |
-| แก้หรือ restore `bot/.claude/settings.json` ตอนบอตเปิดอยู่ | Claude Code อ่านไฟล์นี้ใหม่ภายในไม่กี่วินาที: เอา hook ออกหรือใส่ `disableAllHooks: true` แล้ว guard หายทันที · `git checkout` หรือ `git stash` คืนรุ่นเก่าที่ไม่มี policy และ `onFailure` | ห้ามแตะด้วยมือ · แอปเขียนกลับตอนเริ่มและก่อนเปิดบอตจากแอป · ผลทดลอง: [research/hook-failure-2026-11-05.md](research/hook-failure-2026-11-05.md) |
-| hook ใหม่เรียก `bun "<file>"` ตรง ๆ | Claude Code เริ่ม hook ในโฟลเดอร์บอต และ Bun อ่าน `bunfig.toml` กับ `.env` จากโฟลเดอร์นั้น: `preload` รันก่อน hook แล้ว exit 0 ได้ ซึ่ง `onFailure` มองไม่เห็น | ใช้ `hookCommands` ใน `lib/project.ts` เท่านั้น (`--config` + `--no-env-file`) · ต้องใส่ครบทั้งสอง flag |
-| ต้องรู้ว่า Claude Code ทำอะไรจริงกับ hook แต่กลัวเปลืองโควตา | รันโมเดลจริงไม่จำเป็น: การตัดสินเรื่อง hook เกิดในตัว Claude Code | ใช้วิธีใน `tests/tools/hook-failure.test.ts`: `ANTHROPIC_BASE_URL` ชี้ API จำลองในเครื่อง + `CLAUDE_CONFIG_DIR` ชั่วคราว ไม่ใช้บัญชี ไม่ใช้โควตา · โฟลเดอร์ต้อง trust (`hasTrustDialogAccepted`) ไม่อย่างนั้น hook ไม่โหลด |
-| commit message เพี้ยน | PS 5.1 ส่ง quote ให้ native exe ผิด | `git commit -F file` |
-| เครื่อง dev มี token จริงแล้ว (2026-11-05) คำสั่งที่พลาดไม่ล้มเองอีกต่อไป | safe mode กัน Discord เฉพาะการเขียน และเคยใช้โฟลเดอร์จริงเมื่อไม่ตั้ง `DISCORD_STATE_DIR` · `discord-bot.ps1 state` และ `status` อ่าน `.env` เพื่อตอบว่ามี token หรือไม่ | แก้แล้ว `46d5185`: safe mode ไม่ตกไปโฟลเดอร์จริง · เทสต์และแอปต้องมี `SETTINGS_SAFE=1` · ห้ามรัน `tests\dm-peek.ts`, `tests\restart-check.ps1`, `settings.cmd`, `start-bot.cmd` และคำสั่งที่ถึง Discord นอกโหมด safe จนกว่าจะตั้งใจทดสอบจริงตาม [LOCAL-RUN.md](LOCAL-RUN.md) |
-| เหตุผลใน audit มีข้อความที่บอตถูกสั่งอยู่กลางประโยค (2026-11-05) | `block()` ใน guard ใส่ค่าจากเครื่องมือในเหตุผล เช่น `subagent type <ค่า> is not allowed` จึงตัดที่ `:` ไม่พอ | สรุป log แสดงเหตุผลจาก `$BlockedReasons` เท่านั้น · เพิ่มเหตุผลใหม่ใน guard แล้วเทสต์ `log-digest` จะเตือนให้เพิ่มในรายการ |
-| แก้ไฟล์ด้วย `node -e "..."` หรือ `sed` ใน Bash แล้ว anchor ไม่เจอ หรือได้ `\r` แทน `\\r` (2026-11-04) | Git Bash ตีความ backslash และ backtick ใน double quote ก่อนถึง node/sed | แก้ด้วย Edit tool หรือเขียนสคริปต์เป็นไฟล์ (heredoc แบบ `<<'EOF'`) แล้วรัน · ไฟล์ docs ใน worktree มี CRLF ปนกับ LF: เทียบ anchor หลังแปลงเป็น LF |
-| staging สลับกลับไป coordinator ไม่ได้ (409 ไม่พบ CLAUDE.md, 2026-11-04) | `tests\staging.ps1 setup` ไม่ได้คัดลอก `bot\CLAUDE.md` จึงต่างจาก production | setup คัดลอกแล้ว (1.4) · staging ต้องมีทุกไฟล์ที่ production มีในโฟลเดอร์บอต |
-| `server.ts` พังหลังแก้ | ใช้ string ของ PowerShell แทน template literal แล้ว `` `n `` กลายเป็นขึ้นบรรทัดใหม่ | **ห้ามแก้ .ts ผ่าน PowerShell string** ใช้ Edit tool |
-| อ่านไฟล์ผิดที่ | `[IO.File]::ReadAllText` ไม่สนใจ `Set-Location` | ใช้ absolute path |
-| `-like '*[safe mode]*'` ไม่เจอ | `[]` เป็น wildcard | `.Contains()` |
-| อ่าน config ภาษาไทยเพี้ยน | PS 5.1 อ่าน UTF-8 ไม่มี BOM เป็น ANSI | `-Encoding UTF8` |
-| guard บล็อก inbox | inbox อยู่ใต้ `~/.claude` | ตรวจ path config เทียบกับ `BOT` เท่านั้น |
-| เทสต์เขียน BLOCKED ลง audit จริง | guard log ทุกการบล็อก | env `GUARD_NO_LOG=1` ในเทสต์ |
-| แอปเริ่มไม่ได้เพราะไฟล์ cache เสีย | `readJson` แบบเข้ม | `readCache` สำหรับไฟล์ที่สร้างใหม่ได้ (sessions, listen, tunnel, restart) |
-| tunnel รีสตาร์ตวน | ตัวพิมพ์เล็ก/ใหญ่ของอีเมลไม่ตรงกันระหว่าง TS กับ PS | lowercase ทั้งสองฝั่ง + `-cmatch` |
-| role ของคนเปลี่ยนเอง | **ไม่ใช่บั๊ก**: เคยเป็นการกดของ owner เองสองครั้ง | ดู `logs/admin-*.jsonl` ก่อนสรุป |
-| venv ไปอยู่ใน AppData แบบ MSIX | Python จาก Store | สร้างที่ `%USERPROFILE%\.venvs\...` |
-| classifier ปฏิเสธ `pip install` | นโยบาย auto mode | owner อนุญาตแล้ว ทำได้แค่ใน venv แยก **ห้ามเลี่ยง** |
-| `taskkill /T` ฆ่า tunnel | cloudflared เป็นลูกของแอป | เริ่มผ่านสคริปต์ที่จบเร็ว เพื่อให้ cloudflared ไม่ใช่ลูกของแอป |
-| owner เปิด `https://sonyae.tail90a0b5.ts.net/...` แล้วได้ "DNS address could not be found" (2026-11-04) | **Funnel ยังไม่เปิด** (ยังไม่มี secret แอปจึงไม่ยอมเปิด) จึงไม่มีอะไรฟังที่ 443 · DNS สาธารณะ (1.1.1.1) ตอบ `100.66.142.88` ซึ่งเป็น IP ใน tailnet · Brave ที่ใช้ Secure DNS อาจไม่ resolve IP ช่วง 100.64/10 (ยังไม่ได้ยืนยัน) | ตั้ง secret → ทดสอบที่ `http://localhost:7878` ก่อน → กด "เปิด Funnel" → ทดสอบจากมือถือโดยปิด Wi-Fi ที่หน้าแรก (ไม่ใช่ `/auth/discord/callback`, เพราะ callback ใช้ได้เฉพาะตอน Discord ส่งกลับมาพร้อม code+state) |
-| `icacls /T` กับ `(OI)(CI)` บนไฟล์ | — | ห้ามใช้กับไฟล์ ใช้กับโฟลเดอร์ `.local/` `logs/` เท่านั้น |
-| เทสต์ staging ตกหลัง owner เปลี่ยนค่าจริง (2026-11-04: tunnel 2 ข้อ, backup 1 ข้อ) | `staging.ps1 setup` คัดลอกสถานะ production มา เทสต์ที่พึ่งค่าจริง (`remoteAccess`, layout ของ config) จึงตกเมื่อ owner เปลี่ยน ไม่ใช่โค้ดพัง | เทสต์ต้องตั้งเงื่อนไขตั้งต้นเอง หรือแยกกรณีตามค่าต้นทาง (ดู `staging-test.ps1`, `settings-api-test.ps1`) |
-| `writeConfig` สลับลำดับ key ในไฟล์ของ owner | `readConfig()` เคย spread ค่า default ไว้หน้าไฟล์ ลำดับ key จึงตามลำดับ default | เติมเฉพาะ key ที่ขาดต่อท้าย (S1) · `local-api-test` เทียบ JSON แบบตามลำดับ จึงจับได้ |
-| body เกินขนาดแบบ chunked ได้ 413 แต่ log มี stack 500 | Bun ไม่ปฏิเสธ chunked ล่วงหน้า แต่ throw ระหว่างที่ `bodyLimit` อ่าน stream เมื่อตั้งเพดานเท่ากัน | Bun = เพดานแข็ง 2 เท่า, `bodyLimit` = นโยบาย 64 KiB (`dc0ea82`) |
-| เทสต์ body ใหญ่บางครั้งได้ reset แทน 413 | server ปฏิเสธแล้วปิด connection ระหว่าง client ยังส่ง body | ยอมรับทั้ง 413 และ reset และพิสูจน์ด้วยข้อถัดไปว่าคำขอไม่ได้ทำงาน |
-| `bun test` หา `zod` ไม่เจอ | `tests/` ไม่มี `node_modules` (dependency อยู่ใน `settings-app/`) | ไฟล์เทสต์ห้าม import package เอง import ผ่านโมดูลของแอป · บรรทัดแรกต้องเป็น `import './setup'` เพื่อชี้ path ไปโฟลเดอร์ชั่วคราวก่อนโหลด `store.ts` |
-| นับ owner ผิด (บอกว่ามี 1 คน ที่จริง 2) | PS 5.1: `$arr \| ConvertTo-Json` ส่งทีละตัวใน pipeline แล้ว `-f` ใช้ตัวแรก | นับด้วย `@($x).Count` และแสดงด้วย `@($x) -join ', '` |
-| ข้อความ `·` ใน .ps1 กลายเป็น `ﾂｷ` | PS 5.1 อ่าน .ps1 เป็น ANSI | ใช้ ASCII ใน .ps1 เท่านั้น (ไทยสร้างจาก char code) |
-| dependency "OSV สะอาด" แต่มีช่องโหว่ (Hono 4.13.13, 2026-11-04) | OSV ตาม advisory ของ repo ต้นทางไม่ทันหลายวัน | อ่าน Security advisories ของ repo + release notes ตั้งแต่เวอร์ชันที่ pin ทุกครั้ง (เพิ่มในกฎของ skill working-style แล้ว) · GitHub API แบบไม่ login โดน rate limit ง่าย (ตั้งแต่ 2026-11-11 เครื่องนี้มี `gh` 2.102.1 ที่ล็อกอินบัญชี ThanDK แล้ว: ดูผล CI ด้วย `gh run list --branch main` และ `gh run view <id> --log`) → ยืนยันด้วยการทดลองซ้ำบน staging ได้ |
-| `api.github.com` ตอบ 403 rate limit | session อื่นใช้โควตา 60 ครั้ง/ชม. ของ IP เดียวกันไปแล้ว | อย่าวนยิงซ้ำ ใช้หน้าเว็บ (browser/web-fetch) หรือหลักฐานจากการทดลอง |
-| deploy แล้วหน้าเว็บ production พังครึ่ง ๆ หรือได้โค้ดที่ยังไม่ commit (2026-11-04) | production รันจาก working tree เดียวกับที่ dev แก้ deploy จึงโหลดไฟล์ที่ session อื่นยังแก้ไม่เสร็จ และ `public/*` อ่านจากดิสก์ทุก request หน้าที่แก้ครึ่งเดียวจึงขึ้นจริงทันที | ก่อน deploy ดู `git status` ว่าไม่มีงานค้างของ session อื่น · แก้เชิงโครงสร้าง: production รันจาก release copy (ROADMAP 1.1) |
-| แอปตั้งค่าหายทั้ง staging และ production (พบหยุดตอน 13:24 · ตรวจ 2026-11-04: ไม่มีหลักฐาน crash น่าจะถูกหยุด เช่น owner กดทดสอบเอง, deploy หรือ R-19 §10) | `discord-bot.ps1 settings-stop` เคยฆ่าทุก bun ของแอป ระบุ process ด้วย substring ของ command line (R-19) · ตรวจแล้วว่า S2 และ workflow guard ไม่ใช่ต้นเหตุ | **แก้แล้ว (ROADMAP 1.1):** `settings-stop` หยุดเฉพาะแอปของโฟลเดอร์นั้น (หยุด supervisor ก่อน → ขอให้หยุดด้วย key ของโฟลเดอร์ → ฆ่าเฉพาะ cmd.exe ที่ supervisor เปิดแอปไว้ หรือ bun ที่ฟังพอร์ตของโฟลเดอร์และ pid ตรงกับ `.local/settings.pid`) · พอร์ตที่แอปอื่นถืออยู่ = exit 1 ไม่ฆ่าอะไร · `app.killed` + ผู้เรียกยังลง devlog |
-| subagent / agent ของ workflow เขียนไฟล์ใหม่ไม่ได้ ("Subagents should return findings as text") | นโยบายของ harness ปฏิเสธ Write ไฟล์ใหม่ของ agent | บันทึกรายงานจากไฟล์ task output หรือ journal ของ workflow ด้วย bun script เล็ก ๆ **ห้ามพิมพ์ซ้ำผ่าน context หลัก** |
-| agent ที่ตั้งเป็นผู้โจมตีไม่ได้ probe อะไรเลย แต่คืนรายการ bypass ว่าง | safety classifier หยุด agent ที่ถูกวางบทเป็นผู้โจมตีก่อน probe | รายการ bypass ว่าง = **"ยังไม่ได้ทดสอบ"** ไม่ใช่ "ปลอดภัย" · ห้ามเลี่ยง ให้ owner ตัดสิน (ตอนนี้: `/code-review ultra` ตอนปิด v0.5) |
-| agent ล้มด้วย "OAuth token revoked" | การเปลี่ยนแผน (Pro → Max) เพิกถอน OAuth token เดิม | owner รัน `claude auth login` · ป้ายใน `claude auth status` อาจยังเป็น "Pro" อย่าเชื่อป้าย |
-| verifier 3 ตัวนั่งรอ ops review ที่ยาว | workflow มี barrier ให้ทุกขั้นรอกันทั้งชุด | pipeline ต่อข้อ ขั้นหนึ่งไม่รองานที่ไม่เกี่ยว · reviewer ขอบเขตเล็ก |
-| commit message / ไฟล์ที่เขียนจาก PS มี BOM นำหน้า | PS 5.1 `Set-Content -Encoding UTF8` ใส่ BOM | `[IO.File]::WriteAllText($p, $text, (New-Object Text.UTF8Encoding($false)))` |
-| deploy ค้าง: `restart-check` ไม่จบ แต่แอปขึ้นแล้ว (2026-11-04) | `Start-Process -RedirectStandardOutput/Error` สร้างโปรเซสแบบสืบทอด handle แอปจึงถือ pipe ที่ `Start-Clean` รอ `ReadToEnd` อยู่ ไม่มีวันได้ EOF ระหว่างแอปรัน | เก็บ output ผ่าน `cmd.exe /d /s /c "..." 1>>out 2>>err` ที่เปิดด้วย Start-Process แบบไม่ redirect (ShellExecute ไม่สืบทอด handle) · `tests\launcher-test.ps1` จับได้ (หมดเวลา 20 วินาที) · ถ้าค้างอีก: หยุดเฉพาะ task/shell นั้น แอปไม่ใช่ลูกของมัน (parent ตายแล้ว) |
-| อ่าน `logs/app-stdout.log` ระหว่างแอปรันไม่ได้ ("being used by another process") | cmd เปิดไฟล์เขียนค้างไว้ `[IO.File]::ReadAllText` ขอ FileShare.Read เท่านั้น | เปิดด้วย `[IO.File]::Open($f,'Open','Read','ReadWrite')` หรือ `Get-Content` |
-| วันที่ใน PS ออกมาเป็น 2569 | culture th-TH ใช้ปฏิทินพุทธ | `ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)` ทุกครั้งที่เขียนวันที่ลงไฟล์ |
-| `2>$null` กับ native exe ใน ps1 แล้วสคริปต์ throw | `$ErrorActionPreference='Stop'` + PS 5.1 แปลง stderr ที่ redirect เป็น error | อย่า redirect stderr ของ native exe ใน ps1 (ดู `Stop-SettingsApp`) ใช้ `$LASTEXITCODE` |
-| osv-scanner รายงานช่องโหว่ของเวอร์ชันที่ไม่ได้ใช้ (เช่น pip 9.0.3) | scan requirements ที่ freeze แล้วโดยไม่ใส่ `--no-resolve` ทำให้มันเดา transitive version เอง | ใส่ `--no-resolve` กับไฟล์ที่ล็อกแล้ว (ทำใน `scan.ts`) |
-| คำสั่ง `gh` ที่ดูเหมือนปลอดภัยทำอย่างอื่นได้ | `gh` (pflag) อ่าน short flag ที่ติดกันได้ เช่น `-Rowner/repo`, `-cw` | guard บังคับ short flag แยกเดี่ยวแล้ว · ตอนเขียนกฎ/เทสต์ของ guard ให้คิดถึงรูปแบบนี้เสมอ |
-| แอปหรือ staging เปิดไม่ขึ้น: "%1 is not a valid Win32 application" (`staging did not start`, launcher-test เจอ 0 process) บนเครื่อง dev (2026-11-04) | bun ที่ติดตั้งด้วย `npm i -g bun` วาง wrapper (`bun.ps1`, `bun.cmd`) ไว้ใน PATH ก่อน แต่สคริปต์เปิด `(Get-Command bun).Source` ด้วย `Start-Process` ซึ่งต้องเป็น `bun.exe` · เลขเวอร์ชันยังผ่าน จึงดูไม่ออก | ติดตั้งแบบทางการ `winget install Oven-sh.Bun` แล้ว `npm uninstall -g bun` · `scripts\check-toolchain.ps1` แจ้ง FAIL แถว "bun launcher" แล้ว |
-| `[IO.File]::Replace($tmp, $file, $null)` throw "The path is not of a legal form" (พบ 2026-11-04 ตอนทำ deploy, และมีอยู่เดิมใน `Save-Config` ของ `setup`) | PowerShell ส่ง `$null` ให้ parameter ชนิด string ของ .NET เป็น `""` | ใช้ `[NullString]::Value` แทน `$null` เมื่อ .NET ต้องการ null จริง |
-| `Get-NetTCPConnection -LocalPort N -State Listen` ไม่เจออะไรเลย ทั้งที่แอปฟังพอร์ตอยู่ (Windows 10.0.26300, 2026-11-04) | Windows รุ่นนี้รายงาน socket ที่ Bun ฟังอยู่ด้วย state 0 | ไม่กรอง state: เอาทุก connection ที่ local port ตรงและ `OwningProcess > 0` (`Get-AppListener` ใน ps1, `restart-check.ps1`) · **ถ้าแค่อยากรู้ว่าแอปหรือ staging เปิดอยู่ไหม ให้ยิง HTTP `/health`** เพราะ `netstat` ก็ไม่เห็นเช่นกัน (2026-11-05 เคยรายงานผิดว่า 7979 ไม่ได้เปิด) |
-| คำสั่ง cleanup ที่ฆ่าตาม command line ฆ่า shell ของตัวเอง (2026-11-04) | command line ของ bash/PowerShell ที่รันคำสั่งนั้นมีข้อความที่ใช้ค้นหาอยู่ด้วย | กรองด้วยชื่อ process (`bun.exe`, `cmd.exe`) และไม่รวม `$PID` ของตัวเอง · ดีที่สุดคือระบุด้วย pid file แบบ `settings-stop` (R-19) |
-| clone ใหม่: `tests\staging.ps1 setup` พิมพ์ว่าคัดลอกแล้ว แต่ staging ว่างและทุกชุดล้มที่ login (2026-11-04) | สคริปต์เทสต์ฝัง path `C:\Discord Project` และคัดลอกได้แค่ข้อมูล production · `Copy-Item` ที่ล้มไม่หยุดสคริปต์ | ทุกสคริปต์หา root ของ repo จากที่อยู่ของตัวเองแล้ว · setup หยุด (throw) เมื่อคัดลอกไม่ได้ · เครื่องที่ไม่มีข้อมูลจริงเริ่มจาก `*.example.json` + ID ทดสอบ (owner `100000000000000001`, client `100000000000000010`, ห้อง `200000000000000001`) เฉพาะในสำเนา staging |
-| เครื่อง dev มี `bot.config.json` ที่ root ทั้งที่ไม่มีใครสร้าง | `discord-bot.ps1` (บรรทัดต้นไฟล์) คัดลอก example ไปที่ root ทุกครั้งที่รัน รวม `state` ที่ staging เรียกผ่าน `runScript` (ps1 ไม่สน `SETTINGS_ROOT`) | ไฟล์นั้นคือ example ไม่ใช่ข้อมูลจริง · staging จึงเติม ID ทดสอบเมื่อ config **ไม่มี owner** (ไม่ได้ดูว่ามีไฟล์หรือไม่) |
-| ตัวรันชุดเทสต์แบบ background ไม่จบ ทั้งที่ทุกชุดจบแล้ว (2026-11-04) | `tests\shutdown-test.ps1` จบด้วยการเปิด staging ใหม่ (ตรวจว่าเปิดได้กับ `rooms.json` ที่เสีย) และ bun ของ staging ถือ handle ของ output ที่ redirect ไว้ | ต่อท้ายลำดับด้วย `tests\staging.ps1 stop` เสมอ (ตามลำดับใน §7) |
-| กฎ guard ที่ตรวจ argument ของ tool แต่ค่าเริ่มต้นของ Claude Code ทำสิ่งนั้นอยู่แล้ว (2026-11-05: กัน `run_in_background: true` แต่ subagent รันเบื้องหลังเป็นค่าเริ่มต้น และใน terminal รันเบื้องหลังเสมอ) | ค่าที่ไม่ส่งมาก็มีผล: ค่าเริ่มต้นของ CLI, definition ของ agent, env | ก่อนเขียนกฎของ tool ให้อ่าน input type ของ CLI ที่ติดตั้ง (`%APPDATA%\npm\node_modules\@anthropic-ai\claude-code\sdk-tools.d.ts`) แล้วคุมด้วย allowlist ของ key + ค่าเริ่มต้นที่บังคับจาก env ของบอต (`Get-CleanEnv`) |
-| สคริปต์เทสต์ PowerShell ค้าง ใช้ CPU เต็มโดยไม่มี process ลูก (2026-11-05, memory-test) | ฟังก์ชันชื่อ `Git` เรียก `git` ข้างใน: PowerShell ไม่สนตัวพิมพ์และหาฟังก์ชันก่อน exe จึงเรียกตัวเองวนไม่รู้จบ | ตั้งชื่อฟังก์ชันแบบ Verb-Noun (`Invoke-Git`) และเรียก `git.exe` ตรง ๆ |
-| `Get-FileHash` "is not recognized" ใน ps1 ที่ปกติใช้ได้ (2026-11-05, memory-test) | Windows PowerShell 5.1 ที่เปิดด้วย `Start-Process` จาก PowerShell 7 (เครื่องมือ PowerShell ของ Claude Code) ได้ `PSModulePath` ของ PowerShell 7 ไปทั้งก้อน จึงโหลด module ที่ cmdlet นั้นอยู่ไม่ได้ (เรียกด้วย `&` ตรง ๆ ไม่เป็น: PowerShell 7 แก้ค่าให้) | เทสต์ใช้ .NET แทน (`[Security.Cryptography.SHA256]`) · `Install-AppPackages` ใน `discord-bot.ps1` ยังใช้ `Get-FileHash` (GAPS) จึงอย่าเปิด `settings-start`/`deploy` หรือตัวรันชุดเทสต์ด้วย `Start-Process` จาก PowerShell 7 (ใช้ `&` หรือลบ `PSModulePath` ก่อน: รอบ 2.3 release-test ล้ม 7/17 ด้วยเหตุนี้ รันใหม่ผ่าน 31/31) |
-| คลิกใน browser pane แล้วไปโดนเมนูข้าง ๆ, screenshot หมดเวลา (2026-11-05) | pane ถูกซ่อน: viewport เหลือ 384×216 | ตรวจด้วย `get_page_text`/`read_page` และสั่งผ่าน element (click ของ `data-action` ใน javascript) หรือขอให้ owner เปิด pane ก่อนถ่ายภาพ |
-| ตัวรันเทสต์ค้างที่ `tests\staging.ps1 start` (2026-11-05) | ใช้ `& powershell.exe ... > log` ซึ่งอ่าน output ผ่าน pipe แล้ว bun ของ staging ถือ pipe นั้นไว้ (กับดักเดียวกับข้อ deploy ค้าง) | รันแต่ละชุดด้วย `Start-Process -RedirectStandardOutput <ไฟล์>` (handle ของไฟล์ ไม่ใช่ pipe) อย่างตัวรันใน §7 · ตัวครอบแบบ `& pwsh ... \| Out-String` ก็เป็น pipe และค้างเหมือนกัน แม้ข้างในใช้ `Start-Process` แล้ว (2026-11-05) |
-| ข้อเทสต์เดิมล้มหลังแก้ตาม audit โดยตั้งใจ (2026-11-04, switch-test 44/46) | เทสต์ล็อกพฤติกรรมเดิมไว้ (ช่วงเงียบหายทันทีหลังสลับ) ที่ CR-1 เปลี่ยน | ก่อนแก้พฤติกรรม grep หาเทสต์ทุกภาษาที่ล็อกไว้ (`tests\*.ps1` ด้วย ไม่ใช่แค่ unit) แล้วแก้พร้อมกัน |
-| `guard-test` ล้ม 6 ข้อ `policy: ...` (block แทน allow) เมื่อ checkout อยู่ใต้ `AppData` เช่น worktree ใน `%TEMP%` (2026-11-05) | เทสต์ใช้ `bot\` ของ checkout เป็น home ของ policy และ guard ปฏิเสธ home ใต้ AppData โดยตั้งใจ (1.2) | ตรวจ commit ใน checkout ที่อยู่นอก AppData (เช่นใต้ `%USERPROFILE%` หรือ `C:\`) ไม่ใช่บั๊กของ guard |
-| หน้าเว็บหรือเทสต์ได้ `ECONNRESET` / "การเชื่อมต่อถูกตัด" จาก route ที่รอ `discord-bot.ps1` ทั้งที่แอปไม่ล่ม (GitHub CI, 2026-11-10) | Bun ปิดการเชื่อมต่อที่ไม่มีข้อมูลวิ่งเกิน 10 วินาที แม้ตัวจัดการคำขอยังทำงานอยู่ · `fetch` ของ Bun ลองซ้ำเองหนึ่งครั้ง เทสต์จึงล้มที่ราว 24 วินาที | แก้แล้วใน v0.6.1: คำขอที่ล็อกอินแล้วเรียก `server.timeout` ตาม `socketWaitSec` · route ใหม่ที่รออะไรนานนอก `/api/*` ต้องตั้งเอง |
-| unit ล้ม 26 ข้อบน CI แต่ผ่านบนเครื่อง dev: `โฟลเดอร์ ... ชี้ไปที่อื่น (junction)` (2026-11-05) | ชื่อผู้ใช้ยาวเกิน 8 ตัวอักษรทำให้ `TEMP` สะกดเป็นชื่อแบบ 8.3 (`RUNNER~1`) และ `validWorkspaceHome` ปฏิเสธ home ที่ real path สะกดต่างออกไป · เครื่องที่ชื่อผู้ใช้สั้นจึงไม่เจอ | `tests/settings/setup.ts` ใช้ real path ของ temp แล้ว · จำลองในเครื่องได้โดยตั้ง `TEMP` และ `TMP` เป็นชื่อแบบ 8.3 ของโฟลเดอร์ชื่อยาว |
-| เทสต์ `.ps1` ที่ตรวจว่าห้องปิดผ่านโดยไม่ได้ตรวจอะไร ส่วนข้อที่ตรวจว่าห้องเปิดล้ม (2026-11-05, shutdown 10/12) | ตั้งชื่อฟังก์ชันว่า `Group` ซึ่งเป็น alias ของ `Group-Object` และ alias มาก่อนฟังก์ชัน ผลจึงเป็น `$null` เงียบ ๆ | อย่าตั้งชื่อฟังก์ชันซ้ำกับ alias (`Get-Alias <ชื่อ>`) · เทสต์ที่ตรวจ `$null` ต้องมีข้อคู่ที่ตรวจว่าค่ามีจริง |
-| regex พังด้วย `Syntax Error` หลังแก้ไฟล์ด้วย Edit (2026-11-05) | เครื่องมือแก้ไฟล์แปลง escape `\u2028` บางจุดเป็นตัวอักษรจริง ซึ่งนับเป็นการขึ้นบรรทัดในภาษา JavaScript | หลังเขียน escape ของอักขระพิเศษให้ตรวจ byte ในไฟล์ · ถ้าถูกแปลง ให้เขียนด้วยสคริปต์ที่ต่อ `\` กับ `u` จาก char code |
-| push จาก worktree แล้ว `memory.test.ts` ล้ม และ `git status` ตอบว่า `must be run in a work tree` (2026-11-05) | hook `pre-push` ส่ง `GIT_DIR` ของ worktree ต่อให้เทสต์ `git init` ในโฟลเดอร์ temp จึงไปแก้ repo จริงเป็น `core.bare=true` | `checks.ps1` ล้างตัวแปรตาม `git rev-parse --local-env-vars` แล้ว · ถ้าเจออีกให้รัน `git --git-dir="<repo>\.git" config core.bare false` · อย่ารันเทสต์ที่เรียก git เองจาก hook โดยไม่ล้างตัวแปรเหล่านี้ |
-| `restart-check` ขึ้น error แดงและ `status off : False` ทั้งที่ deploy ผ่าน (2026-11-06) | รันพร้อมกันสองหน้าต่าง รอบที่สองรอ lock แล้วรีสตาร์ตแอปขณะรอบแรกกำลังถาม `/api/state` · ไฟล์ไม่เสีย เพราะ deploy มี lock และ build ในโฟลเดอร์ชั่วคราวก่อนย้ายเข้าที่ | รันทีละหน้าต่าง และดูผลของรอบที่จบหลังสุด · ถ้าเจออีกให้ดู `app.stop` ใน `logs/app-*` ว่ามีใครหยุดแอประหว่างเช็กไหม |
-| วัดความเร็ว Funnel จากคอมนี้แล้วเร็วผิดจริง (2026-11-06) | ชื่อ `sonyae.tail90a0b5.ts.net` บนคอมนี้วิ่งผ่าน tailnet (`100.66.142.88`) ไม่ผ่าน relay ของ Funnel | วัดแบบที่มือถือเห็นด้วย `curl --resolve <ชื่อ>:443:<IP จาก nslookup -type=A <ชื่อ> 8.8.8.8>` |
-| หน้าเว็บโหลด Zod ครบ 63 ภาษา (2026-11-06) | `import { z } from 'zod'` ที่ใช้เป็นค่า ทำให้ esbuild ตัดส่วนที่ไม่ใช้ไม่ได้ · ไฟล์เดียวที่เหลือก็ดึงกลับมาทั้งหมด | ใช้ `import * as z from 'zod'` ในทุกไฟล์ที่หน้าเว็บโหลด · `web-contract.test.ts` ตรวจไฟล์ที่ build ออกมา |
-| `main-*.js` ถูกจำ 1 ปีแล้วหน้าว่างหลังอัปเดตเครื่องมือ build (ตัวตรวจทำซ้ำได้ 2026-11-06) | Angular ตั้งชื่อ main ก่อนขั้นรวมไฟล์เขียนทับ ชื่อจึงไม่ผูกกับเนื้อหาสุดท้าย | main อยู่ในกลุ่ม "ตรวจ ETag ก่อนใช้" (ADR-006) |
-| deploy ล้มโดยไม่บอกเหตุผล | `Build-WebPages` ทิ้ง output ของ build | แก้แล้ว 2026-11-10: แสดงบรรทัด `[ERROR]` ของ build |
-| เทสต์ของ logic ที่ลบหรือโพสต์ได้ error ใน safe mode (2026-11-05) | `SETTINGS_SAFE=1` ทำให้ `discord()` ปฏิเสธทุก method ที่ไม่ใช่ GET | logic รับ `rest` เป็น argument (`lib/slash.ts`, `lib/system-dm.ts`) เทสต์ส่ง Discord ปลอมเข้าไป |
-| schema-lint ล้มว่า enum ไม่มีป้าย ทั้งที่ค่าเป็น string (2026-11-05) | `.or(z.literal(''))` สร้าง union ซึ่ง lint อ่านเป็น enum | ใช้ `.refine(v => !v || rule(v))` แบบ `bot.claudeConfigDir` |
-| ดูกล่องแก้ไขห้องบน staging ไม่ได้ เพราะทุกห้องขึ้น "ไม่มีใน Discord แล้ว" (2026-11-05) | safe mode ไม่เรียก Discord จึงไม่มีรายชื่อห้อง | ในหน้าเว็บ: `const { app } = await import('/js/core/state.js')` แล้วแก้ `app.S.channels` ชั่วคราว ได้ instance เดียวกับที่แอปใช้ และไม่ต้องแก้โค้ด |
+ย้ายไป **[TRAPS.md](TRAPS.md)** (2026-11-11) · ตารางของสิ่งที่เคยพังจริงในโปรเจกต์นี้ พร้อมต้นเหตุและวิธีที่ถูก หนึ่งแถวต่อหนึ่งเรื่อง
+
+**ค้นด้วยคำ ไม่ต้องอ่านทั้งไฟล์** (`Grep` ชื่อเครื่องมือหรืออาการใน `docs/TRAPS.md`) **เมื่อ:** สิ่งที่ทำล้มแบบที่อธิบายไม่ได้ · จะใช้ PowerShell 5.1, Edge หรือ Playwright, Tailscale หรือ cloudflared, hook ของ Claude Code, หรือ Discord API เป็นครั้งแรกในเซสชัน · เจอกับดักใหม่ให้เพิ่มแถวในไฟล์นั้น
 
 ## 10. คำถามที่ยังไม่ได้ตรวจ (อย่าเดา ตรวจจากเอกสารทางการหรือของจริง)
 
@@ -494,7 +267,8 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
   - `discord-bot-setup.md`: สถานะโปรเจกต์
   - `reply-in-thai.md`
   - `no-discord-side-effects-in-tests.md`
-- **skill:** `.claude/skills/coordinator-working-style/` (วิธีทำงาน), `.claude/skills/project-handoff/` (เริ่ม session / ส่งต่อ), `.claude/skills/pre-release-audit/` (preset full audit ครั้งเดียวตอน pre-release ROADMAP 1.6/1.7), `.claude/skills/best-practice-first/` (ตอบเรื่องออกแบบ: หาของสำเร็จรูปและดูของจริงก่อน แล้วตอบผลก่อนในหนึ่งหน้าจอ)
+- **ข้อความตอนเริ่ม session:** `.claude/hooks/session-start.txt` (กฎที่ต้องใช้ทุก session และคำสั่งให้เรียก skill · พิมพ์โดย hook `SessionStart` ใน `.claude/settings.json`)
+- **skill:** `.claude/skills/coordinator-working-style/` (วิธีทำงาน), `.claude/skills/project-handoff/` (เริ่ม session / ส่งต่อ), `.claude/skills/pre-release-audit/` (full audit ครั้งเดียวตอน pre-release ROADMAP 1.6/1.7 · **ผู้สร้างพิมพ์ `/pre-release-audit` เอง** AI เรียกเองไม่ได้), `.claude/skills/best-practice-first/` (ตอบเรื่องออกแบบ: หาของสำเร็จรูปและดูของจริงก่อน แล้วตอบผลก่อนในหนึ่งหน้าจอ)
 - **artifact สถานะ v0.5** (ความสามารถ, ผลตรวจ 3 รอบ, งานถัดไป, สิ่งที่ owner ต้องทำ; อัปเดต 2026-11-04 จาก `FEATURES.md`, version 4: ลำดับใหม่ของ 1.1 + นโยบายเทสต์ + hook เปิดแล้ว): https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy · อัปเดตครั้งถัดไปตอน release (ROADMAP 1.6) ให้ตรงกับ `FEATURES.md` เสมอ
 - **ผลรีวิว v0.4.0:** `docs/review/FIXED-SO-FAR.md`, มุมมองรีวิว `docs/review/ANGLES.md`
 - **งานวิจัยเก่า:** `docs/RESEARCH.md` (Quick Tunnel, Funnel, plugin)
