@@ -2,7 +2,7 @@
 
 ย้ายมาจาก [GAPS.md](../GAPS.md) หมวด "การทดสอบ" เมื่อ 2026-11-11 โดยไม่แก้เนื้อหา · สิ่งที่ยังทดสอบไม่ได้หรือยังรันมือ และข้อที่ค้างของ ADR-010 (1a ถึง 1f)
 
-1. CI มีแล้ว (`f92a7bf`): `scripts\ci\checks.ps1` (guard, unit, build, parse) + OSV/gitleaks · ชุดที่ต้องรันแอปจริง (staging, http, oauth, funnel, settings-api, shutdown, launcher, restart-check) ยังรันมือบนเครื่องนี้
+1. CI มีแล้ว (`f92a7bf`): `scripts\ci\checks.ps1` (guard, unit, build, parse · ตั้งแต่ 2026-11-11 รวมตัวตรวจชนิดข้อมูล, ESLint, ตัวตรวจหน้าจอ, เทสต์การกดใช้งาน และด่านความครอบคลุมด้วย) + OSV/gitleaks · ชุดที่ต้องรันแอปจริง (staging, http, oauth, funnel, settings-api, shutdown, launcher, restart-check) ยังรันมือบนเครื่องนี้
 1a. **ตัวตรวจหน้าจอ (`bun run look`, [ADR-009](../ADR-009-look-check-and-styles.md)) รันบน CI ของ GitHub แล้ว** (2026-11-11, ผ่านสองรอบบนกิ่งทดลอง) · ยังครอบคลุม 12 หน้า pop-up 2 จาก 8 ตัว หน้าเข้าสู่ระบบ โหมดมืดอย่างเดียว · ยังไม่เทียบภาพทีละพิกเซล
 1b. **เทสต์การกดใช้งาน (`bun run flow`, [ADR-010](../ADR-010-test-coverage-and-ci.md)) 21 ข้อ ยังไม่ครบทุกหน้า:** ป๊อปอัปตั้งค่าห้อง (แอปจำลองไม่มีห้องจาก Discord จึงทดสอบได้แค่เอาห้องที่หายไปออก), หน้า director และ workers, การ์ดการเข้าถึงจากภายนอก, การสลับและย้าย workspace · หน้า roles มีแค่สร้างและลบ role ยังไม่มีการตั้งสิทธิ์หรือโฟลเดอร์
 1c. **ไฟล์เส้นทางใน `settings-app/routes/` ถูกทดสอบผ่านแอปที่รันจริงเท่านั้น** (`server-routes.test.ts`, `web-contract.test.ts`, `tests/flow`) จึงไม่ถูกนับในตัวเลขความครอบคลุม · ทำได้: เรียกตัวจัดการตรง ๆ ในกระบวนการเทสต์ด้วย `api` ปลอม เพราะแต่ละไฟล์รับของที่ต้องใช้เป็นค่าอยู่แล้ว ([ADR-011](../ADR-011-server-file-split.md))

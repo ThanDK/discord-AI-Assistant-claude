@@ -67,7 +67,7 @@
 | `settings-app/routes/*.ts` | 410 รวม 5 ไฟล์ | **เส้นทาง `/api` ทั้งหมด** ย้ายออกจาก `server.ts` เมื่อ 2026-11-11 ([ADR-011](ADR-011-server-file-split.md)): `app.ts` (ใครล็อกอิน, ข้อมูลรวม, บันทึก, ตั้งค่า, เปิดปิดบอต), `access.ts` (คน, จับคู่, ห้อง, สิทธิ์เครื่องมือ), `remote.ts` (tunnel, Funnel, OAuth, session, key), `workspaces.ts` (workspace, สลับและย้าย, usage, memory), `types.ts` · แต่ละไฟล์รับของที่ต้องใช้จาก `server.ts` เป็นค่า |
 | `lib/people.ts` | 108 | กฎเรื่องคนและห้อง: บันทึกและลบคน (owner คนสุดท้าย, รายชื่อ DM, ออกจากระบบเมื่อเสียสิทธิ์), อนุมัติและปฏิเสธการจับคู่, เก็บและเอาห้องออก (ADR-011) |
 | `lib/requests.ts` | 55 | สิ่งที่เส้นทางตรวจจาก body: ฟิลด์ที่การ์ดเก่าต้องส่ง, `oneOf`, `confirmOf`, กฎเครื่องมือของ owner (ADR-011) |
-| `lib/settings/` | ~1,020 | **S1** schema เดียว: `meta.ts` (`m()`, `SCHEMA_VERSION`, `newerLayout()` กฎเดียวของไฟล์จากแอปที่ใหม่กว่า), `schema/*.ts` (46 ค่า 12 กลุ่ม: 14 ช่องบนเว็บ, 32 ค่า `internal`), `leaves.ts`, `migrations.ts` (v1-v6 โดยขั้น v3 และ v4 เอาออกแล้ว เพราะ v6 ลบสิ่งที่สองขั้นนั้นเพิ่ม), `service.ts` (`settings()`, `applyChanges`, `riskGate`, `schemaInfo`) |
+| `lib/settings/` | 1,086 | **S1** schema เดียว: `meta.ts` (`m()`, `SCHEMA_VERSION`, `newerLayout()` กฎเดียวของไฟล์จากแอปที่ใหม่กว่า), `schema/*.ts` (46 ค่า 12 กลุ่ม: 14 ช่องบนเว็บ, 32 ค่า `internal`), `leaves.ts`, `migrations.ts` (v1-v6 โดยขั้น v3 และ v4 เอาออกแล้ว เพราะ v6 ลบสิ่งที่สองขั้นนั้นเพิ่ม), `service.ts` (`settings()`, `applyChanges`, `riskGate`, `schemaInfo`) |
 | `lib/store.ts` | 614 | อ่าน/เขียนไฟล์ทั้งหมด, defaults (มาจาก schema แล้ว), presets สิทธิ์, HOOKS, roles · import schema ได้ (pure) แต่ห้าม import `settings/service` (วน) |
 | `lib/auth.ts` | 179 | sessions, key, one-time link, rate limit, cookie |
 | `lib/oauth.ts` | 80 | Discord OAuth2 + PKCE (oauth4webapi 3.8.8) |
@@ -77,7 +77,7 @@
 | `lib/gateway.ts` | 238 | **ADR-004** การเชื่อมต่อคำสั่งแบบ intents 0 ด้วย `@discordjs/ws`, เพดาน IDENTIFY ข้ามการรีสตาร์ต |
 | `lib/notices.ts` | 168 | **ADR-004** การ์ดรูปแบบเดียวของทุกข้อความที่แอปส่งเอง (`card`, `FOOTER`), DM แจ้งเตือน, ลิงก์ login แบบข้อความธรรมดา |
 | `lib/system-dm.ts` | 214 | **ADR-004** จับและกวาด DM ระบบ, `cleanDm` ของ `dm-clean` · การ์ดจับจาก footer ข้อความเก่าจับจากข้อความเดิม ทั้งคู่มาจาก `lib/notices.ts` |
-| `cli/*.ts` | ~45 | คำสั่งบนเครื่องผ่าน `discord-bot.ps1`: `dm-clean.ts`, `slash-remove.ts` · ปฏิเสธใน safe mode |
+| `cli/*.ts` | 260 | คำสั่งบนเครื่องผ่าน `discord-bot.ps1`: `dm-clean.ts`, `slash-remove.ts` · ปฏิเสธใน safe mode |
 | `lib/discord.ts` | 153 | REST ของ Discord (users, channels, DM) |
 | `lib/script.ts` | 84 | `runScript` (safe mode ยอมแค่คำสั่งที่อ่านอย่างเดียว: `state` `tunnel-status` `funnel-status` `launch-args` `auth-status`) · เวลาจำกัดส่งเข้าเป็นค่าได้เพื่อเทสต์ |
 | `lib/logs.ts` | 71 | admin log, อ่าน audit log, prune audit |
