@@ -35,7 +35,7 @@ tests\switch-test.ps1                   # 47/47 (1.4, 1.6) launch-args ของ
 tests\memory-test.ps1                   # 11/11 (2.2) /api/memory บน staging: clone จาก bare repo ใน tests\staging\test-remotes, credential helper, hash ใน guard policy, ทำซ้ำได้, config ที่เปลี่ยนไม่ ready, โฟลเดอร์ที่ไม่ใช่ clone ไม่ถูกทับ · หลัง usage-test
 tests\director-test.ps1                 # 11/11 (2.3) /api/claude-account (ฟิลด์ที่อนุญาตเท่านั้น, เก็บ 30 วินาที), director.workers ผ่าน PATCH /api/settings, หน้าที่ยังอยู่ถูกเสิร์ฟ, route และหน้าที่เอาออกตอบ 404 · หลัง memory-test
 tests\usage-test.ps1                    # 14/14 (1.5) GET /api/usage บน staging ด้วยไฟล์ session และ audit ที่สร้างขึ้นเอง (ไม่ใช้ข้อมูลจริง): นับคำตอบครั้งเดียวต่อ message id, subagent แยก, วัน, ค่าประมาณ, เครื่องมือ/ที่ถูกกัน, ช่วงวัน, ไฟล์ที่อ่านไม่ออก, ไม่มีข้อความแชตในผล · หลัง switch-test
-tests\release-test.ps1                  # 31/31 (1.1) deploy/rollback/settings-stop/supervisor บน checkout ชั่วคราว พอร์ต 7989 · ต้องมี staging ขึ้นอยู่ ~3 นาที
+tests\release-test.ps1                  # 31/31 ณ 1.1 บนเครื่อง ANKIDUN (ตอนนี้มี 34 ข้อ บนเครื่องผู้สร้างได้ 31 จาก 34: ดูบรรทัดของชุดนี้ด้านบน) deploy/rollback/settings-stop/supervisor บน checkout ชั่วคราว พอร์ต 7989 · ต้องมี staging ขึ้นอยู่ ~3 นาที
 .\discord-bot.ps1 env-check             # ชื่อ env ที่บอต/แอปได้รับ (ไม่มีค่า) · หลัง OPS-1: ต้อง exit 0 (ชื่อนอก allowlist = exit 1) · บนเครื่องที่มี token ให้ตั้ง SETTINGS_SAFE, SETTINGS_ROOT, DISCORD_STATE_DIR ก่อน (§9)
 tests\staging.ps1 stop                  # ต้องหยุดก่อน deploy
 tests\restart-check.ps1                 # deploy: รีสตาร์ตแอปจริง, ต้องได้ True ทุกบรรทัด, ไม่มี DM
@@ -44,7 +44,7 @@ tests\restart-check.ps1                 # deploy: รีสตาร์ตแอ
 - **`http-test`, `settings-api-test`, `shutdown-test` exit 0 เสมอ** (delta OPS-10/R-58) → อ่านบรรทัดผลรวม ไม่ใช่ exit code
 - **deploy production ครั้งเดียวตอนจบงาน** จากสถานะที่เทสต์แล้ว · ระหว่างทำงานใช้ staging เท่านั้น
 - `discord-bot.ps1 settings-stop` หยุดเฉพาะแอปของโฟลเดอร์นั้นแล้ว (R-19 แก้ใน 1.1) ไม่ทำให้ staging ดับอีก · แต่ยังห้ามหยุดหรือรีสตาร์ต production ระหว่างทำงาน (กฎข้อ 5)
-- **`tests\release-test.ps1`** (1.1, 31/31, ~3 นาที): release copy, rollback เมื่อ build ล้มหรือค้าง, `settings-stop` แบบระบุตัว, supervisor · รันบน checkout ชั่วคราวใน `%TEMP%` (safe mode, พอร์ต 7989/7990, โฟลเดอร์ release ชั่วคราว) ต้องมี staging ขึ้นอยู่ (ตรวจว่า staging ไม่ดับ) · ไม่แตะ production หรือ `%USERPROFILE%\DiscordBotReleases`
+- **`tests\release-test.ps1`** (1.1, 31/31 ณ ตอนนั้น · ตอนนี้ 34 ข้อ และบนเครื่องผู้สร้างได้ 31 จาก 34 เพราะกรณีรุ่นใหม่ค้างก่อนเปิดพอร์ต: [gaps/merge-2026-11-05.md](gaps/merge-2026-11-05.md) · ~3 นาที เมื่อผ่านครบ): release copy, rollback เมื่อ build ล้มหรือค้าง, `settings-stop` แบบระบุตัว, supervisor · รันบน checkout ชั่วคราวใน `%TEMP%` (safe mode, พอร์ต 7989/7990, โฟลเดอร์ release ชั่วคราว) ต้องมี staging ขึ้นอยู่ (ตรวจว่า staging ไม่ดับ) · ไม่แตะ production หรือ `%USERPROFILE%\DiscordBotReleases`
 - **build check:** `bun build settings-app/server.ts --target bun --outdir <scratchpad>` และ `node node_modules/@angular/cli/bin/ng.js build` ใน `settings-app/web` (อยู่ใน `checks.ps1` แล้ว)
 - **parse check ps1:** `[void][scriptblock]::Create((Get-Content discord-bot.ps1 -Raw))`
 - **ห้ามรัน `local-api-test.ps1 -Production`** ตอนที่ owner ใช้แอปอยู่ เพราะการเขียนค่าเดิมซ้ำอาจทับการแก้ที่เกิดพร้อมกัน

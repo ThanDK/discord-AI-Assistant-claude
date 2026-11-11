@@ -7,7 +7,7 @@
 | ทำอะไร | ไฟล์ | รันที่ไหน / เมื่อไร | ค่าใช้จ่าย |
 |---|---|---|---|
 | เวอร์ชันเครื่องมือทั้งหมด **แหล่งเดียว** | `toolchain.json` | ทุกอย่างด้านล่างอ่านจากไฟล์นี้ | — |
-| ชุดตรวจที่ปลอดภัย: guard test, unit test ของ settings, เทสต์ hook ของ Claude Code (รวม `hook-failure.test.ts` ที่ใช้ `claude` ตัวจริงกับ API จำลอง ไม่กินโควตา และข้ามถ้าไม่มี `claude` เช่นบน CI), zip ย้ายเครื่องที่ถูกดัดแปลงส่งให้ตัวนำเข้าจริงบนเครื่องจำลอง (`tests/bundle-attack-test.ps1`), build ทุก entry point, parse ทุก `.ps1`, launcher `.cmd` ทุกตัวเรียก PowerShell ด้วย path เต็ม (R-21), parse ทุก `.json` (+ `bun install --frozen-lockfile` ใน CI) | `scripts/ci/checks.ps1` | CI (Windows, PowerShell 5.1) **และ** hook `pre-push` บนคอมนี้ ใช้สคริปต์เดียวกัน | ฟรี |
+| ชุดตรวจที่ปลอดภัย: ตัวตรวจชนิดข้อมูล, ESLint, guard test, build หน้าเว็บ, ตัวตรวจหน้าจอ, เทสต์การกดใช้งาน (สี่อย่างแรกในรายการนี้และสองอย่างหลังเพิ่มเมื่อ 2026-11-11, [ADR-010](ADR-010-test-coverage-and-ci.md)), unit test ของ settings พร้อมด่านความครอบคลุม, เทสต์ hook ของ Claude Code (รวม `hook-failure.test.ts` ที่ใช้ `claude` ตัวจริงกับ API จำลอง ไม่กินโควตา และข้ามถ้าไม่มี `claude` เช่นบน CI), zip ย้ายเครื่องที่ถูกดัดแปลงส่งให้ตัวนำเข้าจริงบนเครื่องจำลอง (`tests/bundle-attack-test.ps1`), build ทุก entry point, parse ทุก `.ps1`, launcher `.cmd` ทุกตัวเรียก PowerShell ด้วย path เต็ม (R-21), parse ทุก `.json` (+ ใน CI: `bun install --frozen-lockfile` ของแอป ของหน้าเว็บ และของเครื่องมือที่ root พร้อมเบราว์เซอร์ของ Playwright) | `scripts/ci/checks.ps1` | CI (Windows, PowerShell 5.1) **และ** hook `pre-push` บนคอมนี้ ใช้สคริปต์เดียวกัน | ฟรี |
 | สแกนช่องโหว่ (OSV) ของทุก lockfile + สแกนความลับ (gitleaks) ทั้งประวัติ git | `scripts/ci/scan.ts` | CI (Linux) เมื่อ push ขึ้น `main`, เปิด PR เข้า `main`, กดรันเอง (workflow_dispatch) และ **ทุกสัปดาห์** (จันทร์ 03:17 UTC) · push ขึ้น branch อื่น (เช่น `claude/ankidun-v0.5`) **ไม่ถูกสแกน** และ hook `pre-push` ไม่มี gitleaks (ดู `docs/GAPS.md`) · รันมือได้ด้วย `bun scripts/ci/scan.ts` | ฟรี |
 | CI | `.github/workflows/ci.yml` | GitHub Actions หลัง push ขึ้น `main` หรือเปิด PR | ใช้นาทีฟรีของแผน Free (ดูด้านล่าง) |
 | อัปเดต dependency และ action อัตโนมัติ (เป็น PR ให้รีวิว) | `.github/dependabot.yml` | GitHub ทุกสัปดาห์ รอ 14 วันหลังออกรุ่น ส่วน security update ไม่ต้องรอ | ฟรี |
@@ -23,7 +23,7 @@
 3. **สิทธิ์น้อยที่สุด:**
    - workflow ได้ `contents: read` เท่านั้น, `persist-credentials: false`, ไม่มี secret ใดใน repo หรือใน Actions
    - ใช้ `pull_request` (ไม่ใช้ `pull_request_target`)
-4. **ไม่มีผลข้างเคียง:** CI กับ hook ไม่เปิดแอป ไม่เปิดบอต ไม่ติดต่อ Discord และไม่อ่าน `.local/`, `logs/` หรือ `.env`
+4. **ไม่มีผลข้างเคียง:** CI กับ hook ไม่เปิดแอปจริง ไม่เปิดบอต ไม่ติดต่อ Discord และไม่อ่าน `.local/`, `logs/` หรือ `.env` · ที่เปิดคือแอปจำลอง: แอปตั้งค่าในโหมดทดสอบบนข้อมูลที่แต่งขึ้นในโฟลเดอร์ชั่วคราว (ตัวตรวจหน้าจอ เทสต์การกดใช้งาน และ unit test บางชุด)
    - **ห้ามเพิ่มเข้า CI:** `restart-check.ps1`, `public-test.ps1`, `adopt-test.ps1`, `dm-peek.ts`, `local-api-test.ps1 -Production`
    - **ห้ามใช้ self-hosted runner บนคอมนี้หรือเครื่องของ dev:** โค้ดจาก PR จะได้รันบนเครื่องจริง
 5. **ของฟรีต้องฟรีตลอด:** ดูหัวข้อค่าใช้จ่าย
@@ -31,7 +31,7 @@
 ## ค่าใช้จ่าย (GitHub Free, repo private)
 
 - **นาทีฟรีรายเดือน (ตาม audit F-14):** Linux ≈ 2,000 นาที หรือ Windows ≈ 1,200 นาที (Windows กินโควตาเร็วกว่า)
-- **ประมาณการต่อ push:** Windows ~3 นาที + Linux ~1 นาที เดือนละ 60 push ใช้ประมาณ 20% ของโควตาฟรี (ยังไม่ได้วัดจริง)
+- **วัดจริงต่อ push (2026-11-11, สี่รอบบน GitHub):** งาน Windows 5 นาที 17 วินาที ถึง 6 นาที 38 วินาที · งาน Linux (สแกน) 10 ถึง 16 วินาที · เดือนละ 60 push จึงใช้ราว 360 นาทีของ Windows · ตัวเลขโควตาด้านบนมาจาก audit F-14 ยังไม่ได้เทียบกับหน้า Billing ของ GitHub · ประมาณการเดิมก่อนวัด: Windows ~3 นาที + Linux ~1 นาที
 - **ถ้าไม่ผูกบัตร:** ใช้ครบโควตาแล้ว Actions **หยุดเอง** ไม่คิดเงิน **ให้คงไว้แบบนี้** หรือตั้ง budget ของ Actions = $0 แบบ stop usage
 - **artifact:** ไม่อัปโหลดเลย จึงไม่กินพื้นที่
 
@@ -47,14 +47,14 @@
 3. **Repo → Settings → Actions → General**
    - Actions permissions: เลือก "Allow select actions" แล้วอนุญาตเฉพาะ `actions/checkout@*` และ `oven-sh/setup-bun@*`
    - Workflow permissions: **Read repository contents**
-4. ~~push ครั้งแรก~~ push แล้ว (CI ขึ้น GitHub ตั้งแต่ `f92a7bf`, 2026-11-04) · **เหลือ:** ดูแท็บ Actions ว่าทั้งสอง job เขียว (ยังไม่ได้ตรวจผล CI รอบแรก)
+4. ~~push ครั้งแรก~~ push แล้ว (CI ขึ้น GitHub ตั้งแต่ `f92a7bf`, 2026-11-04) · ~~ดูแท็บ Actions ว่าทั้งสอง job เขียว~~ ดูแล้วด้วย `gh run list --branch main`: ทั้งสอง job เขียวที่ `267586d` (2026-11-11)
 
 ## วิธีอัปเดตเวอร์ชัน
 
 | อะไร | วิธี |
 |---|---|
 | hono / zod / oauth4webapi, GitHub Actions | Dependabot เปิด PR ให้ → CI ต้องเขียว → owner รีวิวแล้ว merge (ห้าม auto-merge) |
-| เครื่องมือ dev ที่ root (`package.json`) | Dependabot เปิด PR ให้เหมือนกัน แต่ **CI ไม่ได้ติดตั้งชุดนี้ CI เขียวจึงไม่ได้ทดสอบมัน** ต้องดูเองว่าเครื่องมือรับรุ่นใหม่ได้ · PR #3 (TypeScript 7.0.2) ปิดแล้ว 2026-11-05 เพราะ `typescript-eslint` 8.72.0 รับเฉพาะ `<6.1.0` |
+| เครื่องมือ dev ที่ root (`package.json`) | Dependabot เปิด PR ให้เหมือนกัน และ **ตั้งแต่ 2026-11-11 CI ติดตั้งชุดนี้และรัน `tsc`, ESLint และ Playwright** CI เขียวจึงทดสอบเครื่องมือชุดนี้ด้วย (ก่อนหน้านั้น CI ไม่ได้ติดตั้งชุดนี้ ต้องดูเองว่าเครื่องมือรับรุ่นใหม่ได้) · PR #3 (TypeScript 7.0.2) ปิดแล้ว 2026-11-05 เพราะ `typescript-eslint` 8.72.0 รับเฉพาะ `<6.1.0` |
 | ตัวสแกน (osv-scanner, gitleaks) | แก้ `version` และ `sha256` ใน `toolchain.json` โดยเอาค่าจากไฟล์ checksum ของ release นั้น แล้วรัน `bun scripts/ci/scan.ts` |
 | Bun | แก้ `bun` และ `local.bun.min` ใน `toolchain.json` |
 | เครื่องมือบนคอม (git, claude, tailscale, cloudflared) | ถ้ามี advisory ใหม่ ให้ขึ้น `local.<tool>.min` และเขียนเหตุผลใน `why` แล้ว `scripts\check-toolchain.ps1` จะแจ้ง FAIL จนกว่าจะอัปเดต |
@@ -70,11 +70,11 @@
 | ccusage | devDependency | `bun run usage` · ดูสัดส่วนการใช้ด้วย `/usage` ก่อน |
 | ด่านความครอบคลุม | `scripts/ci/coverage.ts` + `tests/coverage.json` | อยู่ใน `checks.ps1` ขั้น unit test ([ADR-010](ADR-010-test-coverage-and-ci.md)): ไฟล์โค้ดที่ไม่มีเทสต์เปิดถึง หรือไฟล์ที่บรรทัดที่ถูกทดสอบลดต่ำกว่าเกณฑ์ของมัน ทำให้ล้ม · เกณฑ์ขยับขึ้นได้อย่างเดียว · ไฟล์ที่ทดสอบด้วยทางอื่นต้องลงชื่อพร้อมเหตุผลใน `testedAnotherWay` |
 | ตัวแกล้งทำโค้ดให้ผิด | `scripts/mutate.ts` + `tests/mutations/*.json` | `bun run mutate` (หรือ `bun run mutate auth`): ทำโค้ดให้ผิดทีละจุดแล้วรันเทสต์ ทุกจุดต้องทำให้เทสต์ล้ม · รันด้วยมือหลังเขียนหรือแก้เทสต์ ไม่อยู่ใน `checks.ps1` เพราะใช้เวลาหนึ่งรอบเทสต์ต่อหนึ่งจุด · ขึ้น STALE เมื่อข้อความในรายการไม่ตรงกับโค้ดแล้ว |
-| ตัววัดเวลา CI | `scripts/ci/measure.ps1` | วัดว่าการเรียก `discord-bot.ps1` หนึ่งครั้งใช้เวลาตรงไหน · เป็นขั้นหนึ่งของ CI ที่ทำให้รอบล้มไม่ได้ |
+| ตัววัดเวลา CI | `scripts/ci/measure.ps1` | วัดว่าการเรียก `discord-bot.ps1` หนึ่งครั้งใช้เวลาตรงไหน ทั้งแบบเรียกตรงและแบบที่แอปเรียก · เป็นขั้นหนึ่งของ CI ที่ทำให้รอบล้มไม่ได้ · `-Before` วัดแบบก่อนแก้ (ไม่ส่ง `PSModuleAnalysisCachePath`) |
 | เทสต์การกดใช้งาน | `tests/flow/` (Playwright) | `bun run flow`: เบราว์เซอร์จริงใช้หน้าของแอปจำลองแบบที่คนใช้ แล้วอ่านผลกลับจากแอป · อยู่ใน `checks.ps1` · `bun run mutate pages-*` build หน้าเว็บที่ถูกทำให้ผิดแล้วรันชุดนี้ |
 | ตัวตรวจชนิดข้อมูล และ ESLint | `tsconfig.json`, `eslint.config.mjs` | เป็นด่านใน `checks.ps1` ตั้งแต่ 2026-11-11 · CI ติดตั้งเครื่องมือที่ root และเบราว์เซอร์ของ Playwright ด้วย `checks.ps1 -Install` |
 | ตัวแทน PowerShell ในเทสต์ | `tests/settings/stand-in.ts` | โปรแกรมชื่อ `powershell.exe` ที่ตอบตามที่เทสต์สั่ง วางไว้หน้า PATH ของกระบวนการเทสต์ · ใช้ทดสอบสิ่งที่แอปทำรอบการเรียกสคริปต์ (ตัวแปรที่ส่ง, สคริปต์ล้ม, สคริปต์ค้าง, อุโมงค์, บอตจำลอง) โดยไม่รันสคริปต์จริง |
-| Playwright (`@playwright/test` 1.64.1) | devDependency ที่ root · `tests/look/` | `bun run look` ตัวตรวจหน้าจอ ([ADR-009](ADR-009-look-check-and-styles.md)): เปิดทุกหน้าของแอปจำลองสองขนาดจอ ราว 15 วินาที อยู่ใน `checks.ps1` · ติดตั้งเบราว์เซอร์ของมันครั้งแรกต่อเครื่อง: `node node_modules/@playwright/test/cli.js install --only-shell chromium` (277 MB นอก repo) · เครื่องที่ยังไม่ติดตั้งและ CI ขึ้น SKIP |
+| Playwright (`@playwright/test` 1.64.1) | devDependency ที่ root · `tests/look/` | `bun run look` ตัวตรวจหน้าจอ ([ADR-009](ADR-009-look-check-and-styles.md)): เปิดทุกหน้าของแอปจำลองสามขนาดจอ (375, 900, 1280 px) ราว 17 วินาที อยู่ใน `checks.ps1` และรันบน CI แล้ว · ติดตั้งเบราว์เซอร์ของมันครั้งแรกต่อเครื่อง: `node node_modules/@playwright/test/cli.js install --only-shell chromium` (277 MB นอก repo) · เครื่องที่ยังไม่ติดตั้งและ CI ขึ้น SKIP |
 | PSScriptAnalyzer | `Install-Module` ต่อผู้ใช้ | hook หลังแก้ `.ps1` |
 | Graphify | hook ทางการ `graphify hook-guard` ใน `.claude/settings.json` | `graphify query`, `explain`, `path` · อัปเดตด้วย `graphify update .` |
 | typescript-lsp, context7 | plugin scope project ใน `.claude/settings.json` | tool `LSP` และ MCP ของ context7 |
@@ -85,7 +85,7 @@
 | จังหวะ | ทำอะไร |
 |---|---|
 | `permissions.deny` | กันอ่าน `.local` ทุกที่และไฟล์ token, กันแก้ `CLAUDE.md` ที่ root · ไม่ครอบคลุม script ที่เปิดไฟล์เอง ถ้าต้องกันระดับระบบให้ใช้ sandbox |
-| `SessionStart` | ส่งสถานะ git เข้า session และเตือนให้ตรวจเองเมื่อเครื่องมือไม่ได้ผล |
+| `SessionStart` | ส่งสถานะ git เข้า session เตือนให้ตรวจเองเมื่อเครื่องมือไม่ได้ผล และพิมพ์กฎประจำ repo จาก `.claude/hooks/session-start.txt` ซึ่งสั่งให้เรียก skill ด้วยชื่อ ([ADR-012](ADR-012-skills-and-docs-for-agents.md)) · hook ตัวเดียวกันรันหลังการย่อ context ด้วย |
 | `SessionStart` แบบ `async` | `prepare-session.mjs`: `bun install --frozen-lockfile` เมื่อยังไม่มี `node_modules` แล้ว `graphify update .` |
 | `PreToolUse` ที่ `Bash\|Grep` | `graphify hook-guard search` เตือนให้ถามกราฟก่อน |
 | `PreToolUse` ที่ `Read\|Glob` | `graphify hook-guard read --strict` บล็อกการอ่านไฟล์ครั้งแรก เว้นแต่เพิ่งถามกราฟ |
@@ -104,7 +104,7 @@ Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser
 
 **plugin:** `.claude/settings.json` เปิด plugin ให้ แต่แต่ละเครื่องต้องติดตั้งเอง ([เอกสารทางการ](https://code.claude.com/docs/en/discover-plugins)) · รันที่โฟลเดอร์หลักของ repo ไม่ใช่ใน worktree หรือ `bot/`: `claude plugin install typescript-lsp@claude-plugins-official --scope project` และ `claude plugin install context7@claude-plugins-official --scope project` · คำสั่งนี้จัดรูปแบบ `.claude/settings.json` ใหม่ทั้งไฟล์โดยความหมายเท่าเดิม (ตรวจ 2026-11-05) ให้คืนด้วย `git restore -- .claude/settings.json`
 
-**บอตไม่โหลดชุดนี้:** `.claude/settings.json` ถูกอ่านจากโฟลเดอร์ที่เริ่ม session และบอตเริ่มที่โฟลเดอร์ workspace ของมัน (`bot/` หรือใต้ `%USERPROFILE%\DiscordBotWorkspaces`) · ห้ามใช้ plugin scope user เพราะบอตจะโหลดด้วย ส่วน guard ปฏิเสธ tool ที่ไม่รู้จักแล้ว (R-8) ซึ่งเป็นชั้นกันอีกชั้น ไม่ใช่เหตุผลให้เปิด · ห้ามรัน `graphify claude install` เพราะมันเขียน `CLAUDE.md` ซึ่งบอตจะโหลดเป็นคำสั่ง จึงใส่เฉพาะส่วน hook เอง
+**บอตไม่โหลดชุดนี้:** `.claude/settings.json` ถูกอ่านจากโฟลเดอร์ที่เริ่ม session และบอตเริ่มที่โฟลเดอร์ workspace ของมัน (`bot/` หรือใต้ `%USERPROFILE%\DiscordBotWorkspaces`) · ห้ามใช้ plugin scope user เพราะบอตจะโหลดด้วย ส่วน guard ปฏิเสธ tool ที่ไม่รู้จักแล้ว (R-8) ซึ่งเป็นชั้นกันอีกชั้น ไม่ใช่เหตุผลให้เปิด · ห้ามรัน `graphify claude install` เพราะมันเขียน `CLAUDE.md` ซึ่งบอตจะโหลดเป็นคำสั่ง จึงใส่เฉพาะส่วน hook เอง · **ข้อยกเว้นที่พบเมื่อ 2026-11-11:** skill ใน `.claude/skills/` ที่รากของ repo ถูกโหลดให้ session ที่เริ่มจากโฟลเดอร์ย่อยด้วย ([เอกสารทางการ](https://code.claude.com/docs/en/skills): "in every parent directory up to the repository root") บอตที่รันจาก `bot/` จึงเห็นคำอธิบายของ skill เหล่านั้น · การ์ดของบอตปฏิเสธเครื่องมือ Skill อยู่แล้ว (ADR-012)
 
 **เหตุผลที่ override `minimatch` เป็น 11.0.4:** GHSA-g3hv-75wg-m249 กระทบ 10.2.6 ที่ ESLint ดึงมา รุ่นแก้ทั้งหมดอายุยังไม่ถึง 14 วัน จึงเข้าข้อยกเว้น security fix · ESLint รันผ่านแล้ว · เอาออกได้เมื่อ ESLint ใช้รุ่นที่แก้แล้วเอง
 
