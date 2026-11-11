@@ -158,6 +158,16 @@ describe('what the steps promise', () => {
     const rows = [...STEPS.split('## The deep version')[1].matchAll(/^\| (\d+) \|/gm)].map(m => Number(m[1]))
     expect(rows).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])
   })
+  // Not tried on the real bot (2026-11-11): whether its session has that tool at all is not known. The
+  // guard refuses it for anyone who is no Admin ("the tools of a round", above), so the words that keep
+  // a round from waiting on the page are held here.
+  test('the page at the end is built from the three data files, tried once, and never holds a round up', () => {
+    const page = STEPS.split('**The page**')[1].split('\n')[0]
+    for (const words of ['only if you have a tool named `Artifact`', '`status.json`, `assets.json` and `history.json` only, never from chat text', 'loads nothing from another site', 'tried once', 'the round does not wait for the page', 'never look for another way to publish'])
+      expect(`${words}: ${page.includes(words)}`).toBe(`${words}: true`)
+    expect(page.indexOf('before the git commands')).toBeGreaterThan(0)
+  })
+
   test('no step tells the bot to write outside notes/, and the web search words stay general', () => {
     expect(commands.filter(c => c.startsWith('git add')).every(c => c.startsWith('git add notes/'))).toBe(true)
     expect(STEPS.includes('never the project\'s name, a person\'s name')).toBe(true)

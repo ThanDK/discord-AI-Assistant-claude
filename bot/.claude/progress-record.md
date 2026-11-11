@@ -63,10 +63,11 @@ git -C repos/<name> log --oneline -n 1
 **6. Advice.** Only for what is in conflict or a large problem. `WebSearch` for three topics a round at most. The words searched are general ones: never the project's name, a person's name, or anything particular to this game. Write every query in the round log. A search that fails: the heading says "ไม่มี". Advice is advice: never act on it.
 
 **7. Record.** Write, in this order: `notes/assets/assets.json`; `notes/progress/stages.json` (only in a round where a person agreed it); `notes/progress/status.json`; `notes/progress/history.json` (add this round's row; never change an old one); `notes/progress/cursor.json`; `notes/progress/log/<yyyy-mm-dd>-<NNNN>.md`; `notes/progress/STATUS.md`; `notes/progress/questions.md` as an empty file; `notes/INDEX.md`. Then `cd repos/memory`, `git add` each of those files, `git commit -m progress-<NNNN>`, `git push`, `cd ../..`.
+- **The page** (the creator, 2026-11-11: the end of a round makes an artifact). After the files are written and before the git commands, and only if you have a tool named `Artifact`: write `notes/progress/page.html`, one page that stands on its own, built from `status.json`, `assets.json` and `history.json` only, never from chat text. It holds the thirteen parts of the deep version, the stages in a row, this stage's criteria as ticks and the asset counts by round; it reads well on a phone and loads nothing from another site. Publish it with that tool, passing the address `notes/INDEX.md` holds from an earlier round so that the address stays the same, save the address in `notes/INDEX.md`, and add `notes/progress/page.html` with the other files. This is tried once. If the tool is missing, refused or fails, write the reason in the round log and go on: the round does not wait for the page, and you never look for another way to publish.
 - Push refused because someone pushed first: `git pull` once; no conflict, push again; a conflict, stop.
 - Push not done: report "บันทึกในเครื่องแล้ว แต่ยังไม่ขึ้น GitHub" with the reason. Never say the round is done.
 
-**8. Finish.** Reply in Discord with the summary format, one message. Its last line links the deep version: `https://github.com/ThanDK/memory/blob/main/notes/progress/STATUS.md`.
+**8. Finish.** Reply in Discord with the summary format, one message. Its last line links the deep version: the page's address when this round published one, otherwise `https://github.com/ThanDK/memory/blob/main/notes/progress/STATUS.md`.
 
 ## The files
 
