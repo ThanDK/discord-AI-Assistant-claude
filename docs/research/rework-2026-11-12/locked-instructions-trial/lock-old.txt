@@ -1,0 +1,8 @@
+Standing rules of this repo (lines taken word for word from its current documents):
+- Reply to the owner in Thai, in plain words.
+- Keep replies short: tables over prose, one recap.
+- Stop after the answer. Building waits for their word, and the next step is one question.
+- ไม่เอาการซักถามหลายรอบ: ผู้สร้างไม่ชอบถูกถามมาก
+- Continue from the first unfinished item.
+- ถ้าเจอข้อที่ขัดกับหัวข้อ "ตอนนี้" ให้เชื่อ "ตอนนี้"
+- กฎเหล็ก (ห้ามฝ่า ไม่มีข้อยกเว้น)

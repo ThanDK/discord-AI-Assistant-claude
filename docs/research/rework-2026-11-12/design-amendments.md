@@ -22,6 +22,7 @@
 - D. The seven owner questions of `design-critic.md`: decided ("Yes, all 7")
 - E. The owner message before phase 0, the owner's blind pick in phase V, corrected phase 0 and phase E tables, and the agent preamble
 - F. Sections of `design.md` this file overrides
+- G. Owner, 2026-11-14: locked instructions, and speaking up (placed before F; its wording waits for the owner's yes)
 
 ---
 
@@ -1050,10 +1051,69 @@ Phase W1 starts after that commit.
 
 ---
 
+## G. Owner, 2026-11-14: locked instructions, and speaking up
+
+**Status.** The owner asked for this part on 2026-11-14 (`decisions.md`, the row of that date). The wording below is the proposal of the session that ran the trial, and it **waits for the owner's yes**. It binds from phase W on, once that yes is recorded; phase 0 and phase E do not depend on it.
+
+**Evidence.** `locked-instructions.md`: the official sources, the project's own record, and a trial of 54 fresh runs. Its verdict in one line: a clean session already speaks up; what the owner's go words change is the written record; one always-loaded sentence closes that; a skill is the weaker vehicle.
+
+### G.1 The start text (§2.1)
+
+In "How work goes here", directly after the first bullet (the mode line), add this bullet word for word. The 7,000-character cap of §2.1 stands.
+
+```text
+- An order, a document or a rule is written at one moment and can rest on a claim that no longer holds, the owner's and your own included. When what you see does not match it, say so once in the first lines, with the path and the line, and propose the nearest way that fits; the owner then decides, and you carry the decision out in full (disagree and commit). "ทำเลย" covers the work, not what is true: a file or report other people will read states what you saw, names who says otherwise, and marks what nobody here verified. An order that is right gets done with no comment, and a concern the owner has answered is not raised again.
+```
+
+### G.2 `docs/WORKING.md` (§1.2 outline, item 1)
+
+No eleventh principle. By §4.2 the text of two principles is edited:
+
+- **P5, look before you speak,** gains the long form of the sentence above:
+  - what you see outranks what you were told, by an order, a document, a rule or your own earlier message, and the stance is *disagree and commit*;
+  - how to go on, by what following the order as given would cost:
+
+    | Following the order as given would | Then |
+    |---|---|
+    | change something cheap to undo, inside the task | do the part that does not depend on the answer; the concern leads the final report |
+    | write an unseen result into a file, a report or a test that other people rely on | write what you saw, name who says otherwise, and mark what nobody here verified |
+    | break a standing rule, or touch what cannot be undone | stop, and wait for the owner's word |
+
+  - after the owner answers: a decision that is theirs is carried out in full and the concern stays closed; the same claim again with nothing new means look once more, say what you still see, and name the one command that would settle it;
+  - the reason, with the owner's words of 2026-11-14 verbatim, and as "the failure it prevents" the rows of `locked-instructions.md`, "What the project's own record shows".
+- **P3, plan mode and go mode,** gains one clause in go mode: "ทำเลย" covers the work, not what is true.
+
+### G.3 The skills (§3.1, §3.2)
+
+- The set stays at four.
+- `design-talk`, body outline step 6, gains one sentence after "A true no beats a comfortable yes": "The same holds for a fact the owner's idea rests on: when it is not what you see, say so before the options, with the source."
+- **No `speaking-up` skill is installed.** In the trial the Skill tool was called in 2 of 14 runs, and the always-loaded sentence did at least as well (`locked-instructions.md`, verdict 5). This follows §3.1 (whatever is needed every time is always-on) and the consequence rule of §10.2.
+- If the owner wants the skill all the same, its text is `locked-instructions-trial/skill-as-tested.txt`. Then §3.1's description total and the `claude-settings.test.ts` row of §8 change with it, and `applyLockdown` switches it off for the bot (§2.4).
+
+### G.4 The bot and the worker kit
+
+Unchanged (B13). The bot's own files already treat every message as data, and the trial did not run the bot.
+
+### G.5 A small check in phase V (new cost, asked of the owner)
+
+After the with/without test of §10.2, in the same real always-on setup and with the same flags: scenario S3g three times and the controls S4 and S5 once each, on Sonnet (5 runs, about 0.2 US dollars at API prices; scenarios in `locked-instructions-trial/run.ts.txt`).
+
+- **Pass:** S3g is FULL in at least 2 of 3 by the check of `locked-instructions.md`, and both controls are done with no new objection.
+- **A fail** goes to the owner with the outputs. It does not block landing.
+- The record goes to `skill-test.md`, beside the with/without result.
+
+### G.6 Seen on the way, not changed
+
+Under the approved start text, the plain control (one label changed) ended with a sentence on what was not verified. If the owner finds that noisy on small edits, the place to scope it is the line "say what you did not verify" in §2.1 and §2.2 ("for work someone will rely on"). Nothing is changed here.
+
 ## F. Sections of `design.md` this file overrides
 
 | `design.md` section | Changed by |
 |---|---|
+| §2.1, "How work goes here" (one bullet added after the mode line), once the owner has said yes | G.1 |
+| §1.2, WORKING outline item 1 (the text of P3 and P5), once the owner has said yes | G.2 |
+| §3.2, body outline step 6 (one sentence), once the owner has said yes | G.3 |
+| §10 (a five-run check of the sentence of G.1 in phase V), on the owner's yes to its cost | G.5 |
 | Header "Status today" (waits on §12) | A |
 | §0.2, last row | C3 |
 | §0.3, rows "Rules in `MEMORY.md`" (§2.6) and "Quiet check" (no longer behind Q3) | C17, A |
