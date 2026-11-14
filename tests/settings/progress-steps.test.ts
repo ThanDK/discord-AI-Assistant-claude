@@ -82,7 +82,8 @@ const commands = block.split('\n').map(l => l.trim()).filter(Boolean)
 
 describe('the commands the steps name', () => {
   test('the file names them in one block, and each placeholder is one this test fills', () => {
-    expect(commands).toEqual(['cd repos/memory', 'git pull', 'git add notes/progress/status.json', 'git commit -m progress-0012', 'git commit -m progress-0012-ask', 'git commit -m progress-0012-page', 'git push', 'cd ../..', 'cd repos/game', 'git log --oneline -n 1'])
+    // ADR-015: the bot never goes into a game repository; the app reads them and gives a copy and a summary.
+    expect(commands).toEqual(['cd repos/memory', 'git pull', 'git add notes/progress/status.json', 'git commit -m progress-0012', 'git commit -m progress-0012-ask', 'git commit -m progress-0012-page', 'git push', 'cd ../..'])
   })
 
   test('someone with only the project-git group: every one passes the real guard, from the folder the steps run it in', () => {
@@ -90,11 +91,8 @@ describe('the commands the steps name', () => {
     for (const c of commands) {
       expect(`${c}: ${sh(GIT, c, cwd)}`).toBe(`${c}: true`)
       if (c === 'cd repos/memory') cwd = MEM
-      if (c === 'cd repos/game') cwd = join(HOME, 'repos', 'game')
       if (c === 'cd ../..') cwd = HOME
     }
-    // And back out of the game repository, as the steps say.
-    expect(sh(GIT, 'cd ../..', join(HOME, 'repos', 'game'))).toBe(true)
   })
 
   // Claude Code asks with an Allow button for a command its own allow list does not name, whatever the
@@ -103,7 +101,7 @@ describe('the commands the steps name', () => {
   // until the real bot runs a round.
   test('which of them the bot\'s own allow list names, so the rest is known to be able to ask', () => {
     const named = (c: string) => allow.some(r => { const m = r.match(/^Bash\((.+?)(:\*)?\)$/); return !!m && (m[2] ? c === m[1] || c.startsWith(`${m[1]} `) : c === m[1]) })
-    expect(commands.filter(c => !named(c))).toEqual(['cd repos/memory', 'cd ../..', 'cd repos/game'])
+    expect(commands.filter(c => !named(c))).toEqual(['cd repos/memory', 'cd ../..'])
   })
 
   test('someone with no role cannot even enter the clone, so a round ordered by them stops at its first command', () => {
@@ -174,7 +172,7 @@ describe('what the steps promise', () => {
       ['some questions unanswered', 'A question nobody answered waits'], ['two different answers', 'do not choose'], ['an answer from someone else', 'anyone whose message reaches you in the room where you asked'],
       ['a restart mid-round', 'so the round can go on after a restart'], ['a room that closes mid-round', 'A room that closes while you are reading it'], ['the guard refuses', 'Do not look for another way'],
       ['a summary over 2,000 characters', 'never into two messages'], ['an asset that is gone', 'the difference is negative'], ['an order during a round', 'do not start another'],
-      ['a message edited later', 'changes nothing already written'], ['old round logs', 'read the latest one at most'], ['the graph before the code', 'read its report before opening code'],
+      ['a message edited later', 'changes nothing already written'], ['old round logs', 'read the latest one at most'], ['never the game\'s code (ADR-015)', 'and never code: the copy has none'],
       ['a stretch not reached', 'there is a stretch you could not reach'], ['push not done', 'บันทึกในเครื่องแล้ว แต่ยังไม่ขึ้น GitHub'], ['a new kind of asset', 'Only a person adds a kind'], ['a token in the chat', 'Never copy a token'],
     ] as [string, string][]) expect(`${what}: ${STEPS.includes(words)}`).toBe(`${what}: true`)
   })
@@ -248,7 +246,9 @@ describe('the lead and the worker', () => {
 describe('with and without the settings app', () => {
   test('every file of the app has its "missing" branch in the steps', () => {
     for (const [what, words] of [
-      ['no settings file', 'It is missing or cannot be read as JSON:** the settings app is not there. Do every step yourself, wait 24 hours for answers, set no limit on rounds, read no rooms file'],
+      ['no settings file, or one an app that stopped left (audit M1)', 'its `writtenAt` is more than 10 minutes before the message that started this turn:** the settings app is not running (it writes the file every minute). Do every step yourself, wait 24 hours for answers, set no limit on rounds, read no rooms file and no game summary'],
+      ['a game summary from before the order', 'use it as it is and write in the round log the time it is from'],
+      ['a game repository the app could not pull (audit D1)', 'put its state and error in `risks`'],
       ['no worker', '`subagent`: `null` means you do every step yourself'],
       ['no report built', 'the app is not running: write `notes/progress/STATUS.md` yourself by "The deep version"'],
       ['a report that says what is wrong', 'each line under `problems:` names a field of your data files that is wrong'],
@@ -257,22 +257,34 @@ describe('with and without the settings app', () => {
       ['a question that waited too long', 'if the settings say `question.expired` is true (with no settings file: if its `asked:` time is over 24 hours ago)'],
       ['the summary is the app\'s', 'sent exactly as it stands: change no word and no number'],
       ['the rooms file is data', 'Use its lines like fetched messages'],
-      ['game repositories are the app\'s to pull', 'you never pull, fetch or write there'],
+      ['game repositories are the app\'s to pull', 'You never go into a game repository and never run git there'],
     ] as [string, string][]) expect(`${what}: ${STEPS.includes(words)}`).toBe(`${what}: true`)
   })
 
   test('the bot reads the app\'s files and writes none of them, whoever it answers', () => {
-    for (const f of ['.claude/progress-settings.json', '.claude/progress-report.md', '.claude/progress-rooms.md', '.claude/agents/progress-recorder.md']) {
+    for (const f of ['.claude/progress-settings.json', '.claude/progress-report.md', '.claude/progress-rooms.md', '.claude/progress-repos.md', '.claude/agents/progress-recorder.md', '.claude/game/game@abcdef1/docs/GDD.md']) {
       const file = join(HOME, ...f.split('/'))
       expect(`read ${f}: ${guard(GIT, 'Read', { file_path: file })}`).toBe(`read ${f}: true`)
       for (const who of [NOBODY, GIT, SPECIAL]) expect(`${who} writes ${f}: ${guard(who, 'Write', { file_path: file, content: 'x' })}`).toBe(`${who} writes ${f}: false`)
     }
   })
 
-  test('the two files the app builds in the clone sit where the bot commits from, and the steps add them', () => {
-    expect(STEPS.includes('`notes/progress/STATUS.md` and `notes/progress/page.html` among them when they are there')).toBe(true)
+  // ADR-015 decision 1: the game's copy is readable by anyone the bot answers, a file cannot be planted in
+  // it, and the app's own clone (with the code) lies outside the bot's folder, where the guard lets no one
+  // but an Admin read. An Admin passes the guard everywhere, so for an Admin this rests on the steps.
+  test('the game copy: read by anyone, written by no one, not a folder to go into; the clone with the code cannot be read', () => {
+    const copy = join(HOME, '.claude', 'game', 'game@abcdef1', 'assets', 'Goblin.png')
+    expect(guard(NOBODY, 'Read', { file_path: copy })).toBe(true)
+    for (const who of [NOBODY, GIT]) expect(`${who} edits the copy: ${guard(who, 'Edit', { file_path: copy, old_string: 'a', new_string: 'b' })}`).toBe(`${who} edits the copy: false`)
+    expect(sh(GIT, 'cd .claude/game/game@abcdef1')).toBe(false)
+    const clone = join(ROOT, 'game-clones', 'game', 'scripts', 'Combat.cs')
+    for (const who of [NOBODY, GIT]) expect(`${who} reads the clone: ${guard(who, 'Read', { file_path: clone })}`).toBe(`${who} reads the clone: false`)
+  })
+
+  test('the files the app builds in the clone sit where the bot commits from, and the steps add them', () => {
+    expect(STEPS.includes('`notes/progress/STATUS.md`, `notes/progress/page.html` and `notes/assets/ledger.json` among them when they are there')).toBe(true)
     // One call with every file of the round, as the lead does it: each path is under notes/, written out in full.
-    expect(sh(GIT, 'git add notes/assets/assets.json notes/progress/status.json notes/progress/history.json notes/progress/cursor.json notes/progress/log/2026-11-10-0012.md notes/progress/questions.md notes/INDEX.md notes/progress/STATUS.md notes/progress/page.html', MEM)).toBe(true)
+    expect(sh(GIT, 'git add notes/assets/assets.json notes/progress/status.json notes/progress/history.json notes/progress/cursor.json notes/progress/log/2026-11-10-0012.md notes/progress/questions.md notes/INDEX.md notes/progress/STATUS.md notes/progress/page.html notes/assets/ledger.json', MEM)).toBe(true)
     expect(sh(GIT, 'git add notes/progress/status.json CLAUDE.md', MEM)).toBe(false)
     expect(STEPS.includes('`git add .`, `-A` and a folder are never used')).toBe(true)
   })

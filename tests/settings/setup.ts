@@ -5,6 +5,7 @@ import { expect } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { madeTemp } from './temp'
 
 // The real path: where the user name is long, as on a GitHub runner, TEMP is spelled with an 8.3 name
 // (RUNNER~1), and validWorkspaceHome refuses a home whose real path is spelled differently.
@@ -14,6 +15,7 @@ export const STATE = join(TMP, 'state')
 process.env.SETTINGS_ROOT = ROOT
 process.env.DISCORD_STATE_DIR = STATE
 process.env.SETTINGS_SAFE = '1'
+madeTemp(TMP)
 
 export const CONFIG = join(ROOT, 'bot.config.json')
 export const ACCESS = join(STATE, 'access.json')

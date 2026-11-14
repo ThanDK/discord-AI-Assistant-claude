@@ -1,0 +1,70 @@
+{
+  "source": "settings-app/lib/game-prepare.ts",
+  "test": "./tests/settings/game-prepare.test.ts",
+  "changes": [
+    {
+      "from": "  if (existsSync(dest)) return `${GAME_DIR}/${name}`\n",
+      "to": ""
+    },
+    {
+      "from": "      const same = before && before.manifest[e.path] === e.sha ? join(",
+      "to": "      const same = before ? join("
+    },
+    {
+      "from": "    for (const old of mine.slice(KEEP_COPIES - 1)) rmSync(",
+      "to": "    for (const old of mine.slice(KEEP_COPIES)) rmSync("
+    },
+    {
+      "from": "    if (typeof c !== 'string' || !/^[0-9a-f]{7,64}$/.test(c)) return { commit: null, known: false }",
+      "to": "    if (typeof c !== 'string') return { commit: null, known: false }"
+    },
+    {
+      "from": "    return { commit: c, known: await hasCommit(clone, c) }",
+      "to": "    return { commit: c, known: true }"
+    },
+    {
+      "from": "      first: before?.first ?? { commit, at },",
+      "to": "      first: { commit, at },"
+    },
+    {
+      "from": "      changed: before && before.sha === a.sha ? before.changed : { commit, at },",
+      "to": "      changed: before ? before.changed : { commit, at },"
+    },
+    {
+      "from": "    const image = head ? imageSize(head) : null",
+      "to": "    const image = null"
+    },
+    {
+      "from": "    state: g.error ? 'stale' : 'ok',",
+      "to": "    state: 'ok',"
+    },
+    {
+      "from": "    if (existsSync(join(memory, '.git')) && synced.repos.length) put(",
+      "to": "    if (synced.repos.length) put("
+    },
+    {
+      "from": "  if (!list.length) lines.push(",
+      "to": "  if (false) lines.push("
+    },
+    {
+      "from": "const t = s.replace(CONTROL, ' ').replace(",
+      "to": "const t = s.replace("
+    },
+    {
+      "from": "return k ? [{ ...c, kind: k }] : [] })",
+      "to": "return [{ ...c, kind: k ?? 'doc' }] })"
+    },
+    {
+      "from": "  if (g.state === 'missing') return { ...base, state: 'missing',",
+      "to": "  if (false) return { ...base, state: 'missing',"
+    },
+    {
+      "from": "      const bytes0 = st.size === e.size ? null : await blobOf(clone, e.sha, cap)",
+      "to": "      const bytes0 = null"
+    },
+    {
+      "from": "    const c = cursor.repos && Object.hasOwn(cursor.repos, folder) ? cursor.repos[folder]?.commit : null",
+      "to": "    const c = null as unknown"
+    }
+  ]
+}

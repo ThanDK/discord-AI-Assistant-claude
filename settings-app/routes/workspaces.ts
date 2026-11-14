@@ -6,7 +6,10 @@ import { createWorkspace, listWorkspaces, preflight, readClaudeMd, removeWorkspa
 import { botctlStatus, requestMove, requestSwitch, resolveInterrupted } from '../lib/botctl'
 import { usageReport } from '../lib/usage'
 import { memoryStatus, setupMemory } from '../lib/memory'
-import { gameRepos, syncGameRepos } from '../lib/game-repos'
+import { gameRepos, syncing } from '../lib/game-repos'
+import { prepareGame, preparingNow } from '../lib/game-prepare'
+import { activeHome, writeSettingsFiles } from '../lib/progress-files'
+import { HttpError } from '../lib/store'
 import { progressRooms, progressState } from '../lib/progress-app'
 import { notifyRooms } from '../lib/progress-rooms'
 import { claudeAccount } from '../lib/account'
@@ -67,11 +70,17 @@ export function registerWorkspaceRoutes(api: Api, json: Json, saveLegacy: SaveLe
   })
 
   // ---- /progress-record (docs/HANDOFF-progress-settings.md): the game repositories, the rooms and the last round ----
-  api('GET', 'game-repos', () => json(gameRepos()))
+  api('GET', 'game-repos', () => json({ ...gameRepos(), preparing: syncing() || preparingNow() }))
+  // A first clone of a game with its art can take minutes, longer than a request may wait (audit D7): the
+  // click starts it and answers at once, and the card asks again until it is done.
   api('POST', 'game-repos/setup', async ({ log }) => {
-    const s = await syncGameRepos('setup')
-    log('เตรียม repo ของเกม', s.repos.map(r => `${r.repo}: ${r.error ? 'ไม่สำเร็จ' : r.state}`).join(', ') || 'ไม่มี repo ในรายการ')
-    return json({ ok: true, ...s })
+    const home = activeHome()
+    if (!home) throw new HttpError(409, 'workspace ที่ใช้อยู่ไม่อยู่ในรายการหรือโฟลเดอร์ไม่ถูกต้อง')
+    if (syncing() || preparingNow()) throw new HttpError(409, 'กำลังเตรียม repo ของเกมอยู่ รอให้เสร็จก่อน')
+    const now = gameRepos()
+    log('เริ่มเตรียม repo ของเกม', now.repos.map(r => r.repo).join(', ') || 'ไม่มี repo ในรายการ')
+    void prepareGame(home, 'setup').finally(() => { try { writeSettingsFiles(home) } catch { /* the minute's rewrite tries again */ } })
+    return json({ ok: true, ...now, preparing: true }, 202)
   })
   api('GET', 'progress/rooms', async () => json(await progressRooms()))
   api('PUT', 'progress/rooms', async ({ ctx, body, log }) => {

@@ -13,8 +13,8 @@ const LINK = 'https://github.com/ThanDK/memory/blob/main/notes/progress/STATUS.m
 
 // The steps' own examples, with a round before this one so that a difference can be shown.
 const HISTORY = JSON.stringify({ v: 1, rounds: [
-  { round: 11, at: '2026-11-08T09:00:00+07:00', stage: { index: 2 }, criteriaDone: 0, assets: { monster: 11 } },
-  { round: 12, at: '2026-11-10T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: { monster: 14 } },
+  { round: 11, at: '2026-11-08T09:00:00+07:00', stage: { index: 2 }, criteriaDone: 0, assets: { monster: 0 } },
+  { round: 12, at: '2026-11-10T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: { monster: 1 } },
 ] })
 function data(change: (s: any) => void = () => {}, o: { history?: string | null; assets?: string | null; stages?: string | null; cursor?: string | null } = {}): Data {
   const s = JSON.parse(example('status'))
@@ -32,11 +32,11 @@ describe('the summary for Discord', () => {
       '**บันทึกความคืบหน้า รอบที่ 12** · 10 พ.ย. 2026',
       'อ่านตั้งแต่ 8 พ.ย. ถึงตอนนี้ · 3 ห้อง · 142 ข้อความ · อ่านครบ 2 จาก 3 ห้อง',
       '',
-      '**ตอนนี้เกมอยู่ขั้น:** ต้นแบบเล่นได้ (ขั้น 2 จาก 5)',
+      '**ตอนนี้เกมอยู่ขั้น:** ต้นแบบเล่นได้ (ขั้น 2 จาก 2)',
       'ผ่านเกณฑ์ของขั้นนี้ 1 จาก 2 ข้อ (+1) · ที่ยังขาด: มีด่านเล่นได้ 3 ด่าน',
       '',
       '**ของที่มีแล้ว**',
-      '• Monster: เสร็จ 14 ตัว (+3) · กำลังทำ 2 · วางแผนไว้อีก 4',
+      '• Monster: เสร็จ 1 ตัว (+1) · กำลังทำ 1 · วางแผนไว้อีก 1',
       '',
       '**ที่เปลี่ยนจากรอบก่อน**',
       '• ระบบต่อสู้เล่นได้ครบหนึ่งรอบแล้ว (A) → ผ่านเกณฑ์ข้อแรกของขั้นนี้',
@@ -75,7 +75,7 @@ describe('the summary for Discord', () => {
     const text = summaryText(data(s => { s.round = 1; s.read.from = null; s.assets[0].delta = null }, { history: JSON.stringify({ v: 1, rounds: [{ round: 1, at: '2026-11-10T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: { monster: 14 } }] }), cursor: null }), LINK)
     expect(text).toContain('อ่านตั้งแต่ ต้น ถึงตอนนี้')
     expect(text).toContain('ผ่านเกณฑ์ของขั้นนี้ 1 จาก 2 ข้อ (รอบแรก)')
-    expect(text).toContain('เสร็จ 14 ตัว (รอบแรก)')
+    expect(text).toContain('เสร็จ 1 ตัว (รอบแรก)')
   })
 
   test('the difference in criteria: against the round before in the same stage only', () => {
@@ -83,7 +83,7 @@ describe('the summary for Discord', () => {
     expect(criteriaDelta(data(() => {}, { history: JSON.stringify({ v: 1, rounds: [{ round: 11, at: '2026-11-08T09:00:00+07:00', stage: { index: 1 }, criteriaDone: 4, assets: {} }, { round: 12, at: '2026-11-10T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: {} }] }) }))).toBe(null)
     expect(criteriaDelta(data(s => { s.stage.criteria[0].done = false }))).toBe(0)
     expect(summaryText(data(s => { s.stage.criteria[0].done = false }), LINK)).toContain('0 จาก 2 ข้อ (เท่าเดิม)')
-    expect(summaryText(data(s => { s.assets[0].delta = -2 }), LINK)).toContain('เสร็จ 14 ตัว (-2)')
+    expect(summaryText(data(s => { s.assets[0].delta = -2 }), LINK)).toContain('เสร็จ 1 ตัว (-2)')
   })
 
   test('more than five under a heading: five, then how many more', () => {
@@ -162,10 +162,10 @@ describe('the deep version', () => {
     expect(text).toContain('- [x] ต่อสู้ได้ครบหนึ่งรอบ (`repo:game:src/combat.ts`)')
     expect(text).toContain('- [ ] มีด่านเล่นได้ 3 ด่าน')
     expect(text).toContain('วางแนวคิด · **ต้นแบบเล่นได้** ← ตอนนี้ (`answer:300000000000000005`)')
-    expect(text).toContain('- **Monster**: เสร็จ 14 ตัว (+3) · กำลังทำ 2 · วางแผนไว้ 4 · ตามรอบ: 11 → 14')
-    expect(text).toContain('  - Slime · เสร็จ · พบครั้งแรกรอบที่ 9 (`repo:game:assets/monsters/slime.png`)')
-    expect(text).toContain('| 11 | 8 พ.ย. 2026 | 2 | 0 | 11 |')
-    expect(text).toContain('| 12 | 10 พ.ย. 2026 | 2 | 1 | 14 |')
+    expect(text).toContain('- **Monster**: เสร็จ 1 ตัว (+1) · กำลังทำ 1 · วางแผนไว้ 1 · ตามรอบ: 0 → 1')
+    expect(text).toContain('  - Slime · เสร็จ · พบครั้งแรกรอบที่ 12 (`repo:game:assets/monsters/slime.png`)')
+    expect(text).toContain('| 11 | 8 พ.ย. 2026 | 2 | 0 | 0 |')
+    expect(text).toContain('| 12 | 10 พ.ย. 2026 | 2 | 1 | 1 |')
     expect(text).toContain('[notes/progress/log/2026-11-10-0012.md](https://github.com/ThanDK/memory/blob/main/notes/progress/log/2026-11-10-0012.md)')
     expect(text).toContain('- repo `game` อ่านถึง commit `0a1b2c3`')
     expect(text).toContain('มาจากการค้นเว็บด้วยคำทั่วไป ไม่ได้มาจากโปรเจกต์')
@@ -213,9 +213,9 @@ describe('the page', () => {
     expect(html).toContain('<h1>ความคืบหน้าของเกม</h1>')
     expect(html).toContain('<span class="stage past">1. วางแนวคิด</span><span class="stage now">2. ต้นแบบเล่นได้</span>')
     expect(html).toContain('<li class="done">ต่อสู้ได้ครบหนึ่งรอบ')
-    expect(html).toContain('<b>14</b>')
+    expect(html).toContain('<b>1</b>')
     expect((html.match(/<i style="height:\d+%"><\/i>/g) ?? []).length).toBe(2)
-    expect(html).toContain('<summary>Monster · 1 รายการ</summary>')
+    expect(html).toContain('<summary>Monster · 3 รายการ</summary>')
     expect(html).toContain('<td>Slime</td><td><span class="pill done">เสร็จ</span></td>')
   })
   test('every value from a file is escaped: a page shared with anyone runs nothing of theirs', () => {

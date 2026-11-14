@@ -1,0 +1,154 @@
+{
+  "source": "settings-app/lib/image-size.ts",
+  "test": "./tests/settings/image-size.test.ts",
+  "changes": [
+    {
+      "from": "export const IMAGE_HEAD_BYTES = 65536",
+      "to": "export const IMAGE_HEAD_BYTES = 32768"
+    },
+    {
+      "from": "const MAX_SIDE = 100_000",
+      "to": "const MAX_SIDE = 100_001"
+    },
+    {
+      "from": "side >= 1 && ",
+      "to": "side >= 0 && "
+    },
+    {
+      "from": "  if (fits(width) && fits(height)) return { type, width, height }",
+      "to": "  if (fits(width)) return { type, width, height }"
+    },
+    {
+      "from": "const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]",
+      "to": "const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47]"
+    },
+    {
+      "from": "const IHDR = ascii('IHDR')",
+      "to": "const IHDR = ascii('IHD')"
+    },
+    {
+      "from": "const VP8X = ascii('VP8X')",
+      "to": "const VP8X = ascii('VP8')"
+    },
+    {
+      "from": "const GIF87 = ascii('GIF87a')",
+      "to": "const GIF87 = ascii('GIF87')"
+    },
+    {
+      "from": "const GIF89 = ascii('GIF89a')",
+      "to": "const GIF89 = ascii('GIF89')"
+    },
+    {
+      "from": "if (startsWith(head, 0, RIFF) && startsWith(head, 8, WEBP))",
+      "to": "if (startsWith(head, 8, WEBP))"
+    },
+    {
+      "from": "if (startsWith(head, 0, RIFF) && startsWith(head, 8, WEBP))",
+      "to": "if (startsWith(head, 0, RIFF))"
+    },
+    {
+      "from": "if (startsWith(head, 0, [0xff, 0xd8])) return jpeg(head)",
+      "to": "if (startsWith(head, 0, [0xff])) return jpeg(head)"
+    },
+    {
+      "from": "  if (head.length < 24) return null\n",
+      "to": "  if (head.length < 23) return null\n"
+    },
+    {
+      "from": "  if (u32be(head, 8) !== 13 || !startsWith(head, 12, IHDR)) return null",
+      "to": "  if (!startsWith(head, 12, IHDR)) return null"
+    },
+    {
+      "from": "  if (startsWith(head, 0, GIF87) || startsWith(head, 0, GIF89)) return gif(head)",
+      "to": "  if (startsWith(head, 0, GIF89)) return gif(head)"
+    },
+    {
+      "from": "    if ((head[20] & 0x01) !== 0 || !startsWith(head, 23, VP8_START_CODE)) return null",
+      "to": "    if (!startsWith(head, 23, VP8_START_CODE)) return null"
+    },
+    {
+      "from": "    if ((head[20] & 0x01) !== 0 || !startsWith(head, 23, VP8_START_CODE)) return null",
+      "to": "    if ((head[20] & 0x01) !== 0) return null"
+    },
+    {
+      "from": "u16le(head, 26) & 0x3fff",
+      "to": "u16le(head, 26)"
+    },
+    {
+      "from": "    if (head.length < 25) return null\n",
+      "to": "    if (head.length < 24) return null\n"
+    },
+    {
+      "from": "    if (bits >>> 29 !== 0) return null\n",
+      "to": ""
+    },
+    {
+      "from": "(bits & 0x3fff) + 1",
+      "to": "(bits & 0x3fff)"
+    },
+    {
+      "from": "u24le(head, 24) + 1",
+      "to": "u24le(head, 24)"
+    },
+    {
+      "from": "return code >= 0xc0 && code <= 0xcf",
+      "to": "return code >= 0xb0 && code <= 0xcf"
+    },
+    {
+      "from": " && code !== 0xc4",
+      "to": ""
+    },
+    {
+      "from": " && code !== 0xc8",
+      "to": ""
+    },
+    {
+      "from": " && code !== 0xcc",
+      "to": ""
+    },
+    {
+      "from": "    if (head[at] !== 0xff) return null\n",
+      "to": ""
+    },
+    {
+      "from": "    while (at < head.length && head[at] === 0xff) at++\n",
+      "to": "    at++\n"
+    },
+    {
+      "from": "    if ((code >= 0xd0 && code <= 0xd7) || code === 0x01) continue\n",
+      "to": ""
+    },
+    {
+      "from": "    if (code === 0x00 || code === 0xd8 || code === 0xd9 || code === 0xda) return null",
+      "to": "    if (code === 0xd8 || code === 0xd9 || code === 0xda) return null"
+    },
+    {
+      "from": "    if (code === 0x00 || code === 0xd8 || code === 0xd9 || code === 0xda) return null",
+      "to": "    if (code === 0x00 || code === 0xd8 || code === 0xd9) return null"
+    },
+    {
+      "from": "    if (code === 0x00 || code === 0xd8 || code === 0xd9 || code === 0xda) return null",
+      "to": "    if (code === 0x00 || code === 0xd8 || code === 0xda) return null"
+    },
+    {
+      "from": "    if (code === 0x00 || code === 0xd8 || code === 0xd9 || code === 0xda) return null",
+      "to": "    if (code === 0x00 || code === 0xd9 || code === 0xda) return null"
+    },
+    {
+      "from": "    if (length < 2 || at + length > head.length) return null",
+      "to": "    if (length < 2) return null"
+    },
+    {
+      "from": "      if (length < 8) return null\n",
+      "to": ""
+    },
+    {
+      "from": "      if (length < 8) return null\n",
+      "to": "      if (length < 11) return null\n"
+    },
+    {
+      "from": "      return sized('jpeg', u16be(head, at + 5), u16be(head, at + 3))",
+      "to": "      return sized('jpeg', u16be(head, at + 3), u16be(head, at + 5))"
+    }
+  ]
+}

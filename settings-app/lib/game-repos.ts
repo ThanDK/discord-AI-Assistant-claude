@@ -1,21 +1,17 @@
 // The game's repositories, for /progress-record to compare with what was said and to count assets
-// (docs/ADR-013-progress-settings.md, the creator 2026-11-11: "how would the bot know our game's
-// GitHub if there is nowhere to set it"). The app clones each one the setting names into
-// <home>/repos/<name> of the workspace in use and pulls it when a round starts; the bot only reads.
+// (docs/ADR-015-game-repo-for-progress.md, the creator 2026-11-14: "repo game เราจะอ่านแค่ .doc" and
+// "อ่านได้พวก assests"). The app clones each one the setting names into <ROOT>/game-clones/<folder>,
+// outside every bot folder, and pulls it; the bot never sees the clone. What the bot may read (documents,
+// assets, game data, never code) is copied out of it by lib/game-prepare.ts.
 //
-// Unlike the memory clone (lib/memory.ts), nothing is written into the clone's .git/config: the guard
-// closes a project repository whose config holds more than a plain clone's (hooks/guard.ts
-// repoRunsItsOwn), and a credential helper or a hooks path would be exactly that. So the token, the
-// empty hooks folder and "no LFS" ride on each git command of the app as -c options, which git does
-// not store. The token is the app's alone (.local/game-token, `discord-bot.ps1 game-token`): the bot
-// never gets it, because it never fetches here.
-//
-// The app holds that token while it runs git in a folder that sits in the bot's reach. So before every
-// pull it asks of the clone's config what the guard asks before it lets the bot run git there: nothing
-// in it but what a plain clone writes (review of 2026-11-11, finding 3).
+// The clone is the app's alone, but the app's git carries a token, so before every git run it asks of the
+// clone's config what the guard asks of a project repository: nothing in it but what a plain clone writes
+// (review of 2026-11-11, finding 3). The token, the empty hooks folder and "no LFS" ride on each git
+// command as -c options, which git does not store. The token is the app's alone (.local/game-token,
+// `discord-bot.ps1 game-token`).
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { HttpError, LOCAL_DIR, ROOT, SAFE, workspaceHomePath, workspaceProfiles } from './store'
+import { HttpError, LOCAL_DIR, ROOT, SAFE, readJson, workspaceProfiles, writeJson } from './store'
 import { settings } from './settings/service'
 import { repoFolder } from './settings/schema/director'
 import { childEnv } from './script'
@@ -24,6 +20,10 @@ import { CREDENTIAL_HELPER } from './memory'
 import { headOf } from './git-head'
 
 export const GAME_TOKEN_FILE = join(LOCAL_DIR, 'game-token')
+// Outside every bot folder: the guard lets no one but an Admin read there (docs/ADR-015 decision 1).
+export const CLONES_DIR = join(ROOT, 'game-clones')
+export const cloneDirOf = (folder: string) => join(CLONES_DIR, folder)
+const STATE_FILE = join(CLONES_DIR, 'state.json')
 const TOKEN_SHAPE = /^github_pat_[A-Za-z0-9_]{20,255}$/
 function token(): string | null {
   if (SAFE) return null
@@ -37,7 +37,8 @@ export const gameRemote = (repo: string) => {
   const [owner, name] = repo.split('/')
   return SAFE ? join(ROOT, 'test-remotes', owner, `${name}.git`) : `https://github.com/${owner}/${name}.git`
 }
-const sameRemote = (a: string, b: string) => (SAFE ? a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase() : a === b)
+// GitHub names are not case-sensitive: a setting typed in other letters is the same repository (audit D10).
+const sameRemote = (a: string, b: string) => (SAFE ? a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase() : a.toLowerCase().replace(/\.git$/, '') === b.toLowerCase().replace(/\.git$/, ''))
 
 // An empty folder outside every clone, as the hooks path of the app's own git runs: a hook the
 // repository carries is never run by the app.
@@ -46,11 +47,16 @@ const quiet = () => [
   '-c', 'credential.helper=', '-c', `credential.helper=${CREDENTIAL_HELPER}`,
   '-c', `core.hooksPath=${NO_HOOKS.replace(/\\/g, '/')}`, '-c', 'core.fsmonitor=false',
   '-c', 'filter.lfs.process=', '-c', 'filter.lfs.clean=', '-c', 'filter.lfs.smudge=', '-c', 'filter.lfs.required=false',
+  '-c', 'core.quotePath=false', '-c', 'diff.external=', '-c', 'log.showSignature=false',
+  // The work tree holds the commit's own bytes: a Windows git set to turn line ends into CRLF would make
+  // every text file differ from the commit the ledger and the summary name.
+  '-c', 'core.autocrlf=false',
 ]
 
 // A pull is small; a first clone of a game with its art can take minutes on a home line.
 export const CLONE_LIMIT_MS = 20 * 60_000
-async function git(what: string, args: string[], cwd: string | undefined, limitMs: number): Promise<{ code: number; out: string; err: string }> {
+type Ran = { code: number; out: string; err: string }
+async function git(what: string, args: string[], cwd: string | undefined, limitMs: number): Promise<Ran> {
   mkdirSync(NO_HOOKS, { recursive: true })
   const t = token()
   const proc = Bun.spawn(['git', ...quiet(), ...args], {
@@ -59,25 +65,34 @@ async function git(what: string, args: string[], cwd: string | undefined, limitM
   })
   let timedOut = false
   const timer = setTimeout(() => { timedOut = true; proc.kill() }, limitMs)
+  // The pipes are read while git runs: one that waited for the exit could fill and stall git (a tree of
+  // thousands of files prints more than a pipe holds).
+  const out = new Response(proc.stdout).text()
+  const err = new Response(proc.stderr).text()
   try { await proc.exited } finally { clearTimeout(timer) }
-  // After a kill the pipes are not read: a child of git that outlived it could hold them open for ever.
   if (timedOut) return { code: 124, out: '', err: `git ${what} ใช้เวลานานเกินไป` }
-  const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()])
-  return { code: proc.exitCode ?? 1, out, err }
+  return { code: proc.exitCode ?? 1, out: await out, err: await err }
 }
 
 // `note`: something the owner should know that is no fault (instruction files found in the repository).
 export type GameRepo = { repo: string; folder: string; dir: string; state: 'ready' | 'missing' | 'other' | 'not-a-clone'; commit: string | null; at: number | null; error: string | null; note: string | null }
 export type GameRepos = { workspace: string; token: boolean | null; safe: boolean; repos: GameRepo[] }
 
-function inUse(): { id: string; home: string | null } {
-  const { active, profiles } = workspaceProfiles()
-  const p = profiles[active]
-  return { id: active, home: p?.valid ? workspaceHomePath(p.home) : null }
+// What the last clone or pull of each folder came to. Kept in a file so that a failure is still said after
+// the app restarts (audit D11).
+type Last = { at: number; error: string | null; note: string | null }
+const lastOf = (): Record<string, Last> => {
+  const raw = readJson<Record<string, unknown>>(STATE_FILE, {})
+  const out: Record<string, Last> = {}
+  for (const [k, v] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+    const x = v as Partial<Last> | null
+    if (/^[a-z0-9][a-z0-9-]{0,39}$/.test(k) && x && typeof x.at === 'number') out[k] = { at: x.at, error: typeof x.error === 'string' ? x.error.slice(0, 300) : null, note: typeof x.note === 'string' ? x.note.slice(0, 300) : null }
+  }
+  return out
 }
-
-// What the last clone or pull of each folder came to, kept while the app runs: the page shows it.
-const last = new Map<string, { at: number; error: string | null; note: string | null }>()
+function remember(folder: string, last: Last): void {
+  try { writeJson(STATE_FILE, { ...lastOf(), [folder]: last }) } catch (e) { devlog.warn('game-repo.state', { result: 'not written', error: (e as Error).message }) }
+}
 
 // What a clone and everyday git write to a repository's config, by section: the guard's own list
 // (hooks/guard.ts PLAIN_GIT_CONFIG), which the app cannot import from a program. Anything else can
@@ -125,10 +140,10 @@ function originOf(dir: string): string | null {
     return all.length ? all[0][1].replace(/^"(.*)"$/, '$1').replace(/\\\\/g, '\\') : null
   } catch { return null }
 }
-function stateOf(repo: string, home: string): GameRepo {
+function stateOf(repo: string, last: Record<string, Last> = lastOf()): GameRepo {
   const folder = repoFolder(repo)
-  const dir = join(home, 'repos', folder)
-  const seen = last.get(dir)
+  const dir = cloneDirOf(folder)
+  const seen = last[folder]
   const base = { repo, folder, dir, commit: null, at: seen?.at ?? null, error: seen?.error ?? null, note: seen?.note ?? null }
   if (!existsSync(dir)) return { ...base, state: 'missing' }
   let g: ReturnType<typeof lstatSync>
@@ -137,13 +152,14 @@ function stateOf(repo: string, home: string): GameRepo {
   const origin = originOf(dir)
   if (!origin || !sameRemote(origin, gameRemote(repo))) return { ...base, state: 'other' }
   const odd = oddConfig(dir)
-  if (odd) return { ...base, state: 'other', error: `.git/config ของ clone นี้${odd}: แอปจึงไม่ดึงของใหม่ (ลบโฟลเดอร์แล้วกดเตรียมใหม่ ถ้าไม่ได้ตั้งใจ)` }
+  if (odd) return { ...base, state: 'other', error: `.git/config ของ clone นี้${odd}: แอปจึงไม่ดึงของใหม่ (ลบโฟลเดอร์ ${dir} แล้วกดเตรียมใหม่ ถ้าไม่ได้ตั้งใจ)` }
   return { ...base, state: 'ready', commit: headOf(dir) }
 }
 
 export function gameRepos(): GameRepos {
-  const { id, home } = inUse()
-  return { workspace: id, token: SAFE ? null : token() !== null, safe: SAFE, repos: home ? settings().director.gameRepos.map(r => stateOf(r, home)) : [] }
+  const { active } = workspaceProfiles()
+  const last = lastOf()
+  return { workspace: active, token: SAFE ? null : token() !== null, safe: SAFE, repos: settings().director.gameRepos.map(r => stateOf(r, last)) }
 }
 
 // What git said, short, with nothing that could be a credential in it.
@@ -152,14 +168,17 @@ function hint(text: string): string {
   if (/could not read Username|Authentication failed|Repository not found|terminal prompts disabled|403/i.test(text)) {
     return 'GitHub ไม่ให้อ่าน repo นี้: ถ้าเป็น repo ส่วนตัว ดับเบิลคลิก setup-game-token.cmd บนคอมที่รันบอต แล้วใส่ token ที่อ่าน repo นี้ได้'
   }
+  if (/Not possible to fast-forward|diverg|can't be fast-forwarded|non-fast-forward|would be overwritten|unrelated histories|forced update/i.test(text)) {
+    return 'ประวัติบน GitHub ถูกเขียนใหม่ หรือ clone ของแอปมีของที่ไม่ได้มาจาก GitHub: แอปจึงไม่ดึงทับ · ลบโฟลเดอร์ clone แล้วกด "เตรียม repo ของเกม" ใหม่'
+  }
   return text
 }
 
-// Files Claude Code would load as instructions once the bot reads a file beside them (docs: memory,
+// Files Claude Code would load as instructions once a model reads a file beside them (docs: memory,
 // "files in subdirectories load on demand"): CLAUDE.md, CLAUDE.local.md, AGENTS.md and a .claude
-// folder. A game repository made with Claude Code has them. The bot's settings.json tells Claude Code
-// to skip those under repos/ (lib/store.ts applyLockdown), which holds from the bot's next start; this
-// only counts them, so the page can say so. A look with limits: a huge tree is not walked to its end.
+// folder. A game repository made with an AI tool has them. They are never copied to the bot (lib/
+// game-files.ts); this only counts them, so the page can say so. A look with limits: a huge tree is not
+// walked to its end.
 export function instructionFiles(dir: string, limit = 20_000): number {
   let found = 0
   let looked = 0
@@ -172,7 +191,7 @@ export function instructionFiles(dir: string, limit = 20_000): number {
       const name = e.name.toLowerCase()
       if (e.isDirectory()) {
         if (name === '.git' || name === 'node_modules') continue
-        if (name === '.claude') { found++; continue }
+        if (name === '.claude' || name === '.agents') { found++; continue }
         walk(join(folder, e.name), depth + 1)
       } else if (name === 'claude.md' || name === 'claude.local.md' || name === 'agents.md') found++
     }
@@ -182,46 +201,46 @@ export function instructionFiles(dir: string, limit = 20_000): number {
 }
 const noteOf = (dir: string): string | null => {
   const n = instructionFiles(dir)
-  return n ? `repo นี้มีไฟล์คำสั่งของ Claude ${n} จุด (CLAUDE.md, AGENTS.md หรือโฟลเดอร์ .claude): บอตถูกตั้งให้ไม่โหลดเป็นคำสั่ง มีผลตั้งแต่บอตเริ่มครั้งถัดไป` : null
+  return n ? `repo นี้มีไฟล์คำสั่งของ AI ${n} จุด (CLAUDE.md, AGENTS.md, โฟลเดอร์ .claude หรือ .agents): แอปไม่คัดลอกให้บอต` : null
 }
 
 // A first clone lands in a folder of its own beside the real one and is moved there only when git
 // ended well: a clone that was cut short would otherwise look like a clone for ever (finding 4). The
 // name holds a dot, which the folder of a repository never does (repoFolder).
 const cloningDir = (dir: string) => `${dir}.cloning-${process.pid}`
-function clearLeftovers(home: string, folder: string): void {
+function clearLeftovers(): void {
   try {
-    for (const e of readdirSync(join(home, 'repos'), { withFileTypes: true })) {
-      if (e.isDirectory() && e.name.startsWith(`${folder}.cloning-`)) rmSync(join(home, 'repos', e.name), { recursive: true, force: true })
+    for (const e of readdirSync(CLONES_DIR, { withFileTypes: true })) {
+      if (e.isDirectory() && /\.cloning-\d+$/.test(e.name)) rmSync(join(CLONES_DIR, e.name), { recursive: true, force: true })
     }
-  } catch { /* no repos folder yet */ }
+  } catch { /* no clones folder yet */ }
 }
 
 let busy = false
+export const syncing = () => busy
 // Clones every repository the setting names that is not there yet, and pulls the ones that are.
 // Never removes or overwrites a folder it did not make: one that is there and is not that repository
 // is reported.
-export async function syncGameRepos(why: 'setup' | 'round'): Promise<GameRepos> {
+export async function syncGameRepos(why: 'setup' | 'round' | 'timer'): Promise<GameRepos> {
   if (busy) {
     if (why === 'setup') throw new HttpError(409, 'กำลังเตรียม repo ของเกมอยู่ รอให้เสร็จก่อน')
     return gameRepos()
   }
   busy = true
   try {
-    const { id, home } = inUse()
-    if (!home) throw new HttpError(409, `workspace ${id} ไม่อยู่ในรายการหรือโฟลเดอร์ไม่ถูกต้อง`)
+    mkdirSync(CLONES_DIR, { recursive: true })
+    if (why === 'setup') clearLeftovers()
     for (const repo of settings().director.gameRepos) {
-      const s = stateOf(repo, home)
+      const s = stateOf(repo)
       if (s.state === 'other' || s.state === 'not-a-clone') {
         // The config's own reason is said by stateOf every time it is asked; these two are said here.
-        if (!oddOf(s)) last.set(s.dir, { at: Date.now(), note: null, error: s.state === 'other' ? `${s.dir} เป็น clone ของ repo อื่น: ย้ายหรือลบเองก่อน` : `${s.dir} มีอยู่แล้วแต่ไม่ใช่ clone ของ repo: ย้ายหรือลบเองก่อน` })
+        if (!oddOf(s)) remember(s.folder, { at: Date.now(), note: null, error: s.state === 'other' ? `${s.dir} เป็น clone ของ repo อื่น: ย้ายหรือลบเองก่อน` : `${s.dir} มีอยู่แล้วแต่ไม่ใช่ clone ของ repo: ย้ายหรือลบเองก่อน` })
         continue
       }
-      // Clone on the owner's click only: a round never brings a new repository into the bot's folder.
+      // Clone on the owner's click only: a round never brings a new repository in.
       if (s.state === 'missing' && why !== 'setup') continue
-      let r: { code: number; out: string; err: string }
+      let r: Ran
       if (s.state === 'missing') {
-        clearLeftovers(home, s.folder)
         const tmp = cloningDir(s.dir)
         r = await git('clone', ['clone', '--no-hardlinks', '--', gameRemote(repo), tmp], undefined, CLONE_LIMIT_MS)
         if (r.code === 0) {
@@ -230,11 +249,12 @@ export async function syncGameRepos(why: 'setup' | 'round'): Promise<GameRepos> 
         // git clears its own folder when it fails; one that was killed (the limit) cannot.
         if (r.code !== 0) rmSync(tmp, { recursive: true, force: true })
       } else {
-        // Fast-forward only: it never rewrites what is in the clone, so work someone left there stays.
+        // Fast-forward only: it never rewrites what is in the clone.
         r = await git('pull', ['pull', '--ff-only', '--no-rebase'], s.dir, Math.max(60, settings().system.scriptTimeoutSec) * 1000)
       }
-      last.set(s.dir, { at: Date.now(), error: r.code === 0 ? null : hint(reason(r)), note: r.code === 0 ? noteOf(s.dir) : null })
-      devlog[r.code === 0 ? 'info' : 'warn']('game-repo.sync', { repo, why, result: r.code === 0 ? (s.state === 'missing' ? 'cloned' : 'pulled') : 'failed' })
+      const error = r.code === 0 ? null : hint(reason(r))
+      remember(s.folder, { at: Date.now(), error, note: r.code === 0 ? noteOf(s.dir) : null })
+      devlog[r.code === 0 ? 'info' : 'warn']('game-repo.sync', { repo, why, result: r.code === 0 ? (s.state === 'missing' ? 'cloned' : 'pulled') : 'failed', ...(error ? { reason: error.slice(0, 120) } : {}) })
     }
     return gameRepos()
   } finally {
@@ -242,3 +262,61 @@ export async function syncGameRepos(why: 'setup' | 'round'): Promise<GameRepos> 
   }
 }
 const oddOf = (s: GameRepo) => s.state === 'other' && !!s.error?.startsWith('.git/config ของ clone นี้')
+
+// ---------- what lib/game-prepare.ts asks of a clone that is ready ----------
+// Each one is asked only of a clone stateOf found ready (its config plain), with the same options as a
+// pull. Their output is the clone's own and is treated as data.
+
+export type TreeEntry = { path: string; sha: string; size: number }
+// Every file at HEAD, with git's fingerprint of its content and its size. Links (mode 120000) and
+// submodules (160000) are not files of this repository and are left out.
+export async function treeOf(dir: string): Promise<TreeEntry[] | null> {
+  const r = await git('ls-tree', ['ls-tree', '-r', '-l', '-z', '--full-tree', 'HEAD'], dir, 60_000)
+  if (r.code !== 0) return null
+  const out: TreeEntry[] = []
+  for (const rec of r.out.split('\0')) {
+    const m = /^(\d{6}) (\w+) ([0-9a-f]{40,64}) +(\d+|-)\t(.+)$/s.exec(rec)
+    if (!m || m[1] === '120000' || m[1] === '160000' || m[2] !== 'blob' || m[4] === '-') continue
+    out.push({ path: m[5], sha: m[3], size: Number(m[4]) })
+  }
+  return out
+}
+// The bytes of one file as the commit holds them, for a file whose work-tree copy is not (a repository's
+// own .gitattributes can still change line ends on checkout). Null when git cannot give it.
+export async function blobOf(dir: string, sha: string, max: number): Promise<Uint8Array | null> {
+  if (!/^[0-9a-f]{40,64}$/.test(sha)) return null
+  mkdirSync(NO_HOOKS, { recursive: true })
+  const proc = Bun.spawn(['git', ...quiet(), 'cat-file', 'blob', sha], { cwd: dir, stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', env: { ...childEnv(), GIT_TERMINAL_PROMPT: '0' } })
+  const timer = setTimeout(() => proc.kill(), 60_000)
+  try {
+    const bytes = new Uint8Array(await new Response(proc.stdout).arrayBuffer())
+    await proc.exited
+    return proc.exitCode === 0 && bytes.length <= max ? bytes : null
+  } finally { clearTimeout(timer) }
+}
+// Whether a commit the bot noted (cursor.json, which the bot writes) is one this clone has.
+export async function hasCommit(dir: string, sha: string): Promise<boolean> {
+  if (!/^[0-9a-f]{7,64}$/.test(sha)) return false
+  return (await git('cat-file', ['cat-file', '-e', `${sha}^{commit}`], dir, 30_000)).code === 0
+}
+export type Change = { status: 'A' | 'M' | 'D'; path: string }
+// What changed between a commit and HEAD. Renames are a delete and an add, so each path stands alone.
+export async function changesSince(dir: string, base: string): Promise<Change[] | null> {
+  const r = await git('diff', ['diff', '--name-status', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', base, 'HEAD', '--'], dir, 60_000)
+  if (r.code !== 0) return null
+  const parts = r.out.split('\0')
+  const out: Change[] = []
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const status = parts[i].charAt(0)
+    if (status === 'A' || status === 'M' || status === 'D') out.push({ status, path: parts[i + 1] })
+    else if (status === 'T') out.push({ status: 'M', path: parts[i + 1] })
+  }
+  return out
+}
+export type Commit = { sha: string; at: string; subject: string }
+// The commits since a commit, newest first, or the newest few for a first read.
+export async function commitsSince(dir: string, base: string | null, limit = 30): Promise<Commit[] | null> {
+  const r = await git('log', ['log', '--no-color', `-n`, String(limit), '--format=%h%x09%cI%x09%s', ...(base ? [`${base}..HEAD`] : ['HEAD'])], dir, 60_000)
+  if (r.code !== 0) return null
+  return r.out.split('\n').map(l => l.split('\t')).filter(p => p.length >= 3 && /^[0-9a-f]{7,64}$/.test(p[0])).map(p => ({ sha: p[0], at: p[1], subject: p.slice(2).join(' ').slice(0, 200) }))
+}

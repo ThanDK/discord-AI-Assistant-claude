@@ -13,7 +13,9 @@ import { repoFolder } from '../../settings-app/lib/settings/schema/director'
 import { gameRemote, gameRepos, instructionFiles, oddConfig, syncGameRepos } from '../../settings-app/lib/game-repos'
 
 const REPO = resolve(import.meta.dir, '..', '..')
-const HOME = () => join(ROOT, 'bot')
+// The app's own clones, outside every bot folder (docs/ADR-015 decision 1).
+const CLONES = () => join(ROOT, 'game-clones')
+const CLONE = (folder: string) => join(CLONES(), folder)
 const config = (extra: Record<string, unknown> = {}) => ({
   $schemaVersion: 6, owners: ['100000000000000001'], workspace: 'bot',
   workspaces: { coordinator: { label: 'Coordinator', template: 'coordinator', home: 'bot' } }, activeWorkspace: 'coordinator', ...extra,
@@ -59,7 +61,7 @@ describe('clone and pull', () => {
     remote('acme/game')
     set('director.gameRepos', ['acme/game'])
     expect((await syncGameRepos('round')).repos[0].state).toBe('missing')
-    expect(existsSync(join(HOME(), 'repos', 'game'))).toBe(false)
+    expect(existsSync(CLONE('game'))).toBe(false)
   })
   test('the click clones it; the state names the commit; a second click changes nothing', async () => {
     const work = remote('acme/game')
@@ -67,7 +69,7 @@ describe('clone and pull', () => {
     const s = await syncGameRepos('setup')
     expect(s.repos).toHaveLength(1)
     expect(s.repos[0]).toMatchObject({ repo: 'acme/game', folder: 'game', state: 'ready', error: null, commit: git(['rev-parse', '--short=7', 'HEAD'], work) })
-    expect(readFileSync(join(HOME(), 'repos', 'game', 'assets', 'slime.png'), 'utf8')).toBe('png')
+    expect(readFileSync(join(CLONE('game'), 'assets', 'slime.png'), 'utf8')).toBe('png')
     expect((await syncGameRepos('setup')).repos[0]).toMatchObject({ state: 'ready', error: null })
   })
   test('a round pulls what was pushed since', async () => {
@@ -80,26 +82,26 @@ describe('clone and pull', () => {
     git(['push', '-q', 'origin', 'main'], work)
     const s = await syncGameRepos('round')
     expect(s.repos[0]).toMatchObject({ state: 'ready', error: null, commit: git(['rev-parse', '--short=7', 'HEAD'], work) })
-    expect(existsSync(join(HOME(), 'repos', 'game', 'assets', 'golem.png'))).toBe(true)
+    expect(existsSync(join(CLONE('game'), 'assets', 'golem.png'))).toBe(true)
   })
   test('a folder that is there and is another repository, or no clone at all, is reported and left as it is', async () => {
     remote('acme/game')
     remote('acme/other')
-    mkdirSync(join(HOME(), 'repos'), { recursive: true })
-    git(['clone', '-q', gameRemote('acme/other'), join(HOME(), 'repos', 'game')], ROOT)
-    mkdirSync(join(HOME(), 'repos', 'tool'), { recursive: true })
-    writeFileSync(join(HOME(), 'repos', 'tool', 'mine.txt'), 'ของ owner')
+    mkdirSync(CLONES(), { recursive: true })
+    git(['clone', '-q', gameRemote('acme/other'), CLONE('game')], ROOT)
+    mkdirSync(CLONE('tool'), { recursive: true })
+    writeFileSync(join(CLONE('tool'), 'mine.txt'), 'ของ owner')
     set('director.gameRepos', ['acme/game', 'acme/tool'])
     const s = await syncGameRepos('setup')
     expect(s.repos.map(r => r.state)).toEqual(['other', 'not-a-clone'])
     expect(s.repos[0].error).toContain('เป็น clone ของ repo อื่น')
     expect(s.repos[1].error).toContain('ไม่ใช่ clone ของ repo')
-    expect(readFileSync(join(HOME(), 'repos', 'tool', 'mine.txt'), 'utf8')).toBe('ของ owner')
+    expect(readFileSync(join(CLONE('tool'), 'mine.txt'), 'utf8')).toBe('ของ owner')
   })
   test('a folder whose .git is a file (a link to a repository somewhere else) is no clone of ours', async () => {
     remote('acme/game')
-    mkdirSync(join(HOME(), 'repos', 'game'), { recursive: true })
-    writeFileSync(join(HOME(), 'repos', 'game', '.git'), `gitdir: ${gameRemote('acme/game')}\n`)
+    mkdirSync(CLONE('game'), { recursive: true })
+    writeFileSync(join(CLONE('game'), '.git'), `gitdir: ${gameRemote('acme/game')}\n`)
     set('director.gameRepos', ['acme/game'])
     const s = await syncGameRepos('setup')
     expect(s.repos[0].state).toBe('not-a-clone')
@@ -111,7 +113,7 @@ describe('clone and pull', () => {
     const work = remote('acme/game')
     set('director.gameRepos', ['acme/game'])
     await syncGameRepos('setup')
-    const config = join(HOME(), 'repos', 'game', '.git', 'config')
+    const config = join(CLONE('game'), '.git', 'config')
     const plain = readFileSync(config, 'utf8')
     writeFileSync(join(work, 'assets', 'new.png'), 'png')
     git(['add', '-A'], work)
@@ -130,36 +132,36 @@ describe('clone and pull', () => {
       const s = await syncGameRepos('round')
       expect(`${says}: ${s.repos[0].state}`).toBe(`${says}: other`)
       expect(s.repos[0].error).toContain(says)
-      expect(existsSync(join(HOME(), 'repos', 'game', 'assets', 'new.png'))).toBe(false)
+      expect(existsSync(join(CLONE('game'), 'assets', 'new.png'))).toBe(false)
     }
     // A second remote: two addresses in one config is already not the clone the app made.
     writeFileSync(config, plain + '[remote "other"]' + String.fromCharCode(10) + '  url = https://example.invalid/x.git' + String.fromCharCode(10))
     expect((await syncGameRepos('round')).repos[0]).toMatchObject({ state: 'other' })
-    expect(oddConfig(join(HOME(), 'repos', 'game'))).toBe('มี remote อื่นนอกจาก origin')
-    expect(existsSync(join(HOME(), 'repos', 'game', 'assets', 'new.png'))).toBe(false)
+    expect(oddConfig(CLONE('game'))).toBe('มี remote อื่นนอกจาก origin')
+    expect(existsSync(join(CLONE('game'), 'assets', 'new.png'))).toBe(false)
     // A branch made to follow another place, with the address of origin left as it was.
     writeFileSync(config, plain.replace(/(\[branch "main"\][^[]*?)remote = origin/, '$1remote = https://example.invalid/x.git'))
     expect((await syncGameRepos('round')).repos[0]).toMatchObject({ state: 'other' })
-    expect(oddConfig(join(HOME(), 'repos', 'game'))).toBe('มี branch ที่ตามที่อื่นนอกจาก origin')
+    expect(oddConfig(CLONE('game'))).toBe('มี branch ที่ตามที่อื่นนอกจาก origin')
     // Put back as the clone wrote it: pulled again.
     writeFileSync(config, plain)
-    expect(oddConfig(join(HOME(), 'repos', 'game'))).toBe(null)
+    expect(oddConfig(CLONE('game'))).toBe(null)
     expect((await syncGameRepos('round')).repos[0]).toMatchObject({ state: 'ready', error: null })
-    expect(existsSync(join(HOME(), 'repos', 'game', 'assets', 'new.png'))).toBe(true)
+    expect(existsSync(join(CLONE('game'), 'assets', 'new.png'))).toBe(true)
   })
   test('a clone that fails leaves no folder behind, so the next try starts clean; a leftover of a run that was cut short is cleared', async () => {
-    mkdirSync(join(HOME(), 'repos', 'nowhere.cloning-123', '.git'), { recursive: true })
-    writeFileSync(join(HOME(), 'repos', 'nowhere.cloning-123', '.git', 'config'), '[remote "origin"]\n\turl = x\n')
-    mkdirSync(join(HOME(), 'repos', 'nowhere-else'), { recursive: true })
+    mkdirSync(join(CLONES(), 'nowhere.cloning-123', '.git'), { recursive: true })
+    writeFileSync(join(CLONES(), 'nowhere.cloning-123', '.git', 'config'), '[remote "origin"]\n\turl = x\n')
+    mkdirSync(join(CLONES(), 'nowhere-else'), { recursive: true })
     set('director.gameRepos', ['acme/nowhere'])
     const s = await syncGameRepos('setup')
     expect(s.repos[0].state).toBe('missing')
-    expect(readdirSync(join(HOME(), 'repos')).sort()).toEqual(['nowhere-else'])
+    expect(readdirSync(CLONES(), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name).sort()).toEqual(['nowhere-else'])
   })
   test('instruction files a game repository carries are counted and said on the page; the files themselves are left alone', async () => {
     const work = remote('acme/game')
     // What a package brought along under node_modules is not the repository's own, and is not counted.
-    for (const f of ['CLAUDE.md', 'docs/claude.local.md', 'src/AGENTS.md', '.claude/rules/style.md', 'tools/.claude/settings.json', 'README.md', 'node_modules/some-package/CLAUDE.md']) {
+    for (const f of ['CLAUDE.md', 'docs/claude.local.md', 'src/AGENTS.md', '.claude/rules/style.md', 'tools/.claude/settings.json', '.agents/skills/x/SKILL.md', 'README.md', 'node_modules/some-package/CLAUDE.md']) {
       mkdirSync(join(work, f, '..'), { recursive: true })
       writeFileSync(join(work, f), 'x')
     }
@@ -169,11 +171,11 @@ describe('clone and pull', () => {
     set('director.gameRepos', ['acme/game'])
     const s = await syncGameRepos('setup')
     expect(s.repos[0]).toMatchObject({ state: 'ready', error: null })
-    expect(s.repos[0].note).toContain('ไฟล์คำสั่งของ Claude 5 จุด')
-    expect(instructionFiles(join(HOME(), 'repos', 'game'))).toBe(5)
-    expect(existsSync(join(HOME(), 'repos', 'game', 'CLAUDE.md'))).toBe(true)
+    expect(s.repos[0].note).toContain('ไฟล์คำสั่งของ AI 6 จุด')
+    expect(instructionFiles(CLONE('game'))).toBe(6)
+    expect(existsSync(join(CLONE('game'), 'CLAUDE.md'))).toBe(true)
     // The look has a limit of its own: a huge tree is not walked to its end.
-    expect(instructionFiles(join(HOME(), 'repos', 'game'), 1)).toBeLessThan(5)
+    expect(instructionFiles(CLONE('game'), 1)).toBeLessThan(6)
   })
   test('a repository with none of them says nothing', async () => {
     remote('acme/game')
@@ -193,10 +195,11 @@ describe('clone and pull', () => {
   })
 })
 
-// The real guard on the clone the app made: its config must be a plain clone's, or the guard closes the
-// whole repository to the person who orders a round (hooks/guard.ts repoRunsItsOwn). The guard refuses
-// a home under the temp folder, so the clone's config is copied into a home under bot/data.
-describe('what the guard says of the clone', () => {
+// The app's clone keeps the config a plain clone has, as the real guard counts it (hooks/guard.ts
+// repoRunsItsOwn, whose list oddConfig repeats): the clone is outside the bot's folder now (ADR-015), but
+// the app's git still runs only on a config the guard would call plain. The guard refuses a home under
+// the temp folder, so the clone's config is copied into a home under bot/data and asked about there.
+describe('what the guard says of the clone\'s config', () => {
   const PROBE = join(REPO, 'bot', 'data', `game-repos-${process.pid}`)
   const LOGS = mkdtempSync(join(tmpdir(), 'game-repos-'))
   mkdirSync(join(LOGS, 'logs'))
@@ -224,7 +227,7 @@ describe('what the guard says of the clone', () => {
     set('director.gameRepos', ['acme/game'])
     await syncGameRepos('setup')
     await syncGameRepos('round')
-    const config = readFileSync(join(HOME(), 'repos', 'game', '.git', 'config'), 'utf8')
+    const config = readFileSync(join(CLONE('game'), '.git', 'config'), 'utf8')
     expect(config).not.toMatch(/credential|hooksPath|filter|fsmonitor/i)
     mkdirSync(join(PROBE, 'repos', 'game', '.git'), { recursive: true })
     mkdirSync(join(PROBE, '.claude'), { recursive: true })
@@ -232,7 +235,7 @@ describe('what the guard says of the clone', () => {
     // As GitHub would have it: the guard reads what the file says, not where the remote is.
     const asOnGitHub = config.replace(/url = .*/, 'url = https://github.com/acme/game.git')
     writeFileSync(join(PROBE, 'repos', 'game', '.git', 'config'), asOnGitHub)
-    cpSync(join(HOME(), 'repos', 'game', '.git', 'HEAD'), join(PROBE, 'repos', 'game', '.git', 'HEAD'))
+    cpSync(join(CLONE('game'), '.git', 'HEAD'), join(PROBE, 'repos', 'game', '.git', 'HEAD'))
     expect(guard('cd repos/game', PROBE)).toBe(true)
     expect(guard('git log --oneline -n 1', join(PROBE, 'repos', 'game'))).toBe(true)
     // And the check can fail: the same clone with a hooks path in its config is closed.

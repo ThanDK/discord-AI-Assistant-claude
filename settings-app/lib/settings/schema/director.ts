@@ -4,6 +4,7 @@
 // list of workers (ADR-003 §7), shown on its own page (group `workers`).
 import { z } from 'zod'
 import { m } from '../meta'
+import { DEFAULT_RULES, RULE_PATTERN } from '../../game-files'
 
 // An owner or user name as GitHub allows it: up to 39 letters, digits and single hyphens, not
 // starting or ending with a hyphen.
@@ -63,6 +64,34 @@ export const Progress = z.object({
       group: 'progress', scope: 'app', restart: 'live', risk: 'high', store: 'config', internal: true, since: '0.7.0',
       confirm: 'ข้อความของทุกคนในห้องที่เลือกจะถูกส่งให้ Claude ทุกรอบของ /progress-record · แอปจะโพสต์แจ้งในห้องที่เพิ่มใหม่หนึ่งครั้ง · ระหว่างรอบ คนที่คุยกับบอตได้อาจถามถึงข้อความเหล่านี้ได้ ยืนยันหรือไม่',
     })),
+  // What the bot may read of a game repository (docs/ADR-015): never code, never another AI's instructions
+  // (lib/game-files.ts decides). Patterns from the repository's root, like git's.
+  docFiles: z.array(z.string().regex(RULE_PATTERN, { error: 'ใช้ได้เฉพาะตัวอักษร ตัวเลข - _ . / * และช่องว่าง ไม่ขึ้นต้นด้วย / และไม่มี ..' }))
+    .max(20, { error: 'ใส่ได้ไม่เกิน 20 รายการ' }).refine(unique, { error: 'มีรายการซ้ำกัน' })
+    .default([...DEFAULT_RULES.docs]).meta(m({
+      title: 'เอกสารของเกมที่บอตอ่าน', description: 'แบบชื่อไฟล์จากรากของ repo เกม เช่น docs/** หรือ *.md · นับเฉพาะ .md .txt .pdf .docx .pptx (ไฟล์ Word และ PowerPoint แอปแปลงเป็นข้อความให้)',
+      group: 'progress', scope: 'app', restart: 'live', risk: 'medium', store: 'config', widget: 'list', since: '0.7.0',
+    })),
+  assetFiles: z.array(z.string().regex(RULE_PATTERN, { error: 'ใช้ได้เฉพาะตัวอักษร ตัวเลข - _ . / * และช่องว่าง ไม่ขึ้นต้นด้วย / และไม่มี ..' }))
+    .max(20, { error: 'ใส่ได้ไม่เกิน 20 รายการ' }).refine(unique, { error: 'มีรายการซ้ำกัน' })
+    .default([...DEFAULT_RULES.assets]).meta(m({
+      title: 'asset ของเกมที่บอตอ่าน', description: 'แบบชื่อไฟล์จากรากของ repo เกม เช่น assets/** · นับเฉพาะไฟล์รูป เสียง โมเดล และฟอนต์ · ไฟล์ของเอนจิน (.import .meta .uid) ไม่นับ',
+      group: 'progress', scope: 'app', restart: 'live', risk: 'medium', store: 'config', widget: 'list', since: '0.7.0',
+    })),
+  dataFiles: z.array(z.string().regex(RULE_PATTERN, { error: 'ใช้ได้เฉพาะตัวอักษร ตัวเลข - _ . / * และช่องว่าง ไม่ขึ้นต้นด้วย / และไม่มี ..' }))
+    .max(20, { error: 'ใส่ได้ไม่เกิน 20 รายการ' }).refine(unique, { error: 'มีรายการซ้ำกัน' })
+    .default([...DEFAULT_RULES.data]).meta(m({
+      title: 'ข้อมูลเกมที่บอตอ่าน', description: 'แบบชื่อไฟล์ของข้อมูลเกม เช่น data/** (รายการการ์ด ศัตรู อาวุธ) · นับเฉพาะ .json และ .csv · ว่าง = ไม่อ่าน',
+      group: 'progress', scope: 'app', restart: 'live', risk: 'medium', store: 'config', widget: 'list', since: '0.7.0',
+    })),
+  assetViews: z.number().int().min(0, { error: 'ต้องไม่ติดลบ' }).max(100, { error: 'ไม่เกิน 100 ชิ้น' }).default(20).meta(m({
+    title: 'เปิดดูรูปได้กี่ชิ้นต่อรอบ', description: 'บอตเปิดดูเฉพาะ asset ที่เพิ่มหรือแก้ตั้งแต่รอบก่อน ไม่เกินจำนวนนี้ · ที่เกินยังถูกนับจากทะเบียน แค่ไม่ได้เปิดดู · รูปหนึ่งรูปกินโควตาราว 1,000 ถึง 1,600 token',
+    group: 'progress', scope: 'app', restart: 'live', risk: 'low', store: 'config', unit: 'ชิ้น', since: '0.7.0',
+  })),
+  pullMinutes: z.number().int().min(0, { error: 'ต้องไม่ติดลบ' }).max(1440, { error: 'ไม่เกิน 1440 นาที (1 วัน)' }).default(15).meta(m({
+    title: 'ดึง repo เกมทุกกี่นาที', description: 'นอกรอบ แอปดึง repo เกมตามเวลานี้ เพื่อให้สิ่งที่บอตอ่านไม่เก่า · ระหว่างรอบที่ยังไม่จบ แอปไม่ดึง · 0 = ดึงเฉพาะตอนเริ่มรอบ',
+    group: 'progress', scope: 'app', restart: 'live', risk: 'low', store: 'config', unit: 'นาที', since: '0.7.0',
+  })),
   tools: z.array(z.string().regex(TOOL_NAME, { error: 'ชื่อเครื่องมือต้องเป็นแบบ Read, WebSearch หรือ mcp__ชื่อserver__*' }))
     .max(40, { error: 'ใส่ได้ไม่เกิน 40 รายการ' }).refine(unique, { error: 'มีชื่อซ้ำกัน' })
     .default([]).meta(m({
@@ -84,9 +113,9 @@ export const Director = z.object({
     .refine(list => list.every(r => /^[a-z0-9][a-z0-9-]{0,39}$/.test(repoFolder(r)) && repoFolder(r) !== 'memory'), { error: 'ชื่อ repo ต้องมีตัวอักษรหรือตัวเลข และห้ามชื่อ memory' })
     .refine(list => unique(list.map(repoFolder)), { error: 'มี repo สองตัวที่ชื่อโฟลเดอร์ซ้ำกัน' })
     .default([]).meta(m({
-      title: 'repo ของเกม', description: 'repo บน GitHub ที่ /progress-record ใช้เทียบกับที่คุยกันและนับ asset (owner/ชื่อ) · แอปเป็นคนดึงและอัปเดต บอตอ่านอย่างเดียว · เพิ่มแล้วกด "เตรียม repo ของเกม"',
+      title: 'repo ของเกม', description: 'repo บน GitHub ที่ /progress-record ใช้เทียบกับที่คุยกันและนับ asset (owner/ชื่อ) · แอปเป็นคนดึงด้วย token ของแอป แล้วคัดลอกให้บอตเฉพาะเอกสาร asset และข้อมูลเกม ไม่มีโค้ด · เพิ่มแล้วกด "เตรียม repo ของเกม"',
       scope: 'app', restart: 'live', risk: 'high', store: 'config', widget: 'list', since: '0.7.0',
-      confirm: 'ไฟล์ทั้งหมดของ repo นี้จะอยู่ในโฟลเดอร์ของบอต และคนที่คุยกับบอตได้อาจถามถึงได้ ยืนยันหรือไม่',
+      confirm: 'เอกสาร asset และข้อมูลเกมของ repo นี้จะถูกคัดลอกไว้ในโฟลเดอร์ของบอต และคนที่คุยกับบอตได้อาจถามถึงได้ (โค้ดไม่ถูกคัดลอก) ยืนยันหรือไม่',
     })),
   progress: Progress,
   workers: z.record(

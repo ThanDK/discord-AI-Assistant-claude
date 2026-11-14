@@ -18,8 +18,14 @@ import { settings } from './settings/service'
 import { repoFolder } from './settings/schema/director'
 import { devlog } from './devlog'
 import { MAX_FILE_BYTES, deepLink } from './progress'
-import { deepText, pageHtml, readData, summaryText, type Texts } from './progress-report'
+import { deepText, disagreements, pageHtml, readData, summaryText, type Texts } from './progress-report'
+import { Ledger } from './progress'
 import { headOf } from './git-head'
+import { cloneDirOf } from './game-repos'
+
+// Where lib/game-prepare.ts writes the summary of the game repositories (named here too, because the
+// settings file tells the bot where to find it, and game-prepare imports this file).
+export const REPOS_SUMMARY = '.claude/progress-repos.md'
 
 export const SETTINGS_FILE = '.claude/progress-settings.json'
 export const REPORT_FILE = '.claude/progress-report.md'
@@ -35,15 +41,15 @@ const at = (root: string, rel: string) => join(root, ...rel.split('/'))
 
 // A file of the clone as text. The bot can write there, so a link, a folder and a file over the
 // limit are not read (as for /status, lib/memory.ts).
-function textOf(file: string): string | null {
+export function textOf(file: string, max = MAX_FILE_BYTES): string | null {
   try {
     const st = lstatSync(file)
-    return st.isFile() && st.size <= MAX_FILE_BYTES ? readFileSync(file, 'utf8') : null
+    return st.isFile() && st.size <= max ? readFileSync(file, 'utf8') : null
   } catch { return null }
 }
 // Every folder from `root` down to the file is a real folder, and the file is a plain file or not
 // there: the app must never follow a link the bot made into a file of the app's own.
-function plainTarget(root: string, rel: string): boolean {
+export function plainTarget(root: string, rel: string): boolean {
   const parts = rel.split('/')
   let cur = root
   for (const [i, p] of parts.entries()) {
@@ -55,7 +61,7 @@ function plainTarget(root: string, rel: string): boolean {
   }
   return true
 }
-function put(root: string, rel: string, text: string): boolean {
+export function put(root: string, rel: string, text: string): boolean {
   if (!plainTarget(root, rel)) { devlog.warn('progress.write', { result: 'not a plain file', file: rel }); return false }
   const file = at(root, rel)
   if (textOf(file) === text) return true
@@ -78,9 +84,16 @@ export type ProgressSettingsFile = {
   // The app builds the summary, STATUS.md and page.html from the data files.
   report: true
   // How many rooms the app reads for the bot, and the game repositories it keeps up to date, each with
-  // the commit its clone is at (a round notes it, and a worker cannot run git to ask).
+  // the commit its clone is at. What the round reads of them, and which version, is in `summary`
+  // (lib/game-prepare.ts): the copy there is of the commit the summary names (docs/ADR-015).
   rooms: number
   repos: { folder: string; commit: string | null }[]
+  summary: string
+  // Asset files the bot may open to look at in one round (the newly added or changed ones first).
+  assetViews: number
+  // When the app wrote this file. It is rewritten every minute while the app runs: an older one is the
+  // file of an app that stopped, and the steps then do without the app (audit M1).
+  writtenAt: string
 }
 
 const localDay = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -95,7 +108,7 @@ export function workerModel(setting: string, botModel: unknown): 'haiku' | 'sonn
 }
 
 // Pure but for the two texts handed in: history.json and questions.md of the clone, null when missing.
-export function settingsFileOf(o: { model: string; tools: string[]; waitHours: number; roundsPerDay: number; channels: string[]; repos: { folder: string; commit: string | null }[]; botModel: unknown; history: string | null; questions: string | null; now: number }): ProgressSettingsFile {
+export function settingsFileOf(o: { model: string; tools: string[]; waitHours: number; roundsPerDay: number; channels: string[]; repos: { folder: string; commit: string | null }[]; assetViews?: number; botModel: unknown; history: string | null; questions: string | null; now: number }): ProgressSettingsFile {
   const model = workerModel(o.model, o.botModel)
   const today = localDay(o.now)
   let rounds = 0
@@ -114,10 +127,14 @@ export function settingsFileOf(o: { model: string; tools: string[]; waitHours: n
   }
   return {
     v: 1,
-    subagent: o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model } : null,
+    // "ตามบอต" means the bot does the round itself, whatever tools are listed: it is what the bot tells
+    // people to choose when a worker could not run, so it must take the worker away (audit M5).
+    subagent: o.model === 'inherit' ? null : o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model } : null,
     waitHours: o.waitHours, roundsPerDay: o.roundsPerDay,
     today: { date: today, rounds, left: Math.max(0, o.roundsPerDay - rounds) },
     question, report: true, rooms: o.channels.length, repos: o.repos,
+    summary: REPOS_SUMMARY, assetViews: o.assetViews ?? 20,
+    writtenAt: new Date(o.now).toISOString().replace(/\.\d{3}Z$/, '+00:00'),
   }
 }
 
@@ -159,13 +176,13 @@ export function writeSettingsFiles(home: string, now = Date.now()): boolean {
   const clone = cloneOf(home)
   const botModel = readConfig().model
   const file = settingsFileOf({
-    model: p.model, tools: p.tools, waitHours: p.waitHours, roundsPerDay: p.roundsPerDay, channels: p.channels, repos: settings().director.gameRepos.map(r => ({ folder: repoFolder(r), commit: headOf(join(home, 'repos', repoFolder(r))) })),
-    botModel, history: textOf(at(clone, NOTES.history)), questions: textOf(at(clone, QUESTIONS)), now,
+    model: p.model, tools: p.tools, waitHours: p.waitHours, roundsPerDay: p.roundsPerDay, channels: p.channels, repos: settings().director.gameRepos.map(r => ({ folder: repoFolder(r), commit: headOf(cloneDirOf(repoFolder(r))) })),
+    assetViews: p.assetViews, botModel, history: textOf(at(clone, NOTES.history)), questions: textOf(at(clone, QUESTIONS)), now,
   })
   put(home, SETTINGS_FILE, JSON.stringify(file, null, 2) + '\n')
   const agent = at(home, AGENT_FILE)
   const before = textOf(agent)
-  if (p.tools.length) put(home, AGENT_FILE, agentFileOf({ tools: p.tools, model: p.model, botModel }))
+  if (p.tools.length && p.model !== 'inherit') put(home, AGENT_FILE, agentFileOf({ tools: p.tools, model: p.model, botModel }))
   // Only a file this app wrote is removed: a subagent the owner made by hand under that name stays.
   else if (before?.includes('written by the settings app from director.progress.tools') && plainTarget(home, AGENT_FILE)) rmSync(agent, { force: true })
   return textOf(agent) !== before
@@ -188,23 +205,37 @@ export function reportFileOf(b: Exclude<Built, { state: 'no-data' }>, summary: s
     : `round: ${b.round ?? '?'}\nstate: not built\nproblems:\n${b.problems.map(p => `- ${p.replace(/\s+/g, ' ').slice(0, 300)}`).join('\n')}\n---\n`
 }
 
+const tooBig = (file: string) => { try { const st = lstatSync(file); return st.isFile() && st.size > MAX_FILE_BYTES } catch { return false } }
+// The asset ledger the app wrote into the clone (lib/game-prepare.ts), or null when there is none or it is
+// not the app's shape.
+function ledgerOf(clone: string): Ledger | null {
+  const t = textOf(at(clone, 'notes/assets/ledger.json'), 8 * 1024 * 1024)
+  if (!t) return null
+  try { const r = Ledger.safeParse(JSON.parse(t)); return r.success ? r.data : null } catch { return null }
+}
+
 // Reads the round's data files from the clone and writes what is built from them. A file that is
 // not the shape makes nothing but the report file, which names the fields: the bot reads it right
 // after it wrote the data, so it can put them right in the same round.
 export function buildReport(home: string): Built {
   const clone = cloneOf(home)
   const texts: Texts = { status: textOf(at(clone, NOTES.status)), history: textOf(at(clone, NOTES.history)), assets: textOf(at(clone, NOTES.assets)), stages: textOf(at(clone, NOTES.stages)), cursor: textOf(at(clone, NOTES.cursor)) }
-  if (texts.status === null) return { state: 'no-data' }
+  // A status.json over the limit is the round's own file all the same: said, not taken for no round at all.
+  const statusTooBig = texts.status === null && tooBig(at(clone, NOTES.status))
+  if (texts.status === null && !statusTooBig) return { state: 'no-data' }
   const read = readData(texts)
   let round: number | null = null
   try { const r = (JSON.parse(texts.status) as { round?: unknown }).round; if (typeof r === 'number' && Number.isInteger(r)) round = r } catch { /* said below */ }
-  const problems = 'problems' in read ? [...read.problems] : []
+  const problems = !statusTooBig && 'problems' in read ? [...read.problems] : []
+  // A data file over the limit is not read, and would count as missing without a word (audit D6): it is a problem.
+  for (const [name, rel] of Object.entries(NOTES)) if (texts[name as keyof Texts] === null && tooBig(at(clone, rel))) problems.push(`${rel.split('/').pop()}: ใหญ่เกิน ${MAX_FILE_BYTES / 1024} KB แอปจึงไม่อ่าน: ย่อรายการ (เช่นรวม asset ที่เป็นชุดเดียวกันเป็นชิ้นเดียว)`)
   if (read.ok) {
     const { status, history, cursor } = read.data
     // The files of one round agree with each other, or the round was not written to the end.
     if (!history?.rounds.some(r => r.round === status.round)) problems.push(`history.json: ยังไม่มีแถวของรอบที่ ${status.round}`)
     if (history && history.rounds.some(r => r.round > status.round)) problems.push(`history.json: มีแถวของรอบที่มากกว่า ${status.round}`)
     if (cursor && cursor.round !== status.round) problems.push(`cursor.json: round เป็น ${cursor.round} แต่ status.json เป็นรอบที่ ${status.round}`)
+    problems.push(...disagreements(read.data, ledgerOf(clone)))
   }
   if (!read.ok || problems.length) {
     const b: Built = { state: 'not-built', round, problems }

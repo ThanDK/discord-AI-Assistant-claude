@@ -22,7 +22,7 @@ const config = (extra: Record<string, unknown> = {}) => ({
   workspaces: { coordinator: { label: 'Coordinator', template: 'coordinator', home: 'bot' } }, activeWorkspace: 'coordinator', ...extra,
 })
 const set = (path: string, to: unknown) => applyChanges([{ path, to }], { checkFrom: false, gate: false, local: true, actor: 'test' })
-const HISTORY = JSON.stringify({ v: 1, rounds: [{ round: 12, at: '2026-11-10T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: { monster: 14 } }] })
+const HISTORY = JSON.stringify({ v: 1, rounds: [{ round: 11, at: '2026-11-08T09:00:00+07:00', stage: { index: 2 }, criteriaDone: 0, assets: { monster: 0 } }, { round: 12, at: '2026-11-10T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: { monster: 1 } }] })
 function round(): void {
   put(note('progress/status.json'), example('status'))
   put(note('progress/history.json'), HISTORY)
@@ -58,7 +58,16 @@ describe('the model of a round', () => {
   test('a model: the built-in worker with that model. Tools listed: the project\'s own worker, model in its file', () => {
     expect(settingsFileOf(base).subagent).toEqual({ type: 'general-purpose', model: 'sonnet' })
     expect(settingsFileOf({ ...base, tools: ['Read'] }).subagent).toEqual({ type: 'progress-recorder' })
-    expect(settingsFileOf({ ...base, model: 'inherit', tools: ['Read'] }).subagent).toEqual({ type: 'progress-recorder' })
+  })
+  // The bot tells people to choose "ตามบอต" when a worker could not run (its steps, step "Lead and worker"):
+  // that must take the worker away, tools listed or not (audit of 2026-11-14, M5).
+  test('inherit takes the worker away even with tools listed, and the subagent file is not written', () => {
+    expect(settingsFileOf({ ...base, model: 'inherit', tools: ['Read'] }).subagent).toBe(null)
+    set('director.progress.tools', ['Read'])
+    set('director.progress.model', 'inherit')
+    writeSettingsFiles(HOME(), NOW)
+    expect(JSON.parse(read(SETTINGS_FILE)!).subagent).toBe(null)
+    expect(existsSync(join(HOME(), ...AGENT_FILE.split('/')))).toBe(false)
   })
 })
 
@@ -105,6 +114,14 @@ describe('the settings file in the bot\'s folder', () => {
     set('director.progress.channels', ['200000000000000001', '200000000000000002'])
     writeSettingsFiles(HOME(), NOW)
     expect(JSON.parse(read(SETTINGS_FILE)!)).toMatchObject({ subagent: { type: 'general-purpose', model: 'haiku' }, waitHours: 48, roundsPerDay: 2, rooms: 2, repos: [{ folder: 'prototype-game', commit: null }] })
+  })
+  // ADR-015 and the audit of 2026-11-14 (M1): where the summary of the game repositories is, how many
+  // pictures a round may open, and when the app wrote the file, so that the file of an app that has
+  // stopped is not taken for the settings of today.
+  test('it names the summary, the pictures a round may open, and when it was written', () => {
+    set('director.progress.assetViews', 7)
+    writeSettingsFiles(HOME(), NOW)
+    expect(JSON.parse(read(SETTINGS_FILE)!)).toMatchObject({ summary: '.claude/progress-repos.md', assetViews: 7, writtenAt: new Date(NOW).toISOString().replace(/\.\d{3}Z$/, '+00:00') })
   })
   test('the bot on a cheaper model than the setting: the file names the bot\'s model', () => {
     seed({ config: config({ model: 'haiku' }) })
@@ -187,10 +204,25 @@ describe('the report of a round', () => {
     expect(b.state).toBe('not-built')
     expect(read(REPORT_FILE)).toContain('ไม่ใช่ไฟล์ธรรมดา')
   })
-  test('a status.json over the size limit is not read at all', () => {
+  // A file over the limit is not read, and is said (audit D6): taken for missing, the bot would not know why.
+  test('a status.json over the size limit is not read, and the report says it is too big', () => {
     round()
     put(note('progress/status.json'), ' '.repeat(600 * 1024))
-    expect(buildReport(HOME())).toEqual({ state: 'no-data' })
+    expect(buildReport(HOME())).toEqual({ state: 'not-built', round: null, problems: ['status.json: ใหญ่เกิน 512 KB แอปจึงไม่อ่าน: ย่อรายการ (เช่นรวม asset ที่เป็นชุดเดียวกันเป็นชิ้นเดียว)'] })
+  })
+  test('an assets.json over the size limit is said, not taken for a round with no assets file', () => {
+    round()
+    put(note('assets/assets.json'), ' '.repeat(600 * 1024))
+    expect(buildReport(HOME())).toEqual({ state: 'not-built', round: 12, problems: ['assets.json: ใหญ่เกิน 512 KB แอปจึงไม่อ่าน: ย่อรายการ (เช่นรวม asset ที่เป็นชุดเดียวกันเป็นชิ้นเดียว)'] })
+  })
+  test('numbers that disagree between the files are a problem of the round', () => {
+    round()
+    const s = JSON.parse(example('status'))
+    s.assets[0].delta = 5
+    put(note('progress/status.json'), JSON.stringify(s))
+    const b = buildReport(HOME())
+    expect(b).toMatchObject({ state: 'not-built', round: 12 })
+    if (b.state === 'not-built') expect(b.problems).toEqual(['status.json: assets.0.delta (monster) เป็น 5 แต่ควรเป็น 1 (1 ลบ 0 ของรอบที่ 11)'])
   })
 })
 
@@ -207,11 +239,12 @@ describe('the once-a-second look', () => {
     rmSync(join(HOME(), ...REPORT_FILE.split('/')))
     tick({ onBuilt: (_h, r) => built.push(r) }, NOW + 1000)
     expect(read(REPORT_FILE)).toBe(null)
-    touch(note('progress/status.json'), example('status').replace('"round": 12', '"round": 13').replace('-0012.md', '-0013.md'))
+    // Round 13 has the same monster as round 12, so its difference is 0.
+    touch(note('progress/status.json'), example('status').replace('"round": 12', '"round": 13').replace('-0012.md', '-0013.md').replace('"delta": 1', '"delta": 0'))
     tick({ onBuilt: (_h, r) => built.push(r) }, NOW + 2000)
     expect(read(REPORT_FILE)).toContain('state: not built')
     expect(built).toEqual([])
-    touch(note('progress/history.json'), JSON.stringify({ v: 1, rounds: [...JSON.parse(HISTORY).rounds, { round: 13, at: '2026-11-11T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: { monster: 14 } }] }))
+    touch(note('progress/history.json'), JSON.stringify({ v: 1, rounds: [...JSON.parse(HISTORY).rounds, { round: 13, at: '2026-11-11T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: { monster: 1 } }] }))
     touch(note('progress/cursor.json'), example('cursor').replace('"round": 12', '"round": 13'))
     tick({ onBuilt: (_h, r) => built.push(r) }, NOW + 3000)
     expect(read(REPORT_FILE)).toContain('round: 13\nstate: built')

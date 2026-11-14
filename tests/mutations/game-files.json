@@ -1,0 +1,170 @@
+{
+  "source": "settings-app/lib/game-files.ts",
+  "test": "./tests/settings/game-files.test.ts",
+  "changes": [
+    {
+      "from": "  if (CONTROL.test(path)) return true\n",
+      "to": ""
+    },
+    {
+      "from": "  if (path.includes('\\\\')) return true\n",
+      "to": ""
+    },
+    {
+      "from": "  if (path.includes('..')) return true\n",
+      "to": ""
+    },
+    {
+      "from": "  if (NOT_ON_WINDOWS.test(path)) return true\n",
+      "to": ""
+    },
+    {
+      "from": "  if (parts.some(part => part === '')) return true\n",
+      "to": ""
+    },
+    {
+      "from": "  if (parts.some(part => part.startsWith('.'))) return true\n",
+      "to": ""
+    },
+    {
+      "from": "  if (parts.some(part => part.endsWith('.') || part.endsWith(' '))) return true\n",
+      "to": ""
+    },
+    {
+      "from": "  if (parts.some(part => DEVICE_NAME.test(part))) return true\n",
+      "to": ""
+    },
+    {
+      "from": "  if (INSTRUCTION_FILES.includes(parts[parts.length - 1].toLowerCase())) return true\n",
+      "to": ""
+    },
+    {
+      "from": "INSTRUCTION_FILES.includes(parts[parts.length - 1].toLowerCase())",
+      "to": "INSTRUCTION_FILES.includes(parts[parts.length - 1])"
+    },
+    {
+      "from": "const DEVICE_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[0-9]|conin\\$|conout\\$) *(\\.|$)/i",
+      "to": "const DEVICE_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[0-9]|conin\\$|conout\\$) *(\\.|$)/"
+    },
+    {
+      "from": "lpt[0-9]",
+      "to": "lpt[1-9]"
+    },
+    {
+      "from": "com[1-9]",
+      "to": "com[0-9]"
+    },
+    {
+      "from": "|conin\\$|",
+      "to": "|"
+    },
+    {
+      "from": "|conout\\$)",
+      "to": ")"
+    },
+    {
+      "from": " *(\\.|$)/i",
+      "to": "(\\.|$)/i"
+    },
+    {
+      "from": " *(\\.|$)/i",
+      "to": " ?(\\.|$)/i"
+    },
+    {
+      "from": "  if (parts.some(part => GIT_SHORT_NAME.test(part))) return true\n",
+      "to": ""
+    },
+    {
+      "from": "/^git~1$/i",
+      "to": "/^git~1$/"
+    },
+    {
+      "from": "/^git~1$/i",
+      "to": "/^git~1/i"
+    },
+    {
+      "from": "/^git~1$/i",
+      "to": "/^git~[0-9]$/i"
+    },
+    {
+      "from": "return dot === -1 ? '' : name.slice(dot + 1).toLowerCase()",
+      "to": "return dot === -1 ? '' : name.slice(dot + 1)"
+    },
+    {
+      "from": "ruleProblem(pattern) === null && ",
+      "to": ""
+    },
+    {
+      "from": "convert: ext === 'docx' || ext === 'pptx' ? ext : null",
+      "to": "convert: null"
+    },
+    {
+      "from": "if (DOC_EXT.includes(ext) && matches(path, rules.docs))",
+      "to": "if (matches(path, rules.docs))"
+    },
+    {
+      "from": "if (ASSET_EXT.includes(ext) && matches(path, rules.assets))",
+      "to": "if (matches(path, rules.assets))"
+    },
+    {
+      "from": "if (DATA_EXT.includes(ext) && matches(path, rules.data))",
+      "to": "if (matches(path, rules.data))"
+    },
+    {
+      "from": "matches(path, rules.assets)) return",
+      "to": "matches(path, rules.docs)) return"
+    },
+    {
+      "from": "  if (pattern.length > 100) return",
+      "to": "  if (pattern.length > 1000) return"
+    },
+    {
+      "from": "  if (pattern.includes('..')) return",
+      "to": "  if (false) return"
+    },
+    {
+      "from": "  if (/[{[!]/.test(pattern)) return",
+      "to": "  if (false) return"
+    },
+    {
+      "from": "  if (pattern.includes('//') || pattern.endsWith('/')) return",
+      "to": "  if (false) return"
+    },
+    {
+      "from": "  if (pattern.split('/').some(part => part.startsWith('.'))) return",
+      "to": "  if (false) return"
+    },
+    {
+      "from": "  if (pattern.startsWith(' ') || pattern.endsWith(' ')) return",
+      "to": "  if (false) return"
+    },
+    {
+      "from": "  if (pattern.split('/').some(part => part.endsWith('.') || part.endsWith(' '))) return",
+      "to": "  if (false) return"
+    },
+    {
+      "from": "  '(?!.*[. ](/|$))',\n",
+      "to": ""
+    },
+    {
+      "from": "  '(?!.*[ /]$)',\n",
+      "to": ""
+    },
+    {
+      "from": "  '(?!.*//)',\n",
+      "to": ""
+    },
+    {
+      "from": "  '(?!.*\\\\.\\\\.)',\n",
+      "to": ""
+    },
+    {
+      "from": "  '(?!(.*/)?\\\\.)',\n",
+      "to": ""
+    },
+    {
+      "from": "'[A-Za-z0-9\\\\u0E00-\\\\u0E7F _./*-]{1,100}',",
+      "to": "'[A-Za-z0-9 _./*-]{1,100}',"
+    }
+  ]
+}

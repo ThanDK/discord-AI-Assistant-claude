@@ -27,12 +27,8 @@
       "to": "        r = { code: 0, out: '', err: '' }"
     },
     {
-      "from": "error: r.code === 0 ? null : hint(reason(r)), note: r.code === 0 ? noteOf(s.dir) : null })",
-      "to": "error: null, note: r.code === 0 ? noteOf(s.dir) : null })"
-    },
-    {
-      "from": "error: r.code === 0 ? null : hint(reason(r)), note: r.code === 0 ? noteOf(s.dir) : null })",
-      "to": "error: r.code === 0 ? null : hint(reason(r)), note: null })"
+      "from": "      const error = r.code === 0 ? null : hint(reason(r))",
+      "to": "      const error = null"
     },
     {
       "from": "  if (odd) return { ...base, state: 'other', error:",
@@ -55,16 +51,16 @@
       "to": "        r = await git('clone', ['clone', '--no-hardlinks', '--', gameRemote(repo), s.dir], undefined, CLONE_LIMIT_MS)"
     },
     {
-      "from": "        clearLeftovers(home, s.folder)\n",
+      "from": "    if (why === 'setup') clearLeftovers()\n",
       "to": ""
     },
     {
-      "from": "      if (e.isDirectory() && e.name.startsWith(`${folder}.cloning-`)) rmSync(",
+      "from": "      if (e.isDirectory() && /\\.cloning-\\d+$/.test(e.name)) rmSync(",
       "to": "      if (e.isDirectory()) rmSync("
     },
     {
-      "from": "        if (name === '.claude') { found++; continue }\n",
-      "to": ""
+      "from": "        if (name === '.claude' || name === '.agents') { found++; continue }",
+      "to": "        if (name === '.claude') { found++; continue }"
     },
     {
       "from": "      } else if (name === 'claude.md' || name === 'claude.local.md' || name === 'agents.md') found++",
@@ -77,6 +73,10 @@
     {
       "from": "      if (++looked > limit) return\n",
       "to": ""
+    },
+    {
+      "from": "      remember(s.folder, { at: Date.now(), error, note: r.code === 0 ? noteOf(s.dir) : null })",
+      "to": "      remember(s.folder, { at: Date.now(), error, note: null })"
     }
   ]
 }

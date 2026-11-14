@@ -172,7 +172,7 @@ export const Memory = z.looseObject({
 export type Memory = z.output<typeof Memory>
 // The game repositories /progress-record reads (lib/game-repos.ts), as the workspace in use has them.
 export const GameRepos = z.looseObject({
-  workspace: text, token: z.boolean().nullable().optional(), safe: z.boolean().optional(),
+  workspace: text, token: z.boolean().nullable().optional(), safe: z.boolean().optional(), preparing: z.boolean().optional(),
   repos: z.array(z.looseObject({ repo: z.string(), folder: z.string(), state: z.enum(['ready', 'missing', 'other', 'not-a-clone']), commit: text, at: z.number().nullable().optional(), error: text, note: text })),
 })
 export type GameRepos = z.output<typeof GameRepos>

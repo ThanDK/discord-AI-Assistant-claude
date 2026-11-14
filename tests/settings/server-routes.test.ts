@@ -239,7 +239,14 @@ describe('/progress-record on the director page', () => {
     expect((await patch(['acme/nowhere'])).status).toBe(428)
     expect((await patch(['acme/nowhere'], ['director.gameRepos'])).status).toBe(200)
     expect(botFile('.claude/progress-settings.json').repos).toEqual([{ folder: 'nowhere', commit: null }])
-    const r = C.GameRepos.parse(await (await call('POST', C.API.gameReposSetup, {})).json())
+    // The click starts the work and answers at once (a first clone can outlast a request, audit D7); the card
+    // asks again until it is done.
+    const started = await call('POST', C.API.gameReposSetup, {})
+    expect(started.status).toBe(202)
+    expect(C.GameRepos.parse(await started.json()).preparing).toBe(true)
+    let r = C.GameRepos.parse(await (await call('GET', C.API.gameRepos)).json())
+    for (let i = 0; i < 100 && r.preparing; i++) { await Bun.sleep(100); r = C.GameRepos.parse(await (await call('GET', C.API.gameRepos)).json()) }
+    expect(r.preparing).toBe(false)
     expect(r.repos).toHaveLength(1)
     expect(r.repos[0]).toMatchObject({ repo: 'acme/nowhere', folder: 'nowhere', state: 'missing' })
     expect((r.repos[0].error ?? '').length).toBeGreaterThan(0)

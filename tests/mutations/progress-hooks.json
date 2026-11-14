@@ -1,0 +1,54 @@
+{
+  "source": "settings-app/lib/progress-hooks.ts",
+  "test": "./tests/settings/progress-hooks.test.ts",
+  "changes": [
+    {
+      "from": "      if (d.waiting(home) || roundRunning(home, d.now())) return",
+      "to": "      if (roundRunning(home, d.now())) return"
+    },
+    {
+      "from": "      if (d.waiting(home) || roundRunning(home, d.now())) return",
+      "to": "      if (d.waiting(home)) return"
+    },
+    {
+      "from": "      started.delete(home)\n",
+      "to": ""
+    },
+    {
+      "from": "      d.commitRead(home)\n",
+      "to": ""
+    },
+    {
+      "from": "      d.dropRoomsFile(home)\n",
+      "to": ""
+    },
+    {
+      "from": "      void d.readRooms(home)\n",
+      "to": ""
+    },
+    {
+      "from": ".catch(() => {}).finally(() => {",
+      "to": ".then(() => {"
+    },
+    {
+      "from": "return t !== undefined && now - t < ROUND_MS }",
+      "to": "return t !== undefined }"
+    },
+    {
+      "from": "% every === 0 && !d.waiting(home) && !roundRunning(home, now)) prepare(",
+      "to": "% every === 0 && !roundRunning(home, now)) prepare("
+    },
+    {
+      "from": "% every === 0 && !d.waiting(home) && !roundRunning(home, now)) prepare(",
+      "to": "% every === 0 && !d.waiting(home)) prepare("
+    },
+    {
+      "from": "Math.floor(now / 60_000) % every === 0",
+      "to": "true"
+    },
+    {
+      "from": "      d.dropRoomsFile(home, now)\n",
+      "to": ""
+    }
+  ]
+}

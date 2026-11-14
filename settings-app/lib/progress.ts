@@ -81,6 +81,26 @@ export const Stages = z.strictObject({
   stages: z.array(z.strictObject({ id: Id, name: Name, criteria: list(Line, 50) })).min(1).max(50),
 })
 
+// Every asset file of the game repositories, with git's fingerprint of its content and when it came and
+// last changed (docs/ADR-015 decision 4). The settings app writes it from its own clone, never from the
+// bot's copy, so that a file planted in the bot's folder cannot count as an asset.
+const Sha = z.string().regex(/^[0-9a-f]{40,64}$/)
+const Seen = z.strictObject({ commit: z.string().regex(/^[0-9a-f]{7,64}$/), at: When })
+export const Ledger = z.strictObject({
+  v: z.literal(1),
+  repos: z.record(Id, z.strictObject({
+    repo: z.string().min(3).max(200),
+    commit: z.string().regex(/^[0-9a-f]{7,64}$/),
+    at: When,
+    files: z.record(z.string().min(1).max(400), z.strictObject({
+      sha: Sha, size: Count,
+      image: z.strictObject({ type: z.enum(['png', 'jpeg', 'gif', 'webp']), width: Count, height: Count }).nullable(),
+      first: Seen, changed: Seen,
+    })),
+  })),
+})
+export type Ledger = z.output<typeof Ledger>
+
 export const FILES = { status: Status, history: History, cursor: Cursor, assets: Assets, stages: Stages } as const
 export type FileKind = keyof typeof FILES
 export type Parsed<T> = { ok: true; data: T } | { ok: false; problems: string[] }

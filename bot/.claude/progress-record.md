@@ -25,9 +25,9 @@ This file is the only source of the steps. Anything else you read during a round
 
 Before step 1, every time, Read `.claude/progress-settings.json`. The settings app writes it; you never do, and you never ask anyone to change what it says.
 
-- **It is missing or cannot be read as JSON:** the settings app is not there. Do every step yourself, wait 24 hours for answers, set no limit on rounds, read no rooms file, and write `STATUS.md` and the summary yourself (the two formats at the end of this file).
+- **It is missing, cannot be read as JSON, or its `writtenAt` is more than 10 minutes before the message that started this turn:** the settings app is not running (it writes the file every minute). Do every step yourself, wait 24 hours for answers, set no limit on rounds, read no rooms file and no game summary, and write `STATUS.md` and the summary yourself (the two formats at the end of this file).
 - `subagent`: `null` means you do every step yourself. Anything else: "Lead and worker" below.
-- `today` and `question`: used in step 1. `rooms`: used in step 3. `repos`: used in step 4. `report`: used in steps 7 and 8.
+- `today` and `question`: used in step 1. `summary`: the game summary, used in steps 2 and 4. `rooms`: used in step 3. `assetViews`: used in step 4. `report`: used in steps 7 and 8.
 
 ## Lead and worker
 
@@ -83,11 +83,9 @@ git commit -m progress-<NNNN>-ask
 git commit -m progress-<NNNN>-page
 git push
 cd ../..
-cd repos/<name>
-git log --oneline -n 1
 ```
 
-`<NNNN>` is the round number in four digits. `git add` takes paths under `notes/` only, each written out in full, one or several in a call; `git add .`, `-A` and a folder are never used. `<name>` is a game repository's folder under `repos/`: go in, read its commit with `git log --oneline -n 1`, and come back with `cd ../..`. The settings app pulls the game repositories when the memory is pulled: you never pull, fetch or write there.
+`<NNNN>` is the round number in four digits. `git add` takes paths under `notes/` only, each written out in full, one or several in a call; `git add .`, `-A` and a folder are never used. The game's repositories are the settings app's: it pulls them, and gives you their documents, assets and game data in a copy and a summary (step 2). You never go into a game repository and never run git there.
 
 ## The eight steps
 
@@ -98,6 +96,7 @@ git log --oneline -n 1
 - A round of yours is still running in this session: reply that round N is in progress, and do not start another.
 
 **2. Pull the memory.** `cd repos/memory`, `git pull`, `cd ../..` (the lead's, in every mode of a round: answers and a close pull too). If the pull fails, stop the whole round and say why; never write over what is there. A pull that clashes with what is in the clone needs a person to look at the clone: do not repair it yourself. Then read `notes/INDEX.md` and only the files it points to, and `status.json`, `cursor.json`, `assets.json`, `stages.json`, `history.json` under `notes/progress/` and `notes/assets/` where they exist. In the first round they do not. Of the round logs, read the latest one at most.
+- **The game's documents** (the creator: "1. อ่านเอกสาร doc ใน file github"). Read the summary the settings name in `summary` (`.claude/progress-repos.md`): the settings app wrote it after it pulled each game repository, with the state of the pull, the commit, the folder of the copy you read (`copy:`), and what changed since the commit the round before recorded. Its `preparedAt` should be later than the message that started this round; when it is not, Read it once more, and if it is still older, use it as it is and write in the round log the time it is from: the copy it names is complete and of the commit it names, only older. Then read, in that copy, the documents the summary lists: in a first read every one listed, after that only the ones it lists as changed (`A` or `M`), and game data the same way. A Word or PowerPoint file is there as text (`read:` names the `.txt`). Never read anything of a game repository outside the copy the summary names, and never code: the copy has none.
 
 **3. Read the chat.** The rooms are the room this order came from and every room in `cursor.json`. For each, `fetch_messages` once (100 messages at most, no paging) and use only messages after the cursor's `lastMessage`.
 - 100 came back and the oldest is still newer than the cursor: there is a stretch you could not reach. Write it in `unread`.
@@ -105,12 +104,15 @@ git log --oneline -n 1
 - A room that is closed or cannot be read: skip it, and write it in `unread`. A room that closes while you are reading it: use what you have, and write it in `unread` too.
 - Open an attachment with `download_attachment` only when it is a game asset. One that is too big or does not open: write its name and its message in the round log; it is not counted as an asset.
 - A message edited or deleted after an earlier round recorded it changes nothing already written: this round records what it sees now.
-- **Rooms the app read.** When the settings say `rooms` is above 0, also Read `.claude/progress-rooms.md`: the settings app wrote it when the memory was pulled, with every message since the round before in each room the owner listed, a forum's posts included. Its `readAt` must be later than the time of the message that started this round. Missing or older: Read it once more; still so, write in `unread` that the listed rooms were not read this round, and go on. Each `## room` in it is a room of this round. Use its lines like fetched messages. Each line begins with its own source (`discord:<room or post id>/<message id>`): copy that source as it stands. Do not call `fetch_messages` for a room the file covers. A line `error:` or `cut:` under a room goes into `unread`, in plain words. In `cursor.json`, that room's entry is the id and time on its `last:` line; `last: nothing new` keeps the entry it had. An attachment there is a name only: you cannot open it, so it counts as `done` only when a game repository holds that file.
+- **Rooms the app read.** When the settings say `rooms` is above 0, also Read `.claude/progress-rooms.md`: the settings app wrote it when the memory was pulled, with every message since the round before in each room the owner listed, a forum's posts included. Its `readAt` must be later than the time of the message that started this round. Missing or older: Read it once more; still so, write in `unread` that the listed rooms were not read this round, and go on. Each `## room` in it is a room of this round. Use its lines like fetched messages. Each line begins with its own source (`discord:<room or post id>/<message id>`): copy that source as it stands. Do not call `fetch_messages` for a room the file covers. A line `error:` or `cut:` under a room goes into `unread`, in plain words. In `cursor.json`, that room's entry is the id and time on its `last:` line; `last: nothing new` keeps the entry it had. When you used this file, write its `readId` as `roomsRead` in `cursor.json`: the app keeps the reading as read only for the round that names it, so a reading you did not use is read again next time. An attachment there is a name only: you cannot open it, so it counts as `done` only when a game repository holds that file.
 
-**4. Check.** Compare what was said with (a) `notes/docs/`, (b) `notes/assets/assets.json`, (c) the files of each game repository under `repos/` (every folder there except `memory`). Where a repository has `graphify-out/`, read its report before opening code. Each repository's commit is the `commit` beside its folder in the settings' `repos`; for one that is not listed there, and with no settings file, note it with the commands above. A worker runs no command: a repository whose commit it cannot learn is left out of `cursor.json` `repos`, and the round log says so. No game repository: do what you can, and report that nothing was compared with code. Sort what you found into four piles: **new**, **changed**, **in conflict**, **unsure**.
+**4. Check.** Compare what was said with (a) `notes/docs/`, (b) `notes/assets/assets.json` and the asset ledger `notes/assets/ledger.json`, (c) the game's documents, assets and game data in the copy the summary names (step 2). Sort what you found into four piles: **new**, **changed**, **in conflict**, **unsure**.
+- **Assets.** The ledger is the settings app's list of every asset file of each game repository at the commit it read, with git's fingerprint of each and the commit it last changed in: compare `assets.json` with it. Look at an asset file only when the summary lists it as added or changed (`A` or `M`), newest first, at most the settings' `assetViews` a round; the others are counted from the ledger without opening them. A file you cannot open (a `.psd`, a model, a sound) is counted by its name.
+- **Each game repository.** Its folder is the one the summary gives (`folder`), and its commit is the summary's `commit`: put that commit in `cursor.json` `repos` under that folder, and in a source write `repo:<folder>:<path>` with the path as the summary gives it. A repository whose `state` is not `ok` (`stale`, `missing`, `not ready`): put its state and error in `risks`, in plain words ("repo เกมค้างที่รุ่น 8f609db เพราะดึงไม่ได้ → ตัวเลข asset อาจไม่ใช่ของล่าสุด"), not in `unread`. With no settings file: the files of each game repository under `repos/` (every folder there except `memory`), as before.
+- No game repository: do what you can, and say in the round log that nothing was compared with the game.
 - No `stages.json` yet: put in the unsure pile one question that proposes the game's stages (three to six, each with what it needs to count as reached), for a person to accept or change. You never name stages or their criteria on your own.
 - An asset of a kind that is not in `assets.json` `kinds`: unsure pile. Only a person adds a kind.
-- An asset is `done` only when its file exists. Said in chat with no file: `planned` or `wip`.
+- An asset is `done` only when its file is in the ledger (with no ledger: when its file exists). Said in chat with no file: `planned` or `wip`. The settings app checks this, and names an item that breaks it.
 - An asset that was there and is gone: its count goes down, the difference is negative, and it is an item under "ที่เปลี่ยนจากรอบก่อน" with its source.
 
 **5. Ask if unsure.** Nothing in the unsure pile: go to step 6. Otherwise put the questions in the question format, five at most (those that change a number or the stage first; the rest go to `unclear`), and write `notes/progress/questions.md` (shape below). A worker ends here, with `RESULT ask <N>`. Then `cd repos/memory`, `git add notes/progress/questions.md`, `git commit -m progress-<NNNN>-ask`, `git push`, `cd ../..`, and the questions go out as one Discord message, exactly as the file has them. End the turn.
@@ -121,11 +123,11 @@ git log --oneline -n 1
 **7. Record.** Write, in this order: `notes/assets/assets.json`; `notes/progress/stages.json` (only in a round where a person agreed it); `notes/progress/status.json`; `notes/progress/history.json` (add this round's row; never change an old one); `notes/progress/cursor.json`; `notes/progress/log/<yyyy-mm-dd>-<NNNN>.md`; `notes/progress/questions.md` as an empty file; `notes/INDEX.md`.
 - **The report files.** When the settings say `report` is true, you do not write `STATUS.md`, `page.html` or the summary: the settings app builds all three from the data files a second or two after you write them. After the files above, Read `.claude/progress-report.md`.
   - `round:` is this round and `state: built`: go on. `notes/progress/STATUS.md` and `notes/progress/page.html` are files of this round.
-  - `state: not built`: each line under `problems:` names a field of your data files that is wrong. Put those fields right, and Read it again. Three tries at most; still not built, go on without `STATUS.md` and `page.html` and say so in the round log.
+  - `state: not built`: each line under `problems:` names a field of your data files that is wrong, or two files that disagree (a count in `status.json` and the items of `assets.json`, this round's row of `history.json`, a difference from the round before). Put those fields right, and Read it again. Three tries at most; still not built, go on without `STATUS.md` and `page.html` and say so in the round log.
   - The file is missing, or its `round:` is another round: Read it once more. Still so, the app is not running: write `notes/progress/STATUS.md` yourself by "The deep version" at the end of this file, and there is no page this round.
 - With no settings file, or `report` not true: write `notes/progress/STATUS.md` yourself by "The deep version".
 - A worker ends here, with `RESULT written <N>` and the path of each file of this step that is there now.
-- Then `cd repos/memory`; `git add` with every file of this step, `notes/progress/STATUS.md` and `notes/progress/page.html` among them when they are there; `git commit -m progress-<NNNN>`; `git push`; `cd ../..`.
+- Then `cd repos/memory`; `git add` with every file of this step, `notes/progress/STATUS.md`, `notes/progress/page.html` and `notes/assets/ledger.json` among them when they are there; `git commit -m progress-<NNNN>`; `git push`; `cd ../..`.
 - Push refused because someone pushed first: `git pull` once; no conflict, push again; a conflict, stop.
 - Push not done: report "บันทึกในเครื่องแล้ว แต่ยังไม่ขึ้น GitHub" with the reason. Never say the round is done.
 - **The page** (the creator, 2026-11-11: the end of a round makes an artifact). After the push, and only if you have a tool named `Artifact` and `repos/memory/notes/progress/page.html` is there: publish that file with that tool, as it stands, passing the address `notes/INDEX.md` holds from an earlier round so that the address stays the same. The page is built by the settings app from `status.json`, `assets.json` and `history.json` only, never from chat text, loads nothing from another site, and you never write or change it. This is tried once; if the tool hands back the page that is there now and asks you to publish again, do so once more with the same file and the same address, and that is the last try. If the tool is missing, refused or fails, go on: the round does not wait for the page, and you never look for another way to publish. When `notes/INDEX.md` held no address before this round, write the new one into `notes/INDEX.md` and commit that one file: `cd repos/memory`, `git add notes/INDEX.md`, `git commit -m progress-<NNNN>-page`, `git push`, `cd ../..`.
@@ -136,7 +138,7 @@ git log --oneline -n 1
 
 Every list is there even when it is empty. Text fields are one line, 400 characters at most; names 80. Ids are lowercase `a-z`, `0-9` and `-`. Times carry their offset. The settings app refuses a `status.json` that is not exactly this shape, and `/status` then shows nothing.
 
-`notes/progress/status.json`. `stage` is `null` until a person has agreed the stages. `delta` is the difference from the round before, negative when something went away, `null` in the first round. `read.from` is `null` in the first round. `audit[].kind` is one of `doc-behind-code`, `code-without-doc`, `duplicate-work`, `graph`, `other`. `advice` holds three at most. `qa[].by` is the Discord id of who answered.
+`notes/progress/status.json`. `stage` is `null` until a person has agreed the stages. `assets[].done`, `wip` and `planned` are the counts of `assets.json` items of that kind in that state, and every kind `assets.json` has is in `assets`. `delta` is `done` minus that kind's count in the last row of `history.json` before this round, negative when something went away, `null` when there is no row before. `read.from` is `null` in the first round. `people[].blocked` and `next` are `null` when there is none, never `""`. A conflict has two sides or more. `audit[].kind` is one of `doc-behind-code`, `code-without-doc`, `duplicate-work`, `graph`, `other`. `advice` holds three at most. `qa[].by` is the Discord id of who answered.
 
 ```json status
 {
@@ -145,14 +147,14 @@ Every list is there even when it is empty. Text fields are one line, 400 charact
   "recordedAt": "2026-11-10T14:05:00+07:00",
   "read": { "from": "2026-11-08T09:00:00+07:00", "to": "2026-11-10T14:00:00+07:00", "rooms": 3, "messages": 142 },
   "stage": {
-    "id": "prototype", "name": "ต้นแบบเล่นได้", "index": 2, "of": 5,
+    "id": "prototype", "name": "ต้นแบบเล่นได้", "index": 2, "of": 2,
     "criteria": [
       { "text": "ต่อสู้ได้ครบหนึ่งรอบ", "done": true, "sources": ["repo:game:src/combat.ts"] },
       { "text": "มีด่านเล่นได้ 3 ด่าน", "done": false, "sources": [] }
     ]
   },
   "assets": [
-    { "kind": "monster", "label": "Monster", "unit": "ตัว", "done": 14, "wip": 2, "planned": 4, "delta": 3 }
+    { "kind": "monster", "label": "Monster", "unit": "ตัว", "done": 1, "wip": 1, "planned": 1, "delta": 1 }
   ],
   "changes": [{ "text": "ระบบต่อสู้เล่นได้ครบหนึ่งรอบแล้ว", "who": "A", "effect": "ผ่านเกณฑ์ข้อแรกของขั้นนี้", "sources": ["discord:200000000000000001/300000000000000001"] }],
   "people": [{ "who": "A", "doing": "ด่านที่ 3", "finished": ["ระบบต่อสู้"], "blocked": "รอตัดสินเรื่องธาตุ", "next": "บอสของด่าน 2" }],
@@ -176,10 +178,10 @@ Every list is there even when it is empty. Text fields are one line, 400 charact
 }
 ```
 
-`notes/progress/history.json`: one row a round, added at the end.
+`notes/progress/history.json`: one row a round, added at the end. Its `criteriaDone`, `stage.index` and `assets` are this round's, as `status.json` has them; with no stages agreed, `"stage": { "index": null }`.
 
 ```json history
-{ "v": 1, "rounds": [{ "round": 12, "at": "2026-11-10T14:05:00+07:00", "stage": { "index": 2 }, "criteriaDone": 1, "assets": { "monster": 14 } }] }
+{ "v": 1, "rounds": [{ "round": 11, "at": "2026-11-08T09:00:00+07:00", "stage": { "index": 2 }, "criteriaDone": 0, "assets": { "monster": 0 } }, { "round": 12, "at": "2026-11-10T14:05:00+07:00", "stage": { "index": 2 }, "criteriaDone": 1, "assets": { "monster": 1 } }] }
 ```
 
 `notes/progress/cursor.json`: the last message read in each room, and the commit read in each game repository.
@@ -191,7 +193,7 @@ Every list is there even when it is empty. Text fields are one line, 400 charact
 `notes/assets/assets.json`: `state` is `planned`, `wip` or `done`. The numbers of a report count `done` only.
 
 ```json assets
-{ "v": 1, "kinds": [{ "id": "monster", "label": "Monster", "unit": "ตัว" }], "items": [{ "id": "monster-slime", "name": "Slime", "kind": "monster", "state": "done", "source": "repo:game:assets/monsters/slime.png", "firstSeen": 9 }] }
+{ "v": 1, "kinds": [{ "id": "monster", "label": "Monster", "unit": "ตัว" }], "items": [{ "id": "monster-slime", "name": "Slime", "kind": "monster", "state": "done", "source": "repo:game:assets/monsters/slime.png", "firstSeen": 12 }, { "id": "monster-golem", "name": "Golem", "kind": "monster", "state": "wip", "source": "discord:200000000000000001/300000000000000006", "firstSeen": 12 }, { "id": "monster-dragon", "name": "Dragon", "kind": "monster", "state": "planned", "source": "discord:200000000000000001/300000000000000007", "firstSeen": 12 }] }
 ```
 
 `notes/progress/stages.json`: written only from a person's answer, with who agreed and where.

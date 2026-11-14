@@ -1,0 +1,3 @@
+# bun test: a file loaded before every run, for what the whole run shares (tests/preload.ts).
+[test]
+preload = ["./tests/preload.ts"]

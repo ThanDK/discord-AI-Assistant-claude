@@ -7,7 +7,7 @@
 // the bot, so each is made harmless for where it goes: Discord, a markdown file on GitHub, a page
 // that may be shared with anyone.
 import * as z from 'zod'
-import { Assets, Cursor, History, Stages, Status, harmless, parseFile } from './progress'
+import { Assets, Cursor, History, Ledger, Stages, Status, harmless, parseFile } from './progress'
 
 export type Data = {
   status: Status
@@ -33,6 +33,60 @@ export function readData(t: Texts): { ok: true; data: Data } | { ok: false; prob
   const data: Data = { status: status.data, history: opt('history', t.history), assets: opt('assets', t.assets), stages: opt('stages', t.stages), cursor: opt('cursor', t.cursor) }
   // A file that is there and wrong makes no report: half a report would show numbers that disagree.
   return problems.length ? { ok: false, problems } : { ok: true, data }
+}
+
+// ---------- the files agree with each other ----------
+
+// The same fact is written in several files of a round: a count in status.json, the items of
+// assets.json, this round's row of history.json, the stage's name in stages.json. A report built from
+// files that disagree shows one number in the summary and another in the table (audit of 2026-11-14,
+// M4), so each disagreement is named by its field, for the bot to put right in the same round. An asset
+// that is done must be a file of the game repository as the app's own ledger has it (ADR-015 decision 4),
+// so that "done" means a file exists, not that the model said so. Pure: the ledger is handed in.
+export function disagreements(d: Data, ledger: z.output<typeof Ledger> | null = null): string[] {
+  const s = d.status
+  const out: string[] = []
+  if (d.assets) {
+    s.assets.forEach((a, i) => {
+      for (const state of ['done', 'wip', 'planned'] as const) {
+        const n = d.assets!.items.filter(x => x.kind === a.kind && x.state === state).length
+        if (a[state] !== n) out.push(`status.json: assets.${i}.${state} (${a.kind}) เป็น ${a[state]} แต่ assets.json มี ${n} ชิ้นที่ state เป็น ${state}`)
+      }
+    })
+    for (const k of new Set(d.assets.items.map(x => x.kind))) if (!s.assets.some(a => a.kind === k)) out.push(`status.json: assets ไม่มีชนิด ${k} ซึ่ง assets.json มี ${d.assets.items.filter(x => x.kind === k).length} ชิ้น`)
+  }
+  const rows = d.history?.rounds ?? []
+  const row = rows.find(r => r.round === s.round)
+  if (row) {
+    const reached = s.stage ? s.stage.criteria.filter(c => c.done).length : 0
+    if (row.criteriaDone !== reached) out.push(`history.json: แถวของรอบที่ ${s.round} criteriaDone เป็น ${row.criteriaDone} แต่ status.json ผ่านเกณฑ์ ${reached} ข้อ`)
+    if ((row.stage.index ?? null) !== (s.stage?.index ?? null)) out.push(`history.json: แถวของรอบที่ ${s.round} stage.index เป็น ${row.stage.index} แต่ status.json เป็น ${s.stage?.index ?? null}`)
+    for (const a of s.assets) if (countOf(row.assets, a.kind) !== a.done) out.push(`history.json: แถวของรอบที่ ${s.round} assets.${a.kind} เป็น ${countOf(row.assets, a.kind)} แต่ status.json done เป็น ${a.done}`)
+    // The difference is against the round before; in the first round there is none to take. Asked only
+    // once the round has its own row: a history without it is already named as missing, and a second
+    // line about the difference would be the same fault told twice.
+    const before = rows.filter(r => r.round < s.round).sort((a, b) => b.round - a.round)[0]
+    s.assets.forEach((a, i) => {
+      const want = before ? a.done - countOf(before.assets, a.kind) : null
+      if (a.delta !== want) out.push(`status.json: assets.${i}.delta (${a.kind}) เป็น ${a.delta} แต่ควรเป็น ${want === null ? 'null (ยังไม่มีรอบก่อน)' : `${want} (${a.done} ลบ ${countOf(before!.assets, a.kind)} ของรอบที่ ${before!.round})`}`)
+    })
+  }
+  if (d.stages && s.stage) {
+    if (s.stage.of !== d.stages.stages.length) out.push(`status.json: stage.of เป็น ${s.stage.of} แต่ stages.json มี ${d.stages.stages.length} ขั้น`)
+    const named = d.stages.stages[s.stage.index - 1]
+    if (named && named.name !== s.stage.name) out.push(`status.json: stage.name ไม่ตรงกับขั้นที่ ${s.stage.index} ของ stages.json`)
+  }
+  if (d.assets && ledger) {
+    d.assets.items.forEach((x, i) => {
+      if (x.state !== 'done') return
+      const m = /^repo:([a-z0-9][a-z0-9-]{0,39}):(.+)$/.exec(x.source)
+      if (!m) return
+      const files = Object.hasOwn(ledger.repos, m[1]) ? ledger.repos[m[1]].files : null
+      if (!files) out.push(`assets.json: items.${i} (${x.id}) อ้าง repo ${m[1]} ซึ่งไม่มีในทะเบียน asset`)
+      else if (!Object.hasOwn(files, m[2])) out.push(`assets.json: items.${i} (${x.id}) state เป็น done แต่ไฟล์ ${m[2].slice(0, 120)} ไม่มีใน repo ${m[1]} รุ่นที่อ่าน: ใช้ wip หรือ planned`)
+    })
+  }
+  return out.map(p => p.slice(0, 300))
 }
 
 // ---------- shared ----------

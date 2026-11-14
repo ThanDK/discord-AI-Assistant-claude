@@ -330,7 +330,7 @@ export async function readRooms(home: string, deps: RoomsDeps = {}): Promise<Rea
 
 const plainFile = (file: string) => { try { const st = lstatSync(file); return st.isFile() && !st.isSymbolicLink() } catch { return true } }
 // A round waits for an answer while its questions file holds anything (bot/.claude/progress-record.md, step 1).
-function waiting(home: string): boolean {
+export function waiting(home: string): boolean {
   try {
     const file = join(home, 'repos', 'memory', 'notes', 'progress', 'questions.md')
     const st = lstatSync(file)

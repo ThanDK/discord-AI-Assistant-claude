@@ -1,0 +1,54 @@
+{
+  "source": "settings-app/lib/progress-report.ts",
+  "test": "./tests/settings/progress-agreement.test.ts",
+  "changes": [
+    {
+      "from": "        if (a[state] !== n) out.push(",
+      "to": "        if (false) out.push("
+    },
+    {
+      "from": "if (!s.assets.some(a => a.kind === k)) out.push(",
+      "to": "if (false) out.push("
+    },
+    {
+      "from": "    if (row.criteriaDone !== reached) out.push(",
+      "to": "    if (false) out.push("
+    },
+    {
+      "from": "    if ((row.stage.index ?? null) !== (s.stage?.index ?? null)) out.push(",
+      "to": "    if (false) out.push("
+    },
+    {
+      "from": "    for (const a of s.assets) if (countOf(row.assets, a.kind) !== a.done) out.push(",
+      "to": "    for (const a of s.assets) if (false) out.push("
+    },
+    {
+      "from": "      const want = before ? a.done - countOf(before.assets, a.kind) : null",
+      "to": "      const want = before ? a.done : null"
+    },
+    {
+      "from": "    const before = rows.filter(r => r.round < s.round).sort((a, b) => b.round - a.round)[0]",
+      "to": "    const before = rows.filter(r => r.round < s.round).sort((a, b) => a.round - b.round)[0]"
+    },
+    {
+      "from": "    if (s.stage.of !== d.stages.stages.length) out.push(",
+      "to": "    if (false) out.push("
+    },
+    {
+      "from": "    if (named && named.name !== s.stage.name) out.push(",
+      "to": "    if (false) out.push("
+    },
+    {
+      "from": "      if (x.state !== 'done') return\n",
+      "to": ""
+    },
+    {
+      "from": "      if (!files) out.push(",
+      "to": "      if (false) out.push("
+    },
+    {
+      "from": "      else if (!Object.hasOwn(files, m[2])) out.push(",
+      "to": "      else if (false) out.push("
+    }
+  ]
+}

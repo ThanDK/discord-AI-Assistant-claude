@@ -18,8 +18,8 @@ import { runMigrations } from './lib/settings/migrations'
 import { recoverJournal } from './lib/botctl'
 import { reconcileMemory } from './lib/memory'
 import { tick as progressTick, writeAllSettingsFiles } from './lib/progress-files'
-import { commitRead, dropRoomsFile, notifyRooms, readRooms } from './lib/progress-rooms'
-import { syncGameRepos } from './lib/game-repos'
+import { notifyRooms } from './lib/progress-rooms'
+import { progressHooks } from './lib/progress-hooks'
 import { cutoffText } from './lib/settings/cutoff'
 import { broadRules } from './lib/rules'
 import { applyChanges, readSettings, restartsOf, settings, type Applied, type Change } from './lib/settings/service'
@@ -781,12 +781,10 @@ pruneDevlog()
 setInterval(() => { pruneAudit(); pruneDevlog() }, 24 * 3600_000)
 setInterval(() => syncDebug('tick'), 30_000)
 // /progress-record: the report is rebuilt when the bot changes a data file, and the bot's pull of the
-// memory (the start of a round) is when the listed rooms and the game repositories are read for it.
-setInterval(() => progressTick({
-  onPull: home => { void syncGameRepos('round').catch(() => {}); void readRooms(home) },
-  onBuilt: home => { commitRead(home); dropRoomsFile(home) },
-  onMinute: (home, now) => dropRoomsFile(home, now),
-}), 1000)
+// memory (the start of a round) is when the listed rooms and the game repositories are read for it
+// (lib/progress-hooks.ts says when, and when not).
+const progressEvents = progressHooks()
+setInterval(() => progressTick(progressEvents), 1000)
 mkdirSync(LOCAL_DIR, { recursive: true })
 writeFileSync(join(LOCAL_DIR, 'settings.pid'), String(process.pid))
 devlog.info('app.ready', { pid: process.pid, port: server.port, publicPort: PUBLIC_PORT, ...(publicError ? { result: 'public listener failed', error: publicError } : { result: 'ok' }), debug: debugOn() })

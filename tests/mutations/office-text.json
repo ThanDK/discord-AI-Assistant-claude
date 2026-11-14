@@ -1,0 +1,214 @@
+{
+  "source": "settings-app/lib/office-text.ts",
+  "test": "./tests/settings/office-text.test.ts",
+  "changes": [
+    {
+      "from": "} else if (c === '\"' || c === '\\'') quote = c",
+      "to": "} else if (false) quote = c"
+    },
+    {
+      "from": "inflateRawSync(packed, { maxOutputLength: Math.max(1, entry.size) })",
+      "to": "inflateRawSync(packed)"
+    },
+    {
+      "from": "  if (entry.size > MAX_ENTRY_BYTES) return refuse(",
+      "to": "  if (false) return refuse("
+    },
+    {
+      "from": "  if (data.length !== entry.size) return refuse(",
+      "to": "  if (false) return refuse("
+    },
+    {
+      "from": "write(t.cdata ? t.text : entities(t.text))",
+      "to": "write(t.cdata ? t.text : entities(entities(t.text)))"
+    },
+    {
+      "from": ".sort((a, b) => a.number - b.number || (a.key < b.key ? -1 : 1))",
+      "to": ".sort((a, b) => (a.key < b.key ? -1 : 1))"
+    },
+    {
+      "from": "if (zip64 || hasZip64Extra(view, p + 46 + nameLength, extraLength)) return refuse(ZIP64)",
+      "to": "if (zip64) return refuse(ZIP64)"
+    },
+    {
+      "from": " || (end >= 20 && view.getUint32(end - 20, true) === ZIP64_LOCATOR)) return refuse(ZIP64)",
+      "to": ") return refuse(ZIP64)"
+    },
+    {
+      "from": "if (entry.flags & ENCRYPTED) return refuse(",
+      "to": "if (entry.flags & 0x40) return refuse("
+    },
+    {
+      "from": "  if ((crc32(data) >>> 0) !== entry.crc) return refuse(",
+      "to": "  if (false) return refuse("
+    },
+    {
+      "from": "  if (!sameBytes(bytes.subarray(p + 30, p + 30 + nameLength), entry.nameBytes)) return refuse(",
+      "to": "  if (false) return refuse("
+    },
+    {
+      "from": "  if (count > MAX_ENTRIES) return refuse(",
+      "to": "  if (false) return refuse("
+    },
+    {
+      "from": "    if (entries.has(key)) return refuse(",
+      "to": "    if (false) return refuse("
+    },
+    {
+      "from": " && at + 22 + view.getUint16(at + 20, true) === bytes.length) {",
+      "to": ") {"
+    },
+    {
+      "from": "skip: name => name === 'mc:Fallback' || name === 'w:tabs'",
+      "to": "skip: name => name === 'w:tabs'"
+    },
+    {
+      "from": "name === 'w:tabs' || name === 'w:del'",
+      "to": "name === 'w:del'"
+    },
+    {
+      "from": " || name === 'w:moveFrom',",
+      "to": ","
+    },
+    {
+      "from": " || name === 'w:del' ||",
+      "to": " ||"
+    },
+    {
+      "from": "if (t.kind === 'open' && !t.empty && t.name === skipping) depth++",
+      "to": "if (false) depth++"
+    },
+    {
+      "from": "    if (name === 'mc:Fallback') return true\n",
+      "to": ""
+    },
+    {
+      "from": "return type === 'slidenum' || type.startsWith('datetime')",
+      "to": "return type.startsWith('datetime')"
+    },
+    {
+      "from": "return type === 'slidenum' || type.startsWith('datetime')",
+      "to": "return type === 'slidenum'"
+    },
+    {
+      "from": "inText = t.kind === 'open' && t.name === m.text && !t.empty",
+      "to": "inText = t.kind === 'open' ? t.name === m.text && !t.empty : inText"
+    },
+    {
+      "from": "inText = t.kind === 'open' && t.name === m.text && !t.empty",
+      "to": "inText = t.kind === 'open' && t.name === m.text"
+    },
+    {
+      "from": "if (cells) write(`${cells.join(' | ')}\\n`)",
+      "to": "if (cells) write(`${cells.join(' ')}\\n`)"
+    },
+    {
+      "from": "      notesKey = notesTarget(rels.xml)\n",
+      "to": ""
+    },
+    {
+      "from": "    if (text) notes.push(text)",
+      "to": "    notes.push(text)"
+    },
+    {
+      "from": "const text = tidy(textOf(part.xml, WORD)).split('\\n').map(line => line.trimStart()).join('\\n')",
+      "to": "const text = tidy(textOf(part.xml, WORD))"
+    },
+    {
+      "from": ".map(line => line.trimEnd())",
+      "to": ".map(line => line)"
+    },
+    {
+      "from": ".map(line => line.trimEnd())",
+      "to": ".map(line => line.replace(/[ \\t]+$/, ''))"
+    },
+    {
+      "from": "    if (sinks.length > MAX_NESTED_CELLS) deepCells++",
+      "to": "    if (false) deepCells++"
+    },
+    {
+      "from": "      deepCells--\n      write('\\n')\n",
+      "to": "      deepCells--\n"
+    },
+    {
+      "from": "    .replace(/\\p{Cc}/gu, c => (c === '\\t' || c === '\\n' ? c : ''))\n",
+      "to": ""
+    },
+    {
+      "from": ".replace(/\\n{3,}/g, '\\n\\n')",
+      "to": ".replace(/\\n{3,}/g, '\\n')"
+    },
+    {
+      "from": "  if (text.length <= MAX_TEXT) return { ok: true, text, cut }",
+      "to": "  if (text.length < MAX_TEXT) return { ok: true, text, cut }"
+    },
+    {
+      "from": "const end = last >= 0xd800 && last <= 0xdbff ? MAX_TEXT - 1 : MAX_TEXT",
+      "to": "const end = MAX_TEXT"
+    },
+    {
+      "from": "const valid = code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)",
+      "to": "const valid = code > 0 && code <= 0x10ffff"
+    },
+    {
+      "from": "    if (spent + entry.size > MAX_TOTAL_BYTES) {",
+      "to": "    if (false) {"
+    },
+    {
+      "from": "    if (length >= MAX_TEXT) {\n      stopped = true\n",
+      "to": "    if (length >= MAX_TEXT) {\n"
+    },
+    {
+      "from": "    if (c === '\"' || c === '\\'') {\n",
+      "to": "    if (false) {\n"
+    },
+    {
+      "from": "    } else if (xml.startsWith('<!--', q)) {",
+      "to": "    } else if (false) {"
+    },
+    {
+      "from": "    } else if (xml.startsWith('<?', q)) {",
+      "to": "    } else if (false) {"
+    },
+    {
+      "from": "    } else if (c === '[') depth++",
+      "to": "    } else if (false) depth++"
+    },
+    {
+      "from": "    else if (c === ']' && depth > 0) depth--\n",
+      "to": ""
+    },
+    {
+      "from": "else if (c === ']' && depth > 0) depth--",
+      "to": "else if (c === ']') depth--"
+    },
+    {
+      "from": "else if (c === '>' && depth === 0) return q + 1",
+      "to": "else if (c === '>') return q + 1"
+    },
+    {
+      "from": "const lines = cell.split(/\\r\\n?|\\n/)",
+      "to": "const lines = cell.split('\\n')"
+    },
+    {
+      "from": " || view.getUint16(p + 34, true) === 0xffff",
+      "to": ""
+    },
+    {
+      "from": " || entry.at === 0xffffffff",
+      "to": ""
+    },
+    {
+      "from": " || view.getUint16(end + 6, true) !== 0",
+      "to": ""
+    },
+    {
+      "from": " || view.getUint16(end + 8, true) !== count",
+      "to": ""
+    },
+    {
+      "from": "maxOutputLength: Math.max(1, entry.size)",
+      "to": "maxOutputLength: entry.size"
+    }
+  ]
+}
