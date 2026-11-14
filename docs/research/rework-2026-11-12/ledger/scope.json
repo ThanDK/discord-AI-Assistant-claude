@@ -2093,9 +2093,9 @@
         "docs/research/rework-2026-11-12/decisions.md"
       ],
       "source": "evidence_at",
-      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
-      "line_count": 28,
-      "lines": "1-28",
+      "commit": "60bb08d3402a8f5ce1283cc62194940c6ef0e3ce",
+      "line_count": 30,
+      "lines": "1-30",
       "fresh": true,
       "fresh_limit": 0.3
     },
@@ -2108,9 +2108,9 @@
         "docs/research/rework-2026-11-12/design-amendments.md"
       ],
       "source": "evidence_at",
-      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
-      "line_count": 1162,
-      "lines": "1-1162",
+      "commit": "60bb08d3402a8f5ce1283cc62194940c6ef0e3ce",
+      "line_count": 1172,
+      "lines": "1-1172",
       "fresh": true,
       "fresh_limit": 0.3
     },
@@ -2123,7 +2123,7 @@
         "docs/research/rework-2026-11-12/design-critic.md"
       ],
       "source": "evidence_at",
-      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "commit": "60bb08d3402a8f5ce1283cc62194940c6ef0e3ce",
       "line_count": 293,
       "lines": "1-293",
       "fresh": true,
@@ -2138,7 +2138,7 @@
         "docs/research/rework-2026-11-12/design-maintenance-first.md"
       ],
       "source": "evidence_at",
-      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "commit": "60bb08d3402a8f5ce1283cc62194940c6ef0e3ce",
       "line_count": 1245,
       "lines": "1-1245",
       "fresh": true,
@@ -2153,7 +2153,7 @@
         "docs/research/rework-2026-11-12/design-owner-th.md"
       ],
       "source": "evidence_at",
-      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "commit": "60bb08d3402a8f5ce1283cc62194940c6ef0e3ce",
       "line_count": 40,
       "lines": "1-40",
       "fresh": true,
@@ -2168,7 +2168,7 @@
         "docs/research/rework-2026-11-12/design-people-first.md"
       ],
       "source": "evidence_at",
-      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "commit": "60bb08d3402a8f5ce1283cc62194940c6ef0e3ce",
       "line_count": 1191,
       "lines": "1-1191",
       "fresh": true,
@@ -2183,7 +2183,7 @@
         "docs/research/rework-2026-11-12/design-session-first.md"
       ],
       "source": "evidence_at",
-      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "commit": "60bb08d3402a8f5ce1283cc62194940c6ef0e3ce",
       "line_count": 1598,
       "lines": "1-1598",
       "fresh": true,
@@ -2198,7 +2198,7 @@
         "docs/research/rework-2026-11-12/design.md"
       ],
       "source": "evidence_at",
-      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "commit": "60bb08d3402a8f5ce1283cc62194940c6ef0e3ce",
       "line_count": 1619,
       "lines": "1-1619",
       "fresh": true,
@@ -2228,7 +2228,7 @@
         "docs/research/rework-2026-11-12/judge-engineering-skeptic.md"
       ],
       "source": "evidence_at",
-      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "commit": "60bb08d3402a8f5ce1283cc62194940c6ef0e3ce",
       "line_count": 334,
       "lines": "1-334",
       "fresh": true,
@@ -2243,7 +2243,7 @@
         "docs/research/rework-2026-11-12/judge-owner-advocate.md"
       ],
       "source": "evidence_at",
-      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "commit": "60bb08d3402a8f5ce1283cc62194940c6ef0e3ce",
       "line_count": 297,
       "lines": "1-297",
       "fresh": true,
@@ -2258,9 +2258,9 @@
         "docs/research/rework-2026-11-12/locked-instructions.md"
       ],
       "source": "evidence_at",
-      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
-      "line_count": 108,
-      "lines": "1-108",
+      "commit": "60bb08d3402a8f5ce1283cc62194940c6ef0e3ce",
+      "line_count": 115,
+      "lines": "1-115",
       "fresh": true,
       "fresh_limit": 0.3
     },
