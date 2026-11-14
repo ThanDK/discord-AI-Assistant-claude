@@ -1,0 +1,30 @@
+# Failing tests of one `bun test ./tests/` run in this worktree on 2026-11-14 (2056 pass, 20 fail), before any rework change to code.
+# Format: <test file> :: <test name>
+#
+# Cause seen:
+# - web-contract.test.ts (13): the web build output is not in the worktree.
+# - ledger.test.ts (3): the live-ledger tests, red by design until phase F.
+# - guard-roles (2), progress-steps (1), rights-check (1): the guard blocks a write inside the bot folder when the repo sits at
+#   .claude/worktrees/docs-rework. All four pass in C:\Discord Project (555 pass, 0 fail on 2026-11-14). The mechanism in guard.ts
+#   was not read (the guard is parked). progress-steps.test.ts is a proof test of C10: this line is for the owner's answer.
+
+tests/settings/guard-roles.test.ts :: files > the bot folder: a plain file is still free
+tests/settings/guard-roles.test.ts :: files > write: inside the bot needs no role
+tests/settings/progress-steps.test.ts :: the files of a round > that person writes and reads the notes
+tests/settings/rights-check.test.ts :: what a person may do with nothing unlocked, as the role page says it > writes a file in the bot folder
+tests/settings/web-contract.test.ts :: every old address leads to the new pages > the icon of the tab moved with the pages
+tests/settings/web-contract.test.ts :: the app serves the pages under its own rules > nothing inline for the CSP to block
+tests/settings/web-contract.test.ts :: through the public door > a link inside the pages loads the page, so a reload works
+tests/settings/web-contract.test.ts :: through the public door > the pages load, with the same rules
+tests/settings/web-contract.test.ts :: what the pages cost to load > Zod brings none of its other languages
+tests/settings/web-contract.test.ts :: what the pages cost to load > a browser that does not ask for compression gets the plain file
+tests/settings/web-contract.test.ts :: what the pages cost to load > a file named by its content is compressed and kept for a year, under the same rules as any other
+tests/settings/web-contract.test.ts :: what the pages cost to load > every built file gets the rule its name earns
+tests/settings/web-contract.test.ts :: what the pages cost to load > everything the login page needs stays under 200 KB compressed
+tests/settings/web-contract.test.ts :: what the pages cost to load > main is kept but checked each time, because its name does not follow its content
+tests/settings/web-contract.test.ts :: what the pages cost to load > the icons come from the build, with a hash in their name
+tests/settings/web-contract.test.ts :: what the pages cost to load > the public door works the same way, and a wrong host is still refused
+tests/settings/web-contract.test.ts :: what the pages cost to load > the typeface comes from the build, as a font, kept a year, and stays small
+tests/tools/ledger.test.ts :: live ledger (red until phase F) > live: coverage
+tests/tools/ledger.test.ts :: live ledger (red until phase F) > live: fresh
+tests/tools/ledger.test.ts :: live ledger (red until phase F) > live: scope

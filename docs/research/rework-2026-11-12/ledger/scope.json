@@ -2093,12 +2093,11 @@
         "docs/research/rework-2026-11-12/decisions.md"
       ],
       "source": "evidence_at",
-      "commit": null,
-      "line_count": null,
-      "lines": null,
+      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "line_count": 28,
+      "lines": "1-28",
       "fresh": true,
-      "fresh_limit": 0.3,
-      "pending": "evidence_at is not pinned: run --pin-evidence <the last commit of step O-0>"
+      "fresh_limit": 0.3
     },
     {
       "path": "docs/research/rework-2026-11-12/design-amendments.md",
@@ -2109,12 +2108,11 @@
         "docs/research/rework-2026-11-12/design-amendments.md"
       ],
       "source": "evidence_at",
-      "commit": null,
-      "line_count": null,
-      "lines": null,
+      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "line_count": 1162,
+      "lines": "1-1162",
       "fresh": true,
-      "fresh_limit": 0.3,
-      "pending": "evidence_at is not pinned: run --pin-evidence <the last commit of step O-0>"
+      "fresh_limit": 0.3
     },
     {
       "path": "docs/research/rework-2026-11-12/design-critic.md",
@@ -2125,12 +2123,11 @@
         "docs/research/rework-2026-11-12/design-critic.md"
       ],
       "source": "evidence_at",
-      "commit": null,
-      "line_count": null,
-      "lines": null,
+      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "line_count": 293,
+      "lines": "1-293",
       "fresh": true,
-      "fresh_limit": 0.3,
-      "pending": "evidence_at is not pinned: run --pin-evidence <the last commit of step O-0>"
+      "fresh_limit": 0.3
     },
     {
       "path": "docs/research/rework-2026-11-12/design-maintenance-first.md",
@@ -2141,12 +2138,11 @@
         "docs/research/rework-2026-11-12/design-maintenance-first.md"
       ],
       "source": "evidence_at",
-      "commit": null,
-      "line_count": null,
-      "lines": null,
+      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "line_count": 1245,
+      "lines": "1-1245",
       "fresh": true,
-      "fresh_limit": 0.3,
-      "pending": "evidence_at is not pinned: run --pin-evidence <the last commit of step O-0>"
+      "fresh_limit": 0.3
     },
     {
       "path": "docs/research/rework-2026-11-12/design-owner-th.md",
@@ -2157,12 +2153,11 @@
         "docs/research/rework-2026-11-12/design-owner-th.md"
       ],
       "source": "evidence_at",
-      "commit": null,
-      "line_count": null,
-      "lines": null,
+      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "line_count": 40,
+      "lines": "1-40",
       "fresh": true,
-      "fresh_limit": 0.3,
-      "pending": "evidence_at is not pinned: run --pin-evidence <the last commit of step O-0>"
+      "fresh_limit": 0.3
     },
     {
       "path": "docs/research/rework-2026-11-12/design-people-first.md",
@@ -2173,12 +2168,11 @@
         "docs/research/rework-2026-11-12/design-people-first.md"
       ],
       "source": "evidence_at",
-      "commit": null,
-      "line_count": null,
-      "lines": null,
+      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "line_count": 1191,
+      "lines": "1-1191",
       "fresh": true,
-      "fresh_limit": 0.3,
-      "pending": "evidence_at is not pinned: run --pin-evidence <the last commit of step O-0>"
+      "fresh_limit": 0.3
     },
     {
       "path": "docs/research/rework-2026-11-12/design-session-first.md",
@@ -2189,12 +2183,11 @@
         "docs/research/rework-2026-11-12/design-session-first.md"
       ],
       "source": "evidence_at",
-      "commit": null,
-      "line_count": null,
-      "lines": null,
+      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "line_count": 1598,
+      "lines": "1-1598",
       "fresh": true,
-      "fresh_limit": 0.3,
-      "pending": "evidence_at is not pinned: run --pin-evidence <the last commit of step O-0>"
+      "fresh_limit": 0.3
     },
     {
       "path": "docs/research/rework-2026-11-12/design.md",
@@ -2205,12 +2198,11 @@
         "docs/research/rework-2026-11-12/design.md"
       ],
       "source": "evidence_at",
-      "commit": null,
-      "line_count": null,
-      "lines": null,
+      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "line_count": 1619,
+      "lines": "1-1619",
       "fresh": true,
-      "fresh_limit": 0.3,
-      "pending": "evidence_at is not pinned: run --pin-evidence <the last commit of step O-0>"
+      "fresh_limit": 0.3
     },
     {
       "path": "docs/research/rework-2026-11-12/features.md",
@@ -2236,12 +2228,11 @@
         "docs/research/rework-2026-11-12/judge-engineering-skeptic.md"
       ],
       "source": "evidence_at",
-      "commit": null,
-      "line_count": null,
-      "lines": null,
+      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "line_count": 334,
+      "lines": "1-334",
       "fresh": true,
-      "fresh_limit": 0.3,
-      "pending": "evidence_at is not pinned: run --pin-evidence <the last commit of step O-0>"
+      "fresh_limit": 0.3
     },
     {
       "path": "docs/research/rework-2026-11-12/judge-owner-advocate.md",
@@ -2252,12 +2243,26 @@
         "docs/research/rework-2026-11-12/judge-owner-advocate.md"
       ],
       "source": "evidence_at",
-      "commit": null,
-      "line_count": null,
-      "lines": null,
+      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "line_count": 297,
+      "lines": "1-297",
       "fresh": true,
-      "fresh_limit": 0.3,
-      "pending": "evidence_at is not pinned: run --pin-evidence <the last commit of step O-0>"
+      "fresh_limit": 0.3
+    },
+    {
+      "path": "docs/research/rework-2026-11-12/locked-instructions.md",
+      "short": "locked-instructions",
+      "fate": "evidence",
+      "agent": "O",
+      "new": [
+        "docs/research/rework-2026-11-12/locked-instructions.md"
+      ],
+      "source": "evidence_at",
+      "commit": "1c0c648e87a6e3a262abf40aa38fdc359c1ef2f3",
+      "line_count": 108,
+      "lines": "1-108",
+      "fresh": true,
+      "fresh_limit": 0.3
     },
     {
       "path": "docs/research/rework-2026-11-12/owner-voice.md",
@@ -2697,8 +2702,8 @@
       ],
       "source": "memory",
       "commit": null,
-      "line_count": 31,
-      "lines": "1-31",
+      "line_count": 32,
+      "lines": "1-32",
       "fresh": false,
       "fresh_limit": 0.3
     },
@@ -2862,6 +2867,21 @@
       "commit": null,
       "line_count": 15,
       "lines": "1-15",
+      "fresh": true,
+      "fresh_limit": 0.3
+    },
+    {
+      "path": "memory:docs-rework-in-worktree.md",
+      "short": "mem:docs-rework-in-worktree",
+      "fate": "deleted",
+      "agent": "E8",
+      "new": [
+        "docs/ADR-014-docs-rework.md"
+      ],
+      "source": "memory",
+      "commit": null,
+      "line_count": 17,
+      "lines": "1-17",
       "fresh": true,
       "fresh_limit": 0.3
     },
