@@ -9,7 +9,10 @@
     "look": "playwright test -c tests/look/playwright.config.ts",
     "flow": "playwright test -c tests/flow/playwright.config.ts",
     "mutate": "bun scripts/mutate.ts",
-    "usage": "ccusage daily --offline"
+    "usage": "ccusage daily --offline",
+    "status": "bun scripts/status.ts",
+    "docs:ledger": "bun scripts/docs/ledger.ts",
+    "docs:cited": "bun scripts/docs/cited.ts"
   },
   "overrides": {
     "minimatch": "11.0.4"

@@ -1,0 +1,151 @@
+{
+  "commit": "10af44e",
+  "rebased": {},
+  "added": {},
+  "deleted": {},
+  "evidence_at": {
+    "docs/research/rework-2026-11-12/decisions.md": null,
+    "docs/research/rework-2026-11-12/design.md": null,
+    "docs/research/rework-2026-11-12/design-critic.md": null,
+    "docs/research/rework-2026-11-12/design-amendments.md": null,
+    "docs/research/rework-2026-11-12/design-owner-th.md": null,
+    "docs/research/rework-2026-11-12/design-people-first.md": null,
+    "docs/research/rework-2026-11-12/design-session-first.md": null,
+    "docs/research/rework-2026-11-12/design-maintenance-first.md": null,
+    "docs/research/rework-2026-11-12/judge-engineering-skeptic.md": null,
+    "docs/research/rework-2026-11-12/judge-owner-advocate.md": null
+  },
+  "state": "open",
+  "ids_live": false,
+  "memory": {
+    "MEMORY.md": {
+      "sha256": "7567a49fb2ffaf27a1976664c25b9b479ff8d2533618a2966a913deee40d23b4",
+      "lines": 31
+    },
+    "all-means-all.md": {
+      "sha256": "11ae8393722e5ad36bc182b898e7a31542ba1652da285fe27466452a8708a218",
+      "lines": 15
+    },
+    "ankidun-equal-dev.md": {
+      "sha256": "dba1beed580c6e2725ab88eec399fd80092412c895f27349e1b210819e47ab8c",
+      "lines": 15
+    },
+    "bot-inherits-user-claude-settings.md": {
+      "sha256": "5207c04b4b3e811c2a2c956042b7208dcfa540cf5396c87ce9787471fe76f23f",
+      "lines": 15
+    },
+    "check-live-state-first.md": {
+      "sha256": "b27f65c493f154612abd21434e37f9701fbdb299c85e0a181fab463ca0d36b58",
+      "lines": 15
+    },
+    "check-what-the-owner-will-see.md": {
+      "sha256": "cb4f66e5dd7d4353ace67e6dce69aa122a1213d18eb32a006eb4d747270d5730",
+      "lines": 21
+    },
+    "develop-branch.md": {
+      "sha256": "12406435b3c9646eccf891664b988726712a8a48d82ef0900a7194f1f9164675",
+      "lines": 73
+    },
+    "director-goal-before-guard.md": {
+      "sha256": "f610481348f574ae242b5219008df3712dc5e9b6d79305aa811dabd3507b2c66",
+      "lines": 15
+    },
+    "discord-bot-setup.md": {
+      "sha256": "b40f3a3a7a0355cec4d970a9bbc4e1794b8906f8652bd58fc60beec3d44ccef7",
+      "lines": 68
+    },
+    "docs-not-current-optimize-first.md": {
+      "sha256": "cdec632aa873630149a9457f6d1e5b5510acf722ec30a09897d2946dbfe10cbc",
+      "lines": 15
+    },
+    "find-tools-before-answering.md": {
+      "sha256": "414b6771f9b52b186a2b1b8e1ffa75ee9cd3c7f145f405bb332531d3d2a4bd4a",
+      "lines": 15
+    },
+    "full-read-2026-11-05.md": {
+      "sha256": "fa66cc6bb2cc25772abf2021b5643883820705311ddeaf8727080017b87c7f42",
+      "lines": 15
+    },
+    "guard-fail-closed-2026-11-05.md": {
+      "sha256": "51a1ffe7106764ad538e02eaa251a875490127dd0fa29bbab8c9ed3b125fc695",
+      "lines": 22
+    },
+    "guard-word.md": {
+      "sha256": "91197422bf1cf2bc4088bc5fc08b23ef2b80403d1562e7975089fe22125382f6",
+      "lines": 15
+    },
+    "local-claude-hooks.md": {
+      "sha256": "c32c24d47de10afb750287e061336eccd67ad20e33207fcdfdc1d6b0af6824c1",
+      "lines": 21
+    },
+    "look-check-and-styles.md": {
+      "sha256": "cc2010efb57c443bde73f9617ce5c9794b2dad221db9cd53f9bc8a2dc27c7b56",
+      "lines": 22
+    },
+    "new-machine-command.md": {
+      "sha256": "fdb92cc6cdd3bbf8580207f91e7c51d8ed172fea8db04ac0ad50c7a4d4948098",
+      "lines": 15
+    },
+    "no-discord-side-effects-in-tests.md": {
+      "sha256": "8cb9cf9bfdc67dd93454fdf19ad8faa82b8706611bfb298e88624f306cebf95b",
+      "lines": 15
+    },
+    "one-bot-two-machines.md": {
+      "sha256": "e5c67860a1e2f33216c9481985a8345ad6df42486b7c1da9fffd8097e59e47ec",
+      "lines": 19
+    },
+    "plain-language-replies.md": {
+      "sha256": "c0d15672161567cbf84a48bd5c4ed6964f0a7eb027b1d22adfd510126b220fab",
+      "lines": 15
+    },
+    "plan-before-fixing.md": {
+      "sha256": "5765d46b54f7b197bbbfb43d5360cf6176d0979129a25d591091f7a90093bc41",
+      "lines": 20
+    },
+    "reply-in-thai.md": {
+      "sha256": "5dac643b912f6aaeb36a96f2522dfdee81fa781043f308d4c657d20886fcc2cd",
+      "lines": 15
+    },
+    "review-workflows-cost.md": {
+      "sha256": "85abee95fb89ef48dec21f804707362e4702e5d74d001c5bec4ab2b61ea48a57",
+      "lines": 23
+    },
+    "rework-keeps-everything.md": {
+      "sha256": "069e4b6c90572b5b79cf9e74a5651dcfb14e26f2f75846ae1cfab13076fc93c4",
+      "lines": 23
+    },
+    "role-system-proposal.md": {
+      "sha256": "07f529c4684e4a82272004e0c02d58d04d9de6cb11daeda4e6c713490670f330",
+      "lines": 39
+    },
+    "start-outside-claude-job.md": {
+      "sha256": "b03b9975254f150c11552f345b8811c0540443cb9a8174547f931a5d6737a76e",
+      "lines": 12
+    },
+    "test-coverage-and-ci.md": {
+      "sha256": "566cc118b321f9c07601fce91aabdfb82e98c61540e58d26c19b5cfee069c84d",
+      "lines": 26
+    },
+    "test-without-people.md": {
+      "sha256": "f39308eb855efd5cd3a3d2a8f18c975562b4e6115edbba45fd434b91e8e422bc",
+      "lines": 12
+    },
+    "testing-and-audit-policy.md": {
+      "sha256": "03da597944e0b0e1064589a6d1d67b93e92bc2754a670ae4bf6b4cfea98616ac",
+      "lines": 23
+    },
+    "typescript-7-waits-for-eslint.md": {
+      "sha256": "bef34b7da6fe43491ac89942333922830abead59da66f576a2e979f427f3269a",
+      "lines": 15
+    },
+    "web-page-size-root-cause.md": {
+      "sha256": "19e6cb00b58a5812685bfaf9b56304f587d439ce58f1193737037580c238cda3",
+      "lines": 19
+    },
+    "web-pages-less-text.md": {
+      "sha256": "249fb6c3ef9b9a18468ac54b1d113886b453019e69ed99c86fc6a171ed552fcc",
+      "lines": 15
+    }
+  },
+  "staging": {}
+}
