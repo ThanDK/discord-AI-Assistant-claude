@@ -121,7 +121,7 @@ describe('the other files', () => {
   })
 
   test('stages.json: the list a person agreed, with who and where they said so', () => {
-    const stages = { v: 1, agreed: { by: BY, at: '2026-11-10T14:00:00+07:00', source: `discord:${ROOM}/300000000000000004` }, stages: [{ id: 'idea', name: 'วางแนวคิด', criteria: ['มีเอกสารออกแบบ'] }, { id: 'prototype', name: 'ต้นแบบเล่นได้', criteria: [] }] }
+    const stages = { v: 1, agreed: { by: BY, at: '2026-11-10T14:00:00+07:00', source: `discord:${ROOM}/300000000000000004` }, stages: [{ id: 'idea', name: 'วางแนวคิด', criteria: ['มีเอกสารออกแบบ'] }, { id: 'prototype', name: 'ต้นแบบเล่นได้', criteria: ['ต่อสู้ได้ครบหนึ่งรอบ'] }] }
     expect(problems('stages', stages)).toEqual([])
     expect(problems('stages', without(stages, 'agreed'))[0]).toStartWith('agreed:')
     expect(problems('stages', { ...stages, stages: [] })[0]).toStartWith('stages:')
@@ -242,5 +242,32 @@ describe('the two files of the clone, as text', () => {
     expect(viewOf(text(status()), 'x')).toMatchObject({ state: 'ok', pending: true })
     expect(viewOf('{', null)).toEqual({ state: 'broken', problems: ['ไฟล์ไม่ใช่ JSON ที่อ่านได้'], pending: false })
     expect(viewOf('too-big', 'too-big')).toEqual({ state: 'broken', problems: [`ไฟล์ใหญ่เกิน ${MAX_FILE_BYTES / 1024} KB`], pending: true })
+  })
+})
+
+// The dry run of 2026-11-14 with a real model (Fable's audit of its result): what the shapes let through.
+describe('what a real round got past the shapes', () => {
+  test('who is a name people in the room know, never a bare Discord id (the summary printed "(100000000000000001)")', () => {
+    const change = (who: string) => status({ changes: [{ text: 'เพิ่มชนิด asset ใหม่', who, effect: 'เข้าการนับ', sources: ['answer:300000000000000131'] }] })
+    expect(problems('status', change('100000000000000001'))[0]).toStartWith('changes.0.who:')
+    expect(problems('status', change('A'))).toEqual([])
+    expect(problems('status', change('ทีม 2'))).toEqual([])
+    expect(problems('status', status({ people: [{ who: '100000000000000002', doing: 'x', finished: [], blocked: null, next: null }] }))[0]).toStartWith('people.0.who:')
+    expect(problems('status', status({ next: [{ who: '100000000000000002', text: 'x' }] }))[0]).toStartWith('next.0.who:')
+    // Who answered a question stays an id: the app prints the answer, not the id.
+    expect(problems('status', status())).toEqual([])
+  })
+  test('every stage a person agreed has at least one thing it needs: a stage with none can never be measured', () => {
+    const stages = { v: 1, agreed: { by: BY, at: '2026-11-10T14:00:00+07:00', source: 'answer:300000000000000111' }, stages: [{ id: 'idea', name: 'วางแนวคิด', criteria: ['มีเอกสารออกแบบ'] }, { id: 'complete', name: 'เล่นได้ครบเกม', criteria: [] }] }
+    expect(problems('stages', stages)[0]).toStartWith('stages.1.criteria:')
+    expect(problems('stages', { ...stages, stages: [stages.stages[0]] })).toEqual([])
+  })
+  test('the messages read are counted room by room: ids of rooms, counts that are numbers', () => {
+    const read = { from: null, to: '2026-11-10T14:00:00+07:00', rooms: 2, messages: 7 }
+    expect(problems('status', status({ read: { ...read, byRoom: { [ROOM]: 4, '200000000000000002': 3 } } }))).toEqual([])
+    expect(problems('status', status({ read: { ...read, byRoom: { general: 4 } } })).length).toBeGreaterThan(0)
+    expect(problems('status', status({ read: { ...read, byRoom: { [ROOM]: -1 } } }))[0]).toStartWith('read.byRoom.')
+    // A file of a round before this rule has no tally and is still the shape.
+    expect(problems('status', status({ read }))).toEqual([])
   })
 })

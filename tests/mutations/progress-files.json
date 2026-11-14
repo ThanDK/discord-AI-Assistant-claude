@@ -103,12 +103,24 @@
       "to": "  const problems = 'problems' in read ? [...read.problems] : []"
     },
     {
-      "from": "    problems.push(...disagreements(read.data, ledgerOf(clone)))\n",
-      "to": ""
+      "from": "    problems.push(...disagreements(read.data, ledgerOf(clone), {",
+      "to": "    void (disagreements(read.data, ledgerOf(clone), {"
     },
     {
       "from": "    summary: REPOS_SUMMARY, assetViews: o.assetViews ?? 20,",
       "to": "    summary: REPOS_SUMMARY, assetViews: 20,"
+    },
+    {
+      "from": "      reading: readingCounts(textOf(at(home, ROOMS_FILE)), cursor?.roomsRead),",
+      "to": "      reading: null,"
+    },
+    {
+      "from": "      built: builtRound(textOf(at(clone, DEEP)) ?? '') === status.round,",
+      "to": "      built: false,"
+    },
+    {
+      "from": "      built: builtRound(textOf(at(clone, DEEP)) ?? '') === status.round,",
+      "to": "      built: true,"
     }
   ]
 }

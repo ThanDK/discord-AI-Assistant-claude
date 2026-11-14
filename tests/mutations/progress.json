@@ -61,6 +61,14 @@
     {
       "from": "export const deepLink = (repo: string) => `https://github.com/${repo}/blob/main/${DEEP_FILE}`",
       "to": "export const deepLink = (repo: string) => `https://github.com/${repo}`"
+    },
+    {
+      "from": "const Who = Name.refine(v => !/^\\d{15,20}$/.test(v), {",
+      "to": "const Who = Name.refine(() => true, {"
+    },
+    {
+      "from": "criteria: z.array(Line).min(1, {",
+      "to": "criteria: z.array(Line).min(0, {"
     }
   ]
 }

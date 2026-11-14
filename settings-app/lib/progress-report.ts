@@ -43,9 +43,32 @@ export function readData(t: Texts): { ok: true; data: Data } | { ok: false; prob
 // M4), so each disagreement is named by its field, for the bot to put right in the same round. An asset
 // that is done must be a file of the game repository as the app's own ledger has it (ADR-015 decision 4),
 // so that "done" means a file exists, not that the model said so. Pure: the ledger is handed in.
-export function disagreements(d: Data, ledger: z.output<typeof Ledger> | null = null): string[] {
+//
+// `reading`: how many messages each room has in the rooms file the app wrote, when this round's cursor
+// names that reading. `built`: the app already built this round's report, before a rule that came later;
+// such a rule does not undo a round that was accepted.
+export type Told = { reading?: Record<string, number> | null; built?: boolean }
+export function disagreements(d: Data, ledger: z.output<typeof Ledger> | null = null, told: Told = {}): string[] {
   const s = d.status
   const out: string[] = []
+  // The count in the summary's head is the model's own. A real round wrote 19 where 7 were new: what the
+  // tool gave back, not what came after the point the round before left (the dry run of 2026-11-14). So it
+  // is counted room by room, the head is their sum, and a room the app read itself is the app's count.
+  const by = s.read.byRoom
+  if (!by) {
+    if (!told.built) out.push('status.json: read.byRoom ยังไม่มี: ใส่จำนวนข้อความของรอบนี้แยกตามห้อง (id ของห้อง: จำนวน) นับเฉพาะข้อความหลังจุดที่ cursor.json ของรอบก่อนจดไว้')
+  } else {
+    const rooms = Object.keys(by)
+    const sum = rooms.reduce((n, id) => n + by[id], 0)
+    if (s.read.messages !== sum) out.push(`status.json: read.messages เป็น ${s.read.messages} แต่ read.byRoom รวมได้ ${sum}`)
+    if (s.read.rooms !== rooms.length) out.push(`status.json: read.rooms เป็น ${s.read.rooms} แต่ read.byRoom มี ${rooms.length} ห้อง`)
+    // A room with something read has its point in the cursor; one with nothing new keeps the point it had, or has none yet.
+    if (d.cursor) for (const id of rooms) if (by[id] > 0 && !Object.hasOwn(d.cursor.rooms, id)) out.push(`status.json: read.byRoom มีห้อง ${id} ซึ่ง cursor.json ไม่มี`)
+    for (const [id, n] of Object.entries(told.reading ?? {})) {
+      if (!Object.hasOwn(by, id)) out.push(`status.json: read.byRoom ไม่มีห้อง ${id} ซึ่งไฟล์ห้องที่แอปอ่านมี ${n} ข้อความ`)
+      else if (by[id] !== n) out.push(`status.json: read.byRoom.${id} เป็น ${by[id]} แต่ไฟล์ห้องที่แอปอ่านมี ${n} ข้อความ`)
+    }
+  }
   if (d.assets) {
     s.assets.forEach((a, i) => {
       for (const state of ['done', 'wip', 'planned'] as const) {
@@ -75,6 +98,12 @@ export function disagreements(d: Data, ledger: z.output<typeof Ledger> | null = 
     if (s.stage.of !== d.stages.stages.length) out.push(`status.json: stage.of เป็น ${s.stage.of} แต่ stages.json มี ${d.stages.stages.length} ขั้น`)
     const named = d.stages.stages[s.stage.index - 1]
     if (named && named.name !== s.stage.name) out.push(`status.json: stage.name ไม่ตรงกับขั้นที่ ${s.stage.index} ของ stages.json`)
+    // What the stage needs is what a person agreed, word for word and in order: "ผ่าน 1 จาก 1" of a list the
+    // bot shortened or added to would be a number about another list.
+    if (named) {
+      if (s.stage.criteria.length !== named.criteria.length) out.push(`status.json: stage.criteria มี ${s.stage.criteria.length} ข้อ แต่ขั้นนี้ใน stages.json มี ${named.criteria.length} ข้อ`)
+      else s.stage.criteria.forEach((c, i) => { if (c.text !== named.criteria[i]) out.push(`status.json: stage.criteria.${i}.text ไม่ตรงกับเกณฑ์ที่ตกลงไว้ใน stages.json: "${named.criteria[i]}"`) })
+    }
   }
   if (d.assets && ledger) {
     d.assets.items.forEach((x, i) => {
@@ -87,6 +116,19 @@ export function disagreements(d: Data, ledger: z.output<typeof Ledger> | null = 
     })
   }
   return out.map(p => p.slice(0, 300))
+}
+
+// How many messages each room has in the rooms file the app wrote (lib/progress-rooms.ts roomsText), when
+// it is the reading the round's cursor names; null otherwise. Pure: the file's text is handed in.
+export function readingCounts(roomsFile: string | null, readId: string | undefined): Record<string, number> | null {
+  if (!roomsFile || !readId || !new RegExp(`^readId: ${readId.replace(/[^a-z0-9-]/g, '')}$`, 'm').test(roomsFile)) return null
+  const out: Record<string, number> = {}
+  let room: string | null = null
+  for (const line of roomsFile.split('\n')) {
+    const head = /^## room (\d{17,20}) · /.exec(line)
+    if (head) { room = head[1]; out[room] = 0 } else if (room && line.startsWith('- discord:')) out[room]++
+  }
+  return out
 }
 
 // ---------- shared ----------

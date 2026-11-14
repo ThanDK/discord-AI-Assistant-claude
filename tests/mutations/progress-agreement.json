@@ -49,6 +49,38 @@
     {
       "from": "      else if (!Object.hasOwn(files, m[2])) out.push(",
       "to": "      else if (false) out.push("
+    },
+    {
+      "from": "    if (!told.built) out.push('status.json: read.byRoom ยังไม่มี",
+      "to": "    if (false) out.push('status.json: read.byRoom ยังไม่มี"
+    },
+    {
+      "from": "    if (s.read.messages !== sum) out.push(",
+      "to": "    if (false) out.push("
+    },
+    {
+      "from": "    if (s.read.rooms !== rooms.length) out.push(",
+      "to": "    if (false) out.push("
+    },
+    {
+      "from": "      if (!Object.hasOwn(by, id)) out.push(`status.json: read.byRoom ไม่มีห้อง",
+      "to": "      if (false) out.push(`status.json: read.byRoom ไม่มีห้อง"
+    },
+    {
+      "from": "      else if (by[id] !== n) out.push(",
+      "to": "      else if (false) out.push("
+    },
+    {
+      "from": "if (by[id] > 0 && !Object.hasOwn(d.cursor.rooms, id)) out.push(",
+      "to": "if (false) out.push("
+    },
+    {
+      "from": "      if (s.stage.criteria.length !== named.criteria.length) out.push(",
+      "to": "      if (false) out.push("
+    },
+    {
+      "from": "if (c.text !== named.criteria[i]) out.push(",
+      "to": "if (false) out.push("
     }
   ]
 }

@@ -18,7 +18,8 @@ import { settings } from './settings/service'
 import { repoFolder } from './settings/schema/director'
 import { devlog } from './devlog'
 import { MAX_FILE_BYTES, deepLink } from './progress'
-import { deepText, disagreements, pageHtml, readData, summaryText, type Texts } from './progress-report'
+import { builtRound, deepText, disagreements, pageHtml, readData, readingCounts, summaryText, type Texts } from './progress-report'
+import { ROOMS_FILE } from './progress-rooms'
 import { Ledger } from './progress'
 import { headOf } from './git-head'
 import { cloneDirOf } from './game-repos'
@@ -235,7 +236,12 @@ export function buildReport(home: string): Built {
     if (!history?.rounds.some(r => r.round === status.round)) problems.push(`history.json: ยังไม่มีแถวของรอบที่ ${status.round}`)
     if (history && history.rounds.some(r => r.round > status.round)) problems.push(`history.json: มีแถวของรอบที่มากกว่า ${status.round}`)
     if (cursor && cursor.round !== status.round) problems.push(`cursor.json: round เป็น ${cursor.round} แต่ status.json เป็นรอบที่ ${status.round}`)
-    problems.push(...disagreements(read.data, ledgerOf(clone)))
+    problems.push(...disagreements(read.data, ledgerOf(clone), {
+      // The rooms file is still there while the round records (it goes once the report is built).
+      reading: readingCounts(textOf(at(home, ROOMS_FILE)), cursor?.roomsRead),
+      // STATUS.md of this very round: the app accepted these files before, under the rules of that day.
+      built: builtRound(textOf(at(clone, DEEP)) ?? '') === status.round,
+    }))
   }
   if (!read.ok || problems.length) {
     const b: Built = { state: 'not-built', round, problems }

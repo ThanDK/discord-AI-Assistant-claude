@@ -110,13 +110,13 @@ cd ../..
 - **Assets.** The ledger is the settings app's list of every asset file of each game repository at the commit it read, with git's fingerprint of each and the commit it last changed in: compare `assets.json` with it. Look at an asset file only when the summary lists it as added or changed (`A` or `M`), newest first, at most the settings' `assetViews` a round; the others are counted from the ledger without opening them. A file you cannot open (a `.psd`, a model, a sound) is counted by its name.
 - **Each game repository.** Its folder is the one the summary gives (`folder`), and its commit is the summary's `commit`: put that commit in `cursor.json` `repos` under that folder, and in a source write `repo:<folder>:<path>` with the path as the summary gives it. A repository whose `state` is not `ok` (`stale`, `missing`, `not ready`): put its state and error in `risks`, in plain words ("repo เกมค้างที่รุ่น 8f609db เพราะดึงไม่ได้ → ตัวเลข asset อาจไม่ใช่ของล่าสุด"), not in `unread`. With no settings file: the files of each game repository under `repos/` (every folder there except `memory`), as before.
 - No game repository: do what you can, and say in the round log that nothing was compared with the game.
-- No `stages.json` yet: put in the unsure pile one question that proposes the game's stages (three to six, each with what it needs to count as reached), for a person to accept or change. You never name stages or their criteria on your own.
+- No `stages.json` yet: put in the unsure pile one question that proposes the game's stages (three to six, each with at least one thing it needs to count as reached: the settings app refuses a stage with none), for a person to accept or change. You never name stages or their criteria on your own.
 - An asset of a kind that is not in `assets.json` `kinds`: unsure pile. Only a person adds a kind.
 - An asset is `done` only when its file is in the ledger (with no ledger: when its file exists). Said in chat with no file: `planned` or `wip`. The settings app checks this, and names an item that breaks it.
 - An asset that was there and is gone: its count goes down, the difference is negative, and it is an item under "ที่เปลี่ยนจากรอบก่อน" with its source.
 
 **5. Ask if unsure.** Nothing in the unsure pile: go to step 6. Otherwise put the questions in the question format, five at most (those that change a number or the stage first; the rest go to `unclear`), and write `notes/progress/questions.md` (shape below). A worker ends here, with `RESULT ask <N>`. Then `cd repos/memory`, `git add notes/progress/questions.md`, `git commit -m progress-<NNNN>-ask`, `git push`, `cd ../..`, and the questions go out as one Discord message, exactly as the file has them. End the turn.
-- **When answers come:** use each answer for its question, with `answer:<message id>` as its source. Two people who answer differently: that question moves to the conflict pile; do not choose. A question nobody answered waits; it goes to `unclear` only by the 24-hour rule of step 1. When every question is answered, go on.
+- **When answers come:** use each answer for its question, with `answer:<message id>` as its source. An answer that leaves a stage with nothing it needs to count as reached: do not write one yourself; that stage is a new question, and `stages.json` is written only when every stage has at least one. Two people who answer differently: that question moves to the conflict pile; do not choose. A question nobody answered waits; it goes to `unclear` only by the 24-hour rule of step 1. When every question is answered, go on.
 
 **6. Advice.** Only for what is in conflict or a large problem. `WebSearch` for three topics a round at most. The words searched are general ones: never the project's name, a person's name, or anything particular to this game. Write every query in the round log. A search that fails: the heading says "ไม่มี". Advice is advice: never act on it.
 
@@ -138,14 +138,14 @@ cd ../..
 
 Every list is there even when it is empty. Text fields are one line, 400 characters at most; names 80. Ids are lowercase `a-z`, `0-9` and `-`. Times carry their offset. The settings app refuses a `status.json` that is not exactly this shape, and `/status` then shows nothing.
 
-`notes/progress/status.json`. `stage` is `null` until a person has agreed the stages. `assets[].done`, `wip` and `planned` are the counts of `assets.json` items of that kind in that state, and every kind `assets.json` has is in `assets`. `delta` is `done` minus that kind's count in the last row of `history.json` before this round, negative when something went away, `null` when there is no row before. `read.from` is `null` in the first round. `people[].blocked` and `next` are `null` when there is none, never `""`. A conflict has two sides or more. `audit[].kind` is one of `doc-behind-code`, `code-without-doc`, `duplicate-work`, `graph`, `other`. `advice` holds three at most. `qa[].by` is the Discord id of who answered.
+`notes/progress/status.json`. `stage` is `null` until a person has agreed the stages. `assets[].done`, `wip` and `planned` are the counts of `assets.json` items of that kind in that state, and every kind `assets.json` has is in `assets`. `delta` is `done` minus that kind's count in the last row of `history.json` before this round, negative when something went away, `null` when there is no row before. `read.from` is `null` in the first round. `read.byRoom` has every room of this round by its id, with the number of its messages of this round: the ones after the point `cursor.json` of the round before left for that room, up to the one this round leaves there (the order and the answers are messages of the room and count); for a room in the rooms file, the number of its message lines there, 0 when it had nothing new. `read.messages` is their sum and `read.rooms` how many rooms that is; the settings app checks both, and counts the rooms it read itself. `who` (in `changes`, `people`, `next`) is the name people in the room see, never a Discord id. `stage.criteria[].text` are that stage's criteria in `stages.json`, word for word and in the same order. `people[].blocked` and `next` are `null` when there is none, never `""`. A conflict has two sides or more. `audit[].kind` is one of `doc-behind-code`, `code-without-doc`, `duplicate-work`, `graph`, `other`. `advice` holds three at most. `qa[].by` is the Discord id of who answered.
 
 ```json status
 {
   "v": 1,
   "round": 12,
   "recordedAt": "2026-11-10T14:05:00+07:00",
-  "read": { "from": "2026-11-08T09:00:00+07:00", "to": "2026-11-10T14:00:00+07:00", "rooms": 3, "messages": 142 },
+  "read": { "from": "2026-11-08T09:00:00+07:00", "to": "2026-11-10T14:00:00+07:00", "rooms": 3, "messages": 142, "byRoom": { "200000000000000001": 97, "200000000000000002": 40, "200000000000000003": 5 } },
   "stage": {
     "id": "prototype", "name": "ต้นแบบเล่นได้", "index": 2, "of": 2,
     "criteria": [
@@ -187,7 +187,7 @@ Every list is there even when it is empty. Text fields are one line, 400 charact
 `notes/progress/cursor.json`: the last message read in each room, and the commit read in each game repository.
 
 ```json cursor
-{ "v": 1, "round": 12, "rooms": { "200000000000000001": { "lastMessage": "300000000000000009", "at": "2026-11-10T14:00:00+07:00" } }, "repos": { "game": { "commit": "0a1b2c3" } } }
+{ "v": 1, "round": 12, "rooms": { "200000000000000001": { "lastMessage": "300000000000000009", "at": "2026-11-10T14:00:00+07:00" }, "200000000000000002": { "lastMessage": "300000000000000019", "at": "2026-11-10T13:40:00+07:00" }, "200000000000000003": { "lastMessage": "300000000000000029", "at": "2026-11-09T20:15:00+07:00" } }, "repos": { "game": { "commit": "0a1b2c3" } } }
 ```
 
 `notes/assets/assets.json`: `state` is `planned`, `wip` or `done`. The numbers of a report count `done` only.

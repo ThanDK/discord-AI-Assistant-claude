@@ -10,7 +10,7 @@ import { Ledger } from '../../settings-app/lib/progress'
 const AT = '2026-11-14T20:00:00+07:00'
 const status = (change: (s: any) => void = () => {}) => {
   const s: any = {
-    v: 1, round: 2, recordedAt: AT, read: { from: AT, to: AT, rooms: 1, messages: 3 },
+    v: 1, round: 2, recordedAt: AT, read: { from: AT, to: AT, rooms: 1, messages: 3, byRoom: { '200000000000000001': 3 } },
     stage: { id: 'idea', name: 'วางแนวคิด', index: 1, of: 2, criteria: [{ text: 'มีเอกสารบอกว่าเกมเล่นยังไง', done: true, sources: ['repo:game-test:docs/GDD.md'] }] },
     assets: [{ kind: 'character', label: 'ตัวละคร', unit: 'ตัว', done: 1, wip: 0, planned: 1, delta: 1 }],
     changes: [], people: [], conflicts: [], audit: [], risks: [], advice: [], qa: [], unread: [], unclear: [], next: [],
@@ -106,5 +106,42 @@ describe('the files of a round agree', () => {
   test('a history without the row of this round says nothing of the difference: the missing row is named once, elsewhere', () => {
     const old = JSON.stringify({ v: 1, rounds: [{ round: 1, at: AT, stage: { index: 1 }, criteriaDone: 0, assets: { character: 0 } }] })
     expect(disagreements(data({ history: old, status: status(s => { s.assets[0].delta = 7 }) }), LEDGER)).toEqual([])
+  })
+})
+
+// The dry run of 2026-11-14 with a real model (Fable's audit of its result): the summary's head said
+// "19 ข้อความ" where 7 were new, and the stage's criteria were the bot's own copy of the agreed list.
+describe('what a real round got past the checks', () => {
+  const ROOM = '200000000000000001'
+  const FORUM = '200000000000000002'
+  const CURSOR = JSON.stringify({ v: 1, round: 2, rooms: { [ROOM]: { lastMessage: '300000000000000131', at: AT }, [FORUM]: { lastMessage: '300000000000000203', at: AT } }, repos: {}, roomsRead: 'r-abc' })
+  const withCursor = (o: Parameters<typeof data>[0] = {}): Data => {
+    const r = readData({ status: o.status ?? status(), assets: ASSETS, history: HISTORY, stages: STAGES, cursor: CURSOR })
+    if ('problems' in r) throw new Error(r.problems.join('\n'))
+    return r.data
+  }
+  const read = (messages: number, rooms: number, byRoom?: Record<string, number>) => status(s => { s.read = { from: AT, to: AT, rooms, messages, ...(byRoom ? { byRoom } : {}) } })
+  test('the count in the head is the sum of the rooms, and the rooms are the rooms counted', () => {
+    expect(disagreements(withCursor({ status: read(7, 2, { [ROOM]: 4, [FORUM]: 3 }) }), LEDGER)).toEqual([])
+    expect(disagreements(withCursor({ status: read(19, 2, { [ROOM]: 4, [FORUM]: 3 }) }), LEDGER)).toEqual(['status.json: read.messages เป็น 19 แต่ read.byRoom รวมได้ 7'])
+    expect(disagreements(withCursor({ status: read(7, 3, { [ROOM]: 4, [FORUM]: 3 }) }), LEDGER)).toEqual(['status.json: read.rooms เป็น 3 แต่ read.byRoom มี 2 ห้อง'])
+  })
+  test('a round written now has the tally; a round the app built before the rule is left as it was', () => {
+    expect(disagreements(withCursor({ status: read(7, 2) }), LEDGER)).toEqual(['status.json: read.byRoom ยังไม่มี: ใส่จำนวนข้อความของรอบนี้แยกตามห้อง (id ของห้อง: จำนวน) นับเฉพาะข้อความหลังจุดที่ cursor.json ของรอบก่อนจดไว้'])
+    expect(disagreements(withCursor({ status: read(7, 2) }), LEDGER, { built: true })).toEqual([])
+  })
+  test('a room the app read itself is counted as the app counted it', () => {
+    const d = withCursor({ status: read(9, 2, { [ROOM]: 4, [FORUM]: 5 }) })
+    expect(disagreements(d, LEDGER, { reading: { [FORUM]: 3 } })).toEqual([`status.json: read.byRoom.${FORUM} เป็น 5 แต่ไฟล์ห้องที่แอปอ่านมี 3 ข้อความ`])
+    expect(disagreements(withCursor({ status: read(4, 1, { [ROOM]: 4 }) }), LEDGER, { reading: { [FORUM]: 3 } })).toEqual([`status.json: read.byRoom ไม่มีห้อง ${FORUM} ซึ่งไฟล์ห้องที่แอปอ่านมี 3 ข้อความ`])
+  })
+  test('every room counted has its point in cursor.json', () => {
+    expect(disagreements(withCursor({ status: read(5, 2, { [ROOM]: 4, '200000000000000009': 1 }) }), LEDGER)).toEqual(['status.json: read.byRoom มีห้อง 200000000000000009 ซึ่ง cursor.json ไม่มี'])
+  })
+  test('the criteria of the stage are the ones a person agreed, word for word and in order', () => {
+    const p = disagreements(data({ status: status(s => { s.stage.criteria = [{ text: 'มีเอกสาร', done: true, sources: [] }] }) }), LEDGER)
+    expect(p).toEqual(['status.json: stage.criteria.0.text ไม่ตรงกับเกณฑ์ที่ตกลงไว้ใน stages.json: "มีเอกสารบอกว่าเกมเล่นยังไง"'])
+    const two = disagreements(data({ status: status(s => { s.stage.criteria.push({ text: 'ข้อที่บอตเพิ่มเอง', done: false, sources: [] }) }) }), LEDGER)
+    expect(two).toEqual(['status.json: stage.criteria มี 2 ข้อ แต่ขั้นนี้ใน stages.json มี 1 ข้อ'])
   })
 })

@@ -9,6 +9,7 @@ import { ROOT, seed } from './setup'
 import { applyChanges } from '../../settings-app/lib/settings/service'
 import { AGENT_FILE, REPORT_FILE, SETTINGS_FILE, agentFileOf, buildReport, resetTick, settingsFileOf, tick, workerModel, writeSettingsFiles, type ProgressSettingsFile } from '../../settings-app/lib/progress-files'
 import { builtRound } from '../../settings-app/lib/progress-report'
+import { ROOMS_FILE, roomsText } from '../../settings-app/lib/progress-rooms'
 
 const STEPS = readFileSync(join(resolve(import.meta.dir, '..', '..'), 'bot', '.claude', 'progress-record.md'), 'utf8').replace(/\r\n/g, '\n')
 const example = (kind: string) => new RegExp('```json ' + kind + '\\n([\\s\\S]*?)\\n```').exec(STEPS)![1]
@@ -214,6 +215,34 @@ describe('the report of a round', () => {
     round()
     put(note('assets/assets.json'), ' '.repeat(600 * 1024))
     expect(buildReport(HOME())).toEqual({ state: 'not-built', round: 12, problems: ['assets.json: ใหญ่เกิน 512 KB แอปจึงไม่อ่าน: ย่อรายการ (เช่นรวม asset ที่เป็นชุดเดียวกันเป็นชิ้นเดียว)'] })
+  })
+  // The count of messages in the summary's head (the dry run of 2026-11-14 wrote 19 where 7 were new).
+  test('a round with no tally of messages by room is not built; one the app built before that rule stays built', () => {
+    round()
+    const s = JSON.parse(example('status'))
+    delete s.read.byRoom
+    put(note('progress/status.json'), JSON.stringify(s))
+    const fresh = buildReport(HOME())
+    expect(fresh.state).toBe('not-built')
+    if (fresh.state === 'not-built') expect(fresh.problems[0]).toStartWith('status.json: read.byRoom ยังไม่มี')
+    // The same files in a clone whose STATUS.md the app built for this very round, under the rules of that day.
+    put(note('progress/status.json'), example('status'))
+    expect(buildReport(HOME())).toEqual({ state: 'built', round: 12 })
+    put(note('progress/status.json'), JSON.stringify(s))
+    expect(buildReport(HOME())).toEqual({ state: 'built', round: 12 })
+  })
+  test('a room the app read itself is counted as its own file has it, when the round names that reading', () => {
+    round()
+    const msg = (id: string) => ({ id, at: '2026-11-10T13:00:00+00:00', who: 'C', whoId: '100000000000000003', bot: false, text: 'x', files: [] })
+    put(join(HOME(), ...ROOMS_FILE.split('/')), roomsText([{ id: '200000000000000002', name: 'share-zone', kind: 'forum', after: null, last: { id: '300000000000000019', at: '2026-11-10T13:40:00+00:00' }, messages: [], cut: null, error: null, posts: [{ id: '400000000000000001', name: 'ตัวละคร', messages: [msg('300000000000000018'), msg('300000000000000019')] }] }], '2026-11-10T13:50:00+00:00', [], 'r-test1'))
+    const cursor = JSON.parse(example('cursor'))
+    put(note('progress/cursor.json'), JSON.stringify({ ...cursor, roomsRead: 'r-test1' }))
+    const b = buildReport(HOME())
+    expect(b).toMatchObject({ state: 'not-built', round: 12 })
+    if (b.state === 'not-built') expect(b.problems).toEqual(['status.json: read.byRoom.200000000000000002 เป็น 40 แต่ไฟล์ห้องที่แอปอ่านมี 2 ข้อความ'])
+    // Another reading than the one the round names says nothing about this round.
+    put(note('progress/cursor.json'), JSON.stringify({ ...cursor, roomsRead: 'r-other' }))
+    expect(buildReport(HOME())).toEqual({ state: 'built', round: 12 })
   })
   test('numbers that disagree between the files are a problem of the round', () => {
     round()

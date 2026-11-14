@@ -10,6 +10,9 @@ import { card, type CardMessage } from './notices'
 
 const Line = z.string().trim().min(1).max(400)
 const Name = z.string().trim().min(1).max(80)
+// Who did or does something, as people in the room know them. A bare Discord id is not that: a real round
+// wrote one, and the summary printed "(100000000000000001)" beside "(A)" (the dry run of 2026-11-14).
+const Who = Name.refine(v => !/^\d{15,20}$/.test(v), { error: 'ใส่ชื่อที่คนในห้องเห็น ไม่ใช่ id ของ Discord' })
 const Id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/, { error: 'ใช้ได้เฉพาะ a-z, 0-9 และ -' })
 // Where a statement comes from: "discord:<room>/<message>", "repo:<name>:<path>", "notes/<path>", an answer.
 const Sources = z.array(z.string().trim().min(1).max(300)).max(20)
@@ -29,13 +32,15 @@ export const Status = z.strictObject({
   round: Round,
   recordedAt: When,
   // from: null in the first round, which has no earlier point to read from.
-  read: z.strictObject({ from: When.nullable(), to: When, rooms: Count, messages: Count }),
+  // byRoom: the messages of this round in each room, by the room's id; `messages` is their sum and `rooms`
+  // how many there are (lib/progress-report.ts disagreements). Left out only by rounds before this rule.
+  read: z.strictObject({ from: When.nullable(), to: When, rooms: Count, messages: Count, byRoom: z.record(Snowflake, Count).optional() }),
   // null until a person has agreed the list of stages (stages.json): the bot does not name stages itself.
   stage: Stage.nullable(),
   // delta: against the round before, negative when something went away, null in the first round.
   assets: list(z.strictObject({ kind: Id, label: Name, unit: Name, done: Count, wip: Count, planned: Count, delta: z.number().int().min(-1_000_000).max(1_000_000).nullable() }), 50),
-  changes: list(z.strictObject({ text: Line, who: Name, effect: Line, sources: Sources })),
-  people: list(z.strictObject({ who: Name, doing: Line, finished: list(Line, 50), blocked: Line.nullable(), next: Line.nullable() }), 50),
+  changes: list(z.strictObject({ text: Line, who: Who, effect: Line, sources: Sources })),
+  people: list(z.strictObject({ who: Who, doing: Line, finished: list(Line, 50), blocked: Line.nullable(), next: Line.nullable() }), 50),
   conflicts: list(z.strictObject({ text: Line, sides: z.array(z.strictObject({ says: Line, sources: Sources })).min(2).max(10), effect: Line, options: list(Line, 10) }), 50),
   audit: list(z.strictObject({ kind: z.enum(['doc-behind-code', 'code-without-doc', 'duplicate-work', 'graph', 'other']), text: Line, sources: Sources })),
   risks: list(z.strictObject({ text: Line, sources: Sources })),
@@ -43,7 +48,7 @@ export const Status = z.strictObject({
   qa: list(z.strictObject({ q: Line, a: Line, by: Snowflake }), 50),
   unread: list(z.strictObject({ room: Name, why: Line }), 50),
   unclear: list(z.strictObject({ text: Line, sources: Sources })),
-  next: list(z.strictObject({ who: Name, text: Line }), 50),
+  next: list(z.strictObject({ who: Who, text: Line }), 50),
   log: z.string().regex(/^notes\/progress\/log\/\d{4}-\d{2}-\d{2}-\d{4}\.md$/, { error: 'ต้องเป็น notes/progress/log/<ปี-เดือน-วัน>-<เลขรอบ 4 หลัก>.md' }),
 })
 export type Status = z.output<typeof Status>
@@ -78,7 +83,9 @@ export const Assets = z.strictObject({
 export const Stages = z.strictObject({
   v: z.literal(1),
   agreed: z.strictObject({ by: Snowflake, at: When, source: z.string().trim().min(1).max(300) }),
-  stages: z.array(z.strictObject({ id: Id, name: Name, criteria: list(Line, 50) })).min(1).max(50),
+  // Each stage with at least one thing it needs: a stage with none can never be measured, and a real round
+  // agreed one that way (the dry run of 2026-11-14). The bot does not write criteria itself: it asks.
+  stages: z.array(z.strictObject({ id: Id, name: Name, criteria: z.array(Line).min(1, { error: 'ทุกขั้นต้องมีเกณฑ์อย่างน้อย 1 ข้อ: ถามคนให้ตกลงเกณฑ์ของขั้นนี้ก่อน อย่าตั้งเอง' }).max(50) })).min(1).max(50),
 })
 
 // Every asset file of the game repositories, with git's fingerprint of its content and when it came and
