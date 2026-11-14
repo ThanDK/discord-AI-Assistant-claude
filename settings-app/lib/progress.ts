@@ -57,6 +57,9 @@ export const Cursor = z.strictObject({
   round: Round,
   rooms: z.record(Snowflake, z.strictObject({ lastMessage: Snowflake, at: When })),
   repos: z.record(Id, z.strictObject({ commit: z.string().regex(/^[0-9a-f]{7,64}$/) })),
+  // The `readId` of the rooms file the settings app wrote, when this round read it (lib/progress-rooms.ts):
+  // the app keeps that reading's points only for the round that names it.
+  roomsRead: z.string().regex(/^r-[a-z0-9]{1,20}$/, { error: 'ต้องเป็น readId จากไฟล์ห้อง เช่น r-mh1x2k3' }).optional(),
 })
 export const Assets = z.strictObject({
   v: z.literal(1),

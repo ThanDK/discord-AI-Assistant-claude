@@ -65,11 +65,14 @@ const post = (n: number, name: string, messages: Msg[], archived = false) => {
   else threads.active.push(t)
   return tid
 }
-const cursor = (rooms: Record<string, string>) => {
+// What the bot writes when it records a round. `used`: the readId of the rooms file the round read, as
+// the steps tell the bot to copy it (bot/.claude/progress-record.md, step 3); by default the file now there.
+const cursor = (rooms: Record<string, string>, used: string | null = readIdOf()) => {
   const file = join(HOME(), 'repos', 'memory', 'notes', 'progress', 'cursor.json')
   mkdirSync(join(file, '..'), { recursive: true })
-  writeFileSync(file, JSON.stringify({ v: 1, round: 1, rooms: Object.fromEntries(Object.entries(rooms).map(([k, v]) => [k, { lastMessage: v, at: '2026-11-01T00:00:00+00:00' }])), repos: {} }))
+  writeFileSync(file, JSON.stringify({ v: 1, round: 1, rooms: Object.fromEntries(Object.entries(rooms).map(([k, v]) => [k, { lastMessage: v, at: '2026-11-01T00:00:00+00:00' }])), repos: {}, ...(used ? { roomsRead: used } : {}) }))
 }
+const readIdOf = () => (existsSync(FILE()) ? /^readId: (\S+)$/m.exec(readFileSync(FILE(), 'utf8'))?.[1] ?? null : null)
 const NOW = Date.UTC(2026, 10, 11, 13, 0, 0)
 const deps = { get, now: () => NOW, guildId: GUILD }
 const text = () => readFileSync(FILE(), 'utf8')
@@ -293,6 +296,47 @@ describe('a forum with more than one round can read', () => {
     await readRooms(HOME(), deps)
     expect(read()).toEqual(Array.from({ length: 50 }, (_, i) => 200 + i))
   })
+  // The audit of 2026-11-14 (docs/review/progress-record-2026-11-14, H1): the bot gave up on a rooms file that
+  // came late and recorded its round without it, then the app kept that file's points, so those messages
+  // never reached any round. A round keeps only the reading it names.
+  test('a reading the recorded round did not use is not kept: its messages are read again', async () => {
+    const p = post(1, 'โพสต์', [msg(1), msg(2)])
+    await tell(FORUM)
+    await readRooms(HOME(), deps)
+    expect(read()).toEqual([1, 2])
+    cursor({}, null)
+    commitRead(HOME())
+    channels[p].messages.push(msg(3))
+    threads.active[0].last_message_id = id(3)
+    await readRooms(HOME(), deps)
+    expect(read()).toEqual([1, 2, 3])
+  })
+  test('a newer reading does not take the place of the one the round used', async () => {
+    // Two posts: the forum's own point (its newest message read anywhere, 5) lies above where post A was
+    // read to (2), so only the reading's own points say that A goes on from 2.
+    const a = post(1, 'A', [msg(1), msg(2)])
+    post(2, 'B', [msg(5)])
+    await tell(FORUM)
+    await readRooms(HOME(), deps)
+    const used = readIdOf()
+    expect(lastOf()).toBe(id(5))
+    // Someone pulls the memory again before the round is recorded: a second reading, with a new message in A.
+    channels[a].messages.push(msg(3))
+    threads.active.find(t => t.id === a)!.last_message_id = id(3)
+    await readRooms(HOME(), { ...deps, now: () => NOW + 60_000 })
+    expect(readIdOf()).not.toBe(used)
+    // The round records what it read first. Message 3 is still to come.
+    cursor({ [FORUM]: id(5) }, used)
+    commitRead(HOME())
+    await readRooms(HOME(), { ...deps, now: () => NOW + 120_000 })
+    expect(read()).toEqual([3])
+  })
+  test('the file names its reading, for the bot to copy into cursor.json', async () => {
+    post(1, 'โพสต์', [msg(1)])
+    await tell(FORUM)
+    await readRooms(HOME(), deps)
+    expect(readIdOf()).toMatch(/^r-[a-z0-9]{1,20}$/)
+  })
   test('a round recorded in another workspace does not keep the points of this one', async () => {
     const p = post(1, 'โพสต์', [msg(1), msg(2)])
     await tell(FORUM)
@@ -302,6 +346,20 @@ describe('a forum with more than one round can read', () => {
     threads.active[0].last_message_id = id(3)
     await readRooms(HOME(), deps)
     expect(read()).toEqual([1, 2, 3])
+  })
+  test('a round recorded in another workspace leaves this one\'s readings waiting for its own round', async () => {
+    const a = post(1, 'A', [msg(1), msg(2)])
+    post(2, 'B', [msg(5)])
+    await tell(FORUM)
+    await readRooms(HOME(), deps)
+    const used = readIdOf()
+    commitRead(join(ROOT, 'another-workspace'))
+    cursor({ [FORUM]: id(5) }, used)
+    commitRead(HOME())
+    channels[a].messages.push(msg(3))
+    threads.active.find(t => t.id === a)!.last_message_id = id(3)
+    await readRooms(HOME(), { ...deps, now: () => NOW + 60_000 })
+    expect(read()).toEqual([3])
   })
   test('a round that stopped before it recorded reads the same messages again', async () => {
     const p = post(1, 'โพสต์', [msg(1), msg(2)])

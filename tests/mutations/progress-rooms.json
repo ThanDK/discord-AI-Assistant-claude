@@ -95,7 +95,7 @@
       "to": ""
     },
     {
-      "from": "    writeJson(NOTIFIED_FILE, { ...notified(), pending: { home, posts: next } })\n",
+      "from": "    writeJson(NOTIFIED_FILE, { ...after, pending: { home, reads: { ...Object.fromEntries(earlier), [readId]: next } } })\n",
       "to": ""
     },
     {
@@ -109,6 +109,18 @@
     {
       "from": "${m.whoId}${m.bot ? ' · bot' : ''} · ${m.who}: ",
       "to": "${m.who} (${m.whoId})${m.bot ? ' · bot' : ''}: "
+    },
+    {
+      "from": "  const kept = used && Object.hasOwn(state.pending.reads, used) ? state.pending.reads[used] : {}",
+      "to": "  const kept = Object.values(state.pending.reads).reduce((a, r) => ({ ...a, ...r }), {})"
+    },
+    {
+      "from": ".filter(([k]) => k !== readId).slice(-(MAX_READS - 1))",
+      "to": ".slice(0, 0)"
+    },
+    {
+      "from": "    `readId: ${readId}`,\n",
+      "to": ""
     }
   ]
 }

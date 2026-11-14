@@ -36,3 +36,15 @@ graphify-out/
 .codegraph/
 # Project repos the bot clones (guard allows git/gh only here); never part of this repo.
 bot/repos/
+# Written by the settings app beside the bot for /progress-record (docs/ADR-013, ADR-015): runtime files,
+# and the rooms file and the game copy hold the team's messages and files. Never part of this repo.
+bot/.claude/progress-settings.json
+bot/.claude/progress-report.md
+bot/.claude/progress-rooms.md
+bot/.claude/progress-repos.md
+bot/.claude/agents/progress-recorder.md
+bot/.claude/game/
+bot/.claude/*.tmp
+bot/.claude/agents/*.tmp
+# The settings app's own clones of the game repositories (docs/ADR-015), kept outside the bot's folder.
+game-clones/
