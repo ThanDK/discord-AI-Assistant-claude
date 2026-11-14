@@ -322,8 +322,8 @@ async function afterChange(applied: Applied[], actor = 'system'): Promise<Effect
   const changed = (path: string) => applied.some(a => a.path === path || a.path.startsWith(path + '.'))
   const fx: Effects = { tunnel: null, willNotify: false }
   if (restartsOf(applied).includes('bot')) markRestartNeeded()
-  // The guard reads the allowed subagent models from the policy on every call: live.
-  if (changed('bot.model') || changed('bot.claudeConfigDir')) writeGuardPolicy()
+  // The guard reads the allowed subagent models and efforts from the policy on every call: live.
+  if (changed('bot.model') || changed('bot.claudeConfigDir') || changed('bot.effort') || changed('director.progress.effort')) writeGuardPolicy()
   if (changed('roles.defs')) refreshAfterRoles()
   if (changed('director.memoryRepo')) reconcileMemory()
   // The advisor is a key of the bot's settings.json, read when the bot starts.

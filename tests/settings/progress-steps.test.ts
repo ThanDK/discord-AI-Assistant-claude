@@ -54,7 +54,8 @@ const SPECIAL = '100000000000000024'
 const POLICY = join(TMP, 'policy.json')
 writeFileSync(POLICY, JSON.stringify({
   // models: what the app writes for a bot on opus (lib/project.ts subagentModels).
-  v: 1, home: HOME, logs: join(TMP, 'logs'), tools: [], models: ['haiku', 'opus', 'sonnet'],
+  // efforts: what it writes for a bot on medium effort with no level set for the round (subagentEfforts).
+  v: 1, home: HOME, logs: join(TMP, 'logs'), tools: [], models: ['haiku', 'opus', 'sonnet'], efforts: ['low', 'medium'],
   memory: { config: createHash('sha256').update(readFileSync(join(MEM, '.git', 'config'))).digest('hex') },
   people: { [GIT]: { role: 'owner', rules: ['git.projects'], tools: [], read: [], write: [], auto: false }, [SPECIAL]: { role: 'owner', rules: ['git.projects', 'agents.type'], tools: [], read: [], write: [], auto: false } },
 }))
@@ -222,10 +223,12 @@ describe('the lead and the worker', () => {
   })
 
   test('every input the steps forbid is refused, so the words that forbid them are needed', () => {
-    for (const [name, value] of [['effort', 'low'], ['isolation', 'worktree'], ['run_in_background', true], ['mode', 'bypassPermissions'], ['name', 'x']] as [string, unknown][]) {
+    for (const [name, value] of [['effort', 'max'], ['isolation', 'worktree'], ['run_in_background', true], ['mode', 'bypassPermissions'], ['name', 'x']] as [string, unknown][]) {
       expect(`${name}: ${guard(GIT, 'Agent', call('general-purpose', 'sonnet', { [name]: value }))}`).toBe(`${name}: false`)
       if (name !== 'name') expect(`${name} is named: ${part.includes(`\`${name}\``)}`).toBe(`${name} is named: true`)
     }
+    // An effort the app listed passes (the creator reopened the guard for this, 2026-11-14); one it did not is the refusal above.
+    expect(guard(GIT, 'Agent', call('general-purpose', 'sonnet', { effort: 'medium' }))).toBe(true)
     // A model dearer than the bot's own: the app never writes one into the settings file (lib/progress-files.ts workerModel).
     expect(guard(GIT, 'Agent', call('general-purpose', 'fable'))).toBe(false)
   })

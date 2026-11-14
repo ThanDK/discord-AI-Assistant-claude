@@ -77,7 +77,9 @@ export type ProgressSettingsFile = {
   v: 1
   // null: the bot does the round itself. Otherwise the worker the bot hands the round to; a model is
   // named only for the built-in type (the project's own type carries its model in its file).
-  subagent: { type: 'general-purpose'; model: 'haiku' | 'sonnet' | 'opus' } | { type: typeof AGENT_NAME } | null
+  // effort: the level the lead names in the call, when the owner set one (the project's own subagent
+  // carries it in its file instead).
+  subagent: { type: 'general-purpose'; model: 'haiku' | 'sonnet' | 'opus'; effort?: string } | { type: typeof AGENT_NAME } | null
   waitHours: number
   roundsPerDay: number
   today: { date: string; rounds: number; left: number }
@@ -109,7 +111,7 @@ export function workerModel(setting: string, botModel: unknown): 'haiku' | 'sonn
 }
 
 // Pure but for the two texts handed in: history.json and questions.md of the clone, null when missing.
-export function settingsFileOf(o: { model: string; tools: string[]; waitHours: number; roundsPerDay: number; channels: string[]; repos: { folder: string; commit: string | null }[]; assetViews?: number; botModel: unknown; history: string | null; questions: string | null; now: number }): ProgressSettingsFile {
+export function settingsFileOf(o: { model: string; tools: string[]; waitHours: number; roundsPerDay: number; channels: string[]; repos: { folder: string; commit: string | null }[]; assetViews?: number; effort?: string; botModel: unknown; history: string | null; questions: string | null; now: number }): ProgressSettingsFile {
   const model = workerModel(o.model, o.botModel)
   const today = localDay(o.now)
   let rounds = 0
@@ -130,7 +132,7 @@ export function settingsFileOf(o: { model: string; tools: string[]; waitHours: n
     v: 1,
     // "ตามบอต" means the bot does the round itself, whatever tools are listed: it is what the bot tells
     // people to choose when a worker could not run, so it must take the worker away (audit M5).
-    subagent: o.model === 'inherit' ? null : o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model } : null,
+    subagent: o.model === 'inherit' ? null : o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model, ...(o.effort && o.effort !== 'inherit' ? { effort: o.effort } : {}) } : null,
     waitHours: o.waitHours, roundsPerDay: o.roundsPerDay,
     today: { date: today, rounds, left: Math.max(0, o.roundsPerDay - rounds) },
     question, report: true, rooms: o.channels.length, repos: o.repos,
@@ -141,13 +143,14 @@ export function settingsFileOf(o: { model: string; tools: string[]; waitHours: n
 
 // The project's own subagent for a round (docs: sub-agents, "Supported frontmatter fields"). Written
 // only while the owner listed tools: its `tools` is then the whole pool of the round's worker.
-export function agentFileOf(o: { tools: string[]; model: string; botModel: unknown }): string {
+export function agentFileOf(o: { tools: string[]; model: string; botModel: unknown; effort?: string }): string {
   const model = workerModel(o.model, o.botModel) ?? 'inherit'
   return [
     '---',
     `name: ${AGENT_NAME}`,
     'description: Does the reading and writing of one /progress-record round. Called only by the steps in .claude/progress-record.md.',
     `model: ${model}`,
+    ...(o.effort && o.effort !== 'inherit' ? [`effort: ${o.effort}`] : []),
     `tools: ${o.tools.join(', ')}`,
     '---',
     '',
@@ -178,12 +181,12 @@ export function writeSettingsFiles(home: string, now = Date.now()): boolean {
   const botModel = readConfig().model
   const file = settingsFileOf({
     model: p.model, tools: p.tools, waitHours: p.waitHours, roundsPerDay: p.roundsPerDay, channels: p.channels, repos: settings().director.gameRepos.map(r => ({ folder: repoFolder(r), commit: headOf(cloneDirOf(repoFolder(r))) })),
-    assetViews: p.assetViews, botModel, history: textOf(at(clone, NOTES.history)), questions: textOf(at(clone, QUESTIONS)), now,
+    assetViews: p.assetViews, effort: p.effort, botModel, history: textOf(at(clone, NOTES.history)), questions: textOf(at(clone, QUESTIONS)), now,
   })
   put(home, SETTINGS_FILE, JSON.stringify(file, null, 2) + '\n')
   const agent = at(home, AGENT_FILE)
   const before = textOf(agent)
-  if (p.tools.length && p.model !== 'inherit') put(home, AGENT_FILE, agentFileOf({ tools: p.tools, model: p.model, botModel }))
+  if (p.tools.length && p.model !== 'inherit') put(home, AGENT_FILE, agentFileOf({ tools: p.tools, model: p.model, botModel, effort: p.effort }))
   // Only a file this app wrote is removed: a subagent the owner made by hand under that name stays.
   else if (before?.includes('written by the settings app from director.progress.tools') && plainTarget(home, AGENT_FILE)) rmSync(agent, { force: true })
   return textOf(agent) !== before

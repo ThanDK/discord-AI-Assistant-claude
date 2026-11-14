@@ -352,9 +352,13 @@ function grantFor(ids: string[], people: Record<string, Person>): Grant {
 
 // models: the subagent models the bot may ask for (the configured bot model and cheaper ones,
 // written by the app from bot settings; audit v0.5.0 security-4). Missing = none.
-type Policy = { home: string; logs: string; tools: string[]; models: string[]; memory: string | null; configDir: string; people: Record<string, Person> | null }
+// efforts: the effort levels a subagent call may name (the bot's own level and lower ones, or up to the
+// one the owner set for a /progress-record round; written by the app, lib/project.ts subagentEfforts).
+// Missing = none, as before the creator reopened this on 2026-11-14.
+type Policy = { home: string; logs: string; tools: string[]; models: string[]; efforts: string[]; memory: string | null; configDir: string; people: Record<string, Person> | null }
 const SUBAGENT_MODELS = /^(haiku|sonnet|opus|fable)$/
-const AGENT_KEYS = new Set(['description', 'prompt', 'subagent_type', 'model', 'run_in_background'])
+const SUBAGENT_EFFORTS = /^(low|medium|high|xhigh|max)$/
+const AGENT_KEYS = new Set(['description', 'prompt', 'subagent_type', 'model', 'effort', 'run_in_background'])
 const BUILTIN_AGENTS = new Set(['general-purpose', 'Explore', 'Plan'])
 // The policy file is written by the settings app (lib/project.ts guardPolicy); this re-checks
 // what a damaged or hand-edited file could get wrong (docs/research/panel-architecture.md "Guard
@@ -368,6 +372,7 @@ function readPolicy(file: string): Policy {
   if (p?.v !== 1 || !fullPath(p.home) || !fullPath(p.logs) || !Array.isArray(p.tools) || p.tools.length > 200
     || !p.tools.every((t: unknown) => typeof t === 'string' && /^mcp__[A-Za-z0-9_-]{1,120}$/.test(t) && !t.startsWith('mcp__plugin_discord_'))
     || (p.models !== undefined && (!Array.isArray(p.models) || p.models.length > 4 || !p.models.every((m: unknown) => typeof m === 'string' && SUBAGENT_MODELS.test(m))))
+    || (p.efforts !== undefined && (!Array.isArray(p.efforts) || p.efforts.length > 5 || !p.efforts.every((e: unknown) => typeof e === 'string' && SUBAGENT_EFFORTS.test(e))))
     || (p.memory !== undefined && !(p.memory && typeof p.memory === 'object' && Object.keys(p.memory).length === 1 && typeof p.memory.config === 'string' && /^[0-9a-f]{64}$/.test(p.memory.config)))
     || (p.configDir !== undefined && !fullPath(p.configDir))) {
     deny(`guard policy ${file} is not valid`)
@@ -390,7 +395,7 @@ function readPolicy(file: string): Policy {
   // to a missing one would fail silently).
   const logs = slash(realOf(p.logs))
   if (basename(logs) !== 'logs' || !existsSync(p.logs) || overlaps(logs, home)) deny(`guard policy ${file}: logs must be an existing logs folder outside the bot's home`)
-  return { home: p.home, logs: p.logs, tools: p.tools, models: p.models ?? [], memory: p.memory?.config ?? null, configDir: p.configDir ?? '', people: readPeople(p.people) }
+  return { home: p.home, logs: p.logs, tools: p.tools, models: p.models ?? [], efforts: p.efforts ?? [], memory: p.memory?.config ?? null, configDir: p.configDir ?? '', people: readPeople(p.people) }
 }
 
 // ROADMAP 2.2: the memory repository's clone, <home>/repos/memory, is where git add/commit/push
@@ -627,6 +632,11 @@ try {
       // `model`, general-purpose runs on the session's model (Claude Code docs, sub-agents).
       if (args.model !== undefined && !(typeof args.model === 'string' && (policy?.models ?? []).includes(args.model))) {
         block('agents.model', `subagent model ${String(args.model)} is not allowed here (allowed: ${(policy?.models ?? []).join(', ') || 'the bot model only'})`)
+      }
+      // The effort: a level the app lists in the policy, and no other. A higher one spends more of the
+      // shared quota, as a dearer model does, so it falls under the same rule.
+      if (args.effort !== undefined && !(typeof args.effort === 'string' && (policy?.efforts ?? []).includes(args.effort))) {
+        block('agents.model', `subagent effort ${String(args.effort)} is not allowed here (allowed: ${(policy?.efforts ?? []).join(', ') || 'none: leave it out'})`)
       }
       break
     default:

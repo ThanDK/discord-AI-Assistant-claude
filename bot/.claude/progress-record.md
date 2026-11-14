@@ -37,11 +37,12 @@ When the settings name a `subagent`, the session that got the Discord message is
 
 **The worker** does the rest of steps 2 to 7: it reads the memory, the chat and the code, sorts what it found, and writes the files. It runs no shell command, sends no Discord message, and never calls the Agent or the Artifact tool.
 
-The lead calls the Agent tool once for a message, after the pull, with exactly these inputs and no other. The guard refuses every other input (`effort`, `isolation`, `run_in_background`, `mode`), and a refusal ends the round.
+The lead calls the Agent tool once for a message, after the pull, with exactly these inputs and no other. The guard refuses every other input (`isolation`, `run_in_background`, `mode`) and an `effort` the settings did not name, and a refusal ends the round.
 
 - `description`: `progress-record round <N>`
 - `subagent_type`: the `type` in the settings
 - `model`: the `model` in the settings. When the settings give no `model` (type `progress-recorder`), leave this input out
+- `effort`: the `effort` in the settings, exactly as written there. When the settings give no `effort`, leave this input out
 - `prompt`: the block below, filled in, and nothing more
 
 ```text

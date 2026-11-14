@@ -116,6 +116,20 @@ describe('the settings file in the bot\'s folder', () => {
     writeSettingsFiles(HOME(), NOW)
     expect(JSON.parse(read(SETTINGS_FILE)!)).toMatchObject({ subagent: { type: 'general-purpose', model: 'haiku' }, waitHours: 48, roundsPerDay: 2, rooms: 2, repos: [{ folder: 'prototype-game', commit: null }] })
   })
+  // The round's effort (the owner, 2026-11-14): a worker on another model than the bot's does not get the
+  // bot's level (Claude Code docs, sub-agents "Choose an effort level"), so the setting names one.
+  test('the effort of a round: named for the worker when the owner set one, left out otherwise', () => {
+    expect(settingsFileOf({ ...base, model: 'sonnet' }).subagent).toEqual({ type: 'general-purpose', model: 'sonnet' })
+    expect(settingsFileOf({ ...base, model: 'sonnet', effort: 'high' }).subagent).toEqual({ type: 'general-purpose', model: 'sonnet', effort: 'high' })
+    expect(settingsFileOf({ ...base, model: 'sonnet', effort: 'inherit' }).subagent).toEqual({ type: 'general-purpose', model: 'sonnet' })
+    // The bot doing the round itself has no worker to give a level to.
+    expect(settingsFileOf({ ...base, model: 'inherit', effort: 'high' }).subagent).toBe(null)
+    // The project's own subagent carries it in its file: the call names no level.
+    expect(settingsFileOf({ ...base, model: 'sonnet', tools: ['Read'], effort: 'high' }).subagent).toEqual({ type: 'progress-recorder' })
+    expect(agentFileOf({ tools: ['Read'], model: 'sonnet', botModel: 'opus', effort: 'high' })).toContain('\neffort: high\n')
+    expect(agentFileOf({ tools: ['Read'], model: 'sonnet', botModel: 'opus', effort: 'inherit' })).not.toContain('effort:')
+    expect(agentFileOf({ tools: ['Read'], model: 'sonnet', botModel: 'opus' })).not.toContain('effort:')
+  })
   // ADR-015 and the audit of 2026-11-14 (M1): where the summary of the game repositories is, how many
   // pictures a round may open, and when the app wrote the file, so that the file of an app that has
   // stopped is not taken for the settings of today.

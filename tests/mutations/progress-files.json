@@ -27,8 +27,8 @@
       "to": "  if (o.questions !== null) {"
     },
     {
-      "from": "    subagent: o.model === 'inherit' ? null : o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model } : null,",
-      "to": "    subagent: o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model } : null,"
+      "from": "    subagent: o.model === 'inherit' ? null : o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model, ...(o.effort && o.effort !== 'inherit' ? { effort: o.effort } : {}) } : null,",
+      "to": "    subagent: o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model, ...(o.effort && o.effort !== 'inherit' ? { effort: o.effort } : {}) } : null,"
     },
     {
       "from": "  else if (before?.includes('written by the settings app from director.progress.tools') && plainTarget(home, AGENT_FILE)) rmSync(agent, { force: true })",
@@ -87,8 +87,8 @@
       "to": "    if (built.state === 'built' && built.round > before) hooks.onBuilt?.(home, built.round)"
     },
     {
-      "from": "    subagent: o.model === 'inherit' ? null : o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model } : null,",
-      "to": "    subagent: o.model === 'inherit' ? null : model ? { type: 'general-purpose', model } : null,"
+      "from": "    subagent: o.model === 'inherit' ? null : o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model, ...(o.effort && o.effort !== 'inherit' ? { effort: o.effort } : {}) } : null,",
+      "to": "    subagent: o.model === 'inherit' ? null : model ? { type: 'general-purpose', model, ...(o.effort && o.effort !== 'inherit' ? { effort: o.effort } : {}) } : null,"
     },
     {
       "from": "return st.isFile() && st.size > MAX_FILE_BYTES } catch { return false } }",
@@ -121,6 +121,14 @@
     {
       "from": "      built: builtRound(textOf(at(clone, DEEP)) ?? '') === status.round,",
       "to": "      built: true,"
+    },
+    {
+      "from": "...(o.effort && o.effort !== 'inherit' ? { effort: o.effort } : {}) } : null,",
+      "to": "} : null,"
+    },
+    {
+      "from": "    ...(o.effort && o.effort !== 'inherit' ? [`effort: ${o.effort}`] : []),\n",
+      "to": ""
     }
   ]
 }

@@ -15,9 +15,20 @@ import type { GuardPerson } from './roles/compile'
 // so no workspace home may overlap it. `people` (ADR-005, only when someone unlocks something): what
 // each Discord id unlocks, as lib/roles/compile.ts works it out. Without a value the file is what it
 // has always been.
-export type GuardPolicy = { v: 1; home: string; logs: string; tools: string[]; models: string[]; memory?: { config: string }; configDir?: string; people?: Record<string, GuardPerson> }
-export function guardPolicy(home: string, logs: string, tools: string[] = [], models: string[] = [], memory?: { config: string }, configDir = '', people: Record<string, GuardPerson> = {}): GuardPolicy {
-  return { v: 1, home, logs, tools: [...new Set(tools)].sort(), models: [...new Set(models)].sort(), ...(memory ? { memory } : {}), ...(configDir ? { configDir } : {}), ...(Object.keys(people).length ? { people } : {}) }
+export type GuardPolicy = { v: 1; home: string; logs: string; tools: string[]; models: string[]; memory?: { config: string }; configDir?: string; people?: Record<string, GuardPerson>; efforts?: string[] }
+export function guardPolicy(home: string, logs: string, tools: string[] = [], models: string[] = [], memory?: { config: string }, configDir = '', people: Record<string, GuardPerson> = {}, efforts: string[] = []): GuardPolicy {
+  return { v: 1, home, logs, tools: [...new Set(tools)].sort(), models: [...new Set(models)].sort(), ...(memory ? { memory } : {}), ...(configDir ? { configDir } : {}), ...(Object.keys(people).length ? { people } : {}), ...(efforts.length ? { efforts: EFFORT_ORDER.filter(e => efforts.includes(e)) } : {}) }
+}
+
+// Lowest first (settings schema bot.ts EFFORTS). The efforts a subagent call may name: every level up to
+// the bot's own, or up to the one the owner set for a /progress-record round when that is higher (the
+// creator reopened the guard for this, 2026-11-14). A value that is no level counts as the default, never
+// as every level.
+const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max']
+export function subagentEfforts(botEffort: unknown, roundEffort: unknown): string[] {
+  const rank = (e: unknown) => (typeof e === 'string' ? EFFORT_ORDER.indexOf(e) : -1)
+  const bot = rank(botEffort) < 0 ? EFFORT_ORDER.indexOf('medium') : rank(botEffort)
+  return EFFORT_ORDER.slice(0, Math.max(bot, rank(roundEffort)) + 1)
 }
 
 // Cheapest first, by the relative API price per token (settings schema bot.ts).

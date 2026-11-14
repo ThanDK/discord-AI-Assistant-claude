@@ -72,16 +72,17 @@ describe('every setting in the schema has a form', () => {
 // ANKIDUN's decision (ADR-002, 2026-11-05): a field is on the page only when an owner decides it
 // in normal use. Changing this list is a deliberate decision, not a side effect of a new setting.
 // ADR-004 took the three fields of how to wake the bot away. ADR-015 (the creator, 2026-11-14) added the five of
-// what a round reads of a game repository and how often it is pulled.
+// what a round reads of a game repository and how often it is pulled, and on the same day the effort of a
+// round's worker (the creator reopened the guard for it: "ทาง ก (แก้ guard)").
 const FIELDS = [
   'access.dmPolicy', 'access.requests', 'bot.advisor', 'bot.autoStartBot', 'bot.effort', 'bot.model', 'bot.permissionMode', 'bot.resumePolicy',
-  'director.gameRepos', 'director.memoryRepo', 'director.progress.assetFiles', 'director.progress.assetViews', 'director.progress.dataFiles', 'director.progress.docFiles', 'director.progress.model', 'director.progress.pullMinutes', 'director.progress.roundsPerDay', 'director.progress.tools', 'director.progress.waitHours', 'director.workers', 'logs.debug', 'notify.offline', 'notify.online', 'notify.url',
+  'director.gameRepos', 'director.memoryRepo', 'director.progress.assetFiles', 'director.progress.assetViews', 'director.progress.dataFiles', 'director.progress.docFiles', 'director.progress.effort', 'director.progress.model', 'director.progress.pullMinutes', 'director.progress.roundsPerDay', 'director.progress.tools', 'director.progress.waitHours', 'director.workers', 'logs.debug', 'notify.offline', 'notify.online', 'notify.url',
   'remote.emails', 'remote.enabled',
 ]
 
 describe('which settings have a field on the page', () => {
   const internal = LEAVES.filter(l => l.meta.internal)
-  test('exactly the 26 agreed settings', () => {
+  test('exactly the 27 agreed settings', () => {
     expect(LEAVES.filter(l => !l.meta.internal).map(l => l.path).sort()).toEqual(FIELDS)
     expect(internal.length).toBe(34)
   })

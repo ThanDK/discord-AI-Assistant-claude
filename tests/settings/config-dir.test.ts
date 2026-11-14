@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Bot, CLAUDE_CONFIG_DIR } from '../../settings-app/lib/settings/schema/bot'
 import { LEAVES } from '../../settings-app/lib/settings/leaves'
-import { guardPolicy } from '../../settings-app/lib/project'
+import { guardPolicy, subagentEfforts } from '../../settings-app/lib/project'
 import { projectsDirFor } from '../../settings-app/lib/transcripts'
 import { childEnv } from '../../settings-app/lib/script'
 import { botConfigDir, guardPolicyFile, writeGuardPolicy } from '../../settings-app/lib/store'
@@ -66,6 +66,15 @@ describe('the rule', () => {
 describe('the guard\'s policy', () => {
   const POLICY = guardPolicy('C:\\h', 'C:\\l', [], ['haiku'])
 
+  // The round's effort (2026-11-14): the levels a subagent may ask for, written by the app, read by the guard.
+  test('the efforts a subagent may ask for: every level up to the bot\'s own, or up to the one the owner set for a round', () => {
+    expect(subagentEfforts('medium', 'inherit')).toEqual(['low', 'medium'])
+    expect(subagentEfforts('medium', 'high')).toEqual(['low', 'medium', 'high'])
+    expect(subagentEfforts('max', 'low')).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+    // A value that is no level counts as the default, never as everything.
+    expect(subagentEfforts('ultra', undefined)).toEqual(['low', 'medium'])
+    expect(guardPolicy('C:\\h', 'C:\\l', [], ['haiku'], undefined, '', {}, ['medium', 'low'])).toEqual({ ...POLICY, efforts: ['low', 'medium'] })
+  })
   test('empty: the file is what it has always been', () => {
     expect(POLICY).toEqual({ v: 1, home: 'C:\\h', logs: 'C:\\l', tools: [], models: ['haiku'] })
     expect(guardPolicy('C:\\h', 'C:\\l', [], ['haiku'], undefined, '')).toEqual(POLICY)

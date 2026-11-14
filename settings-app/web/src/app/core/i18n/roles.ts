@@ -29,7 +29,7 @@ export const RULE_TEXT: Record<RuleId, string> = {
   'agents.option': 'ตั้งค่าเพิ่มให้ subagent',
   'agents.background': 'ให้ subagent ทำงานเบื้องหลัง',
   'agents.type': 'ใช้ subagent ชนิดที่ไม่ได้มากับ Claude Code',
-  'agents.model': 'ให้ subagent ใช้โมเดลที่แพงกว่าบอต',
+  'agents.model': 'ให้ subagent ใช้โมเดลหรือระดับความคิดที่แพงกว่าที่ตั้งไว้',
   'tools.unknown': 'ใช้เครื่องมือที่การ์ดไม่รู้จัก',
   'git.projects': 'git ใน repo โปรเจกต์',
   'gh.projects': 'GitHub CLI ใน repo โปรเจกต์',

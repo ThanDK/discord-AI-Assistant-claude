@@ -48,6 +48,20 @@ export const Progress = z.object({
       opus: { label: 'Opus', help: 'ละเอียดกว่า · กินโควตาประมาณ 2× ของ Sonnet', cost: 2, risk: 'high', confirm: 'ทุกรอบของ /progress-record จะใช้โมเดลนี้ ซึ่งกินโควตามากกว่า Sonnet ประมาณสองเท่า ยืนยันหรือไม่' },
     },
   })),
+  // Claude Code gives a subagent the session's effort only when it runs on the session's own model
+  // (docs, sub-agents "Choose an effort level", read 2026-11-14), so a worker on another model needs its own.
+  effort: z.enum(['inherit', 'low', 'medium', 'high', 'xhigh', 'max']).default('inherit').meta(m({
+    title: 'ระดับความคิดของรอบ', description: 'ให้ผู้ช่วยย่อยของรอบคิดละเอียดแค่ไหน · "ตามปกติ" = ถ้าใช้โมเดลเดียวกับบอตจะได้ระดับของบอต ถ้าคนละโมเดลจะได้ค่าตั้งต้นของโมเดลนั้น · ไม่มีผลเมื่อโมเดลที่ใช้บันทึกเป็น "ตามบอต"',
+    group: 'progress', scope: 'app', restart: 'live', risk: 'medium', store: 'config', since: '0.7.0',
+    options: {
+      inherit: { label: 'ตามปกติ', help: 'ไม่ระบุระดับให้ผู้ช่วยย่อย (แนะนำ)', rank: 0 },
+      low: { label: 'ต่ำ', help: 'เร็วและประหยัด อาจพลาดรายละเอียด', rank: 1 },
+      medium: { label: 'กลาง', help: 'งานทั่วไป', rank: 2 },
+      high: { label: 'สูง', help: 'ตรวจเทียบละเอียดขึ้น กินโควตามากขึ้น', rank: 3 },
+      xhigh: { label: 'สูงมาก', help: 'กินโควตามาก', rank: 4, risk: 'high', confirm: 'ทุกรอบของ /progress-record จะคิดที่ระดับนี้ ซึ่งกินโควตามากกว่าระดับกลางหลายเท่า ยืนยันหรือไม่' },
+      max: { label: 'สูงสุด', help: 'กินโควตามากที่สุด ไม่ควรเปิดทิ้งไว้', rank: 5, risk: 'high', confirm: 'ทุกรอบของ /progress-record จะคิดที่ระดับสูงสุด ซึ่งกินโควตามากที่สุด ยืนยันหรือไม่' },
+    },
+  })),
   waitHours: z.number().int().min(1, { error: 'อย่างน้อย 1 ชั่วโมง' }).max(168, { error: 'ไม่เกิน 168 ชั่วโมง (7 วัน)' }).default(24).meta(m({
     title: 'รอคำตอบนานแค่ไหน', description: 'คำถามของบอตที่ไม่มีคนตอบ เมื่อเกินเวลานี้และมีคนสั่งรอบใหม่ บอตจะบันทึกข้อนั้นเป็น "ยังไม่ชัด" แล้วทำรอบต่อ',
     group: 'progress', scope: 'app', restart: 'live', risk: 'low', store: 'config', unit: 'ชั่วโมง', since: '0.7.0',

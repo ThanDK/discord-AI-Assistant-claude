@@ -60,8 +60,9 @@ describe('the bot settings the app writes', () => {
     ensureLockdown()
     syncHooks()
     const p = policyOnDisk()
-    // No model in the config: the default (sonnet) and cheaper.
-    expect(p).toEqual(guardPolicy(join(ROOT, 'bot'), LOG_DIR, [], ['haiku', 'sonnet']))
+    // No model and no effort in the config: the default model (sonnet) and cheaper, the default effort
+    // (medium) and lower (the creator reopened the guard for a round's effort, 2026-11-14).
+    expect(p).toEqual(guardPolicy(join(ROOT, 'bot'), LOG_DIR, [], ['haiku', 'sonnet'], undefined, '', {}, ['low', 'medium']))
     expect(guardPolicyFile()).toBe(join(LOCAL, 'workspaces', 'current', 'guard.json'))
     const s = readBotSettings()
     expect(s.disableAllHooks).toBe(false)

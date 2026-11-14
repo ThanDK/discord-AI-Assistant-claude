@@ -91,7 +91,7 @@ test('defaults are exactly the values the app used before settings existed', () 
     // /progress-record: a round on sonnet, a day's wait for an answer, five rounds a day, no room and no game repository listed.
     // ADR-015: of a game repository, the documents, assets and game data under their usual folders; twenty
     // pictures looked at a round; the copy refreshed every quarter of an hour outside rounds.
-    director: { memoryRepo: 'ThanDK/memory', gameRepos: [], progress: { model: 'sonnet', waitHours: 24, roundsPerDay: 5, channels: [], docFiles: ['docs/**', '*.md', '*.txt'], assetFiles: ['assets/**'], dataFiles: ['data/**'], assetViews: 20, pullMinutes: 15, tools: [] }, workers: {} },
+    director: { memoryRepo: 'ThanDK/memory', gameRepos: [], progress: { model: 'sonnet', effort: 'inherit', waitHours: 24, roundsPerDay: 5, channels: [], docFiles: ['docs/**', '*.md', '*.txt'], assetFiles: ['assets/**'], dataFiles: ['data/**'], assetViews: 20, pullMinutes: 15, tools: [] }, workers: {} },
     // ADR-005: Admin unlocks every guard group, and the rest unlock nothing until an owner says so.
     roles: { defs: BUILTIN_ROLES },
   })
