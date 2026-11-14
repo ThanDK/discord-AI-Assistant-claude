@@ -44,13 +44,21 @@ test.beforeAll(async ({ browser }, info) => {
     { id: '200000000000000004', name: 'share-zone', category: 'งานศิลป์และเอกสารของทีมทั้งหมด', kind: 'forum', listed: true, told: false },
     { id: '200000000000000002', name: 'dev-room-with-a-rather-long-name-for-a-phone', category: 'Text', kind: 'text', listed: false, told: false },
   ] } }))
-  await page.route('**/api/game-repos', route => route.fulfill({ json: { workspace: 'coordinator', token: false, safe: true, repos: [
-    { repo: 'NEJGameStudio/prototype-game', folder: 'prototype-game', state: 'ready', commit: '0a1b2c3', at: Date.now(), error: null, note: 'repo นี้มีไฟล์คำสั่งของ Claude 3 จุด (CLAUDE.md, AGENTS.md หรือโฟลเดอร์ .claude): บอตถูกตั้งให้ไม่โหลดเป็นคำสั่ง มีผลตั้งแต่บอตเริ่มครั้งถัดไป' },
+  // The longest the readiness card and the repository card get: a repository ready with files left out,
+  // one that failed, a room not told, a role that has the command but not the git group, a round waiting.
+  await page.route('**/api/game-repos', route => route.fulfill({ json: { workspace: 'coordinator', token: false, safe: true, preparing: false, repos: [
+    { repo: 'NEJGameStudio/prototype-game', folder: 'prototype-game', state: 'ready', commit: '0a1b2c3', at: Date.now(), error: null, note: 'repo นี้มีไฟล์คำสั่งของ AI 3 จุด (CLAUDE.md, AGENTS.md, โฟลเดอร์ .claude หรือ .agents): แอปไม่คัดลอกให้บอต' },
     { repo: 'NEJGameStudio/another-rather-long-repository-name', folder: 'another-rather-long-repository-name', state: 'missing', commit: null, at: Date.now(), error: 'GitHub ไม่ให้อ่าน repo นี้: ถ้าเป็น repo ส่วนตัว ดับเบิลคลิก setup-game-token.cmd บนคอมที่รันบอต แล้วใส่ token ที่อ่าน repo นี้ได้' },
-  ] } }))
+  ], prepared: {
+    'prototype-game': { at: new Date().toISOString(), commit: '0a1b2c3', state: 'ok', counts: { doc: 9, asset: 15, data: 8 }, skipped: [
+      { path: 'docs/Design reference (very large export).pptx', why: 'ใหญ่เกิน 20 MB' },
+      { path: 'docs/Broken.docx', why: 'แปลงเป็นข้อความไม่ได้: ไม่ใช่ไฟล์ zip' },
+    ] },
+  } } }))
   await page.route('**/api/progress', route => route.fulfill({ json: {
     state: 'not-built', round: 12, problems: ['status.json: stage.index: ต้องไม่เกินจำนวนขั้นทั้งหมด (of)', 'history.json: ยังไม่มีแถวของรอบที่ 12'],
     worker: 'sonnet', today: { rounds: 2, left: 3 }, page: 'https://claude.ai/artifact/B2DEKP1Yr48cq2rR7FByUp',
+    setup: { question: { round: 12, expired: false }, rooms: { listed: 2, untold: 1 }, who: { order: ['Admin'], missing: [{ role: 'Owner', groups: ['git.projects'] }] }, advisor: 'off', toolsIgnored: false, commits: { 'prototype-game': '0a1b2c3' } },
   } }))
   await page.goto(`/app/#k=${process.env.LOOK_KEY}`)
   await expect(page.locator('.nav-item').first()).toBeAttached()

@@ -32,7 +32,9 @@ export default defineConfig({
   webServer: {
     command: 'bun tests/web-preview.ts',
     cwd: resolve(__dirname, '..', '..'),
-    env: { PREVIEW_PORT: String(PORT), PREVIEW_KEY: process.env.LOOK_KEY },
+    // The game repositories the director page's made-up answers name (pages.look.ts), so the list setting
+    // in that card agrees with the rows under it.
+    env: { PREVIEW_PORT: String(PORT), PREVIEW_KEY: process.env.LOOK_KEY, PREVIEW_CONFIG: JSON.stringify({ director: { gameRepos: ['NEJGameStudio/prototype-game', 'NEJGameStudio/another-rather-long-repository-name'] } }) },
     url: `http://localhost:${PORT}/health`,
     reuseExistingServer: false,
     timeout: 60_000,

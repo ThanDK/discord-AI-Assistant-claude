@@ -174,6 +174,12 @@ export type Memory = z.output<typeof Memory>
 export const GameRepos = z.looseObject({
   workspace: text, token: z.boolean().nullable().optional(), safe: z.boolean().optional(), preparing: z.boolean().optional(),
   repos: z.array(z.looseObject({ repo: z.string(), folder: z.string(), state: z.enum(['ready', 'missing', 'other', 'not-a-clone']), commit: text, at: z.number().nullable().optional(), error: text, note: text })),
+  // What the last preparation copied for the bot, by folder (lib/game-prepare.ts preparedOf).
+  prepared: z.record(z.string(), z.looseObject({
+    at: z.string(), commit: text, state: z.string(),
+    counts: z.looseObject({ doc: z.number(), asset: z.number(), data: z.number() }),
+    skipped: z.array(z.looseObject({ path: z.string(), why: z.string() })),
+  })).optional(),
 })
 export type GameRepos = z.output<typeof GameRepos>
 // The rooms /progress-record can be told to read (lib/progress-rooms.ts): every text and forum room of the server.
@@ -188,5 +194,12 @@ export type ProgressRooms = z.output<typeof ProgressRooms>
 export const ProgressState = z.looseObject({
   state: z.enum(['no-memory', 'no-data', 'built', 'not-built']), round: z.number().nullable().optional(), problems: z.array(z.string()).optional(),
   worker: text, today: z.looseObject({ rounds: z.number(), left: z.number() }).nullable().optional(), page: text,
+  // What the readiness card needs besides the memory and the game repositories (lib/progress-app.ts).
+  setup: z.looseObject({
+    question: z.looseObject({ round: z.number(), expired: z.boolean() }).nullable(),
+    rooms: z.looseObject({ listed: z.number(), untold: z.number() }),
+    who: z.looseObject({ order: z.array(z.string()), missing: z.array(z.looseObject({ role: z.string(), groups: z.array(z.string()) })) }),
+    advisor: z.string(), toolsIgnored: z.boolean(), commits: z.record(z.string(), z.string()),
+  }).optional(),
 })
 export type ProgressState = z.output<typeof ProgressState>

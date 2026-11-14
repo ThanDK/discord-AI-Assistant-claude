@@ -1,0 +1,10 @@
+{
+  "source": "settings-app/lib/game-repos.ts",
+  "test": "./tests/settings/game-prepare.test.ts",
+  "changes": [
+    {
+      "from": "  if ((await git('rev-parse', ['rev-parse', '--verify', '-q', 'HEAD'], dir, 30_000)).code !== 0) return false\n",
+      "to": ""
+    }
+  ]
+}

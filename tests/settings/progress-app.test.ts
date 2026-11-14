@@ -7,7 +7,8 @@ import { join, resolve } from 'node:path'
 import { ROOT, STATE, seed } from './setup'
 import { applyChanges } from '../../settings-app/lib/settings/service'
 import { headOf } from '../../settings-app/lib/git-head'
-import { pageAddress, progressRooms, progressState } from '../../settings-app/lib/progress-app'
+import { pageAddress, progressRooms, progressState, whoCanRecord } from '../../settings-app/lib/progress-app'
+import { BUILTIN_ROLES } from '../../settings-app/lib/settings/schema/roles'
 import { REPORT_FILE, buildReport, writeSettingsFiles } from '../../settings-app/lib/progress-files'
 import { notifyRooms } from '../../settings-app/lib/progress-rooms'
 import { toggled } from '../../settings-app/web/src/app/features/director/progress-rooms-draft'
@@ -79,7 +80,7 @@ describe('the rooms the page can list', () => {
 
 describe('where the last round stands', () => {
   test('no memory clone: nothing to show', () => {
-    expect(progressState()).toEqual({ state: 'no-memory', round: null, problems: [], worker: null, today: null, page: null })
+    expect(progressState()).toMatchObject({ state: 'no-memory', round: null, problems: [], worker: null, today: null, page: null })
   })
   test('a clone and no round yet: who would do a round, and today\'s count', () => {
     mkdirSync(join(CLONE(), '.git'), { recursive: true })
@@ -128,5 +129,32 @@ describe('ticking a room on the page', () => {
     expect([...one]).toEqual(['a'])
     expect([...none]).toEqual([])
     expect([...toggled(toggled(one, 'b'), 'a')]).toEqual(['b'])
+  })
+})
+
+// The readiness card (Fable's audit of 2026-11-14): who can run a round, the rooms not told yet, the advisor,
+// tools that have no effect, a round waiting for an answer, and the game version the last round read.
+describe('whether a round will work now', () => {
+  test('who can run a round: the command and the git group; an Owner with no group is named with what it lacks', () => {
+    expect(whoCanRecord(BUILTIN_ROLES, false)).toEqual({ order: ['Admin'], missing: [{ role: 'Owner', groups: ['git.projects'] }, { role: 'Dev', groups: ['git.projects'] }] })
+    const dev = { ...BUILTIN_ROLES.dev, groups: ['git.projects' as const] }
+    expect(whoCanRecord({ ...BUILTIN_ROLES, dev }, false).order).toEqual(['Admin', 'Dev'])
+    // A limited list of tools runs the project's own subagent, which takes the agents group too.
+    expect(whoCanRecord({ ...BUILTIN_ROLES, dev }, true).missing).toContainEqual({ role: 'Dev', groups: ['agents'] })
+    expect(whoCanRecord({ viewer: BUILTIN_ROLES.viewer }, false)).toEqual({ order: [], missing: [] })
+  })
+  test('the rooms not told yet, the advisor, and tools that do nothing under "ตามบอต"', () => {
+    set('director.progress.channels', [ROOM])
+    set('director.progress.model', 'inherit')
+    set('director.progress.tools', ['Read'])
+    expect(progressState().setup).toMatchObject({ rooms: { listed: 1, untold: 1 }, advisor: 'off', toolsIgnored: true, question: null, commits: {} })
+    set('director.progress.model', 'sonnet')
+    expect(progressState().setup.toolsIgnored).toBe(false)
+  })
+  test('a round waiting for an answer, and the commit of each game repository the last round recorded', () => {
+    mkdirSync(join(CLONE(), '.git'), { recursive: true })
+    put(join(HOME(), '.claude', 'progress-settings.json'), JSON.stringify({ question: { round: 3, asked: '2026-11-14T10:00:00+07:00', expired: true } }))
+    put(join(CLONE(), 'notes', 'progress', 'cursor.json'), JSON.stringify({ v: 1, round: 2, rooms: {}, repos: { 'game-test': { commit: '8f609dbabc' }, '../x': { commit: 'abcdef1' }, odd: { commit: 'not hex' } } }))
+    expect(progressState().setup).toMatchObject({ question: { round: 3, expired: true }, commits: { 'game-test': '8f609db' } })
   })
 })

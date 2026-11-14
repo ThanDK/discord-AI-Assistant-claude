@@ -2,11 +2,28 @@
 // round stands. Read-only answers put together from lib/progress-files.ts and lib/progress-rooms.ts.
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readConfig } from './store'
+import { readConfig, roleDefs } from './store'
 import { settings } from './settings/service'
 import { guildRooms, type RoomInfo } from './discord'
 import { isNotified } from './progress-rooms'
 import { REPORT_FILE, SETTINGS_FILE, activeHome, type ProgressSettingsFile } from './progress-files'
+import type { RoleDef } from './settings/schema/roles'
+
+// Who can run a round, from the same role settings the guard reads (bot/roles.json through the app): the
+// command, and the git group, without which `cd repos/memory` and the memory's git are refused for anyone
+// but an Admin (PEOPLE row 5: an Owner was refused that way). A round whose tools are limited runs the
+// project's own subagent, which also takes the agents group. Labels, as the Roles page shows them.
+export function whoCanRecord(defs: Record<string, RoleDef>, toolsLimited: boolean): { order: string[]; missing: { role: string; groups: string[] }[] } {
+  const order: string[] = []
+  const missing: { role: string; groups: string[] }[] = []
+  for (const def of Object.values(defs)) {
+    if (!def.commands.includes('*') && !def.commands.includes('/progress-record')) continue
+    const lacks = [...(def.groups.includes('git.projects') ? [] : ['git.projects']), ...(toolsLimited && !def.groups.includes('agents') ? ['agents'] : [])]
+    if (lacks.length) missing.push({ role: def.label, groups: lacks })
+    else order.push(def.label)
+  }
+  return { order, missing }
+}
 
 export type ProgressRoomRow = RoomInfo & { listed: boolean; told: boolean }
 // Every room of the server that can be listed, and the listed ones that are no longer there (so they can be unticked).
@@ -27,20 +44,47 @@ const small = (file: string): string | null => {
 // exact shape is taken: the file is the bot's, and what it holds came from Discord.
 export const pageAddress = (index: string | null) => /https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9-]{8,80}(?![A-Za-z0-9-])/.exec(index ?? '')?.[0] ?? null
 
-export type ProgressStateAnswer = { state: 'no-memory' | 'no-data' | 'built' | 'not-built'; round: number | null; problems: string[]; worker: string | null; today: { rounds: number; left: number } | null; page: string | null }
+// What the page needs to say whether a round will work now (the readiness card), besides the memory and
+// the game repositories, which have answers of their own. Data only: the page words it.
+export type ProgressSetup = {
+  question: { round: number; expired: boolean } | null
+  rooms: { listed: number; untold: number }
+  who: ReturnType<typeof whoCanRecord>
+  advisor: string
+  // Tools listed while the model is "ตามบอต": the bot then does the round itself, with all its tools.
+  toolsIgnored: boolean
+  // The commit of each game repository the last round recorded (its cursor.json).
+  commits: Record<string, string>
+}
+export type ProgressStateAnswer = { state: 'no-memory' | 'no-data' | 'built' | 'not-built'; round: number | null; problems: string[]; worker: string | null; today: { rounds: number; left: number } | null; page: string | null; setup: ProgressSetup }
 export function progressState(): ProgressStateAnswer {
   const home = activeHome()
-  const none = { round: null, problems: [], worker: null, today: null, page: null }
+  const p = settings().director.progress
+  const setup: ProgressSetup = {
+    question: null,
+    rooms: { listed: p.channels.length, untold: p.channels.filter(id => !isNotified(id)).length },
+    who: whoCanRecord(roleDefs(), p.tools.length > 0 && p.model !== 'inherit'),
+    advisor: settings().bot.advisor,
+    toolsIgnored: p.tools.length > 0 && p.model === 'inherit',
+    commits: {},
+  }
+  const none = { round: null, problems: [], worker: null, today: null, page: null, setup }
   if (!home || !existsSync(join(home, 'repos', 'memory', '.git'))) return { state: 'no-memory', ...none }
   let file: Partial<ProgressSettingsFile> = {}
   try { file = JSON.parse(small(join(home, ...SETTINGS_FILE.split('/'))) ?? '{}') } catch { /* shown as unknown */ }
   const worker = file.subagent === null ? 'inherit' : file.subagent?.type === 'general-purpose' ? file.subagent.model : file.subagent?.type ?? null
   const today = file.today ? { rounds: file.today.rounds, left: file.today.left } : null
+  if (file.question && Number.isInteger(file.question.round)) setup.question = { round: file.question.round, expired: file.question.expired === true }
+  // The bot writes cursor.json: only folder names and hex commits are taken.
+  try {
+    const repos = (JSON.parse(small(join(home, 'repos', 'memory', 'notes', 'progress', 'cursor.json')) ?? '{}') as { repos?: Record<string, { commit?: unknown }> }).repos ?? {}
+    for (const [folder, r] of Object.entries(repos)) if (/^[a-z0-9][a-z0-9-]{0,39}$/.test(folder) && typeof r?.commit === 'string' && /^[0-9a-f]{7,64}$/.test(r.commit)) setup.commits[folder] = r.commit.slice(0, 7)
+  } catch { /* none recorded */ }
   const page = pageAddress(small(join(home, 'repos', 'memory', 'notes', 'INDEX.md')))
   const report = small(join(home, ...REPORT_FILE.split('/')))
   if (report === null) return { state: 'no-data', ...none, worker, today, page }
   const round = /^round: (\d+)$/m.exec(report)
   const built = /^state: built$/m.test(report)
   const problems = built ? [] : report.split('\n---')[0].split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2))
-  return { state: built ? 'built' : 'not-built', round: round ? Number(round[1]) : null, problems, worker, today, page }
+  return { state: built ? 'built' : 'not-built', round: round ? Number(round[1]) : null, problems, worker, today, page, setup }
 }

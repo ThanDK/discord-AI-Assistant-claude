@@ -3,11 +3,7 @@
   "test": "./tests/settings/game-prepare.test.ts",
   "changes": [
     {
-      "from": "  if (existsSync(dest)) return `${GAME_DIR}/${name}`\n",
-      "to": ""
-    },
-    {
-      "from": "      const same = before && before.manifest[e.path] === e.sha ? join(",
+      "from": "      const same = before && before.manifest.files[e.path] === e.sha ? join(",
       "to": "      const same = before ? join("
     },
     {
@@ -39,8 +35,8 @@
       "to": "    state: 'ok',"
     },
     {
-      "from": "    if (existsSync(join(memory, '.git')) && synced.repos.length) put(",
-      "to": "    if (synced.repos.length) put("
+      "from": "    if (existsSync(join(memory, '.git')) && synced.repos.length) {",
+      "to": "    if (synced.repos.length) {"
     },
     {
       "from": "  if (!list.length) lines.push(",
@@ -65,6 +61,22 @@
     {
       "from": "    const c = cursor.repos && Object.hasOwn(cursor.repos, folder) ? cursor.repos[folder]?.commit : null",
       "to": "    const c = null as unknown"
+    },
+    {
+      "from": "  if (there && sameRules(there.rules, rules)) {",
+      "to": "  if (there) {"
+    },
+    {
+      "from": "    skipped.push(...there.skipped)\n",
+      "to": ""
+    },
+    {
+      "from": "      if (d.isDirectory() && folder && !listed.has(folder)) rmSync(",
+      "to": "      if (false) rmSync("
+    },
+    {
+      "from": "      await stage(memory, LEDGER_FILE)\n",
+      "to": ""
     }
   ]
 }

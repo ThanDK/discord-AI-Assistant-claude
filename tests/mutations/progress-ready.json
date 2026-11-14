@@ -1,0 +1,22 @@
+{
+  "source": "settings-app/lib/progress-app.ts",
+  "test": "./tests/settings/progress-app.test.ts",
+  "changes": [
+    {
+      "from": "    const lacks = [...(def.groups.includes('git.projects') ? [] : ['git.projects']), ...(toolsLimited && !def.groups.includes('agents') ? ['agents'] : [])]",
+      "to": "    const lacks = [...(toolsLimited && !def.groups.includes('agents') ? ['agents'] : [])]"
+    },
+    {
+      "from": "    if (!def.commands.includes('*') && !def.commands.includes('/progress-record')) continue",
+      "to": "    if (!def.commands.includes('/progress-record')) continue"
+    },
+    {
+      "from": "    toolsIgnored: p.tools.length > 0 && p.model === 'inherit',",
+      "to": "    toolsIgnored: p.tools.length > 0,"
+    },
+    {
+      "from": "rooms: { listed: p.channels.length, untold: p.channels.filter(id => !isNotified(id)).length },",
+      "to": "rooms: { listed: p.channels.length, untold: 0 },"
+    }
+  ]
+}

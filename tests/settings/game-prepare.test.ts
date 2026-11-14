@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { ROOT, TMP, seed } from './setup'
 import { applyChanges } from '../../settings-app/lib/settings/service'
 import { gameRemote } from '../../settings-app/lib/game-repos'
-import { GAME_DIR, LEDGER_FILE, copiesOf, prepareGame, reposText, type Prepared } from '../../settings-app/lib/game-prepare'
+import { GAME_DIR, LEDGER_FILE, copiesOf, prepareGame, preparedOf, reposText, type Prepared } from '../../settings-app/lib/game-prepare'
 import { REPOS_SUMMARY } from '../../settings-app/lib/progress-files'
 import { Ledger } from '../../settings-app/lib/progress'
 
@@ -175,6 +175,45 @@ describe('the copy the bot reads', () => {
     // The copy the summary names and the one before it: an older one goes.
     expect(copiesOf(HOME()).game.sort()).toEqual([second, third].sort())
   })
+  // Fable's audit of 2026-11-14: a second preparation of a commit returned the copy as it stood, so what was
+  // not copied went unsaid, and a change of the rules never reached the copy.
+  test('a second preparation of the same commit says again what was not copied, and names no file that is not there', async () => {
+    const work = remote('acme/game')
+    push(work, 'a broken Word file', w => put(w, 'docs/Broken.docx', 'not a zip'))
+    set('director.gameRepos', ['acme/game'])
+    const first = await one('setup')
+    expect(first.skipped.map(s => s.path)).toEqual(['docs/Broken.docx'])
+    const again = await one()
+    expect(again.skipped).toEqual(first.skipped)
+    expect(again.files.map(f => f.path)).not.toContain('docs/Broken.docx')
+    expect(summary()).toContain('not copied:')
+    // The Director page is told the same: what was copied, and what was not and why.
+    expect(preparedOf().game).toMatchObject({ commit: again.commit, state: 'ok', counts: again.counts, skipped: first.skipped })
+  })
+  test('a change of the rules reaches the copy of the same commit: data the owner stopped is no longer there', async () => {
+    remote('acme/game')
+    set('director.gameRepos', ['acme/game'])
+    const p = await one('setup')
+    const data = join(HOME(), ...p.copy!.split('/'), 'data', 'cards', 'foe_cards.json')
+    expect(existsSync(data)).toBe(true)
+    set('director.progress.dataFiles', [])
+    const q = await one()
+    expect(q.counts.data).toBe(0)
+    expect(existsSync(data)).toBe(false)
+    expect(existsSync(join(HOME(), ...q.copy!.split('/'), 'docs', 'GDD.md'))).toBe(true)
+    set('director.progress.dataFiles', ['data/**'])
+    expect((await one()).counts.data).toBe(1)
+    expect(existsSync(data)).toBe(true)
+  })
+  test('a repository taken off the list leaves nothing the bot could read', async () => {
+    remote('acme/game')
+    set('director.gameRepos', ['acme/game'])
+    await one('setup')
+    expect(copiesOf(HOME()).game).toHaveLength(1)
+    set('director.gameRepos', [])
+    await prepareGame(HOME(), 'timer')
+    expect(copiesOf(HOME())).toEqual({})
+  })
 })
 
 describe('the summary', () => {
@@ -319,5 +358,26 @@ describe('the ledger', () => {
     Bun.spawnSync(['cmd', '/c', 'rmdir', '/s', '/q', MEM()])
     await one('setup')
     expect(existsSync(join(MEM(), ...LEDGER_FILE.split('/')))).toBe(false)
+  })
+  // The dry run of 2026-11-14: the round committed every file it wrote and left the ledger out, so the memory
+  // on GitHub never had it. The app stages it, and the round's own commit takes it with the rest.
+  test('the ledger is staged in the memory clone, so the round\'s commit takes it', async () => {
+    remote('acme/game')
+    set('director.gameRepos', ['acme/game'])
+    Bun.spawnSync(['cmd', '/c', 'rmdir', '/s', '/q', MEM()])
+    git(['init', '-q', '-b', 'main', MEM()], TMP)
+    put(MEM(), 'README.md', 'memory')
+    git(['add', '-A'], MEM())
+    git([...ident, 'commit', '-q', '-m', 'template'], MEM())
+    await one('setup')
+    expect(git(['status', '--porcelain'], MEM())).toBe(`A  ${LEDGER_FILE}`)
+  })
+  test('a memory clone with no commit yet is left alone: its first pull must find nothing staged', async () => {
+    remote('acme/game')
+    set('director.gameRepos', ['acme/game'])
+    Bun.spawnSync(['cmd', '/c', 'rmdir', '/s', '/q', MEM()])
+    git(['init', '-q', '-b', 'main', MEM()], TMP)
+    await one('setup')
+    expect(git(['status', '--porcelain', '-uall'], MEM())).toBe(`?? ${LEDGER_FILE}`)
   })
 })

@@ -294,6 +294,14 @@ export async function blobOf(dir: string, sha: string, max: number): Promise<Uin
     return proc.exitCode === 0 && bytes.length <= max ? bytes : null
   } finally { clearTimeout(timer) }
 }
+// Stages one file the app wrote into the memory clone (the asset ledger), so that the round's own commit
+// takes it with the rest: a round that named every file it wrote left the ledger out (the dry run of
+// 2026-11-14). Not in a clone with no commit yet, whose first pull must find nothing staged. Local only:
+// nothing is fetched or pushed, and the options are the same as for the game's clones.
+export async function stage(dir: string, path: string): Promise<boolean> {
+  if ((await git('rev-parse', ['rev-parse', '--verify', '-q', 'HEAD'], dir, 30_000)).code !== 0) return false
+  return (await git('add', ['add', '--', path], dir, 30_000)).code === 0
+}
 // Whether a commit the bot noted (cursor.json, which the bot writes) is one this clone has.
 export async function hasCommit(dir: string, sha: string): Promise<boolean> {
   if (!/^[0-9a-f]{7,64}$/.test(sha)) return false

@@ -7,7 +7,7 @@ import { botctlStatus, requestMove, requestSwitch, resolveInterrupted } from '..
 import { usageReport } from '../lib/usage'
 import { memoryStatus, setupMemory } from '../lib/memory'
 import { gameRepos, syncing } from '../lib/game-repos'
-import { prepareGame, preparingNow } from '../lib/game-prepare'
+import { prepareGame, preparedOf, preparingNow } from '../lib/game-prepare'
 import { activeHome, writeSettingsFiles } from '../lib/progress-files'
 import { HttpError } from '../lib/store'
 import { progressRooms, progressState } from '../lib/progress-app'
@@ -70,7 +70,7 @@ export function registerWorkspaceRoutes(api: Api, json: Json, saveLegacy: SaveLe
   })
 
   // ---- /progress-record (docs/HANDOFF-progress-settings.md): the game repositories, the rooms and the last round ----
-  api('GET', 'game-repos', () => json({ ...gameRepos(), preparing: syncing() || preparingNow() }))
+  api('GET', 'game-repos', () => json({ ...gameRepos(), preparing: syncing() || preparingNow(), prepared: preparedOf() }))
   // A first clone of a game with its art can take minutes, longer than a request may wait (audit D7): the
   // click starts it and answers at once, and the card asks again until it is done.
   api('POST', 'game-repos/setup', async ({ log }) => {
@@ -80,7 +80,7 @@ export function registerWorkspaceRoutes(api: Api, json: Json, saveLegacy: SaveLe
     const now = gameRepos()
     log('เริ่มเตรียม repo ของเกม', now.repos.map(r => r.repo).join(', ') || 'ไม่มี repo ในรายการ')
     void prepareGame(home, 'setup').finally(() => { try { writeSettingsFiles(home) } catch { /* the minute's rewrite tries again */ } })
-    return json({ ok: true, ...now, preparing: true }, 202)
+    return json({ ok: true, ...now, preparing: true, prepared: preparedOf() }, 202)
   })
   api('GET', 'progress/rooms', async () => json(await progressRooms()))
   api('PUT', 'progress/rooms', async ({ ctx, body, log }) => {

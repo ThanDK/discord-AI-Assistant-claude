@@ -22,7 +22,8 @@ import { REPOS_SUMMARY, put, textOf } from './progress-files'
 import { classify, type GameFilesRules } from './game-files'
 import { officeText } from './office-text'
 import { IMAGE_HEAD_BYTES, imageSize } from './image-size'
-import { blobOf, changesSince, cloneDirOf, commitsSince, hasCommit, syncGameRepos, treeOf, type Commit, type GameRepo } from './game-repos'
+import { CLONES_DIR, blobOf, changesSince, cloneDirOf, commitsSince, hasCommit, stage, syncGameRepos, treeOf, type Commit, type GameRepo } from './game-repos'
+import { readJson, writeJson } from './store'
 
 export const GAME_DIR = '.claude/game'
 export const LEDGER_FILE = 'notes/assets/ledger.json'
@@ -89,37 +90,56 @@ function headBytes(file: string): Uint8Array | null {
 
 // Each copy says which content it holds, by git's fingerprint: the next copy takes a file whose content
 // did not change from this one (a hard link: no second copy on the disk) instead of copying it again. A
-// game of large art changes a few files a commit; copying all of it every 15 minutes would not do.
+// game of large art changes a few files a commit; copying all of it every 15 minutes would not do. It
+// also says by which rules it was made and what it left out: a copy is made again when the owner's rules
+// change, and a second preparation of the same commit says again what was not copied (Fable's audit of
+// 2026-11-14: both were lost when a copy that was there was taken as it stood).
 const MANIFEST = '.manifest.json'
-type Manifest = Record<string, string>
-function newestCopy(root: string, folder: string, not: string): { dir: string; manifest: Manifest } | null {
+type Manifest = { v: 2; rules: GameFilesRules; files: Record<string, string>; skipped: Prepared['skipped'] }
+const sameRules = (a: GameFilesRules, b: GameFilesRules) => JSON.stringify([a.docs, a.assets, a.data]) === JSON.stringify([b.docs, b.assets, b.data])
+function manifestOf(dir: string): Manifest | null {
   try {
-    const mine = readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory() && /^[a-z0-9-]+@[0-9a-f]{7,64}$/.test(d.name) && d.name.startsWith(`${folder}@`) && d.name !== not)
+    const raw = JSON.parse(textOf(join(dir, MANIFEST), 8 * 1024 * 1024) ?? 'null') as Partial<Manifest> | null
+    if (!raw || raw.v !== 2 || !raw.rules || !raw.files || typeof raw.files !== 'object' || !Array.isArray(raw.skipped)) return null
+    const list = (x: unknown) => (Array.isArray(x) ? x.filter((p): p is string => typeof p === 'string') : [])
+    return {
+      v: 2,
+      rules: { docs: list(raw.rules.docs), assets: list(raw.rules.assets), data: list(raw.rules.data) },
+      files: Object.fromEntries(Object.entries(raw.files).filter(([k, v]) => typeof v === 'string' && /^[0-9a-f]{40,64}$/.test(v) && !k.split('/').includes('..')) as [string, string][]),
+      skipped: raw.skipped.filter(x => typeof x?.path === 'string' && typeof x?.why === 'string').map(x => ({ path: x.path, why: x.why })),
+    }
+  } catch { return null }
+}
+// The newest copy of this repository with a manifest, the one being made again included: the files it
+// shares with the new copy are linked, not copied.
+function newestCopy(root: string, folder: string): { dir: string; manifest: Manifest } | null {
+  try {
+    const mine = readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory() && /^[a-z0-9-]+@[0-9a-f]{7,64}$/.test(d.name) && d.name.startsWith(`${folder}@`))
       .map(d => ({ dir: join(root, d.name), t: statSync(join(root, d.name)).mtimeMs })).sort((a, b) => b.t - a.t)
     for (const m of mine) {
-      const t = textOf(join(m.dir, MANIFEST), 8 * 1024 * 1024)
-      if (!t) continue
-      const raw = JSON.parse(t) as unknown
-      if (!raw || typeof raw !== 'object') continue
-      const manifest: Manifest = Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([k, v]) => typeof v === 'string' && /^[0-9a-f]{40,64}$/.test(v) && !k.split('/').includes('..')) as [string, string][])
-      return { dir: m.dir, manifest }
+      const manifest = manifestOf(m.dir)
+      if (manifest) return { dir: m.dir, manifest }
     }
   } catch { /* no copy before this one */ }
   return null
 }
 
-// Makes the copy of one commit, if it is not there yet. Built in a folder of its own and moved into
-// place whole, so a copy is either complete or not there.
-async function copyOf(home: string, folder: string, commit: string, clone: string, entries: { path: string; sha: string; size: number; kind: Kind; convert: 'docx' | 'pptx' | null }[], skipped: Prepared['skipped']): Promise<string | null> {
+// Makes the copy of one commit by the owner's rules, if it is not there yet by those rules. Built in a
+// folder of its own and moved into place whole, so a copy is either complete or not there.
+async function copyOf(home: string, folder: string, commit: string, clone: string, entries: { path: string; sha: string; size: number; kind: Kind; convert: 'docx' | 'pptx' | null }[], rules: GameFilesRules, skipped: Prepared['skipped']): Promise<string | null> {
   const name = `${folder}@${commit}`
   const root = join(home, ...GAME_DIR.split('/'))
   const dest = join(root, name)
-  if (existsSync(dest)) return `${GAME_DIR}/${name}`
+  const there = existsSync(dest) ? manifestOf(dest) : null
+  if (there && sameRules(there.rules, rules)) {
+    skipped.push(...there.skipped)
+    return `${GAME_DIR}/${name}`
+  }
   const tmp = `${dest}.building-${process.pid}`
   rmSync(tmp, { recursive: true, force: true })
   mkdirSync(tmp, { recursive: true })
-  const before = newestCopy(root, folder, name)
-  const manifest: Manifest = {}
+  const before = newestCopy(root, folder)
+  const shas: Manifest['files'] = {}
   let bytes = 0
   let files = 0
   for (const e of entries) {
@@ -136,10 +156,10 @@ async function copyOf(home: string, folder: string, commit: string, clone: strin
       if (!st.isFile()) { skipped.push({ path: e.path, why: 'ไฟล์ใน clone ไม่ใช่ไฟล์ธรรมดา' }); continue }
       mkdirSync(dirname(out), { recursive: true })
       // The same content in the copy before: shared, not copied. Office text too, made from the same file.
-      const same = before && before.manifest[e.path] === e.sha ? join(before.dir, ...readName(e.path, e.convert).split('/')) : null
+      const same = before && before.manifest.files[e.path] === e.sha ? join(before.dir, ...readName(e.path, e.convert).split('/')) : null
       if (same && sameFile(same)) {
         try { linkSync(same, out) } catch { copyFileSync(same, out) }
-        manifest[e.path] = e.sha
+        shas[e.path] = e.sha
         bytes += e.size
         files++
         continue
@@ -154,17 +174,25 @@ async function copyOf(home: string, folder: string, commit: string, clone: strin
         writeFileSync(out, r.cut ? `${r.text}\n\n(ตัดที่ความยาวสูงสุดของสำเนา)\n` : `${r.text}\n`)
       } else if (bytes0) writeFileSync(out, bytes0)
       else copyFileSync(src, out)
-      manifest[e.path] = e.sha
+      shas[e.path] = e.sha
       bytes += e.size
       files++
     } catch (err) { skipped.push({ path: e.path, why: `คัดลอกไม่ได้: ${one((err as Error).message, 120)}` }) }
   }
+  const manifest: Manifest = { v: 2, rules, files: shas, skipped: [...skipped] }
   writeFileSync(join(tmp, MANIFEST), JSON.stringify(manifest) + '\n')
-  try { renameSync(tmp, dest) } catch (err) {
+  // A copy of this commit by other rules is set aside, the new one moved in, then the old one removed.
+  const old = `${dest}.old-${process.pid}`
+  try {
+    if (existsSync(dest)) renameSync(dest, old)
+    renameSync(tmp, dest)
+  } catch (err) {
     rmSync(tmp, { recursive: true, force: true })
+    if (!existsSync(dest) && existsSync(old)) try { renameSync(old, dest) } catch { /* left as it was */ }
     devlog.warn('game-prepare.copy', { result: 'not moved', error: (err as Error).message })
     return null
   }
+  rmSync(old, { recursive: true, force: true })
   // Older copies of this repository go, but the newest before this one stays: a round that is still
   // reading it finishes on the version its summary named.
   try {
@@ -192,6 +220,31 @@ function ledgerOf(prev: LedgerFile, assets: { path: string; sha: string; size: n
   return out
 }
 
+// A repository taken off the list leaves no copy in the bot's folder: the summary no longer names it, and
+// what is there could still be read.
+function dropUnlisted(home: string, listed: Set<string>): void {
+  const root = join(home, ...GAME_DIR.split('/'))
+  try {
+    for (const d of readdirSync(root, { withFileTypes: true })) {
+      const folder = /^([a-z0-9][a-z0-9-]{0,39})@/.exec(d.name)?.[1]
+      if (d.isDirectory() && folder && !listed.has(folder)) rmSync(join(root, d.name), { recursive: true, force: true })
+    }
+  } catch { /* no copies */ }
+}
+
+// What the last preparation came to, for the Director page: the summary is the bot's, this is the owner's.
+const PREPARED_FILE = join(CLONES_DIR, 'prepared.json')
+export type PreparedNote = { at: string; commit: string | null; state: Prepared['state']; counts: Record<Kind, number>; skipped: Prepared['skipped'] }
+export function preparedOf(): Record<string, PreparedNote> {
+  const raw = readJson<Record<string, Partial<PreparedNote>>>(PREPARED_FILE, {})
+  const out: Record<string, PreparedNote> = {}
+  for (const [folder, p] of Object.entries(raw ?? {})) {
+    if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(folder) || !p || typeof p.at !== 'string' || !p.counts) continue
+    out[folder] = { at: p.at, commit: typeof p.commit === 'string' ? p.commit : null, state: p.state ?? 'not-ready', counts: { doc: Number(p.counts.doc) || 0, asset: Number(p.counts.asset) || 0, data: Number(p.counts.data) || 0 }, skipped: Array.isArray(p.skipped) ? p.skipped.slice(0, 50) : [] }
+  }
+  return out
+}
+
 let preparing = false
 export const preparingNow = () => preparing
 // Pulls (or clones, on the owner's click) every listed repository, then prepares what the bot reads.
@@ -208,7 +261,12 @@ export async function prepareGame(home: string, why: 'setup' | 'round' | 'timer'
     const ledger: Ledger = { v: 1, repos: {} }
     const out: Prepared[] = []
     for (const g of synced.repos) out.push(await prepareOne(home, g, rules, at, prevLedger, ledger))
-    if (existsSync(join(memory, '.git')) && synced.repos.length) put(memory, LEDGER_FILE, JSON.stringify(ledger, null, 1) + '\n')
+    if (existsSync(join(memory, '.git')) && synced.repos.length) {
+      put(memory, LEDGER_FILE, JSON.stringify(ledger, null, 1) + '\n')
+      await stage(memory, LEDGER_FILE)
+    }
+    dropUnlisted(home, new Set(synced.repos.map(r => r.folder)))
+    try { writeJson(PREPARED_FILE, Object.fromEntries(out.map(p => [p.folder, { at, commit: p.commit, state: p.state, counts: p.counts, skipped: p.skipped.slice(0, 50) } satisfies PreparedNote]))) } catch (e) { devlog.warn('game-prepare.note', { result: 'not written', error: (e as Error).message }) }
     put(home, REPOS_SUMMARY, reposText(out, at))
     devlog.info('game-prepare', { why, repos: out.map(p => ({ folder: p.folder, state: p.state, commit: p.commit, docs: p.counts.doc, assets: p.counts.asset, data: p.counts.data, skipped: p.skipped.length })) })
     return out
@@ -229,7 +287,7 @@ async function prepareOne(home: string, g: GameRepo, rules: GameFilesRules, at: 
   if (!tree) return { ...base, error: 'อ่านรายการไฟล์ของ commit นี้ไม่ได้' }
   const entries = tree.flatMap(e => { const c = classify(e.path, rules); return c ? [{ ...e, kind: c.kind, convert: c.convert }] : [] })
   const skipped: Prepared['skipped'] = []
-  const copy = await copyOf(home, g.folder, g.commit, clone, entries, skipped)
+  const copy = await copyOf(home, g.folder, g.commit, clone, entries, rules, skipped)
   const kindOf = (path: string): Kind | null => classify(path, rules)?.kind ?? null
   const b = await baseOf(home, g.folder, clone)
   let changes: Prepared['changes'] = null

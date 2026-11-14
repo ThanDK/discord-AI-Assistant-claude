@@ -8,7 +8,7 @@
 - **แอปจริง:** รันจากสำเนา deploy ของ 2026-11-12 (งานค่าตั้งของ `/progress-record`) · การรื้อเอกสารไม่มีโค้ดของแอป จึงไม่ต้อง deploy
 - **บอต:** ปิดอยู่เมื่อเช็ก 2026-11-14
 - **เอกสารและ skill:** รื้อเมื่อ 2026-11-14 ([ADR-014](ADR-014-docs-rework.md))
-- **repo ของเกมใน `/progress-record`:** ตกลงแบบใหม่แล้ว ยังไม่ได้สร้าง ([ADR-015](ADR-015-game-repo-for-progress.md)) · repo ทดสอบ `ThanDK/game-test` มีเกมทดสอบแล้ว และตั้งเป็น "repo ของเกม" ในแอปแล้ว (ยังไม่ได้กด "เตรียม repo ของเกม" โดยตั้งใจ) · ผลตรวจโค้ด: [review/progress-record-2026-11-14/](review/progress-record-2026-11-14/REPORT.md)
+- **repo ของเกมใน `/progress-record`:** สร้างแล้วและ commit แล้ว (`780e315`, [ADR-015](ADR-015-game-repo-for-progress.md)) แต่**ยังไม่ได้ deploy** · ขั้นตอนใหม่ของบอตอยู่ใน `bot\.claude\progress-record.md` แล้ว ส่วนแอปที่รันอยู่ยังเป็นของ 2026-11-12: **ห้ามเปิดบอตและห้ามกด "เตรียม repo ของเกม" จนกว่าจะ deploy** (แอปเก่าจะ clone ลงในโฟลเดอร์บอต) · clone เก่า `bot\repos\game-test` ลบแล้วเมื่อ 2026-11-14 · repo ทดสอบ `ThanDK/game-test` ตั้งเป็น "repo ของเกม" ในแอปแล้ว · ผลตรวจโค้ด: [review/progress-record-2026-11-14/](review/progress-record-2026-11-14/REPORT.md)
 
 ## ถัดไป
 
