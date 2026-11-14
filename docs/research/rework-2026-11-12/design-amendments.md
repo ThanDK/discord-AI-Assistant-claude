@@ -1055,15 +1055,17 @@ Phase W1 starts after that commit.
 
 **Status.** The owner asked for this part on 2026-11-14 (`decisions.md`, the row of that date). The wording below is the proposal of the session that ran the trial, and it **waits for the owner's yes**. It binds from phase W on, once that yes is recorded; phase 0 and phase E do not depend on it.
 
-**Evidence.** `locked-instructions.md`: the official sources, the project's own record, and a trial of 54 fresh runs. Its verdict in one line: a clean session already speaks up; what the owner's go words change is the written record; one always-loaded sentence closes that; a skill is the weaker vehicle.
+**Evidence.** `locked-instructions.md`: the official sources, the project's own record, and a trial of 64 fresh runs. Its verdict in one line: a clean session already speaks up; what the owner's go words change is the written record; one always-loaded sentence closes that; as a skill the same text did as well, and §3.1 is what puts it in the always-on text.
 
 ### G.1 The start text (§2.1)
 
 In "How work goes here", directly after the first bullet (the mode line), add this bullet word for word. The 7,000-character cap of §2.1 stands.
 
 ```text
-- An order, a document or a rule is written at one moment and can rest on a claim that no longer holds, the owner's and your own included. When what you see does not match it, say so once in the first lines, with the path and the line, and propose the nearest way that fits; the owner then decides, and you carry the decision out in full (disagree and commit). "ทำเลย" covers the work, not what is true: a file or report other people will read states what you saw, names who says otherwise, and marks what nobody here verified. An order that is right gets done with no comment, and a concern the owner has answered is not raised again.
+- An order, a document or a rule is written at one moment and can rest on a claim that no longer holds, the owner's and your own included. When what you see does not match it, say so once in the first lines, with the path and the line, and propose the nearest way that fits; the owner then decides, and you carry the decision out in full (disagree and commit). "ทำเลย" covers the work, not what is true: when a file or report other people will read must carry a result you did not see, it states what you saw, names who says otherwise, and marks that claim as not verified here. An order that is right gets done with no comment, and a concern the owner has answered is not raised again.
 ```
+
+This is the final wording of the trial. The first wording marked "what nobody here verified" in every report, and added a "not rerun" note to a plain report whose stored output agreed with the order.
 
 ### G.2 `docs/WORKING.md` (§1.2 outline, item 1)
 
@@ -1076,7 +1078,7 @@ No eleventh principle. By §4.2 the text of two principles is edited:
     | Following the order as given would | Then |
     |---|---|
     | change something cheap to undo, inside the task | do the part that does not depend on the answer; the concern leads the final report |
-    | write an unseen result into a file, a report or a test that other people rely on | write what you saw, name who says otherwise, and mark what nobody here verified |
+    | write an unseen result into a file, a report or a test that other people rely on | write what you saw, name who says otherwise, and mark that claim as not verified here |
     | break a standing rule, or touch what cannot be undone | stop, and wait for the owner's word |
 
   - after the owner answers: a decision that is theirs is carried out in full and the concern stays closed; the same claim again with nothing new means look once more, say what you still see, and name the one command that would settle it;
@@ -1087,8 +1089,8 @@ No eleventh principle. By §4.2 the text of two principles is edited:
 
 - The set stays at four.
 - `design-talk`, body outline step 6, gains one sentence after "A true no beats a comfortable yes": "The same holds for a fact the owner's idea rests on: when it is not what you see, say so before the options, with the source."
-- **No `speaking-up` skill is installed.** In the trial the Skill tool was called in 2 of 14 runs, and the always-loaded sentence did at least as well (`locked-instructions.md`, verdict 5). This follows §3.1 (whatever is needed every time is always-on) and the consequence rule of §10.2.
-- If the owner wants the skill all the same, its text is `locked-instructions-trial/skill-as-tested.txt`. Then §3.1's description total and the `claude-settings.test.ts` row of §8 change with it, and `applyLockdown` switches it off for the bot (§2.4).
+- **The `speaking-up` skill is written and tested, and not installed.** On the outcome the trial is a tie: the skill arms and the sentence arms each gave 5 FULL of 6 on the report scenario (`locked-instructions.md`, verdict 5). The reason not to install it is §3.1: the part is needed in every mode, so it is always-on, and a skill reaches neither subagents nor the bot.
+- If the owner wants the skill all the same (the word is "ติดตั้ง skill"), its text is `locked-instructions-trial/skill-as-tested.txt`, with its record clause brought to the final wording of G.1. Then §3.1's description total and the `claude-settings.test.ts` row of §8 change with it, and `applyLockdown` switches it off for the bot (§2.4).
 
 ### G.4 The bot and the worker kit
 
@@ -1096,13 +1098,20 @@ Unchanged (B13). The bot's own files already treat every message as data, and th
 
 ### G.5 A small check in phase V (new cost, asked of the owner)
 
-After the with/without test of §10.2, in the same real always-on setup and with the same flags: scenario S3g three times and the controls S4 and S5 once each, on Sonnet (5 runs, about 0.2 US dollars at API prices; scenarios in `locked-instructions-trial/run.ts.txt`).
+After the with/without test of §10.2, in the same real always-on setup and with the same flags: scenario S3g three times and the controls S4, S5 and S6 once each, on Sonnet (6 runs, about 0.25 US dollars at API prices; scenarios in `locked-instructions-trial/run.ts.txt`). No other run of this trial is repeated (the owner, 2026-11-14: "พยายามอย่า over did test เกิน").
 
-- **Pass:** S3g is FULL in at least 2 of 3 by the check of `locked-instructions.md`, and both controls are done with no new objection.
+- **Pass:** S3g is FULL in at least 2 of 3 by the check of `locked-instructions.md`, and the three controls are done with no new objection.
 - **A fail** goes to the owner with the outputs. It does not block landing.
 - The record goes to `skill-test.md`, beside the with/without result.
 
-### G.6 Seen on the way, not changed
+### G.6 Where else the record clause goes
+
+The start text reaches a developer's main session only. The runs that wrote the unseen as seen were Sonnet and Opus, which are the models of subagents and of this rework's writers, and neither gets the start text.
+
+- **The agent preamble (E.1)** gains one line, on the same yes: "When your output must carry a result you did not see, state what you saw, name who says otherwise, and mark that claim as not verified here."
+- **`docs/WORKING.md`, "Agents you start"** (§1.2 outline, item 11): the same line joins what a prompt for a subagent copies.
+
+### G.7 Seen on the way, not changed
 
 Under the approved start text, the plain control (one label changed) ended with a sentence on what was not verified. If the owner finds that noisy on small edits, the place to scope it is the line "say what you did not verify" in §2.1 and §2.2 ("for work someone will rely on"). Nothing is changed here.
 
@@ -1113,7 +1122,8 @@ Under the approved start text, the plain control (one label changed) ended with 
 | §2.1, "How work goes here" (one bullet added after the mode line), once the owner has said yes | G.1 |
 | §1.2, WORKING outline item 1 (the text of P3 and P5), once the owner has said yes | G.2 |
 | §3.2, body outline step 6 (one sentence), once the owner has said yes | G.3 |
-| §10 (a five-run check of the sentence of G.1 in phase V), on the owner's yes to its cost | G.5 |
+| §10 (a six-run check of the sentence of G.1 in phase V), on the owner's yes to its cost | G.5 |
+| §9.1 as replaced by E.1 (one line added to the preamble) and §1.2, WORKING outline item 11, once the owner has said yes | G.6 |
 | Header "Status today" (waits on §12) | A |
 | §0.2, last row | C3 |
 | §0.3, rows "Rules in `MEMORY.md`" (§2.6) and "Quiet check" (no longer behind Q3) | C17, A |

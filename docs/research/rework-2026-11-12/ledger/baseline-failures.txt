@@ -2,11 +2,12 @@
 # Format: <test file> :: <test name>
 #
 # Cause seen:
-# - web-contract.test.ts (13): the web build output is not in the worktree.
+# - web-contract.test.ts (13): ENOENT on settings-app/web/dist/browser: the web build output is not in the worktree (read in the run output).
 # - ledger.test.ts (3): the live-ledger tests, red by design until phase F.
 # - guard-roles (2), progress-steps (1), rights-check (1): the guard blocks a write inside the bot folder when the repo sits at
 #   .claude/worktrees/docs-rework. All four pass in C:\Discord Project (555 pass, 0 fail on 2026-11-14). The mechanism in guard.ts
-#   was not read (the guard is parked). progress-steps.test.ts is a proof test of C10: this line is for the owner's answer.
+#   has rules that treat a .claude segment in a path as config (guard.ts:498 and :509, found by grep; the path through them was not traced:
+#   the guard is parked). progress-steps.test.ts is a proof test of C10: this line is for the owner's answer.
 
 tests/settings/guard-roles.test.ts :: files > the bot folder: a plain file is still free
 tests/settings/guard-roles.test.ts :: files > write: inside the bot needs no role
