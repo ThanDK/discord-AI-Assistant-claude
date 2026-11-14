@@ -20,7 +20,7 @@
   "ids_live": false,
   "memory": {
     "MEMORY.md": {
-      "sha256": "5c9fdaeb249d8222c9f5669a5184f7b1c47359d5c3cd620ca5146e7a8b9cdf2e",
+      "sha256": "569f9727fc31acdae6e54ddfdaf182385a5d4cd51d8b0f82ce05b6d511ab5e41",
       "lines": 32
     },
     "all-means-all.md": {
@@ -60,8 +60,8 @@
       "lines": 15
     },
     "docs-rework-in-worktree.md": {
-      "sha256": "92d5ffd5782a092ef92130442bba67db9609ebb6d72f91ee3f1ab08b0c3c8614",
-      "lines": 17
+      "sha256": "cf6d8f06b37ebd737c09b276765a2fff881300f957e71d2288c54d7138a35d63",
+      "lines": 20
     },
     "find-tools-before-answering.md": {
       "sha256": "414b6771f9b52b186a2b1b8e1ffa75ee9cd3c7f145f405bb332531d3d2a4bd4a",
