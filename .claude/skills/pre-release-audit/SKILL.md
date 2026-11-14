@@ -7,12 +7,7 @@ description: The one full audit of a version, at the release step. Use when the 
 
 **When.** Once per version, when the owner asks for the release audit or a ROADMAP release step starts (1.6). Feature work gets tests.
 
-**Owner's later rule (2026-11-10): "อย่าให้หลายตัว audit มันกินเยอะเกิน".** The audit runs in the main session alone: the suites first, then the bundled review. Two agent runs hit the usage limit that day. Step 3, the 8-agent workflow, runs only when the owner asks for it in this request.
-
-**Owner's rule (2026-11-04).**
-- During feature work: write the feature's own tests and run the existing automated suites once before commit or deploy. No multi-agent review.
-- The full audit happens once per version, here, with a moderate number of subagents.
-- Don't add steps, lenses or agents beyond this preset without asking the owner.
+**The owner's rule (2026-11-10): "อย่าให้หลายตัว audit มันกินเยอะเกิน".** The audit runs in the main session alone: the suites first, then the bundled review. Step 3, the 8-agent workflow, runs only when the owner asks for it in this request, after the likely cost is said. Steps, lenses and agents beyond this preset are the owner's to add.
 
 ## Why this shape
 
@@ -36,9 +31,9 @@ Never use the `max` level yourself.
 0. **Prepare.**
    - Start a fresh session and read `docs/HANDOFF.md`.
    - Base = the last tag (`git describe --tags --abbrev=0`, e.g. `v0.4.0`). Version = the one being released.
-   - Rebuild the Graphify graph (offline, free; command in coordinator-working-style).
+   - Rebuild the Graphify graph (offline, free; `graphify update .`).
 1. **Run the automated suites in one batch.**
-   - Run the list in `.claude/skills/coordinator-working-style/RELEASE.md`, plus `scripts\ci\checks.ps1`, `bun scripts/ci/scan.ts` and `scripts\check-toolchain.ps1`.
+   - Run the list in `docs/RELEASE.md`, plus `scripts\ci\checks.ps1`, `bun scripts/ci/scan.ts` and `scripts\check-toolchain.ps1`.
    - Record the exact numbers.
    - A failure is fixed at its root cause before the audit goes on. It is not an audit finding.
 2. **Run the bundled review:** `/code-review high --max-findings all .` (through the Skill tool, skill `code-review`).
@@ -60,7 +55,9 @@ Never use the `max` level yourself.
    - Tag the version and update `docs/VERSIONS.md` with the real numbers.
    - Update `docs/FEATURES.md`, then the artifact from FEATURES (https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy).
    - Build the clickable code map.
-   - Update `docs/HANDOFF.md` and `docs/PROGRESS.md`, then push once the owner says yes.
+   - Update `docs/HANDOFF.md`, then push once the owner says yes.
+
+Done when the report is written with a status for every finding, the suites are green after the fixes, and the owner has been asked for the independent review.
 
 ## Rules for the agents (already in the workflow prompt)
 

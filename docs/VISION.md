@@ -12,7 +12,7 @@
 - audit;
 - and more.
 
-Every phase and feature should move toward this goal, built on this project's existing rules: security, cost and working style ([HANDOFF.md](HANDOFF.md) §2, skill `coordinator-working-style`).
+Every phase and feature should move toward this goal, built on this project's existing rules: security, cost and working style ([RULES.md](RULES.md), [WORKING.md](WORKING.md)).
 
 ## Confirmed by the owner (2026-11-04)
 

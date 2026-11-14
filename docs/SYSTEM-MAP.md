@@ -114,3 +114,31 @@
 - ไม่ส่ง interaction ที่ไม่ใช่ปุ่ม `perm:*` ให้ Claude (`server.ts:747-750`): **คำสั่ง slash ปลุก Claude ไม่ได้**
 - ที่อยู่ state ไม่ตาม `CLAUDE_CONFIG_DIR` อยู่ที่ `~/.claude/channels/discord` เสมอ (`server.ts:37`)
 - `fetch_messages` อ่านได้เฉพาะห้องใน allowlist, 100 ข้อความล่าสุด, ไม่มี pagination
+
+## หมายเหตุการทำงานกับ setting และ workspace (ย้ายมาจาก HANDOFF §6 เดิมตามตัวอักษร, 2026-11-14)
+
+### วิธีเพิ่ม setting ใหม่ (S1 ขึ้นไป)
+
+เพิ่ม 1 entry ใน `lib/settings/schema/<กลุ่ม>.ts` = zod type + `.default()` + `.meta(m({...}))` **เป็นตัวสุดท้ายเสมอ** (ไม่อย่างนั้น `leaves.ts` throw ตอนโหลด) → `bun test ./tests/settings/` (schema-lint บังคับชื่อไทย, risk, restart, store, ป้ายของทุก enum, ข้อความยืนยันของค่า high) → ค่าใหม่ในไฟล์ไม่ต้องมี migration (ค่าที่ไม่อยู่ในไฟล์ = default) · ถ้าเปลี่ยนโครงสร้างไฟล์ เพิ่มขั้นใน `migrations.ts` + เพิ่ม `SCHEMA_VERSION` + fixture
+- `legacy: true` = ps1 อ่าน key นี้ ห้ามลบออกจากไฟล์ · `emptyUnset` = `''` แปลว่าลบ key · `tightenOnly` = max คือค่าเดิม · `locked` = แสดงอย่างเดียว · `internal` = ไม่มีช่องบนเว็บ แต่ทำงานเหมือนค่าอื่นทุกอย่าง
+- **ช่องบนเว็บเป็นการตัดสินใจที่ตั้งใจ (ANKIDUN 2026-11-05, ADR-002 "เกณฑ์ของช่องใหม่"):** owner ต้องตัดสินใจเองในการใช้งานปกติหรือไม่ · ไม่ = ใส่ `internal: true` · ใช่ = เพิ่มชื่อใน `FIELDS` ของ `tests/settings/settings-fields.test.ts` และให้หน้าที่รับแสดงช่อง (`PAGE_OF_GROUP` + `renderGroup`) ไม่อย่างนั้นเทสต์ fail
+- ผลข้างเคียงของการบันทึก (tunnel, policy ของ guard, ป้ายรีสตาร์ต) อยู่ใน `afterChange()` ของ server.ts เพราะ service ห้าม import tunnel (วน)
+- หน้าเว็บสร้างการ์ดเองจาก schema (S2) การ์ดที่มี logic เฉพาะ (users, channels, pairing, tunnel, funnel, permissions, sessions) เขียนมืออยู่ใน `web/src/app/features/`
+
+### Workspace (W1/W2 = ROADMAP 1.3/1.4)
+
+- แผนหลัก: [research/panel-architecture.md](research/panel-architecture.md) (§c รูปแบบ `workspaces.<id>`) + ADR-002
+- **pre-code ที่มีแล้ว (`c99e168`, ไม่เปลี่ยนพฤติกรรม):** `validWorkspaceDir()` (relative ธรรมดาเท่านั้น ห้าม `..`, drive, `/` นำหน้า, segment ขึ้นต้นด้วยจุด), `workspaceProfiles()` แสดงอย่างเดียว, การ์ด Workspace อ่านอย่างเดียว, ps1 start ตรวจ channelPlugin/permissionMode/model/effort/sessionName กับรายการตายตัว (ปิดช่อง `bypassPermissions` ที่พิมพ์มือ)
+- **กฎเดียวกันอยู่ 3 ที่ ต้องแก้พร้อมกัน:** `store.ts`, `hooks/guard.ts` (ค่าผิด = บล็อกทุกอย่าง), `discord-bot.ps1` (ค่าผิด = throw) · test vector ชุดเดียว `tests/workspace-vectors.json`
+- home แบบ absolute นอก repo (`workspacesRoot`) ทำใน W1 พร้อม validator ใหม่ · guard ต้องอ่าน root จาก profile ที่ active และยังเป็น allowlist ที่ไม่พึ่งไฟล์อื่นของแอป
+- สลับ = stop → เปลี่ยน active → generate settings ของ profile → start ใน mutex `botBusy`/`Enter-BotLock` เดิม
+- plugin Discord ต้องติดตั้งแบบ project scope ในโฟลเดอร์ของ profile (user scope = gateway ซ้อนทุก session) ตรวจกับเอกสารทางการก่อน
+- Blender MCP ต้องตรวจว่าเป็นของจริง (repo ทางการ, OSV, อายุเวอร์ชัน, pin) และเปิดสิทธิ์น้อยที่สุด
+- **ข้อห้ามจากงานวิจัย:** โฟลเดอร์ใหม่ต้อง **trust** แบบ interactive ครั้งแรก ไม่อย่างนั้น hook (รวม guard) ไม่ทำงาน · `cleanupPeriodDays` ค่าเริ่มต้น 30 วันลบ transcript เงียบ ๆ · ห้ามมี `CLAUDE_CODE_EFFORT_LEVEL` ใน env ของบอต
+
+### ข้อเท็จจริงที่ยังใช้ (อย่าตรวจซ้ำ)
+
+- ผลวิจัย setting (อ่านไฟล์ ไม่ต้องสั่งใหม่): [research/settings-catalogue.md](research/settings-catalogue.md), [research/claude-code-settings.md](research/claude-code-settings.md) (อ่าน "⚠ Findings" ก่อน), [research/panel-architecture.md](research/panel-architecture.md)
+- สิทธิ์ Funnel ตรวจจาก `tailscale status --json`: `Self.CapMap` มี `funnel` และ `https`, `https://tailscale.com/cap/funnel-ports?ports=...` รวม 443, `CertDomains` มีชื่อเครื่อง · ทางที่ `Start-Funnel` throw เพราะขาดสิทธิ์ยังไม่ได้ทดสอบกับ tailnet จริง
+- อุปกรณ์ใน tailnet ที่เปิด URL Funnel ก็เข้าทาง 7879 ถือเป็น public (ถูกต้อง) · header `Tailscale-User-Login` ยังไม่ใช้ เพราะแยก tailnet กับ Funnel ที่ socket ไม่ได้
+- `tests\public-test.ps1` ยิง `/auth/dm` ด้วยชื่อที่ไม่ใช่ owner (`no-such-owner-test`) จึง**ไม่ส่ง DM** (หัวไฟล์บอกไว้ ตรวจแล้ว 2026-11-04) · ถ้าจะใช้กับ Funnel ต้องปรับ เพราะทาง Funnel ไม่มี DM-link (`/auth/methods` ตอบ `dm: false`)

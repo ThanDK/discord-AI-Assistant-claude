@@ -24,7 +24,7 @@ function check(payload: Record<string, unknown>, projectDir = ROOT, input?: stri
   return { status: r.status, text: r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : '' }
 }
 
-// What a session is told before anything else, and the skills it can reach (docs/ADR-012). A rule that must
+// What a session is told before anything else, and the skills it can reach (docs/ADR-012, docs/ADR-014). A rule that must
 // hold in every session is printed by the SessionStart hook; a skill's description is a pointer the model
 // sees all the time, so it stays short.
 describe('skills and the session-start text', () => {
@@ -36,15 +36,20 @@ describe('skills and the session-start text', () => {
     return { name, text, head, named: field('name'), description: field('description'), ownerOnly: field('disable-model-invocation') === 'true' }
   })
   // Needed in every session, so the start text names them. The release audit is asked for by the owner.
-  const ALWAYS = ['best-practice-first', 'coordinator-working-style', 'project-handoff']
-  const ON_REQUEST = ['explain-again', 'pre-release-audit', 'root-cause', 'session-retro', 'writing-docs']
+  const ALWAYS = ['design-talk', 'root-cause', 'session-retro']
+  const ON_REQUEST = ['pre-release-audit']
+  const handoffTop = readFileSync(join(ROOT, 'docs', 'HANDOFF.md'), 'utf8').split('<!-- end of what the start hook prints -->')[0]
   const start = readFileSync(join(ROOT, '.claude', 'hooks', 'session-start.txt'), 'utf8')
 
   test('the SessionStart hook prints the standing rules, well under the size Claude Code cuts off', () => {
     const command: string = settings.hooks.SessionStart[0].hooks[0].command
     expect(command).toContain('cat "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.txt"')
     // Claude Code replaces hook output over 10,000 characters with a file path (hooks reference).
-    expect(start.length).toBeLessThan(2500)
+    // The second command prints the top of the hand-off, down to its marker. Together they stay under the cut.
+    expect(settings.hooks.SessionStart[0].hooks[1].command).toContain('docs/HANDOFF.md')
+    expect(readFileSync(join(ROOT, 'docs', 'HANDOFF.md'), 'utf8')).toContain('<!-- end of what the start hook prints -->')
+    expect(start.length).toBeLessThan(6000)
+    expect(start.length + handoffTop.length).toBeLessThan(9400)
   })
 
   test('the text names the Skill tool and only skills the model can start', () => {

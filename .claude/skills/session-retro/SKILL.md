@@ -7,7 +7,7 @@ description: Looking back at a session to improve what the next one starts with.
 
 The aim is a better starting point for the next session: its documents, checks and tools. Blame is not a finding. After `retro` in https://github.com/mattpocock/skills (MIT).
 
-1. **Call the Skill tool with "writing-docs".** Every fix here is a document or a check.
+1. **Read `docs/WRITING.md`.** Every fix here is a document or a check, and its "A new rule" section decides whether a correction in `docs/FEEDBACK.md` becomes a rule, a check or neither.
 2. **Read what happened.** The session the owner names, or this one. Past sessions are the `.jsonl` files under `~\.claude\projects\<folder>\`; search them, read the lines around a hit.
 3. **Sort each problem into one kind, and take the fix that kind gets:**
 

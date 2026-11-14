@@ -193,7 +193,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\staging.ps1 start
 | [HANDOFF-progress-record](docs/HANDOFF-progress-record.md) | งานถัดไป: `/progress-record` และ `/status` ครบในไฟล์เดียว (ออกแบบแล้ว ยังไม่ได้สร้าง) |
 | [VERSIONS](docs/VERSIONS.md) | อะไรเปลี่ยนในแต่ละรุ่น พร้อมผลทดสอบ |
 | [FEATURES](docs/FEATURES.md) · [GAPS](docs/GAPS.md) | ทำแล้ว / บางส่วน / ยังขาด |
-| [ROADMAP](docs/ROADMAP.md) · [VISION](docs/VISION.md) · [PROGRESS](docs/PROGRESS.md) | ลำดับงาน เป้าหมาย และจุดที่ค้างอยู่ |
+| [ROADMAP](docs/ROADMAP.md) · [VISION](docs/VISION.md) · [HANDOFF](docs/HANDOFF.md) | ลำดับงาน เป้าหมาย และจุดที่ค้างอยู่ |
 | [DEVOPS](docs/DEVOPS.md) | CI เครื่องมือ และการ deploy |
 | [LOCAL-RUN](docs/LOCAL-RUN.md) · [PRODUCTION-CHECK](docs/PRODUCTION-CHECK.md) | ทดสอบกับ Discord จริงบนเครื่อง dev · สิ่งที่ต้องตรวจบนเครื่องจริง (เขียนสำหรับ v0.5.6) |
 | [docs/review/](docs/review/) | ผลตรวจโค้ดทุกรอบ · ล่าสุด [2026-11-10](docs/review/2026-11-10-audit/REPORT.md) |

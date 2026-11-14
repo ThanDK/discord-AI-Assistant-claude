@@ -153,7 +153,7 @@ Audit v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md)) ครอบคลุม�
 
 ## 5. ปิดเวอร์ชัน (owner)
 
-เลขที่ตั้งไว้คือ `v0.5.6` (ANKIDUN) · ตาม skill `pre-release-audit` ขั้น 7: tag, ตัวเลขจริงใน `docs/VERSIONS.md`, `docs/FEATURES.md`, artifact, แผนที่โค้ด (ใช้ graph จาก Graphify), `docs/HANDOFF.md`, `docs/PROGRESS.md` · รายการอื่นของ owner อยู่ใน ROADMAP "Owner checklist" · การเลือกวิธีสแกนความลับบน branch งานอยู่ใน HANDOFF §5 ข้อ 12 · index ของ MCP `graphify` และ `codegraph` อยู่เฉพาะเครื่องและไม่มากับ PR ถ้าจะใช้บนเครื่องนี้ให้สร้างตาม HANDOFF §8 · หลัง merge ให้ลบหัวข้อ "วิธีสรุปให้ผู้สร้าง" ใน HANDOFF และย่อหน้าเดียวกันใน skill `project-handoff`
+เลขที่ตั้งไว้คือ `v0.5.6` (ANKIDUN) · ตาม skill `pre-release-audit` ขั้น 7: tag, ตัวเลขจริงใน `docs/VERSIONS.md`, `docs/FEATURES.md`, artifact, แผนที่โค้ด (ใช้ graph จาก Graphify), `docs/HANDOFF.md`, `docs/archive/PROGRESS-until-2026-11-14.md` · รายการอื่นของ owner อยู่ใน ROADMAP "Owner checklist" · การเลือกวิธีสแกนความลับบน branch งานอยู่ใน HANDOFF §5 ข้อ 12 · index ของ MCP `graphify` และ `codegraph` อยู่เฉพาะเครื่องและไม่มากับ PR ถ้าจะใช้บนเครื่องนี้ให้สร้างตาม HANDOFF §8 · หลัง merge ให้ลบหัวข้อ "วิธีสรุปให้ผู้สร้าง" ใน HANDOFF และย่อหน้าเดียวกันใน skill `project-handoff`
 
 ## 6. ทางกลับ (อ่านจากโค้ด ยังไม่เคยทดลองจริง)
 

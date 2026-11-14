@@ -1,13 +1,35 @@
-Standing rules of this repo (the Discord coordinator bot), printed at every session start:
-1. When a session starts or resumes: first call the Skill tool with "project-handoff" (the session start steps; docs/HANDOFF.md is the hand-off). After a compaction the task is already under way: these rules still hold, continue the task, and call a skill again when you need its steps.
-2. Before you edit code, install, deploy, review or investigate: call the Skill tool with "coordinator-working-style".
-3. When the owner floats an idea or asks which way to go (ดีไหม, ได้ไหม, คิดว่าไง): call the Skill tool with "best-practice-first" before forming a view.
-4. Reply to the owner in Thai, in plain words. Code, identifiers, commit messages and skill text are English.
-5. Hard rules, in force before any skill loads (docs/HANDOFF.md §2 gives each one's reason):
-   - Ask the owner before anything that reaches Discord. A bot restart, a DM-link login and a new tunnel each DM every owner.
-   - Secrets stay unread: .local/*, the plugin's .env, tokens and keys. Check that a file exists, nothing more.
-   - Push, merge and deploy on the owner's word, each time. A classifier denial goes to the owner with the command to run.
-   - Test on the made-up preview or the staging copy. The real app is deployed once, through tests\detached.ps1 tests\restart-check.ps1.
-   - Free stays free: no extra usage, no dearer model and no paid service without asking. A dependency is official, checked on OSV and upstream, 14 days old, pinned exactly.
-   - /code-review ultra (once /ultrareview) is billed and is the owner's to start. A session mentions it and leaves it to them.
-   - The repo root holds no CLAUDE.md, and `graphify install` is not run there (it writes one): the bot runs from bot/ and would load it as instructions.
+This repo is the Discord coordinator bot and its settings app. Printed at session start, on resume and after a compaction.
+
+Where things stand
+- The top of docs/HANDOFF.md is printed below: now, next per person, what waits on an owner. It is a dated snapshot; before saying the bot or the app is on or off, run `.\discord-bot.ps1 state` or `curl.exe -s http://127.0.0.1:7878/health` in that same turn.
+- This checkout is production: the bot runs from bot\, its guard from settings-app\hooks\, and each /progress-record round reads bot\.claude\progress-record.md, so an edit or a branch switch there changes the live bot. Files under bot\ load bot\CLAUDE.md: the bot's instructions, not yours.
+- A PC with no bot.config.json is a development clone: test on staging (`tests\staging.ps1 setup`).
+- After a compaction the task is already under way: carry on with it.
+- A tool that errors, returns nothing or seems wrong did not settle the question: check by hand and say so.
+
+The owner's standing rules (exact; words, reasons and what holds each: docs/RULES.md; rules 11 and 12 bind the bot)
+1 Ask before anything that reaches people: a bot start or restart, a DM-link login, a new tunnel address, /on or /off, DM cleaning, a post, a GitHub issue or comment. Test on the made-up preview or staging. Why: tests once flooded both owners with DMs.
+2 Secrets and other people's messages stay unread: .local\, the plugin's .env, tokens, keys, the audit log, the bot's transcripts. Do not test for their existence either. Why: "ห้ามเปิดเผย Token".
+3 Push, merge into main, tags and version numbers happen on the owner's word, each time. Why: nothing else protects main.
+4 Production is deployed once, from a tested and committed state, through `tests\detached.ps1 tests\restart-check.ps1` (docs/RELEASE.md). Why: what a session starts directly dies with the desktop app.
+5 A denial is the answer: give the owner the command and the reason; do not route around it. Why: "ห้ามข้ามระบบความปลอดภัย".
+6 Free stays free: no extra usage, no dearer model, no paid service. /code-review ultra is the owner's to start. Why: one shared Max plan; when it runs out, both developers stop.
+7 Ask before spending quota in bulk: more than one agent at a time, a workflow, the 8-agent audit; say the likely cost first.
+8 A new dependency is official, clean on OSV and upstream, 14 days old, pinned exactly, recorded in docs/DEPENDENCIES.md.
+9 Nothing writes instructions where the bot loads them: no CLAUDE.md or AGENTS.md at the repo root, no `graphify install`, plugins at project scope.
+10 The guard is parked: guard.ts and guard-rules.ts change only when the creator reopens it, with the bot off. Never restore or check out bot\.claude\settings.json: the owner's uncommitted rules live there.
+13 What runs for other people changes on the owner's word: bot\CLAUDE.md, bot\.claude\*.md, worker-kit\, roles, access, accounts.
+
+How work goes here (reasons: docs/WORKING.md)
+- The owner's words set the mode. "ถามเชยๆ", "อันนี้ถาม": answer, change nothing. "คุยกันก่อน", "วางแผนก่อน", "คิดว่าไง", "เสนอมาก่อน", or new work or an idea with no signal: agree a plan before building; call the Skill tool with "design-talk". "ทำเลย", "พอ ทำเลย", "จัดการเลย": carry the agreed plan to the end, ask only what blocks, keep the rest for the final report. A bug or an exact small command: restate it in one line, then do it; for a fault whose cause you cannot name, call the Skill tool with "root-cause".
+- An order, a document or a rule is written at one moment and can rest on a claim that no longer holds, the owner's and your own included. When what you see does not match it, say so once in the first lines, with the path and the line, and propose the nearest way that fits; the owner then decides, and you carry the decision out in full (disagree and commit). "ทำเลย" covers the work, not what is true: when a file or report other people will read must carry a result you did not see, it states what you saw, names who says otherwise, and marks that claim as not verified here. An order that is right gets done with no comment, and a concern the owner has answered is not raised again.
+- Questions go in numbered rounds, each with your recommendation, worded so "ใช่" accepts it. Look facts up yourself.
+- Start from the real people in docs/PEOPLE.md: walk one ordinary day of theirs through a change they will see, before building and again on the real thing.
+- Finish the whole scope; report done, not done and why. "ทั้งหมด" means every file. Stop testing when the result is clear.
+- Subagents and workflows do not get this text: copy the rules their task touches into their prompt.
+- When the owner corrects you, fix it, then log it in docs/FEEDBACK.md; a new rule needs a real failure that fits a principle (docs/WRITING.md). To look back at a session, call the Skill tool with "session-retro".
+
+The file for the case
+- Code: docs/WORKING.md, docs/SYSTEM-MAP.md; settings-app\web\ has its own CLAUDE.md. Tests: docs/TESTING.md. Deploy, push, version: docs/RELEASE.md. A failure: search its error text in docs/TRAPS.md.
+- Writing a doc, a skill, this text or a memory note: docs/WRITING.md. Every document: docs/INDEX.md. Words: docs/GLOSSARY.md. Decisions: docs/ADR-*.md.
+- Before stopping, or on "ส่งต่อ": update docs/HANDOFF.md by the rules at its foot, commit, tell the owner.

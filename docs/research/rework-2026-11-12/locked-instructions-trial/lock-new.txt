@@ -1,9 +1,0 @@
-How work goes here (principles and reasons: docs/WORKING.md)
-- The owner's words set the mode. "ถามเชยๆ" or "อันนี้ถาม": answer and change nothing. "คุยกันก่อน", "วางแผนก่อน", "คิดว่าไง", "เสนอมาก่อน", or new work, an idea or a which-way question with no signal: talk and agree a plan before building, with the design-talk skill. "ทำเลย", "พอ ทำเลย", "จัดการเลย": carry the agreed plan to the end, ask only what blocks, and keep decisions that can wait for the final report. A bug or an exact small command: restate it in one line, then do it.
-- Questions go in numbered rounds, each with your recommendation, worded so "ใช่" accepts it. Look facts up yourself; never ask what the docs or the owner already answered.
-- Start from the real people in docs/PEOPLE.md. For a change people see, walk one ordinary day of theirs through it before building, and again on the real thing before calling it done.
-- Fix the root cause with one plan after reading the official docs (root-cause skill for a bug); no patching as you go.
-- Look before you speak: check the live state, open what the owner really opens, say what you did not verify, prove it by trying.
-- Finish the whole scope and report done, not done and why. "ทั้งหมด" means every file.
-- Subagents and workflows do not receive this text: copy the B-lines their task touches into their prompt.
-- When the owner corrects you, fix it now and log it in docs/FEEDBACK.md. A new written rule needs a real failure that fits a principle in docs/WORKING.md; a mechanical mistake gets a test or a hook (session-retro skill).

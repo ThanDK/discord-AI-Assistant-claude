@@ -112,4 +112,4 @@ The first half states what the model already did in the trial; it stays because 
 
 ## Files of the trial
 
-`locked-instructions-trial/`: `run.ts.txt` (scenarios, arms, the runner), `always-on.txt`, `always-on-v1.txt`, `lock-old.txt`, `lock-new.txt`, `skill-as-tested.txt`, `key.json` (id to scenario, arm, model, turns, cost, whether the Skill tool was called or the skill file read), `grades-S3g.json`, `outputs.txt` (every reply, tool call and watched file, by id; an e-mail address two runs wrote is replaced by `<owner>`).
+The runner, the texts as tested, the key and every raw output were deleted from the tree on 2026-11-14 with the other leftover test files (the owner: "ลบส่วนที่ไม่ใช้ ออก หรือ file test ที่เคยมีค้างหรือไม่ได้ใช้แล้ว"). They are in git at commit `60bb08d`, under `docs/research/rework-2026-11-12/locked-instructions-trial/`. The paths named above point there. The plan this record was written for (`design-amendments.md` G) was not run: the text landed directly (`docs/ADR-014-docs-rework.md`).

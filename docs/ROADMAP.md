@@ -1,6 +1,6 @@
 # ROADMAP (agreed 2026-11-04)
 
-The goal is [VISION.md](VISION.md): a software house whose director is Claude. Each stage ends with every suite green, one deploy (`tests\restart-check.ps1`, no DM), commits, and HANDOFF updated. A new stage starts in a fresh session ("อ่าน docs/HANDOFF.md แล้วทำต่อ"), per the token budget in the `coordinator-working-style` skill.
+The goal is [VISION.md](VISION.md): a software house whose director is Claude. Each stage ends with every suite green, one deploy (`tests\restart-check.ps1`, no DM), commits, and HANDOFF updated. A new stage starts in a fresh session ("อ่าน docs/HANDOFF.md แล้วทำต่อ"), per "Quota and agents" in `docs/WORKING.md`.
 
 **Tests and audits (owner, 2026-11-04):** during feature work, write the feature's own tests and run the existing automated suites once before commit or deploy; no multi-agent reviews. The full audit happens once per version, at the release step (1.6), with the preset skill `pre-release-audit` and a moderate number of subagents; the owner runs `/code-review ultra` himself (1.7).
 

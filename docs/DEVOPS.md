@@ -120,3 +120,30 @@ Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser
   - วิธีแก้: owner รัน `winget upgrade Git.Git`
 - **ผลสแกนตอนเริ่มใช้:** ไม่มีช่องโหว่ใน lockfile ทั้ง 2 ไฟล์ (59 package) และไม่มีความลับในประวัติ git
 - **ผลสแกน 2026-11-10 (ตอนตรวจใหญ่):** lockfile 4 ไฟล์ รวมของหน้าเว็บ `settings-app/web/bun.lock` ที่ก่อนหน้านี้ไม่อยู่ในรายการสแกน (603 package: 18 + 169 + 360 + 56) ไม่มีช่องโหว่ · gitleaks 174 commit ไม่มีความลับ · Dependabot ดู `/settings-app/web` แล้ว
+
+## เครื่องมือสำรวจโค้ดและประหยัด context (ย้ายมาจาก HANDOFF §8 เดิมตามตัวอักษร, 2026-11-14)
+
+- **Graphify** (MCP `graphify` ใช้ได้เมื่อมี `graphify-out/graph.json` แล้ว)
+  ```powershell
+  $env:GRAPHIFY_BACKEND='none'; & "$env:USERPROFILE\.venvs\graphify\Scripts\graphify.exe" extract . --code-only
+  ```
+  - เครื่อง dev ของ ANKIDUN ไม่มี venv ที่ pin 0.9.93 ใช้ `graphify` ระดับ user (`graphifyy` 0.9.97) แทน: `graphify extract . --code-only` · สร้างแล้วเมื่อ 2026-11-05 ที่ `2f53252`
+  - ผลอยู่ใน `graphify-out/` (graph.json + รายงาน) ใช้ดูว่าใครเรียกใคร ก่อนเปิดไฟล์ · ไม่อยู่ใน git จึงต้องสร้างแยกทุกเครื่อง
+  - รันใหม่หลังแก้โค้ดเยอะ (`graphify update .`)
+  - offline, ไม่เรียก LLM, ไม่มีค่าใช้จ่าย · ทำตาม `.gitignore` และอ่าน `.ps1` ได้
+  - ห้ามรัน `graphify install`: เขียน `CLAUDE.md` และ hook (§2)
+- **codegraph** (`@colbymchenry/codegraph` 1.6.2 ระดับ user, เครื่องมือเสริม ไม่อยู่ใน `toolchain.json`)
+  ```powershell
+  codegraph init -y .
+  ```
+  - ผลอยู่ใน `.codegraph/` ไม่อยู่ใน git ต้องสร้างแยกทุกเครื่อง · MCP `codegraph_explore` ต้องส่ง `projectPath` · สร้างแล้วบนเครื่อง dev เมื่อ 2026-11-05
+  - ทำตาม `.gitignore` และ sync เองเมื่อไฟล์เปลี่ยน ถ้าสงสัยให้ดู `codegraph status .`
+  - **ไม่อ่าน `.ps1`:** `discord-bot.ps1` และ `tests\*.ps1` ต้องใช้ Graphify หรือ Grep
+  - ใช้แค่ `init` ห้ามรัน installer ของมัน เพราะเขียน `CLAUDE.md` และ config ของ agent (§2)
+  - ตรวจ 2026-11-05: ออกเมื่อ 2026-10-03, repo `colbymchenry/codegraph`, OSV ไม่พบรายการ · ไม่ใช่ของทางการ เครื่องอื่นต้องผ่านกฎ §2 ข้อ 7 ก่อนติดตั้ง
+- **Grep ก่อน Read:** เช่น `api('PUT'` ใน `settings-app/routes/` (เส้นทางย้ายออกจาก `server.ts` เมื่อ 2026-11-11), `function ` ใน ps1
+- **subagent สำหรับงานอ่านกว้าง**
+  - สั่งให้ "เขียนผลลงไฟล์ `docs/research/<ชื่อ>.md`" แทนการส่งกลับมาใน context อย่างเดียว
+  - ถ้า context เต็ม ผลยังอยู่
+  - ถ้า agent ถูกปฏิเสธ Write ให้บันทึกจากไฟล์ task output หรือ journal ของ workflow ด้วย bun script เล็ก ๆ (§9)
+- **อย่าอ่าน log ทั้งไฟล์:** เริ่มจาก `.\discord-bot.ps1 logs` (สรุปคำสั่งเดียว อ่านอย่างเดียว: app ระดับ warn ขึ้นไป, ท้าย stderr, เวลา เครื่องมือ และเหตุผลของสิ่งที่ guard กัน, ท้าย log ของ plugin) · ไฟล์ `logs/app-*` ใช้ `Select-Object -Last N` หรือ API `/api/logs?limit=`
