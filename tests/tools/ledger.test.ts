@@ -672,15 +672,15 @@ describe('real routing (phase 0a)', () => {
     expect(short('memory:develop-branch.md')).toBe('mem:develop-branch')
     expect(new Set(realScope.map(e => e.short)).size).toBe(realScope.length)
   })
-  test('scope.json holds the 162 base paths, the 10 files of this round, both code ranges, every note of base.json memory and 4 out-of-scope files', () => {
+  test('scope.json holds the 162 base paths, the 11 files of this round (ten of 2026-11-12 and locked-instructions.md of 2026-11-14), both code ranges, every note of base.json memory and 4 out-of-scope files', () => {
     const by = (s: string) => realScope.filter(e => e.source === s)
     expect(by('base')).toHaveLength(162)
-    expect(by('evidence_at')).toHaveLength(10)
+    expect(by('evidence_at')).toHaveLength(11)
     // 32 at phase 0 (31 notes and MEMORY.md); a note re-extracted later (C12) adds one to both.
     expect(by('memory').map(e => e.path.slice(7)).sort()).toEqual(Object.keys(L.loadBase(real).memory).sort())
     expect(by('outside-filter').filter(e => e.ranges).map(e => e.path)).toEqual(['settings-app/lib/progress-files.ts', 'settings-app/lib/workspaces.ts'])
     expect(realScope.filter(e => e.fate === 'out-of-scope').map(e => e.path).sort()).toEqual(['settings-app/hooks/audit.ts', 'settings-app/hooks/guard-rules.ts', 'settings-app/hooks/guard.ts', 'settings-app/hooks/notify.ts'])
-    expect(realScope.filter(e => e.fate === 'evidence')).toHaveLength(23)
+    expect(realScope.filter(e => e.fate === 'evidence')).toHaveLength(24)
   })
 })
 

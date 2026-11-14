@@ -22,7 +22,7 @@ The design is `../design.md` §7, as changed by `../design-amendments.md` C1 to 
 
 A path's old text is read at `evidence_at[path]`, else `added[path]`, else `rebased[path]`, else `commit` (`10af44e`). A memory note is read from `--memory-dir` when given, else from the live memory folder of this checkout's main repository (`~/.claude/projects/C--Discord-Project/memory/`).
 
-**Step O-0 pins the ten files of this round.** `base.json` `evidence_at` holds the ten paths with `null` until the orchestrator has made step O-0's last commit, the first commit that holds all ten. Then:
+**Step O-0 pins the files of this round: the ten of 2026-11-12 and `locked-instructions.md`, added on 2026-11-14 with `design-amendments.md` G (eleven; "ten" below and in the tool's help text means these).** `base.json` `evidence_at` holds the ten paths with `null` until the orchestrator has made step O-0's last commit, the first commit that holds all ten. Then:
 
 ```text
 bun scripts/docs/ledger.ts --pin-evidence <that commit>
