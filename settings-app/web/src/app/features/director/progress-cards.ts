@@ -7,8 +7,6 @@ import { ApiClient } from '../../core/api/api-client';
 import { DIRECTOR, PROGRESS } from '../../core/i18n/director';
 import { GROUP_TEXT } from '../../core/i18n/roles';
 import { SettingsGroup } from '../../core/settings/settings-group';
-import { SettingsStore } from '../../core/settings/settings.store';
-import { optionsOf } from '../../core/settings/schema';
 import { Notify } from '../../core/ui/notify';
 import { Empty, Help } from '../../core/ui/pieces';
 import { blocking, type ReadyLine } from './director-ready';
@@ -46,11 +44,6 @@ const groupNames = (ids: string[]) => PROGRESS.and(ids.map(g => GROUP_TEXT[g as 
         }
         <div class="grid cols-3">
           <div><div class="hint">{{ t.whoLabel }}</div><div>{{ who() }}</div></div>
-          <div>
-            <div class="hint">{{ t.advisorLabel }}</div>
-            <div>{{ advisor().label }} · <a routerLink="/bot">{{ t.toBot }}</a></div>
-            <div class="hint">{{ advisor().help }}@if (advisor().help) { · }{{ t.advisorUntried }}</div>
-          </div>
           @if (store.state()?.today; as d) { <div><div class="hint">{{ t.todayLabel }}</div><div>{{ t.today(d.rounds, d.left) }}</div></div> }
         </div>
       }
@@ -59,21 +52,12 @@ const groupNames = (ids: string[]) => PROGRESS.and(ids.map(g => GROUP_TEXT[g as 
 })
 export class ProgressReadyCard {
   protected readonly store = inject(DirectorStore);
-  private readonly settings = inject(SettingsStore);
   protected readonly t = PROGRESS;
   protected readonly DIRECTOR = DIRECTOR;
   protected readonly loaded = computed(() => !!this.store.state() || !!this.store.memory());
   protected readonly lines = this.store.ready;
   protected readonly stops = computed(() => this.lines().filter(blocking));
   protected readonly who = computed(() => this.store.state()?.setup?.who.order.join(', ') || this.t.whoNone);
-  // The advisor's words are the setting's own (the schema's option), not a third wording of them.
-  protected readonly advisor = computed(() => {
-    this.settings.rev();
-    const value = this.store.state()?.setup?.advisor ?? 'off';
-    const leaf = this.settings.draft.leaf('bot.advisor');
-    const o = leaf ? optionsOf(leaf).find(x => x.id === value) : undefined;
-    return { label: o?.label ?? value, help: o?.help ?? '' };
-  });
   protected isStop(l: ReadyLine): boolean { return blocking(l); }
   protected text(l: ReadyLine): string {
     const r = this.t.ready;

@@ -48,7 +48,7 @@ export const PROGRESS = {
     noneLeft: 'วันนี้บันทึกครบจำนวนรอบแล้ว: สั่งได้อีกพรุ่งนี้ หรือเพิ่ม "บันทึกได้กี่รอบต่อวัน"',
     toolsIgnored: '"จำกัดเครื่องมือของรอบ" ไม่มีผล เพราะโมเดลที่ใช้บันทึกตั้งเป็น "ตามบอต": บอตทำรอบเองด้วยเครื่องมือทั้งหมดของบอต',
   },
-  toRoles: 'ไปหน้า Roles', toBot: 'ไปหน้าบอต', and: (names: string[]) => names.join(' และ '),
+  toRoles: 'ไปหน้า Roles', and: (names: string[]) => names.join(' และ '),
   whoLabel: 'ใครสั่งได้', whoNone: 'ยังไม่มี role ไหน',
   advisorLabel: 'ที่ปรึกษา (advisor)', advisorUntried: 'มีผลทั้งบอตเมื่อเริ่มบอตใหม่ · ยังไม่ได้ลองในรอบ /progress-record',
   readCommit: 'รุ่นของเกมที่รอบล่าสุดอ่าน',

@@ -22,6 +22,13 @@ const FILE_RULES = ['director.progress.docFiles', 'director.progress.assetFiles'
     <app-memory-card />
     <app-game-repos-card />
     <app-settings-group group="progress" [title]="p.groupTitle" [skip]="rules" />
+    <!-- The bot's own advisor, the same setting as on the Bot page: Claude Code sets it for the whole bot only,
+         so it is shown here as what it is, with its own words behind the ?. -->
+    <section class="card">
+      <div class="card-head"><h2>{{ p.advisorLabel }}</h2></div>
+      <app-settings-group group="bot" [only]="['bot.advisor']" [bare]="true" />
+      <div class="hint">{{ p.advisorUntried }}</div>
+    </section>
     <section class="card">
       <details [open]="rulesOpen()">
         <summary><b>{{ p.fileRules }}</b></summary>
