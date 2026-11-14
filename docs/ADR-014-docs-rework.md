@@ -19,4 +19,5 @@
 - **ยังไม่ได้เขียนใหม่ และไม่ได้อยู่ในแผนแล้ว:** ADR-001 ถึง ADR-013, เอกสารอ้างอิง (TRAPS, TESTING, DEVOPS, SYSTEM-MAP, DEPENDENCIES, VERSIONS, ROADMAP, FEATURES, GAPS และ `gaps/`), `LOCAL-RUN`, `PRODUCTION-CHECK`, บันทึกใน `archive/` `research/` `review/` · คำตัดสินเดิม "Rewrite all, as ordered" (2026-11-12) จึงทำไม่ครบ ถ้าต้องการให้เขียนไฟล์กลุ่มไหนใหม่ ผู้สร้างสั่งเป็นกลุ่มได้
 - **ไม่ได้แตะ:** `bot/CLAUDE.md`, `bot/.claude/*.md`, `worker-kit/`, guard, โค้ดของแอป · บอตยังโหลดความจำชุดเดียวกับนักพัฒนา (ยังไม่ได้ปิด) และยังเห็นคำอธิบายของ skill ที่ราก ซึ่งตอนนี้เหลือ 4 ตัว
 - **ความจำบนเครื่อง** ยังไม่ได้รวม: โน้ตเก่าหลายไฟล์ซ้ำกับ WORKING และ RULES แล้ว
+- **2026-11-14 (ภายหลัง):** skill ตัวที่ 5 `fable-audit` ตามคำของผู้สร้าง ("หากงานซับซ้อนควรถาม fable ให้ audit ทุกครั้ง") · ข้อความตอนเริ่ม session ชี้ไปหนึ่งบรรทัด
 - ส่วน "AI กล้าแย้ง" ที่ทดสอบเมื่อ 2026-11-14 อยู่ใน WORKING P5 และข้อความตอนเริ่ม session ([research/rework-2026-11-12/locked-instructions.md](research/rework-2026-11-12/locked-instructions.md)) · ยังไม่ได้ทดสอบซ้ำในชุดจริง

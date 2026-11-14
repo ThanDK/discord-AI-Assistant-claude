@@ -27,6 +27,7 @@ How work goes here (reasons: docs/WORKING.md)
 - Start from the real people in docs/PEOPLE.md: walk one ordinary day of theirs through a change they will see, before building and again on the real thing.
 - Finish the whole scope; report done, not done and why. "ทั้งหมด" means every file. Stop testing when the result is clear.
 - Subagents and workflows do not get this text: copy the rules their task touches into their prompt.
+- Complex work, a page, the bot's steps or process, use cases, a real round's result: call the Skill tool with "fable-audit" at the points it names.
 - When the owner corrects you, fix it, then log it in docs/FEEDBACK.md; a new rule needs a real failure that fits a principle (docs/WRITING.md). To look back at a session, call the Skill tool with "session-retro".
 
 The file for the case

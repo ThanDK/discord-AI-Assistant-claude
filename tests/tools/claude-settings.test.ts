@@ -36,7 +36,8 @@ describe('skills and the session-start text', () => {
     return { name, text, head, named: field('name'), description: field('description'), ownerOnly: field('disable-model-invocation') === 'true' }
   })
   // Needed in every session, so the start text names them. The release audit is asked for by the owner.
-  const ALWAYS = ['design-talk', 'root-cause', 'session-retro']
+  // fable-audit: the owner, 2026-11-14, asked for the Fable advisor's audit on every complex task.
+  const ALWAYS = ['design-talk', 'fable-audit', 'root-cause', 'session-retro']
   const ON_REQUEST = ['pre-release-audit']
   const handoffTop = readFileSync(join(ROOT, 'docs', 'HANDOFF.md'), 'utf8').split('<!-- end of what the start hook prints -->')[0]
   const start = readFileSync(join(ROOT, '.claude', 'hooks', 'session-start.txt'), 'utf8')
@@ -54,7 +55,7 @@ describe('skills and the session-start text', () => {
 
   test('the text names the Skill tool and only skills the model can start', () => {
     const named = [...start.matchAll(/call the Skill tool with "([a-z-]+)"/g)].map(m => m[1])
-    expect(named.length).toBe(3)
+    expect(named.length).toBe(4)
     for (const name of named) {
       const skill = skills.find(s => s.name === name)
       expect(`${name} ${skill ? 'exists' : 'is missing'}`).toBe(`${name} exists`)
