@@ -1,0 +1,14 @@
+{
+  "source": "settings-app/routes/workspaces.ts",
+  "test": "./tests/settings/server-routes.test.ts",
+  "changes": [
+    {
+      "from": "    const told = effects.rooms ?? await notifyRooms()\n    return json({ ok: true, ...(await progressRooms()), told })",
+      "to": "    return json({ ok: true, ...(await progressRooms()), told: effects.rooms ?? await notifyRooms() })"
+    },
+    {
+      "from": "    const told = effects.rooms ?? await notifyRooms()\n",
+      "to": "    const told = effects.rooms ?? []\n"
+    }
+  ]
+}

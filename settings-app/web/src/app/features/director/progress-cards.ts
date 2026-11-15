@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { RouterLink } from '@angular/router';
-import { API, ProgressRooms } from '../../../../../lib/contract/app';
+import { API, ProgressRooms, type Memory } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
 import { DIRECTOR, PROGRESS } from '../../core/i18n/director';
 import { GROUP_TEXT } from '../../core/i18n/roles';
@@ -38,7 +38,7 @@ const groupNames = (ids: string[]) => PROGRESS.and(ids.map(g => GROUP_TEXT[g as 
       @if (h.open()) { <p class="help-text">{{ t.readyHelp }}</p> }
       @if (loaded()) {
         @for (l of lines(); track $index) {
-          <div class="notice" [class.warn]="isStop(l)">{{ text(l) }}@if (l.id === 'who') { · <a routerLink="/roles">{{ t.toRoles }}</a> }</div>
+          <div class="notice" [class.warn]="isStop(l)">{{ text(l) }}@if (l.id === 'who') { · <a routerLink="/roles">{{ t.toRoles }}</a> }@if (l.id === 'rules-missing') { · <a routerLink="/permissions">{{ DIRECTOR.toPermissions }}</a> }</div>
         } @empty {
           <p>{{ t.readyAll }}</p>
         }
@@ -63,6 +63,11 @@ export class ProgressReadyCard {
     const r = this.t.ready;
     switch (l.id) {
       case 'memory': return r.memory;
+      case 'memory-token': return r.memoryToken;
+      case 'memory-remote': return r.memoryRemote(l.state);
+      case 'rules-missing': return r.rulesMissing(l.rules.length);
+      case 'restart': return r.restart;
+      case 'rooms-failing': return r.roomsFailing(l.n);
       case 'preparing': return r.preparing;
       case 'repos-missing': return r.reposMissing(l.repos.join(', '));
       case 'repos-failing': return r.reposFailing(l.repos.join(', '));
@@ -77,8 +82,11 @@ export class ProgressReadyCard {
   }
 }
 
-// The memory repository's clone in the workspace in use, with the setting that names it. The steps show
-// only until it is ready; then one small button prepares it again.
+// The memory repository's clone in the workspace in use, with the setting that names it. All five steps show
+// until the clone is set up; after that, the ones that are still to do (the rules of step 4, the restart of
+// step 5) stay, each under its own number, with what GitHub answered at the last set-up. The pill says ready
+// only when none is left: it is drawn from the same lines as the readiness card (director-ready.ts
+// memoryNeeds; the use audit of 2026-11-14, finding 2: the two last steps went away when step 3 succeeded).
 @Component({
   selector: 'app-memory-card',
   imports: [Help, MatButtonModule, RouterLink, SettingsGroup],
@@ -89,19 +97,22 @@ export class ProgressReadyCard {
         <h2>{{ t.memoryTitle }}</h2>
         <app-help #h [hidden]="!store.memory()" />
         <span class="grow"></span>
-        @if (store.memory(); as m) { <span class="pill" [class]="m.ready ? 'on' : 'mid'">{{ m.ready ? t.statusReady : t.statusNot }}</span> }
+        @if (store.memory(); as m) { <span class="pill" [class]="done(m) ? 'on' : 'mid'">{{ done(m) ? t.statusReady : m.ready ? t.statusPartly : t.statusNot }}</span> }
       </div>
       <app-settings-group group="director" [only]="['director.memoryRepo']" [bare]="true" />
       @if (store.memory(); as m) {
-        @if (h.open()) { <p class="help-text">{{ m.ready ? t.ready(m.dir ?? '') : m.cloned ? t.cloned : t.notCloned }}@if (m.safe) { · {{ t.safe }} }</p> }
+        @if (h.open()) { <p class="help-text">{{ done(m) ? t.ready(m.dir ?? '') : m.ready ? t.readyPartly(m.dir ?? '') : m.cloned ? t.cloned : t.notCloned }}@if (m.safe) { · {{ t.safe }} }</p> }
         @if (!m.ready && m.cloned) { <div class="notice warn">{{ t.cloned }}</div> }
         @if (m.token === false) { <div class="notice warn">{{ t.noToken }}</div> }
-        @if (!m.ready) {
-          <ol class="steps">
-            @for (step of t.steps(m.repo ?? ''); track step) {
-              <li>{{ step }}@if ($index === 3) { <a routerLink="/permissions"> ({{ t.toPermissions }})</a> }</li>
-            }
-          </ol>
+        @if (remote(); as r) { <div class="notice warn">{{ t.remote(r.state, r.error, when(r.at)) }}</div> }
+        @if (steps(m); as list) {
+          @if (list.length) {
+            <ol class="steps">
+              @for (step of list; track step.n) {
+                <li [value]="step.n">{{ step.text }}@if (step.n === 4) { <a routerLink="/permissions"> ({{ t.toPermissions }})</a> }</li>
+              }
+            </ol>
+          }
         }
         <div class="card-foot">
           <div class="grow"><div class="hint">{{ t.active }}</div><div class="mono" [title]="m.dir || ''">{{ m.workspace }}@if (!m.dir) { · {{ t.badDir }} }</div></div>
@@ -118,13 +129,33 @@ export class MemoryCard {
   protected readonly store = inject(DirectorStore);
   private readonly notify = inject(Notify);
   protected readonly t = DIRECTOR;
+  protected readonly when = when;
   protected readonly busy = signal(false);
+  // What GitHub said of the repository at the last set-up, when it was not "fine".
+  protected readonly remote = computed(() => { const l = this.store.memoryNeeds().find(x => x.id === 'memory-remote'); return l?.id === 'memory-remote' ? l : null; });
+
+  // Ready only with nothing left to do: the clone set up, and no line of the readiness card about the memory.
+  protected done(m: Memory): boolean { return !!m.ready && !this.store.memoryNeeds().length; }
+  // The steps still to do, each with its own number: all five until the clone is set up, then the two that
+  // set-up cannot do (the rules, the restart), each only while it is owed.
+  protected steps(m: Memory): { n: number; text: string }[] {
+    if (!m.ready) return DIRECTOR.steps(m.repo ?? '').map((text, i) => ({ n: i + 1, text }));
+    const out: { n: number; text: string }[] = [];
+    for (const l of this.store.memoryNeeds()) {
+      if (l.id === 'rules-missing') out.push({ n: 4, text: DIRECTOR.stepRules(l.rules.join(', ')) });
+      if (l.id === 'restart') out.push({ n: 5, text: DIRECTOR.stepRestart });
+    }
+    return out;
+  }
 
   protected async setup(): Promise<void> {
     this.busy.set(true);
     try {
       const r = await this.store.setupMemory();
-      this.notify.ok(r.ready ? DIRECTOR.done : DIRECTOR.notDone);
+      // What GitHub answered is the result of the press: a repository that is empty or refuses the token is
+      // said here, not "prepared".
+      if (r.ready && r.remote && r.remote.state !== 'ok') this.notify.error(new Error(DIRECTOR.remote(r.remote.state, r.remote.error ?? null, when(r.remote.at))));
+      else this.notify.ok(r.ready ? DIRECTOR.done : DIRECTOR.notDone);
     } catch (e) {
       this.notify.error(e);
     } finally {
@@ -224,8 +255,12 @@ export class GameReposCard {
             @for (r of list; track r.id) {
               <div>
                 <mat-checkbox [checked]="picked().has(r.id)" (change)="toggle(r.id)">
-                  {{ r.category ? r.category + ' / ' : '' }}{{ r.name }}@if (r.kind === 'forum') { · {{ t.forum }} }@if (r.listed) { · {{ r.told ? t.told : t.untold }} }
+                  {{ r.category ? r.category + ' / ' : '' }}{{ r.name }}@if (r.kind === 'forum') { · {{ t.forum }} }@if (r.listed) { · {{ r.told ? t.told : t.untold }} }@if (r.reading; as rd) { @if (!rd.error) { · {{ t.roomRead(when(rd.at), rd.messages) }} } }
                 </mat-checkbox>
+                <!-- Only what is wrong with a room has a line of its own: why it could not be told, or read. -->
+                @if (r.notice; as n) { <div class="hint">{{ t.roomNotice(n.error, when(n.at)) }}</div> }
+                @if (r.reading; as rd) { @if (rd.error; as e) { <div class="hint">{{ t.roomReadFailed(e, when(rd.at)) }}</div> } }
+                @if (!r.reading?.error && r.reading?.cut; as c) { <div class="hint">{{ t.roomReadCut(c) }}</div> }
               </div>
             }
           </div>
@@ -242,6 +277,7 @@ export class ProgressRoomsCard implements OnInit {
   private readonly notify = inject(Notify);
   private readonly store = inject(DirectorStore);
   protected readonly t = PROGRESS;
+  protected readonly when = when;
   protected readonly rooms = signal<ProgressRooms['rooms'] | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly picked = signal<ReadonlySet<string>>(new Set());

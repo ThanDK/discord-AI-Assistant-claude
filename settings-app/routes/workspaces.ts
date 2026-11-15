@@ -88,8 +88,11 @@ export function registerWorkspaceRoutes(api: Api, json: Json, saveLegacy: SaveLe
     // Through the settings themselves, so the list is checked, the confirmation asked and each new room told.
     const { effects } = await saveLegacy(ctx, [{ path: 'director.progress.channels', to: body.channels }], confirmOf(body))
     log('ตั้งห้องที่ /progress-record อ่านทุกรอบ', `${body.channels.length} ห้อง`)
-    // Saved again with nothing changed: a room that could not be told before is tried again now.
-    return json({ ok: true, ...(await progressRooms()), told: effects.rooms ?? await notifyRooms() })
+    // Saved again with nothing changed: a room that could not be told before is tried again now. The rooms
+    // are told first and the rows read after: read first, a room that was just told still came back as
+    // "could not be told", with the old reason, beside a message that said it was saved.
+    const told = effects.rooms ?? await notifyRooms()
+    return json({ ok: true, ...(await progressRooms()), told })
   })
   api('GET', 'progress', () => json(progressState()))
 

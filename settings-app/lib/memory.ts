@@ -5,13 +5,14 @@
 // file is unchanged (hooks/guard.ts). In safe mode owner/name is a bare repository in the data
 // folder (<ROOT>/test-remotes), never GitHub.
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { HttpError, LOCAL_DIR, ROOT, SAFE, memoryRecordFile, readJson, workspaceHomePath, workspaceProfiles, writeGuardPolicy, writeJson } from './store'
 import { settings } from './settings/service'
 import { childEnv } from './script'
 import { devlog } from './devlog'
 import { MAX_FILE_BYTES, QUESTIONS_FILE, REPORT_FILE, STATUS_FILE, viewOf, type StatusView } from './progress'
+import { gitCause, point, scrub, short } from './git-explain'
 
 export const memoryDir = (home: string) => join(home, 'repos', 'memory')
 export function memoryRemote(repo: string): string {
@@ -30,6 +31,10 @@ function tokenEnv(): { GH_TOKEN?: string } {
     return TOKEN_SHAPE.test(t) ? { GH_TOKEN: t } : {}
   } catch { return {} }
 }
+// When the token file was last written, or null when there is none. Its time only, never its content.
+function tokenTime(): number | null {
+  try { return statSync(MEMORY_TOKEN_FILE).mtimeMs } catch { return null }
+}
 
 // git asks this helper for the password of the https remote, and it answers from GH_TOKEN, for
 // https://github.com only: a URL the bot can steer (an .lfsconfig it writes) gets nothing (2.2
@@ -43,25 +48,77 @@ const NO_LFS: [string, string][] = [['filter.lfs.process', ''], ['filter.lfs.cle
 // The director's commits are not the owner's: an identity of its own (.invalid never resolves).
 const IDENTITY = { name: 'Director', email: 'director@invalid' }
 
-export type MemoryRecord = { v: 1; repo: string; remote: string; config: string; at: number }
-export type MemoryStatus = { repo: string; workspace: string; dir: string; cloned: boolean; ready: boolean; token: boolean | null; safe: boolean }
+// What GitHub answered the last time the owner pressed "เตรียม repo memory" (the use audit of 2026-11-14,
+// finding 6: set-up and "ready" never asked the remote, so an empty repository, an expired token and a
+// repository that was removed all showed ready, and every round stopped at its first pull):
+//   ok           the branch the clone pulls is there
+//   empty        the repository has no commit, or not the branch the clone pulls
+//   refused      GitHub would not take the token, or shows no such repository to it
+//   unreachable  GitHub could not be asked
+// It is the answer of that one moment, kept with its time; `recheck` is said in its place once it is known to
+// be old (a new token was saved after a refusal).
+export type RemoteState = 'ok' | 'empty' | 'refused' | 'unreachable'
+export type RemoteAnswer = { state: RemoteState; at: number; error: string | null }
+export type MemoryRecord = { v: 1; repo: string; remote: string; config: string; at: number; asked?: RemoteAnswer }
+// tokenAt: when the token file was last written. The bot gets the token when it starts, so one saved after
+// the bot's start is not the one the bot holds (the page compares it with the bot's start time).
+export type MemoryStatus = { repo: string; workspace: string; dir: string; cloned: boolean; ready: boolean; token: boolean | null; safe: boolean; remote: { state: RemoteState | 'recheck'; at: number; error: string | null } | null; tokenAt: number | null }
 
 const sha256 = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
 // A local test remote may come back with other slashes or case; a GitHub URL must match exactly.
 const sameRemote = (a: string, b: string) => (SAFE ? a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase() : a === b)
 
-async function git(what: string, args: string[], cwd?: string): Promise<string> {
+type Ran = { code: number; out: string; err: string; timedOut: boolean }
+async function run(args: string[], cwd?: string): Promise<Ran> {
   const proc = Bun.spawn(['git', ...args], {
     cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe',
     env: { ...childEnv(), GIT_TERMINAL_PROMPT: '0', ...tokenEnv() },
   })
   let timedOut = false
   const timer = setTimeout(() => { timedOut = true; proc.kill() }, settings().system.scriptTimeoutSec * 1000)
+  // The pipes are read while git runs: one that waited for the exit could fill and stall git.
+  const out = new Response(proc.stdout).text()
+  const err = new Response(proc.stderr).text()
   try { await proc.exited } finally { clearTimeout(timer) }
-  const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()])
-  if (timedOut) throw new HttpError(504, `git ${what} ใช้เวลานานเกินไป`)
-  if (proc.exitCode !== 0) throw new HttpError(502, `git ${what} ไม่สำเร็จ: ${(err || out).trim().slice(0, 300)}`)
-  return out
+  return { code: proc.exitCode ?? 1, out: await out, err: await err, timedOut }
+}
+// What a person is told when GitHub is the reason: said by cause, in words that name what to do. The same
+// sorting of git's text as for the game's repositories (lib/git-explain.ts).
+const REMOTE_TEXT: Record<Exclude<RemoteState, 'ok'>, string> = {
+  empty: 'repo memory บน GitHub ยังไม่มีไฟล์: คัดลอกไฟล์จากโฟลเดอร์ worker-kit/memory-repo ขึ้น repo นี้ก่อน แล้วกด "เตรียม repo memory" อีกครั้ง',
+  refused: 'GitHub ไม่รับ token ของ repo memory (หมดอายุ หรือเข้า repo นี้ไม่ได้) หรือไม่มี repo ชื่อนี้: ดับเบิลคลิก setup-memory-token.cmd บนคอมที่รันบอต ใส่ token ใหม่ แล้วกด "เตรียม repo memory" อีกครั้ง',
+  unreachable: 'ติดต่อ repo memory บน GitHub ไม่ได้ (เน็ตหลุด หรือ repo ถูกลบหรือเปลี่ยนชื่อ): ลองกด "เตรียม repo memory" อีกครั้ง',
+}
+// Exported for its test: GitHub's refusal of a token cannot be made on this PC, only its text.
+export const remoteOf = (r: Ran): Exclude<RemoteState, 'ok'> => {
+  const cause = r.timedOut ? 'network' : gitCause(scrub(r))
+  return cause === 'auth' ? 'refused' : cause === 'empty' ? 'empty' : 'unreachable'
+}
+async function git(what: string, args: string[], cwd?: string): Promise<string> {
+  const r = await run(args, cwd)
+  if (r.timedOut) throw new HttpError(504, `git ${what} ใช้เวลานานเกินไป`)
+  if (r.code !== 0) {
+    // A clone is the first time GitHub is asked: its refusal is said as what to do, not as git's own line.
+    const cause = what === 'clone' ? gitCause(scrub(r)) : 'other'
+    if (cause === 'auth') throw new HttpError(502, REMOTE_TEXT.refused)
+    if (cause === 'network') throw new HttpError(502, REMOTE_TEXT.unreachable)
+    throw new HttpError(502, `git ${what} ไม่สำเร็จ: ${short(point(scrub(r)), 300)}`)
+  }
+  return r.out
+}
+// Asks the remote which branches it has, and nothing else: no fetch and no pull, because a change of
+// .git/FETCH_HEAD is how the app knows the bot started a round (lib/progress-files.ts), and a fetch of the
+// app's own would start one for nobody. `ok` only when the branch this clone pulls is there: a repository
+// whose files were pushed to another branch fails the round's pull the same way an empty one does.
+async function askRemote(dir: string): Promise<RemoteAnswer> {
+  const at = Date.now()
+  const r = await run(['ls-remote', '--heads', 'origin'], dir)
+  if (r.timedOut || r.code !== 0) { const state = remoteOf(r); return { state, at, error: `${REMOTE_TEXT[state]}${state === 'unreachable' ? ` · git บอกว่า: ${short(point(scrub(r)), 160)}` : ''}` } }
+  const heads = r.out.split('\n').flatMap(l => { const m = /^[0-9a-f]{40,64}\trefs\/heads\/(.+)$/.exec(l.trim()); return m ? [m[1]] : [] })
+  let branch = 'main'
+  try { branch = /^ref: refs\/heads\/(.+)$/.exec(readFileSync(join(dir, '.git', 'HEAD'), 'utf8').trim())?.[1] ?? branch } catch { /* as git names it by default */ }
+  if (heads.includes(branch)) return { state: 'ok', at, error: null }
+  return { state: 'empty', at, error: heads.length ? `repo memory บน GitHub ไม่มี branch ${branch} (มี: ${heads.slice(0, 5).join(', ')}): ไฟล์ต้องอยู่ใน branch ${branch} ซึ่งเป็น branch ที่บอตดึง แล้วกด "เตรียม repo memory" อีกครั้ง` : REMOTE_TEXT.empty }
 }
 
 function inUse(): { id: string; home: string | null } {
@@ -102,7 +159,17 @@ export function memoryStatus(): MemoryStatus {
   const cloned = !!home && existsSync(config)
   const rec = readJson<Partial<MemoryRecord> | null>(memoryRecordFile(id), null)
   const ready = cloned && rec?.repo === repo && rec?.config === sha256(config)
-  return { repo, workspace: id, dir, cloned, ready, token: SAFE ? null : !!tokenEnv().GH_TOKEN, safe: SAFE }
+  const tokenAt = tokenTime()
+  return { repo, workspace: id, dir, cloned, ready, token: SAFE ? null : !!tokenEnv().GH_TOKEN, safe: SAFE, remote: ready ? remoteNow(rec?.asked, tokenAt) : null, tokenAt }
+}
+// The kept answer, as it can still be trusted. A refusal from before the token file was last written is of
+// the token before: said as "ask again", not as a refusal of the new one.
+const STATES: readonly string[] = ['ok', 'empty', 'refused', 'unreachable']
+function remoteNow(asked: unknown, tokenAt: number | null): MemoryStatus['remote'] {
+  const a = asked as Partial<RemoteAnswer> | null | undefined
+  if (!a || typeof a.at !== 'number' || !STATES.includes(String(a.state))) return null
+  const stale = a.state === 'refused' && tokenAt !== null && tokenAt > a.at
+  return { state: stale ? 'recheck' : a.state!, at: a.at, error: stale ? null : typeof a.error === 'string' ? a.error.slice(0, 500) : null }
 }
 
 // Clones the repository the setting names into the workspace in use, or checks an existing clone
@@ -139,10 +206,13 @@ export async function setupMemory(): Promise<MemoryStatus> {
     await git('config', ['config', '--local', 'core.hooksPath', noHooks.replace(/\\/g, '/')], dir)
     await git('config', ['config', '--local', 'user.name', IDENTITY.name], dir)
     await git('config', ['config', '--local', 'user.email', IDENTITY.email], dir)
-    const rec: MemoryRecord = { v: 1, repo, remote, config: sha256(join(dir, '.git', 'config')), at: Date.now() }
+    // Asked once, here, where the owner has just pressed the button and reads the answer. The clone is ready
+    // for the guard whatever GitHub says; what GitHub said is kept beside it for the page.
+    const asked = await askRemote(dir)
+    const rec: MemoryRecord = { v: 1, repo, remote, config: sha256(join(dir, '.git', 'config')), at: Date.now(), asked }
     writeJson(memoryRecordFile(id), rec)
     writeGuardPolicy(id, home)
-    devlog.info('memory.setup', { workspace: id, repo })
+    devlog[asked.state === 'ok' ? 'info' : 'warn']('memory.setup', { workspace: id, repo, remote: asked.state })
     return memoryStatus()
   } finally {
     busy = false

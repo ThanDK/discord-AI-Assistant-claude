@@ -211,7 +211,7 @@
       "to": "  if (false) {\n    const cursor = cursorOf(home)"
     },
     {
-      "from": "    writeJson(NOTIFIED_FILE, { ...after, pending: { home, reads: { ...earlier(mine?.reads ?? {}), [readId]: next }, starts: { ...earlier(mine?.starts ?? {}), [readId]: began } } })\n",
+      "from": "    writeJson(NOTIFIED_FILE, { ...after, reading: { ...after.reading, ...outcome }, pending: { home, reads: { ...earlier(mine?.reads ?? {}), [readId]: next }, starts: { ...earlier(mine?.starts ?? {}), [readId]: began } } })\n",
       "to": ""
     },
     {
@@ -229,6 +229,94 @@
     {
       "from": "const at = starts[s.id] ?? (s.messages[0] ? String(BigInt(s.messages[0].id) - 1n) : null)",
       "to": "const at = starts[s.id]"
+    },
+    {
+      "from": "reading: { ...after.reading, ...outcome }, pending",
+      "to": "reading: after.reading, pending"
+    },
+    {
+      "from": "      delete state.notice[id]\n",
+      "to": ""
+    },
+    {
+      "from": "      state.notice[id] = { at: now, ...why }\n",
+      "to": ""
+    },
+    {
+      "from": "      out.push({ id, ok: false, ...why })",
+      "to": "      out.push({ id, ok: false, error: why.error })"
+    },
+    {
+      "from": "  for (const id of Object.keys(state.notice)) if (!listed.includes(id)) delete state.notice[id]\n",
+      "to": ""
+    },
+    {
+      "from": "  for (const id of Object.keys(state.reading)) if (!listed.includes(id)) delete state.reading[id]\n",
+      "to": ""
+    },
+    {
+      "from": "  if (status === 403) return { status, error: 'บอตไม่มีสิทธิ์โพสต์ในห้องนี้",
+      "to": "  if (status === 4030) return { status, error: 'บอตไม่มีสิทธิ์โพสต์ในห้องนี้"
+    },
+    {
+      "from": "  if (status === 404) return { status, error: 'ไม่พบห้องนี้แล้ว",
+      "to": "  if (status === 4040) return { status, error: 'ไม่พบห้องนี้แล้ว"
+    },
+    {
+      "from": "  if (status === 400) return { status, error: `Discord ไม่รับโพสต์แจ้งของห้องนี้",
+      "to": "  if (status === 4000) return { status, error: `Discord ไม่รับโพสต์แจ้งของห้องนี้"
+    },
+    {
+      "from": "  if (e instanceof NoTag) return { status: 400, error: NO_TAG }\n",
+      "to": ""
+    },
+    {
+      "from": "if ((ch?.flags & 16) && !tag) throw new NoTag()",
+      "to": "if (false) throw new NoTag()"
+    },
+    {
+      "from": "      if (!SAFE || deps.post) {",
+      "to": "      if (!SAFE) {"
+    },
+    {
+      "from": ".find((x: any) => !x?.moderated)?.id",
+      "to": ".find((x: any) => x)?.id"
+    },
+    {
+      "from": "...(tag ? { applied_tags: [String(tag)] } : {})",
+      "to": "applied_tags: [String(tag)]"
+    },
+    {
+      "from": "notice: id => (Object.hasOwn(n.notice, id) ? n.notice[id] : null)",
+      "to": "notice: () => null"
+    },
+    {
+      "from": "reading: id => (Object.hasOwn(n.reading, id) ? n.reading[id] : null)",
+      "to": "reading: () => null"
+    },
+    {
+      "from": "status: typeof v.status === 'number' ? v.status : null",
+      "to": "status: v.status"
+    },
+    {
+      "from": "messages: whole(v.messages)",
+      "to": "messages: v.messages"
+    },
+    {
+      "from": "cut: words(v.cut, 600)",
+      "to": "cut: words(v.cut, 6000)"
+    },
+    {
+      "from": "error: s.error, cut: s.cut } satisfies RoomReading",
+      "to": "error: null, cut: s.cut } satisfies RoomReading"
+    },
+    {
+      "from": "error: s.error, cut: s.cut } satisfies RoomReading",
+      "to": "error: s.error, cut: null } satisfies RoomReading"
+    },
+    {
+      "from": "messages: count(s), posts: s.posts.length, error",
+      "to": "messages: 0, posts: s.posts.length, error"
     }
   ]
 }

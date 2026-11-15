@@ -272,10 +272,15 @@ describe('an answer is not chat that was read (finding 22)', () => {
     const id = (t: number) => String(BigInt(t - 1_420_070_400_000) << 22n)
     const T = Date.parse('2026-11-14T19:00:00+07:00')
     const d = (last: string) => of({ cursor: cursor({ [ROOM]: last }) })
-    expect(disagreements(d(id(T + 60_000)), LEDGER, { asked: T })).toEqual([`cursor.json: rooms.${ROOM}.lastMessage (${id(T + 60_000)}) ถูกเขียนหลังจากที่รอบนี้ถามคำถาม: ใส่ข้อความสุดท้ายที่อ่านได้ก่อนถามคำถาม`])
+    const late = id(T + 600_000)
+    expect(disagreements(d(late), LEDGER, { asked: T })).toEqual([`cursor.json: rooms.${ROOM}.lastMessage (${late}) ถูกเขียนหลังจากที่รอบนี้ถามคำถาม: ใส่ข้อความสุดท้ายที่อ่านได้ก่อนถามคำถาม`])
     expect(disagreements(d(id(T - 60_000)), LEDGER, { asked: T })).toEqual([])
-    expect(disagreements(d(id(T + 60_000)), LEDGER, { asked: null })).toEqual([])
-    expect(disagreements(d(id(T + 60_000)), LEDGER, { asked: T, built: true })).toEqual([])
+    // The message's time is Discord's and the questions' is this PC's: two minutes between the clocks are let
+    // through, so a PC that runs a little behind does not have the round's own order refused.
+    expect(disagreements(d(id(T + 120_000)), LEDGER, { asked: T })).toEqual([])
+    expect(disagreements(d(id(T + 121_000)), LEDGER, { asked: T })).toHaveLength(1)
+    expect(disagreements(d(late), LEDGER, { asked: null })).toEqual([])
+    expect(disagreements(d(late), LEDGER, { asked: T, built: true })).toEqual([])
   })
   test('a room the app read keeps the point the app\'s own file gave it', () => {
     const d = of({ cursor: cursor({ [ROOM]: '300000000000000130', [FORUM]: '300000000000000210' }, { roomsRead: 'r-abc' }) })

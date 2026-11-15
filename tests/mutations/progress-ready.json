@@ -15,8 +15,8 @@
       "to": "    toolsIgnored: p.tools.length > 0,"
     },
     {
-      "from": "rooms: { listed: p.channels.length, untold: p.channels.filter(id => !isNotified(id)).length },",
-      "to": "rooms: { listed: p.channels.length, untold: 0 },"
+      "from": "untold: p.channels.filter(id => !notes.told(id)).length,",
+      "to": "untold: 0,"
     },
     {
       "from": "  if (file.unfinished && Number.isInteger(file.unfinished.round)) setup.unfinished =",
@@ -29,6 +29,42 @@
     {
       "from": "committed: file.unfinished.committed === true }",
       "to": "committed: true }"
+    },
+    {
+      "from": "failing: p.channels.filter(id => notes.told(id) && !!notes.reading(id)?.error).length }",
+      "to": "failing: 0 }"
+    },
+    {
+      "from": "notes.told(id) && !!notes.reading(id)?.error",
+      "to": "!!notes.reading(id)?.error"
+    },
+    {
+      "from": "    rules: missingRoundRules(rules),",
+      "to": "    rules: [],"
+    },
+    {
+      "from": "[...(Array.isArray(perms.allow) ? perms.allow : []), ...(Array.isArray(perms.ask) ? perms.ask : [])]",
+      "to": "[...(Array.isArray(perms.allow) ? perms.allow : [])]"
+    },
+    {
+      "from": "[...(Array.isArray(perms.allow) ? perms.allow : []), ...(Array.isArray(perms.ask) ? perms.ask : [])]",
+      "to": "[...(Array.isArray(perms.ask) ? perms.ask : [])]"
+    },
+    {
+      "from": "notice: on && !notes.told(r.id) ? notes.notice(r.id) : null",
+      "to": "notice: on ? notes.notice(r.id) : null"
+    },
+    {
+      "from": "notice: on && !notes.told(r.id) ? notes.notice(r.id) : null",
+      "to": "notice: !notes.told(r.id) ? notes.notice(r.id) : null"
+    },
+    {
+      "from": "reading: on && notes.told(r.id) ? notes.reading(r.id) : null",
+      "to": "reading: on ? notes.reading(r.id) : null"
+    },
+    {
+      "from": "reading: on && notes.told(r.id) ? notes.reading(r.id) : null",
+      "to": "reading: notes.told(r.id) ? notes.reading(r.id) : null"
     }
   ]
 }

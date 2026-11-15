@@ -5,12 +5,12 @@
 import './setup'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ROOT, TMP, seed, settled, tracked } from './setup'
+import { LOCAL, ROOT, TMP, seed, settled, tracked } from './setup'
 import { keptFolders } from './temp'
 import { HttpError, guardPolicyFile, memoryRecordFile, writeJson } from '../../settings-app/lib/store'
-import { CREDENTIAL_HELPER, memoryDir, memoryRemote, memoryStatus, reconcileMemory, setupMemory } from '../../settings-app/lib/memory'
+import { CREDENTIAL_HELPER, memoryDir, memoryRemote, memoryStatus, reconcileMemory, remoteOf, setupMemory } from '../../settings-app/lib/memory'
 import { heavy } from '../pool'
 
 // This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
@@ -160,6 +160,98 @@ describe('memory clone', () => {
     expect(existsSync(memoryRecordFile('coordinator'))).toBe(false)
     expect(JSON.parse(readFileSync(guardPolicyFile('coordinator'), 'utf8')).memory).toBeUndefined()
     expect(memoryStatus()).toMatchObject({ repo: 'ThanDK/other', ready: false })
+  })
+
+  // The use audit of 2026-11-14, finding 6: set-up and "ready" never asked the remote, so an empty repository
+  // and one that was removed both showed ready, and every round stopped at its first pull with git's own
+  // sentence. Set-up now asks once, and keeps the answer with its time.
+  test('set up asks the remote once: a repository with the branch the clone pulls is fine', async () => {
+    bareRepo('ThanDK/memory')
+    const before = Date.now()
+    const s = await setup()
+    expect(s).toMatchObject({ ready: true, remote: { state: 'ok', error: null }, tokenAt: null })
+    expect(s.remote!.at).toBeGreaterThanOrEqual(before)
+    // Asking again later reads the kept answer: nothing is asked of the remote by a look at the page.
+    expect(memoryStatus().remote).toEqual(s.remote)
+  })
+  test('a repository with no commit yet: the clone is set up, and the page is told it is empty and what to do', async () => {
+    const bare = memoryRemote('ThanDK/memory')
+    mkdirSync(join(bare, '..'), { recursive: true })
+    git(['init', '-q', '--bare', '-b', 'main', bare], ROOT)
+    const s = await setup()
+    expect(s).toMatchObject({ cloned: true, ready: true })
+    expect(s.remote).toMatchObject({ state: 'empty' })
+    expect(s.remote!.error).toContain('ยังไม่มีไฟล์: คัดลอกไฟล์จากโฟลเดอร์')
+    expect(s.remote!.error).toContain('เตรียม repo memory')
+    // It asked and fetched nothing: a change of FETCH_HEAD is how the app knows the bot started a round.
+    expect(existsSync(join(memoryDir(HOME()), '.git', 'FETCH_HEAD'))).toBe(false)
+    // The template arrives: the next press says so.
+    const work = join(TMP, 'template')
+    mkdirSync(work, { recursive: true })
+    git(['init', '-q', '-b', 'main'], work)
+    writeFileSync(join(work, 'README.md'), '# memory\n')
+    git(['add', 'README.md'], work)
+    git(['-c', 'user.name=test', '-c', 'user.email=test@invalid', 'commit', '-q', '-m', 'first'], work)
+    git(['push', '-q', bare, 'main'], work)
+    expect((await setup()).remote).toMatchObject({ state: 'ok', error: null })
+    expect(existsSync(join(memoryDir(HOME()), '.git', 'FETCH_HEAD'))).toBe(false)
+  })
+  test('the files pushed to another branch than the one the clone pulls: not fine, and the branch is named', async () => {
+    const bare = bareRepo('ThanDK/memory')
+    await setup()
+    git(['branch', '-m', 'main', 'trunk'], bare)
+    const s = await setup()
+    expect(s.remote).toMatchObject({ state: 'empty' })
+    expect(s.remote!.error).toContain('ไม่มี branch main (มี: trunk)')
+  })
+  test('a repository that is gone after set up: still set up for the guard, and said as not reachable with what git said', async () => {
+    const bare = bareRepo('ThanDK/memory')
+    await setup()
+    rmSync(bare, { recursive: true, force: true })
+    const s = await setup()
+    expect(s).toMatchObject({ ready: true })
+    expect(s.remote).toMatchObject({ state: 'unreachable' })
+    expect(s.remote!.error).toContain('ติดต่อ repo memory บน GitHub ไม่ได้')
+    expect(s.remote!.error).toContain('does not appear to be a git repository')
+  })
+  test('a kept answer that is not the shape is no answer, and one of a memory that is not ready is not shown', async () => {
+    bareRepo('ThanDK/memory')
+    await setup()
+    const file = memoryRecordFile('coordinator')
+    const rec = JSON.parse(readFileSync(file, 'utf8'))
+    writeJson(file, { ...rec, asked: { state: 'fine', at: 5, error: null } })
+    expect(memoryStatus().remote).toBe(null)
+    writeJson(file, { ...rec, asked: { state: 'refused', at: 5, error: 'x'.repeat(900) } })
+    expect(memoryStatus().remote).toMatchObject({ state: 'refused', at: 5 })
+    expect(memoryStatus().remote!.error).toHaveLength(500)
+    // A token saved after a refusal: that refusal was of the token before, so the page is told to ask again,
+    // and when the token was saved (the bot holds the one it was started with).
+    writeFileSync(join(LOCAL, 'memory-token'), 'made up for the test: only its time is read')
+    const now = memoryStatus()
+    expect(now.remote).toEqual({ state: 'recheck', at: 5, error: null })
+    expect(now.tokenAt).toBeGreaterThan(5)
+    // Only a refusal is of the token: an empty repository is as empty under a new token.
+    writeJson(file, { ...rec, asked: { state: 'empty', at: 5, error: 'ว่าง' } })
+    expect(memoryStatus().remote).toEqual({ state: 'empty', at: 5, error: 'ว่าง' })
+    // An answer from after the token was saved stands as it is.
+    writeJson(file, { ...rec, asked: { state: 'refused', at: Date.now() + 60_000, error: 'ยังไม่รับ' } })
+    expect(memoryStatus().remote).toMatchObject({ state: 'refused', error: 'ยังไม่รับ' })
+    git(['config', '--local', 'remote.origin.pushurl', 'https://example.invalid/x.git'], memoryDir(HOME()))
+    expect(memoryStatus()).toMatchObject({ ready: false, remote: null })
+  })
+
+  // GitHub refusing a token cannot be made here (the test's remote is a folder): what git prints for it is
+  // sorted by lib/git-explain.ts, and this holds the step from that cause to what the page is told.
+  test('what git printed when the remote could not be asked: a refused token, an unreachable GitHub, a time limit', () => {
+    const ran = (err: string, timedOut = false) => ({ code: 128, out: '', err, timedOut })
+    expect(remoteOf(ran("remote: Invalid username or token. Password authentication is not supported for Git operations.\nfatal: Authentication failed for 'https://github.com/ThanDK/memory.git/'"))).toBe('refused')
+    // GitHub's answer for a private repository the token may not read, and for one that is gone.
+    expect(remoteOf(ran("remote: Repository not found.\nfatal: repository 'https://github.com/ThanDK/memory.git/' not found"))).toBe('refused')
+    expect(remoteOf(ran("fatal: unable to access 'https://github.com/ThanDK/memory.git/': Could not resolve host: github.com"))).toBe('unreachable')
+    expect(remoteOf(ran("fatal: Couldn't find remote ref main"))).toBe('empty')
+    // Ended at its time limit: whatever it had printed by then, GitHub was not reached.
+    expect(remoteOf(ran('fatal: Authentication failed', true))).toBe('unreachable')
+    expect(remoteOf(ran('fatal: something git has never said'))).toBe('unreachable')
   })
 
   test('the remote: GitHub outside safe mode, a bare repository of the data folder in it', () => {

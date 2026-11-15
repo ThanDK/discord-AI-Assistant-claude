@@ -1,0 +1,30 @@
+{
+  "source": "settings-app/lib/contract/round-rules.ts",
+  "test": "./tests/settings/progress-steps.test.ts",
+  "changes": [
+    {
+      "from": "if (m[2] ? cmd.length < words.length : cmd.length !== words.length) return false",
+      "to": "if (cmd.length < words.length) return false"
+    },
+    {
+      "from": "return words.every((w, i) => w === cmd[i])",
+      "to": "return words.some((w, i) => w === cmd[i])"
+    },
+    {
+      "from": "/^Bash\\((.+?)(:\\*| \\*)?\\)$/",
+      "to": "/^Bash\\((.+?)(:\\*)?\\)$/"
+    },
+    {
+      "from": "ROUND_RULES.filter(need => !rules.some(r => ruleCovers(r, need.command)))",
+      "to": "ROUND_RULES.filter(need => !rules.every(r => ruleCovers(r, need.command)))"
+    },
+    {
+      "from": "{ rule: 'Bash(git push)', command: 'git push' },",
+      "to": "{ rule: 'Bash(git push)', command: 'git push origin' },"
+    },
+    {
+      "from": "  { rule: 'Bash(git commit:*)', command: 'git commit -m progress-0001' },\n",
+      "to": ""
+    }
+  ]
+}

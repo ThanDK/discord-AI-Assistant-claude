@@ -40,7 +40,7 @@ export const MAX_FAILED = 3
 export const KEEP_MS = 20 * 60_000
 
 type Get = (path: string) => Promise<any>
-export type RoomsDeps = { get?: Get; now?: () => number; guildId?: string }
+export type RoomsDeps = { get?: Get; post?: (path: string, body: unknown) => Promise<unknown>; now?: () => number; guildId?: string }
 
 // ---------- what the app remembers: which rooms have been told, and how far each post was read ----------
 
@@ -62,16 +62,33 @@ const MAX_READS = 4
 type Reads = Record<string, Record<string, string>>
 // `pending.starts`: where each reading began in each text room, so that a reading no round named is read again
 // from that same place, whatever cursor.json says by then.
-type Notified = { v: 1; rooms: Record<string, number>; posts: Record<string, string>; pending: { home: string; reads: Reads; starts: Reads } | null }
+// `notice`: why the app could not say its notice in a room, the last time it tried (gone once it could).
+// `reading`: what the last reading of each room came to. Both are for the owner's page: the app knew each
+// of these and kept neither, so a room that could not be told or read showed only as "not told", or as
+// nothing at all (the use audit of 2026-11-14, finding 34).
+export type NoticeFailure = { at: number; status: number | null; error: string }
+export type RoomReading = { at: number; messages: number; posts: number; error: string | null; cut: string | null }
+type Notified = { v: 1; rooms: Record<string, number>; posts: Record<string, string>; pending: { home: string; reads: Reads; starts: Reads } | null; notice: Record<string, NoticeFailure>; reading: Record<string, RoomReading> }
 const ids = (o: unknown): Record<string, string> => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o as Record<string, unknown> : {}).filter(([k, v]) => /^\d{17,20}$/.test(k) && typeof v === 'string' && /^\d{1,20}$/.test(v)) as [string, string][])
 const readsOf = (o: unknown): Reads => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o as Record<string, unknown> : {}).filter(([k]) => READ_ID.test(k)).map(([k, v]) => [k, ids(v)]))
+// By room id, each value made the shape again: the file is the app's own, and it is still only shown as text.
+const byRoom = <T>(o: unknown, shape: (v: any) => T | null): Record<string, T> => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o as Record<string, unknown> : {}).flatMap(([k, v]) => { const x = /^\d{17,20}$/.test(k) && v && typeof v === 'object' ? shape(v) : null; return x ? [[k, x]] : [] }))
+const words = (v: unknown, max: number): string | null => (typeof v === 'string' && v ? v.slice(0, max) : null)
+const whole = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
 const notified = (): Notified => {
   const n = readJson<Partial<Notified> | null>(NOTIFIED_FILE, null)
   return {
     v: 1, rooms: n?.rooms && typeof n.rooms === 'object' ? n.rooms as Record<string, number> : {}, posts: ids(n?.posts),
     // A pending reading of the shape before readIds (no `reads`) names no reading, so it is not kept.
     pending: n?.pending && typeof n.pending.home === 'string' ? { home: n.pending.home, reads: readsOf(n.pending.reads), starts: readsOf(n.pending.starts) } : null,
+    notice: byRoom(n?.notice, v => (typeof v.at === 'number' && words(v.error, 400) ? { at: v.at, status: typeof v.status === 'number' ? v.status : null, error: words(v.error, 400)! } : null)),
+    reading: byRoom(n?.reading, v => (typeof v.at === 'number' ? { at: v.at, messages: whole(v.messages), posts: whole(v.posts), error: words(v.error, 400), cut: words(v.cut, 600) } : null)),
   }
+}
+// What the page is told of the rooms, read once for all of them.
+export function roomNotes(): { told: (id: string) => boolean; notice: (id: string) => NoticeFailure | null; reading: (id: string) => RoomReading | null } {
+  const n = notified()
+  return { told: id => Object.hasOwn(n.rooms, id), notice: id => (Object.hasOwn(n.notice, id) ? n.notice[id] : null), reading: id => (Object.hasOwn(n.reading, id) ? n.reading[id] : null) }
 }
 // A round was recorded: the reading it names in cursor.json counts as read, and every other reading of
 // this workspace is dropped, to be read again.
@@ -105,32 +122,59 @@ export const noticeCard = (now: number): CardMessage => card({
   description: 'owner เพิ่มห้องนี้ในรายการของ /progress-record\nทุกครั้งที่มีคนสั่งบันทึกความคืบหน้า ข้อความและรายชื่อไฟล์แนบในห้องนี้จะถูกส่งให้ Claude อ่านเพื่อสรุป แม้ไม่มีใครสั่ง /on\nเอาห้องออกได้ที่หน้า Director ของแอปตั้งค่า',
 })
 
-export type NoticeResult = { id: string; ok: boolean; error: string | null }
+// status: Discord's answer when the notice could not be said (403, 404, 400), null when Discord was not reached.
+export type NoticeResult = { id: string; ok: boolean; error: string | null; status?: number | null }
+// A forum that asks every post for a tag and has only tags a moderator may use: no post of the bot's can be made.
+const NO_TAG = 'ฟอรัมนี้บังคับให้ทุกโพสต์มี tag และมีแต่ tag ที่ผู้ดูแลเท่านั้นใช้ได้: เพิ่ม tag ที่ทุกคนใช้ได้ หรือเลิกบังคับ tag แล้วกดบันทึกอีกครั้ง'
+// Why the notice could not be said, in words that name what to do. One fixed sentence ("the bot may not post
+// there") sent an owner to check permissions that were right, for a room that was gone or a forum's tag rule.
+class NoTag extends Error {}
+function noticeWhy(e: unknown): { status: number | null; error: string } {
+  // Discord would answer this one with a 400, so it is said as one, with the reason the app can already see.
+  if (e instanceof NoTag) return { status: 400, error: NO_TAG }
+  const status = e instanceof DiscordError ? e.discordStatus : null
+  const said = line((e as Error).message, 160)
+  if (status === 403) return { status, error: 'บอตไม่มีสิทธิ์โพสต์ในห้องนี้: ให้สิทธิ์เห็นห้องและส่งข้อความ (ฟอรัม: สิทธิ์สร้างโพสต์) แล้วกดบันทึกอีกครั้ง' }
+  if (status === 404) return { status, error: 'ไม่พบห้องนี้แล้ว: เอาติ๊กออกแล้วกดบันทึก' }
+  if (status === 400) return { status, error: `Discord ไม่รับโพสต์แจ้งของห้องนี้ (${said}): ถ้าเป็นฟอรัมที่บังคับ tag ต้องมี tag ที่ทุกคนใช้ได้` }
+  return { status, error: `Discord ไม่ตอบรับตอนนี้ (${said}): กดบันทึกอีกครั้ง` }
+}
 // Says it once in every listed room that has not been told. A forum takes no message of its own, so
-// there the notice is a post. A room where it cannot be said stays untold, and is not read.
+// there the notice is a post. A room where it cannot be said stays untold, and is not read; why is kept
+// for the page. What is kept of a room that is no longer listed goes.
+// `deps.post`: the sender, for a test: with it the real sending runs in safe mode too.
 export async function notifyRooms(deps: RoomsDeps = {}): Promise<NoticeResult[]> {
   const get = deps.get ?? discord
+  const post = deps.post ?? ((path: string, body: unknown) => discord(path, { method: 'POST', body: JSON.stringify(body) }))
   const now = (deps.now ?? Date.now)()
   const state = notified()
+  const listed = settings().director.progress.channels
   const out: NoticeResult[] = []
-  for (const id of settings().director.progress.channels) {
+  for (const id of listed) {
     if (Object.hasOwn(state.rooms, id)) continue
     try {
-      if (!SAFE) {
+      if (!SAFE || deps.post) {
         const ch = await get(`/channels/${id}`)
         const body = noticeCard(now)
-        // A forum that asks every post for a tag (flag 16) gets the first tag anyone may use.
-        const tag = (ch?.flags & 16) ? (Array.isArray(ch?.available_tags) ? ch.available_tags : []).find((x: any) => !x?.moderated)?.id : undefined
-        if (ch?.type === 15 || ch?.type === 16) await discord(`/channels/${id}/threads`, { method: 'POST', body: JSON.stringify({ name: 'บอตอ่านห้องนี้ตอนบันทึกความคืบหน้า', message: body, ...(tag ? { applied_tags: [String(tag)] } : {}) }) })
-        else await discord(`/channels/${id}/messages`, { method: 'POST', body: JSON.stringify(body) })
+        if (ch?.type === 15 || ch?.type === 16) {
+          // A forum that asks every post for a tag (flag 16) gets the first tag anyone may use.
+          const tag = (ch?.flags & 16) ? (Array.isArray(ch?.available_tags) ? ch.available_tags : []).find((x: any) => !x?.moderated)?.id : undefined
+          if ((ch?.flags & 16) && !tag) throw new NoTag()
+          await post(`/channels/${id}/threads`, { name: 'บอตอ่านห้องนี้ตอนบันทึกความคืบหน้า', message: body, ...(tag ? { applied_tags: [String(tag)] } : {}) })
+        } else await post(`/channels/${id}/messages`, body)
       } else console.log(`[safe mode] notice to room ${id} not sent`)
       state.rooms[id] = now
+      delete state.notice[id]
       out.push({ id, ok: true, error: null })
     } catch (e) {
-      out.push({ id, ok: false, error: (e as Error).message.slice(0, 200) })
-      devlog.warn('progress.notice', { result: 'failed', status: e instanceof DiscordError ? e.discordStatus : null })
+      const why = noticeWhy(e)
+      state.notice[id] = { at: now, ...why }
+      out.push({ id, ok: false, ...why })
+      devlog.warn('progress.notice', { result: 'failed', status: why.status })
     }
   }
+  for (const id of Object.keys(state.notice)) if (!listed.includes(id)) delete state.notice[id]
+  for (const id of Object.keys(state.reading)) if (!listed.includes(id)) delete state.reading[id]
   writeJson(NOTIFIED_FILE, state)
   return out
 }
@@ -426,7 +470,10 @@ export async function readRooms(home: string, deps: RoomsDeps = {}): Promise<Rea
     // message it shows, so that "read again" hands over these same messages.
     const began: Record<string, string> = {}
     for (const s of sections) if (s.kind === 'text') { const at = starts[s.id] ?? (s.messages[0] ? String(BigInt(s.messages[0].id) - 1n) : null); if (at) began[s.id] = at }
-    writeJson(NOTIFIED_FILE, { ...after, pending: { home, reads: { ...earlier(mine?.reads ?? {}), [readId]: next }, starts: { ...earlier(mine?.starts ?? {}), [readId]: began } } })
+    // What this reading came to in each room, for the owner's page: it is the only place a room that is told
+    // and cannot be read shows before a round's report does.
+    const outcome = Object.fromEntries(sections.map(s => [s.id, { at: now.getTime(), messages: count(s), posts: s.posts.length, error: s.error, cut: s.cut } satisfies RoomReading]))
+    writeJson(NOTIFIED_FILE, { ...after, reading: { ...after.reading, ...outcome }, pending: { home, reads: { ...earlier(mine?.reads ?? {}), [readId]: next }, starts: { ...earlier(mine?.starts ?? {}), [readId]: began } } })
     const r = { rooms: sections.length, messages: sections.reduce((n, s) => n + count(s), 0), errors: sections.filter(s => s.error).length, untold: untold.length, file: true }
     devlog.info('progress.rooms', { ...r })
     return r

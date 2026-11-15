@@ -64,7 +64,7 @@
     "tests/settings/notify-switch.test.ts": ["settings-app/hooks/**"],
     "tests/settings/permissions.test.ts": ["bot/.claude/**"],
     "tests/settings/persona-preview.test.ts": ["settings-app/web/src/**"],
-    "tests/settings/progress-app.test.ts": ["bot/.claude/**"],
+    "tests/settings/progress-app.test.ts": [".claude/settings.json", "bot/.claude/**"],
     "tests/settings/progress-files.test.ts": ["bot/.claude/**"],
     "tests/settings/progress-git.test.ts": ["bot/.claude/**"],
     "tests/settings/progress-report.test.ts": ["bot/.claude/**"],

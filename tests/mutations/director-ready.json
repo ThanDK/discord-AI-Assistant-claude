@@ -7,8 +7,8 @@
       "to": ""
     },
     {
-      "from": " || l.id === 'unfinished';",
-      "to": ";"
+      "from": "'restart', 'none-left', 'waiting', 'unfinished'];",
+      "to": "'restart', 'none-left', 'waiting'];"
     },
     {
       "from": "  if (m && !m.ready) out.push({ id: 'memory' });\n",
@@ -45,6 +45,62 @@
     {
       "from": "asset: list.filter(s => s.kind !== 'doc' && s.kind !== 'data').length",
       "to": "asset: list.filter(s => s.kind === 'asset').length"
+    },
+    {
+      "from": "  if (m.token === false) out.push({ id: 'memory-token' });\n",
+      "to": ""
+    },
+    {
+      "from": "if (m.remote && m.remote.state !== 'ok') out.push({ id: 'memory-remote'",
+      "to": "if (m.remote) out.push({ id: 'memory-remote'"
+    },
+    {
+      "from": "  if (rules.length) out.push({ id: 'rules-missing', rules });\n",
+      "to": ""
+    },
+    {
+      "from": "if (bot?.running && (bot.needsRestart || tokenLater))",
+      "to": "if (bot && (bot.needsRestart || tokenLater))"
+    },
+    {
+      "from": "if (bot?.running && (bot.needsRestart || tokenLater))",
+      "to": "if (bot?.running && (bot.needsRestart))"
+    },
+    {
+      "from": "if (bot?.running && (bot.needsRestart || tokenLater))",
+      "to": "if (bot?.running && (tokenLater))"
+    },
+    {
+      "from": "Number.isFinite(since) && since < m.tokenAt",
+      "to": "Number.isFinite(since) && since > m.tokenAt"
+    },
+    {
+      "from": "const since = typeof bot?.since === 'string' ? Date.parse(bot.since) : bot?.since ?? NaN;",
+      "to": "const since = (bot?.since ?? NaN) as number;"
+    },
+    {
+      "from": "  if (!m?.ready) return [];\n",
+      "to": "  if (!m) return [];\n"
+    },
+    {
+      "from": "    if (setup.rooms.failing) out.push({ id: 'rooms-failing', n: setup.rooms.failing });\n",
+      "to": ""
+    },
+    {
+      "from": "['memory', 'memory-token', 'memory-remote', 'rules-missing', 'restart',",
+      "to": "['memory', 'memory-remote', 'rules-missing', 'restart',"
+    },
+    {
+      "from": "['memory', 'memory-token', 'memory-remote', 'rules-missing', 'restart',",
+      "to": "['memory', 'memory-token', 'rules-missing', 'restart',"
+    },
+    {
+      "from": "['memory', 'memory-token', 'memory-remote', 'rules-missing', 'restart',",
+      "to": "['memory', 'memory-token', 'memory-remote', 'restart',"
+    },
+    {
+      "from": "['memory', 'memory-token', 'memory-remote', 'rules-missing', 'restart',",
+      "to": "['memory', 'memory-token', 'memory-remote', 'rules-missing',"
     }
   ]
 }

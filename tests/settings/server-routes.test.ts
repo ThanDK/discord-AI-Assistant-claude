@@ -5,7 +5,7 @@
 // back. Until 2026-11-11 the writes were tested only by the PowerShell suites on staging, run by hand
 // (docs/ADR-010). web-contract.test.ts holds the shape of what the routes answer.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import * as C from '../../settings-app/lib/contract/app'
 import { testPort } from '../port'
@@ -216,6 +216,16 @@ describe('/progress-record on the director page', () => {
     // Safe mode has no Discord to list rooms from: the listed room is still shown, so it can be unticked.
     expect(body.rooms.find(r => r.id === ROOM)).toMatchObject({ listed: true, told: true })
     expect(botFile('.claude/progress-settings.json').rooms).toBe(1)
+    // Saved again with nothing changed, for a room the app could not tell before: it is told now, and the
+    // rows of that same answer say so. Read before the telling, the row still said "could not be told".
+    const kept = join(app.root, '.local', 'progress-rooms.json')
+    const before = JSON.parse(readFileSync(kept, 'utf8'))
+    expect(before.rooms[ROOM]).toBeGreaterThan(0)
+    writeFileSync(kept, JSON.stringify({ ...before, rooms: {}, notice: { [ROOM]: { at: 1, status: 403, error: 'บอตไม่มีสิทธิ์โพสต์ในห้องนี้' } } }))
+    expect(((await (await call('GET', C.API.progressRooms)).json()) as C.ProgressRooms).rooms.find(r => r.id === ROOM)).toMatchObject({ told: false, notice: { status: 403 } })
+    const again = C.ProgressRooms.parse(await (await call('PUT', C.API.progressRooms, { channels: [ROOM], confirm: ['director.progress.channels'] })).json())
+    expect(again.told).toEqual([{ id: ROOM, ok: true, error: null }])
+    expect(again.rooms.find(r => r.id === ROOM)).toMatchObject({ told: true, notice: null })
     expect((await call('PUT', C.API.progressRooms, { channels: ['not-an-id'], confirm: ['director.progress.channels'] })).status).toBe(400)
     expect((await call('PUT', C.API.progressRooms, { channels: [], confirm: ['director.progress.channels'] })).status).toBe(200)
     expect(botFile('.claude/progress-settings.json').rooms).toBe(0)

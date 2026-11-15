@@ -2,10 +2,11 @@
 // round stands. Read-only answers put together from lib/progress-files.ts and lib/progress-rooms.ts.
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readConfig, roleDefs } from './store'
+import { readBotSettings, readConfig, roleDefs } from './store'
 import { settings } from './settings/service'
 import { guildRooms, type RoomInfo } from './discord'
-import { isNotified } from './progress-rooms'
+import { roomNotes, type NoticeFailure, type RoomReading } from './progress-rooms'
+import { missingRoundRules } from './contract/round-rules'
 import { REPORT_FILE, SETTINGS_FILE, activeHome, type ProgressSettingsFile } from './progress-files'
 import { reportHead } from './progress'
 import type { RoleDef } from './settings/schema/roles'
@@ -26,15 +27,19 @@ export function whoCanRecord(defs: Record<string, RoleDef>, toolsLimited: boolea
   return { order, missing }
 }
 
-export type ProgressRoomRow = RoomInfo & { listed: boolean; told: boolean }
+// notice: why the app could not say its notice there, the last time it tried. reading: what the last reading
+// of the room came to. Both only for a listed room; null when there is nothing to say.
+export type ProgressRoomRow = RoomInfo & { listed: boolean; told: boolean; notice: NoticeFailure | null; reading: RoomReading | null }
 // Every room of the server that can be listed, and the listed ones that are no longer there (so they can be unticked).
 export async function progressRooms(): Promise<{ rooms: ProgressRoomRow[]; error: string | null }> {
   const listed = settings().director.progress.channels
   let all: RoomInfo[] = []
   let error: string | null = null
   try { all = await guildRooms(readConfig().guildId) } catch (e) { error = (e as Error).message }
-  const rows: ProgressRoomRow[] = all.map(r => ({ ...r, listed: listed.includes(r.id), told: isNotified(r.id) }))
-  for (const id of listed) if (!all.some(r => r.id === id)) rows.push({ id, name: id, category: '', kind: 'text', listed: true, told: isNotified(id) })
+  const notes = roomNotes()
+  const row = (r: RoomInfo, on: boolean): ProgressRoomRow => ({ ...r, listed: on, told: notes.told(r.id), notice: on && !notes.told(r.id) ? notes.notice(r.id) : null, reading: on && notes.told(r.id) ? notes.reading(r.id) : null })
+  const rows: ProgressRoomRow[] = all.map(r => row(r, listed.includes(r.id)))
+  for (const id of listed) if (!all.some(r => r.id === id)) rows.push(row({ id, name: id, category: '', kind: 'text' }, true))
   return { rooms: rows, error }
 }
 
@@ -49,7 +54,11 @@ export const pageAddress = (index: string | null) => /https:\/\/claude\.ai\/(?:c
 // the game repositories, which have answers of their own. Data only: the page words it.
 export type ProgressSetup = {
   question: { round: number; expired: boolean } | null
-  rooms: { listed: number; untold: number }
+  // failing: listed rooms that are told and whose last reading could not be made.
+  rooms: { listed: number; untold: number; failing: number }
+  // The rules a round's commit needs that the bot's own lists (allow and ask) do not cover
+  // (lib/contract/round-rules.ts): with one missing a round stops at its commit, whatever else is ready.
+  rules: string[]
   who: ReturnType<typeof whoCanRecord>
   advisor: string
   // Tools listed while the model is "ตามบอต": the bot then does the round itself, with all its tools.
@@ -63,9 +72,13 @@ export type ProgressStateAnswer = { state: 'no-memory' | 'no-data' | 'built' | '
 export function progressState(): ProgressStateAnswer {
   const home = activeHome()
   const p = settings().director.progress
+  const notes = roomNotes()
+  const perms = (readBotSettings().permissions ?? {}) as { allow?: unknown; ask?: unknown }
+  const rules = [...(Array.isArray(perms.allow) ? perms.allow : []), ...(Array.isArray(perms.ask) ? perms.ask : [])].filter((r): r is string => typeof r === 'string')
   const setup: ProgressSetup = {
     question: null,
-    rooms: { listed: p.channels.length, untold: p.channels.filter(id => !isNotified(id)).length },
+    rooms: { listed: p.channels.length, untold: p.channels.filter(id => !notes.told(id)).length, failing: p.channels.filter(id => notes.told(id) && !!notes.reading(id)?.error).length },
+    rules: missingRoundRules(rules),
     who: whoCanRecord(roleDefs(), p.tools.length > 0 && p.model !== 'inherit'),
     advisor: settings().bot.advisor,
     toolsIgnored: p.tools.length > 0 && p.model === 'inherit',

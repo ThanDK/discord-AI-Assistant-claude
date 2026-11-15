@@ -39,26 +39,40 @@ test.beforeAll(async ({ browser }, info) => {
   // The director page's cards of /progress-record: the preview has no Discord, no game repository and no
   // round, so each card would be empty. These stand in: a forum and a room listed, one repository ready and
   // one that failed, and a round whose data file was wrong (the longest the state card gets).
+  // The longest each row gets: a room that was read, one that could not be told (with the app's reason for it),
+  // one that is told and whose last reading failed, and one whose reading was cut.
   await page.route('**/api/progress/rooms', route => route.fulfill({ json: { error: null, rooms: [
-    { id: '200000000000000001', name: 'general', category: 'Text', kind: 'text', listed: true, told: true },
-    { id: '200000000000000004', name: 'share-zone', category: 'งานศิลป์และเอกสารของทีมทั้งหมด', kind: 'forum', listed: true, told: false },
-    { id: '200000000000000002', name: 'dev-room-with-a-rather-long-name-for-a-phone', category: 'Text', kind: 'text', listed: false, told: false },
+    { id: '200000000000000001', name: 'general', category: 'Text', kind: 'text', listed: true, told: true, notice: null, reading: { at: Date.now() - 3_600_000, messages: 142, posts: 0, error: null, cut: null } },
+    { id: '200000000000000004', name: 'share-zone', category: 'งานศิลป์และเอกสารของทีมทั้งหมด', kind: 'forum', listed: true, told: false, reading: null, notice: { at: Date.now(), status: 400, error: 'ฟอรัมนี้บังคับให้ทุกโพสต์มี tag และมีแต่ tag ที่ผู้ดูแลเท่านั้นใช้ได้: เพิ่ม tag ที่ทุกคนใช้ได้ หรือเลิกบังคับ tag แล้วกดบันทึกอีกครั้ง' } },
+    { id: '200000000000000005', name: 'art-review', category: 'Text', kind: 'text', listed: true, told: true, notice: null, reading: { at: Date.now() - 3_600_000, messages: 0, posts: 0, error: 'บอตไม่มีสิทธิ์เห็นห้องนี้หรืออ่านประวัติข้อความ', cut: null } },
+    { id: '200000000000000006', name: 'character-design', category: 'งานศิลป์และเอกสารของทีมทั้งหมด', kind: 'forum', listed: true, told: true, notice: null, reading: { at: Date.now() - 3_600_000, messages: 400, posts: 37, error: null, cut: 'ถึงเพดาน 400 ข้อความของห้อง โพสต์ "ตัวละครหลักและชุดเกราะทั้งหมดของภาคแรก" และโพสต์ที่เก่ากว่ายังไม่ได้อ่าน รอบถัดไปจะอ่านต่อ' } },
+    { id: '200000000000000002', name: 'dev-room-with-a-rather-long-name-for-a-phone', category: 'Text', kind: 'text', listed: false, told: false, notice: null, reading: null },
   ] } }))
+  // The memory card at its longest once the clone is set up: GitHub refused the token, and the two steps that
+  // set-up cannot do are still owed (the rules below are missing; the bot runs since before the token).
+  await page.route('**/api/memory', route => route.fulfill({ json: {
+    repo: 'ThanDK/memory', workspace: 'coordinator', dir: 'C:\\Discord Project\\bot\\repos\\memory', cloned: true, ready: true, token: true, safe: true, tokenAt: Date.now(),
+    remote: { state: 'refused', at: Date.now() - 86_400_000, error: 'GitHub ไม่รับ token ของ repo memory (หมดอายุ หรือเข้า repo นี้ไม่ได้) หรือไม่มี repo ชื่อนี้: ดับเบิลคลิก setup-memory-token.cmd บนคอมที่รันบอต ใส่ token ใหม่ แล้วกด "เตรียม repo memory" อีกครั้ง' },
+  } }))
   // The longest the readiness card and the repository card get: a repository ready with files left out,
   // one that failed, a room not told, a role that has the command but not the git group, a round waiting.
   await page.route('**/api/game-repos', route => route.fulfill({ json: { workspace: 'coordinator', token: false, safe: true, preparing: false, repos: [
     { repo: 'NEJGameStudio/prototype-game', folder: 'prototype-game', state: 'ready', commit: '0a1b2c3', at: Date.now(), error: null, note: 'repo นี้มีไฟล์คำสั่งของ AI 3 จุด (CLAUDE.md, AGENTS.md, โฟลเดอร์ .claude หรือ .agents): แอปไม่คัดลอกให้บอต' },
     { repo: 'NEJGameStudio/another-rather-long-repository-name', folder: 'another-rather-long-repository-name', state: 'missing', commit: null, at: Date.now(), error: 'GitHub ไม่ให้อ่าน repo นี้: ถ้าเป็น repo ส่วนตัว ดับเบิลคลิก setup-game-token.cmd บนคอมที่รันบอต แล้วใส่ token ที่อ่าน repo นี้ได้' },
   ], prepared: {
-    'prototype-game': { at: new Date().toISOString(), commit: '0a1b2c3', state: 'ok', counts: { doc: 9, asset: 15, data: 8 }, skipped: [
-      { path: 'docs/Design reference (very large export).pptx', why: 'ใหญ่เกิน 20 MB' },
-      { path: 'docs/Broken.docx', why: 'แปลงเป็นข้อความไม่ได้: ไม่ใช่ไฟล์ zip' },
+    // More left out than are named: two documents first, then assets, and the count of all of them.
+    'prototype-game': { at: new Date().toISOString(), commit: '0a1b2c3', state: 'ok', counts: { doc: 9, asset: 15, data: 8 }, left: { doc: 2, data: 0, asset: 61 }, skipped: [
+      { path: 'docs/Design reference (very large export).pptx', why: 'ใหญ่เกิน 20 MB', kind: 'doc' },
+      { path: 'docs/Broken.docx', why: 'แปลงเป็นข้อความไม่ได้: ไม่ใช่ไฟล์ zip', kind: 'doc' },
+      { path: 'assets/source-art/characters/hero-turnaround-all-layers.psd', why: 'เกินเพดานของสำเนา', kind: 'asset' },
     ] },
   } } }))
+  // The readiness card at its longest: every line it can show at once (a state no real app is in, and the one
+  // that shows whether the card holds).
   await page.route('**/api/progress', route => route.fulfill({ json: {
     state: 'not-built', round: 12, problems: ['status.json: stage.index: ต้องไม่เกินจำนวนขั้นทั้งหมด (of)', 'history.json: ยังไม่มีแถวของรอบที่ 12'],
     worker: 'sonnet', today: { rounds: 2, left: 3 }, page: 'https://claude.ai/artifact/B2DEKP1Yr48cq2rR7FByUp',
-    setup: { question: { round: 12, expired: false }, rooms: { listed: 2, untold: 1 }, who: { order: ['Admin'], missing: [{ role: 'Owner', groups: ['git.projects'] }] }, advisor: 'off', toolsIgnored: false, commits: { 'prototype-game': '0a1b2c3' } },
+    setup: { question: { round: 12, expired: false }, unfinished: { round: 11, committed: false }, rooms: { listed: 4, untold: 1, failing: 1 }, rules: ['Bash(git add:*)', 'Bash(git commit:*)', 'Bash(git push)'], who: { order: ['Admin'], missing: [{ role: 'Owner', groups: ['git.projects'] }] }, advisor: 'off', toolsIgnored: false, commits: { 'prototype-game': '0a1b2c3' } },
   } }))
   await page.goto(`/app/#k=${process.env.LOOK_KEY}`)
   await expect(page.locator('.nav-item').first()).toBeAttached()
@@ -131,6 +145,32 @@ test('pop-ups: adding a person, and a room', async ({}, info) => {
   await check('dialog-room', info)
   await page.keyboard.press('Escape')
   await expect(page.locator('mat-dialog-container')).toHaveCount(0)
+})
+
+// The bot running since before the memory's token was saved: the one state in which the readiness card and
+// the memory card say "restart the bot" (step 5). The preview's bot is off, so no other picture shows it, nor
+// the frame of a page with its two buttons of a running bot. Last of the tests on the shared page: it loads
+// the app again with a bot that runs.
+test('the director page while the bot runs since before the token was saved', async ({}, info) => {
+  await page.route('**/api/state', async route => {
+    const answer = await route.fetch()
+    const s = await answer.json()
+    await route.fulfill({ response: answer, json: { ...s, channels: ROOMS, channelError: null, status: { ...s.status, running: true, since: Date.now() - 2 * 86_400_000 } } })
+  })
+  // The frame asks for the bot's status again as soon as it opens, and takes that answer over the state's.
+  await page.route('**/api/status', async route => {
+    const answer = await route.fetch()
+    const s = await answer.json()
+    await route.fulfill({ response: answer, json: { ...s, bot: { ...s.bot, running: true, since: Date.now() - 2 * 86_400_000 } } })
+  })
+  await page.reload()
+  await expect(page.locator('.nav-item').first()).toBeAttached()
+  await page.locator('.nav-item[href$="/director"]').dispatchEvent('click')
+  await expect(page).toHaveURL(/\/app\/director$/)
+  await settle()
+  // Steps 4 and 5 of the memory card, each under its own number.
+  await expect(page.locator('app-memory-card ol.steps li')).toHaveCount(2)
+  await check('director-bot-running', info)
 })
 
 test('the page before signing in', async ({ browser }, info) => {

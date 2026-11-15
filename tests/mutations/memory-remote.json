@@ -1,0 +1,58 @@
+{
+  "source": "settings-app/lib/memory.ts",
+  "test": "./tests/settings/memory.test.ts",
+  "changes": [
+    {
+      "from": "  if (heads.includes(branch)) return { state: 'ok', at, error: null }\n",
+      "to": "  if (heads.length) return { state: 'ok', at, error: null }\n"
+    },
+    {
+      "from": "  if (heads.includes(branch)) return { state: 'ok', at, error: null }\n",
+      "to": "  if (true) return { state: 'ok', at, error: null }\n"
+    },
+    {
+      "from": "config: sha256(join(dir, '.git', 'config')), at: Date.now(), asked }",
+      "to": "config: sha256(join(dir, '.git', 'config')), at: Date.now() }"
+    },
+    {
+      "from": "const stale = a.state === 'refused' && tokenAt !== null && tokenAt > a.at",
+      "to": "const stale = false"
+    },
+    {
+      "from": "const stale = a.state === 'refused' && tokenAt !== null && tokenAt > a.at",
+      "to": "const stale = tokenAt !== null && tokenAt > a.at"
+    },
+    {
+      "from": "const stale = a.state === 'refused' && tokenAt !== null && tokenAt > a.at",
+      "to": "const stale = a.state === 'refused' && tokenAt !== null && tokenAt < a.at"
+    },
+    {
+      "from": "remote: ready ? remoteNow(rec?.asked, tokenAt) : null",
+      "to": "remote: remoteNow(rec?.asked, tokenAt)"
+    },
+    {
+      "from": "if (!a || typeof a.at !== 'number' || !STATES.includes(String(a.state))) return null",
+      "to": "if (!a || typeof a.at !== 'number') return null"
+    },
+    {
+      "from": "typeof a.error === 'string' ? a.error.slice(0, 500) : null }",
+      "to": "typeof a.error === 'string' ? a.error : null }"
+    },
+    {
+      "from": "const cause = r.timedOut ? 'network' : gitCause(scrub(r))",
+      "to": "const cause = gitCause(scrub(r))"
+    },
+    {
+      "from": "return cause === 'auth' ? 'refused' : cause === 'empty' ? 'empty' : 'unreachable'",
+      "to": "return cause === 'empty' ? 'empty' : 'unreachable'"
+    },
+    {
+      "from": "return cause === 'auth' ? 'refused' : cause === 'empty' ? 'empty' : 'unreachable'",
+      "to": "return cause === 'auth' ? 'refused' : 'unreachable'"
+    },
+    {
+      "from": "${state === 'unreachable' ? ` · git บอกว่า: ${short(point(scrub(r)), 160)}` : ''}",
+      "to": ""
+    }
+  ]
+}

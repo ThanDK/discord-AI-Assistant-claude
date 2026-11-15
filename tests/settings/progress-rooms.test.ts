@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { LOCAL, ROOT, seed, withinDiscordLimits } from './setup'
 import { applyChanges } from '../../settings-app/lib/settings/service'
 import { DiscordError } from '../../settings-app/lib/discord'
-import { ARCHIVE_PAGES, KEEP_MS, MAX_BYTES, MAX_FAILED, MAX_MESSAGE, MAX_MESSAGES, MAX_POSTS, MAX_TEXT, ROOMS_FILE, commitRead, dropRoomsFile, isNotified, noticeCard, notifyRooms, readRooms } from '../../settings-app/lib/progress-rooms'
+import { ARCHIVE_PAGES, KEEP_MS, MAX_BYTES, MAX_FAILED, MAX_MESSAGE, MAX_MESSAGES, MAX_POSTS, MAX_TEXT, ROOMS_FILE, commitRead, dropRoomsFile, isNotified, noticeCard, notifyRooms, readRooms, roomNotes } from '../../settings-app/lib/progress-rooms'
 
 const GUILD = '900000000000000001'
 const TEXT = '200000000000000001'
@@ -31,7 +31,8 @@ const set = (path: string, to: unknown) => applyChanges([{ path, to }], { checkF
 type Msg = { id: string; timestamp: string; content: string; author: { id: string; username: string; global_name?: string; bot?: boolean }; attachments?: { filename: string; content_type?: string; size?: number }[] }
 const id = (n: number) => String(300000000000000000n + BigInt(n))
 const msg = (n: number, content = `ข้อความ ${n}`, extra: Partial<Msg> = {}): Msg => ({ id: id(n), timestamp: new Date(Date.UTC(2026, 10, 1, 0, 0, n)).toISOString(), content, author: { id: '100000000000000002', username: 'b', global_name: 'B' }, ...extra })
-let channels: Record<string, { type: number; name: string; guild_id: string; messages: Msg[]; forbidden?: boolean }>
+// more: anything else Discord says of the channel (a forum's flags and tags).
+let channels: Record<string, { type: number; name: string; guild_id: string; messages: Msg[]; forbidden?: boolean; more?: Record<string, unknown> }>
 let threads: { active: any[]; archived: Record<string, any[]> }
 let asked: string[]
 // A room or a post whose messages cannot be read for now: what asking for them throws.
@@ -45,7 +46,7 @@ const get = async (path: string): Promise<any> => {
   if (!ch) throw new DiscordError(404, 'Discord ตอบกลับ 404')
   if (ch.forbidden) throw new DiscordError(403, 'Discord ตอบกลับ 403')
   if (parts[2] === 'messages' && failing[parts[1]]) throw failing[parts[1]]()
-  if (parts.length === 2) return { id: parts[1], type: ch.type, name: ch.name, guild_id: ch.guild_id }
+  if (parts.length === 2) return { id: parts[1], type: ch.type, name: ch.name, guild_id: ch.guild_id, ...(ch.more ?? {}) }
   if (parts[2] === 'threads') {
     const all = threads.archived[parts[1]] ?? []
     const before = u.searchParams.get('before')
@@ -505,6 +506,113 @@ describe('the file', () => {
     await tell(TEXT)
     expect((await readRooms(HOME(), deps))!.messages).toBe(2)
     expect(asked.every(p => !p.includes('1&limit=1'))).toBe(true)
+  })
+})
+
+// The use audit of 2026-11-14, finding 34: the page showed a listed room as told or not told and nothing else.
+// The app knew why a notice failed (Discord's own answer) and what each reading came to, and kept neither.
+// The sending itself never ran in a test (safe mode skips it): with a sender handed in, it does.
+describe('why a room could not be told, and what its last reading came to (the use audit, finding 34)', () => {
+  let sent: { path: string; body: any }[]
+  const sender = (fail: Record<string, () => Error> = {}) => async (path: string, body: unknown) => {
+    if (fail[path.split('/')[2]]) throw fail[path.split('/')[2]]()
+    sent.push({ path, body })
+  }
+  beforeEach(() => { sent = [] })
+  const notify = (fail: Record<string, () => Error> = {}) => notifyRooms({ ...deps, post: sender(fail) })
+
+  test('a text room gets the notice as a message and a forum as a post; a forum that asks for a tag gets the first one anyone may use', async () => {
+    channels[FORUM].more = { flags: 16, available_tags: [{ id: '500000000000000001', moderated: true }, { id: '500000000000000002', moderated: false }] }
+    set('director.progress.channels', [TEXT, FORUM])
+    expect(await notify()).toEqual([{ id: TEXT, ok: true, error: null }, { id: FORUM, ok: true, error: null }])
+    expect(sent.map(s => s.path)).toEqual([`/channels/${TEXT}/messages`, `/channels/${FORUM}/threads`])
+    expect(sent[0].body).toEqual(noticeCard(NOW))
+    expect(sent[1].body).toMatchObject({ message: noticeCard(NOW), applied_tags: ['500000000000000002'] })
+    expect(sent[1].body.name.length).toBeLessThanOrEqual(100)
+    expect(isNotified(TEXT) && isNotified(FORUM)).toBe(true)
+    // A forum with no such rule gets a post with no tag.
+    seed({ config: config() })
+    channels[FORUM].more = { flags: 0, available_tags: [{ id: '500000000000000002', moderated: false }] }
+    set('director.progress.channels', [FORUM])
+    sent = []
+    await notify()
+    expect(Object.hasOwn(sent[0].body, 'applied_tags')).toBe(false)
+  })
+  test('a room that could not be told stays untold, with Discord\'s answer and words that say what to do; told later, the reason goes', async () => {
+    set('director.progress.channels', [TEXT, FORUM, '200000000000000077', HIDDEN])
+    const fail = {
+      [TEXT]: () => new DiscordError(403, 'Discord ตอบกลับ 403: Missing Permissions'),
+      [FORUM]: () => new DiscordError(400, 'Discord ตอบกลับ 400: Invalid Form Body'),
+    }
+    const r = await notify(fail)
+    expect(r.map(x => [x.id, x.ok, x.status])).toEqual([[TEXT, false, 403], [FORUM, false, 400], ['200000000000000077', false, 404], [HIDDEN, false, 403]])
+    expect(r[0].error).toContain('บอตไม่มีสิทธิ์โพสต์ในห้องนี้')
+    expect(r[1].error).toContain('Discord ไม่รับโพสต์แจ้งของห้องนี้ (Discord ตอบกลับ 400: Invalid Form Body)')
+    expect(r[2].error).toContain('ไม่พบห้องนี้แล้ว')
+    expect(sent).toEqual([])
+    for (const id of [TEXT, FORUM]) expect(isNotified(id)).toBe(false)
+    // Kept for the page, by room.
+    expect(roomNotes().notice(TEXT)).toEqual({ at: NOW, status: 403, error: r[0].error! })
+    expect(roomNotes().notice(FORUM)).toMatchObject({ status: 400 })
+    // Discord not answering at all is no status, and says to try again.
+    const down = await notify({ [TEXT]: () => new Error('fetch failed'), [FORUM]: fail[FORUM] })
+    expect(down[0]).toMatchObject({ id: TEXT, ok: false, status: null })
+    expect(down[0].error).toContain('Discord ไม่ตอบรับตอนนี้ (fetch failed): กดบันทึกอีกครั้ง')
+    // Saved again once the permission is right: told, and nothing is kept against the room.
+    const again = await notify({ [FORUM]: fail[FORUM] })
+    expect(again.find(x => x.id === TEXT)).toEqual({ id: TEXT, ok: true, error: null })
+    expect(roomNotes().notice(TEXT)).toBe(null)
+    expect(roomNotes().notice(FORUM)).toMatchObject({ status: 400 })
+    // Unticked: the reason kept against the room goes with the next save.
+    set('director.progress.channels', [TEXT])
+    await notify()
+    expect(roomNotes().notice(FORUM)).toBe(null)
+  })
+  test('a forum that asks every post for a tag and has only moderators\' tags: nothing is posted, and the page is told that', async () => {
+    channels[FORUM].more = { flags: 16, available_tags: [{ id: '500000000000000001', moderated: true }] }
+    set('director.progress.channels', [FORUM])
+    const r = await notify()
+    expect(sent).toEqual([])
+    expect(r).toEqual([{ id: FORUM, ok: false, status: 400, error: roomNotes().notice(FORUM)!.error }])
+    expect(r[0].error).toContain('tag ที่ผู้ดูแลเท่านั้นใช้ได้')
+    expect(isNotified(FORUM)).toBe(false)
+  })
+  test('each reading leaves what it came to for the page: how much, an error, a cut; and what is kept of a room goes when it is unticked', async () => {
+    channels[TEXT].messages = Array.from({ length: MAX_MESSAGES + 5 }, (_, i) => msg(i + 1))
+    post(1, 'post', [msg(1001), msg(1002)])
+    await tell(TEXT, FORUM, HIDDEN)
+    await readRooms(HOME(), deps)
+    const notes = roomNotes()
+    expect(notes.reading(TEXT)).toMatchObject({ at: NOW, messages: MAX_MESSAGES, posts: 0, error: null })
+    expect(notes.reading(TEXT)!.cut).toContain(String(MAX_MESSAGES))
+    expect(notes.reading(FORUM)).toEqual({ at: NOW, messages: 2, posts: 1, error: null, cut: null })
+    expect(notes.reading(HIDDEN)).toMatchObject({ messages: 0, error: 'บอตไม่มีสิทธิ์เห็นห้องนี้หรืออ่านประวัติข้อความ' })
+    expect(notes.reading(VOICE)).toBe(null)
+    // A later reading that works takes the place of the one that failed.
+    channels[HIDDEN].forbidden = false
+    await readRooms(HOME(), { ...deps, now: () => NOW + 60_000 })
+    expect(roomNotes().reading(HIDDEN)).toEqual({ at: NOW + 60_000, messages: 0, posts: 0, error: null, cut: null })
+    // A round recorded in between keeps what the page is told (it is not the reading's points).
+    commitRead(HOME())
+    expect(roomNotes().reading(FORUM)).toMatchObject({ messages: 2 })
+    // Unticked: what was kept of the room goes with the next save.
+    set('director.progress.channels', [TEXT])
+    await notifyRooms(deps)
+    expect(roomNotes().reading(TEXT)).not.toBe(null)
+    expect(roomNotes().reading(FORUM)).toBe(null)
+    expect(roomNotes().reading(HIDDEN)).toBe(null)
+  })
+  test('what the app keeps for the page is made the shape again when read: a file edited by hand shows nothing it should not', async () => {
+    writeFileSync(join(LOCAL, 'progress-rooms.json'), JSON.stringify({ v: 1, rooms: {}, posts: {}, pending: null,
+      notice: { [TEXT]: { at: 1, status: '403', error: 'x'.repeat(900) }, [FORUM]: { at: 'now', error: 'x' }, 'not-a-room': { at: 1, status: 1, error: 'x' }, [HIDDEN]: { at: 1, status: 1, error: '' } },
+      reading: { [TEXT]: { at: 2, messages: -5, posts: 'many', error: 7, cut: 'c'.repeat(900) }, [FORUM]: 'no' } }))
+    const notes = roomNotes()
+    expect(notes.notice(TEXT)).toEqual({ at: 1, status: null, error: 'x'.repeat(400) })
+    expect(notes.notice(FORUM)).toBe(null)
+    expect(notes.notice(HIDDEN)).toBe(null)
+    expect(notes.notice('not-a-room')).toBe(null)
+    expect(notes.reading(TEXT)).toEqual({ at: 2, messages: 0, posts: 0, error: null, cut: 'c'.repeat(600) })
+    expect(notes.reading(FORUM)).toBe(null)
   })
 })
 

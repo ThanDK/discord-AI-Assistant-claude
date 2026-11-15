@@ -1,7 +1,8 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { API, GameRepos, Memory, ProgressState } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
-import { readyLines } from './director-ready';
+import { AppStore } from '../../core/state/app.store';
+import { memoryNeeds, readyLines, type BotNow } from './director-ready';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -12,11 +13,16 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 @Injectable()
 export class DirectorStore {
   private readonly api = inject(ApiClient);
+  private readonly app = inject(AppStore);
   readonly memory = signal<Memory | null>(null);
   readonly repos = signal<GameRepos | null>(null);
   readonly state = signal<ProgressState | null>(null);
   readonly errors = signal<{ memory?: string; repos?: string; state?: string }>({});
-  readonly ready = computed(() => readyLines(this.memory(), this.repos(), this.state()));
+  // The bot as the frame of every page has it: running, since when, and whether a restart is owed.
+  private readonly bot = computed<BotNow>(() => { const s = this.app.state(); return s ? { running: s.status.running, since: s.status.since, needsRestart: s.needsRestart } : null; });
+  readonly ready = computed(() => readyLines(this.memory(), this.repos(), this.state(), this.bot()));
+  // What the memory card is drawn from: the very lines the readiness card shows for it.
+  readonly memoryNeeds = computed(() => memoryNeeds(this.memory(), this.state(), this.bot()));
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {

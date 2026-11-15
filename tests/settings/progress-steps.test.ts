@@ -11,6 +11,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tempDir } from './temp'
 import { parseFile, type FileKind } from '../../settings-app/lib/progress'
+import { ROUND_RULES, ROUND_RULE_NAMES, missingRoundRules, ruleCovers } from '../../settings-app/lib/contract/round-rules'
 import { heavy } from '../pool'
 
 // This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
@@ -45,8 +46,9 @@ afterAll(() => {
 
 // What the owner adds on the permissions page for this work (docs/PRODUCTION-CHECK.md G2, and the
 // write rule so that each note does not raise an Allow button). The rest is the bot's own file, as
-// committed or as it is on this PC.
-const OWNER_ADDS = ['Bash(git add:*)', 'Bash(git commit:*)', 'Bash(git push)', 'Edit(./repos/memory/notes/**)']
+// committed or as it is on this PC. The three git rules are the app's own list (lib/contract/round-rules.ts):
+// the memory card names them from it, and the readiness card checks the bot's rules against it.
+const OWNER_ADDS = [...ROUND_RULE_NAMES, 'Edit(./repos/memory/notes/**)']
 const production = JSON.parse(readFileSync(join(ROOT, 'bot', '.claude', 'settings.json'), 'utf8')) as { permissions?: { allow?: string[] } }
 const allow = [...new Set([...(production.permissions?.allow ?? []), ...OWNER_ADDS])]
 writeFileSync(join(HOME, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow } }))
@@ -108,6 +110,47 @@ describe('the commands the steps name', () => {
   test('which of them the bot\'s own allow list names, so the rest is known to be able to ask', () => {
     const named = (c: string) => allow.some(r => { const m = r.match(/^Bash\((.+?)(:\*)?\)$/); return !!m && (m[2] ? c === m[1] || c.startsWith(`${m[1]} `) : c === m[1]) })
     expect(commands.filter(c => !named(c))).toEqual(['cd repos/memory', 'cd ../..'])
+  })
+
+  // The use audit of 2026-11-14, finding 2: the page said "ready" with none of these rules in the bot's file,
+  // and a round then read and wrote everything and stopped at its commit. The app's check (missingRoundRules)
+  // is held to the real guard here, both ways, so the page cannot say "complete" where the guard refuses.
+  test('the app\'s check of the bot\'s rules agrees with the real guard: complete where every command passes, and each rule taken away is named and refused', () => {
+    const file = join(HOME, '.claude', 'settings.json')
+    const withRules = (rules: string[]) => writeFileSync(file, JSON.stringify({ permissions: { allow: rules } }))
+    try {
+      expect(missingRoundRules(allow)).toEqual([])
+      for (const need of ROUND_RULES) expect(`${need.command}: ${sh(GIT, need.command, MEM)}`).toBe(`${need.command}: true`)
+      for (const need of ROUND_RULES) {
+        // Every rule that covers the command goes: on a PC whose bot has a wider one too, the answer must not depend on it.
+        const without = allow.filter(r => !ruleCovers(r, need.command))
+        withRules(without)
+        expect(missingRoundRules(without)).toEqual([need.rule])
+        expect(`${need.command} without ${need.rule}: ${sh(GIT, need.command, MEM)}`).toBe(`${need.command} without ${need.rule}: false`)
+      }
+      // The same rule spelled the other way Claude Code takes ("git add *"), and in the ask list, covers it too:
+      // the guard reads allow and ask together, and so does the app.
+      const spaced = allow.map(r => (r === 'Bash(git add:*)' ? 'Bash(git add *)' : r))
+      withRules(spaced)
+      expect(missingRoundRules(spaced)).toEqual([])
+      expect(sh(GIT, ROUND_RULES[0].command, MEM)).toBe(true)
+      writeFileSync(file, JSON.stringify({ permissions: { allow: allow.filter(r => r !== 'Bash(git push)'), ask: ['Bash(git push)'] } }))
+      expect(sh(GIT, 'git push', MEM)).toBe(true)
+    } finally { withRules(allow) }
+  })
+  test('how a rule covers a command, as the guard reads it: the rule\'s words first, more only after a star', () => {
+    expect(ruleCovers('Bash(git add:*)', 'git add notes/a.md notes/b.md')).toBe(true)
+    expect(ruleCovers('Bash(git add *)', 'git add notes/a.md')).toBe(true)
+    expect(ruleCovers('Bash(git add:*)', 'git add')).toBe(true)
+    expect(ruleCovers('Bash(git push)', 'git push')).toBe(true)
+    expect(ruleCovers('Bash(git push)', 'git push --force')).toBe(false)
+    expect(ruleCovers('Bash(git:*)', 'git commit -m progress-0001')).toBe(true)
+    expect(ruleCovers('Bash(git addx:*)', 'git add notes/a.md')).toBe(false)
+    expect(ruleCovers('Bash(git add notes:*)', 'git add')).toBe(false)
+    for (const not of ['Read', 'Edit(./repos/memory/notes/**)', 'Bash', 'git push', '']) expect(`${not}: ${ruleCovers(not, 'git push')}`).toBe(`${not}: false`)
+    expect(missingRoundRules([])).toEqual([...ROUND_RULE_NAMES])
+    expect(missingRoundRules(['Bash(git:*)'])).toEqual([])
+    expect(missingRoundRules(['Bash(git add:*)', 'Bash(git push)'])).toEqual(['Bash(git commit:*)'])
   })
 
   test('someone with no role cannot even enter the clone, so a round ordered by them stops at its first command', () => {
@@ -214,7 +257,8 @@ describe('what the steps promise', () => {
       // 21: lib/memory-git.ts unfinishedOf; the settings file carries it.
       ['an unfinished round is finished first', 'Finish that round first, in this turn, and start no round'],
       ['with the paths the app names', 'one `git add` with every path in it, exactly as listed'],
-      ['and it is no round', 'This turn is not a round: it counts toward no limit, reads nothing, writes no file and publishes no page'],
+      ['and it is no round', 'This turn is not a round: it counts toward no limit, reads no room and no game file, writes no file and publishes no page'],
+      ['but it does read the report to send', 'Then Read `.claude/progress-report.md`: when its `round:` is that round, send the text under its `---` line exactly as it stands'],
       // 15: lib/progress-files.ts refusedNotice; /status shows such a round as not checked.
       ['a refused round is recorded', 'The files are committed as they are, so that what was read is kept'],
       ['and not published', 'You never write a summary of such a round yourself, and you give none of its numbers in any other message'],
@@ -229,6 +273,7 @@ describe('what the steps promise', () => {
       ['chat while a question waits', 'what people write in a room while a question waits is read by the next round'],
       ['the answer turn reads nothing again', 'you read no room again'],
       ['it copies the notes', 'which the turn that gets the answers copies into `cursor.json` and `read` as they stand'],
+      ['asking again keeps them', 'those four kinds of line are carried over exactly as they stood'],
       ['an answer names its message', '`qa[].source` the answering message, as `answer:<message id>`'],
       // 30: lib/progress-rooms.ts writes a long message on several lines; only the first is counted.
       ['the rest of a long message', 'is the rest of that same message, not another message'],

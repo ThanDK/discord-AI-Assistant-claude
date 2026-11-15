@@ -4,7 +4,7 @@ import './setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { ROOT, STATE, seed } from './setup'
+import { LOCAL, ROOT, STATE, seed } from './setup'
 import { applyChanges } from '../../settings-app/lib/settings/service'
 import { headFull, headOf, pushedOf } from '../../settings-app/lib/git-head'
 import { pageAddress, progressRooms, progressState, whoCanRecord } from '../../settings-app/lib/progress-app'
@@ -64,9 +64,9 @@ describe('the rooms the page can list', () => {
       const r = await progressRooms()
       expect(r.error).toBe(null)
       expect(r.rooms).toEqual([
-        { id: ROOM, name: 'general', category: '', kind: 'text', listed: true, told: true },
-        { id: '200000000000000002', name: 'share-zone', category: '', kind: 'forum', listed: false, told: false },
-        { id: GONE, name: GONE, category: '', kind: 'text', listed: true, told: true },
+        { id: ROOM, name: 'general', category: '', kind: 'text', listed: true, told: true, notice: null, reading: null },
+        { id: '200000000000000002', name: 'share-zone', category: '', kind: 'forum', listed: false, told: false, notice: null, reading: null },
+        { id: GONE, name: GONE, category: '', kind: 'text', listed: true, told: true, notice: null, reading: null },
       ])
     } finally { globalThis.fetch = realFetch }
   })
@@ -74,7 +74,33 @@ describe('the rooms the page can list', () => {
     set('director.progress.channels', [ROOM])
     const r = await progressRooms()
     expect(r.error).toContain('Bot Token')
-    expect(r.rooms).toEqual([{ id: ROOM, name: ROOM, category: '', kind: 'text', listed: true, told: false }])
+    expect(r.rooms).toEqual([{ id: ROOM, name: ROOM, category: '', kind: 'text', listed: true, told: false, notice: null, reading: null }])
+  })
+  // The use audit of 2026-11-14, finding 34: the app knew why a notice failed and what each reading came to,
+  // and kept neither where the page could ask. Both are in the app's own state file now (lib/progress-rooms.ts).
+  test('why a room could not be told, and what its last reading came to, reach the page; a room that is not listed shows neither', async () => {
+    const FORUM = '200000000000000002'
+    const OFF = '200000000000000003'
+    const LEFT = '200000000000000004'
+    set('director.progress.channels', [ROOM, FORUM])
+    writeFileSync(join(LOCAL, 'progress-rooms.json'), JSON.stringify({ v: 1, rooms: { [ROOM]: 1, [OFF]: 1 }, posts: {}, pending: null,
+      notice: { [FORUM]: { at: 7, status: 403, error: 'บอตไม่มีสิทธิ์โพสต์ในห้องนี้' }, [ROOM]: { at: 7, status: 403, error: 'ของเก่าก่อนแจ้งได้' }, [LEFT]: { at: 7, status: 404, error: 'ของห้องที่เอาออกแล้ว' }, 'not-a-room': { at: 1, status: 1, error: 'x' } },
+      reading: { [ROOM]: { at: 9, messages: 12, posts: 0, error: 'อ่านไม่ได้: Discord ตอบกลับ 500', cut: null }, [OFF]: { at: 9, messages: 3, posts: 0, error: 'x', cut: null }, [FORUM]: { at: 9, messages: 1, posts: 1, error: null, cut: null } } }))
+    put(join(STATE, '.env'), 'DISCORD_BOT_TOKEN=made-up-token-for-tests\n')
+    globalThis.fetch = (async () => new Response(JSON.stringify([ROOM, FORUM, OFF, LEFT].map((id, i) => ({ id, type: id === FORUM ? 15 : 0, name: `room-${i}`, position: i }))))) as unknown as typeof fetch
+    let rows: Record<string, Awaited<ReturnType<typeof progressRooms>>['rooms'][number]>
+    try { rows = Object.fromEntries((await progressRooms()).rooms.map(r => [r.id, r])) } finally { globalThis.fetch = realFetch }
+    // Told, and its last reading failed: the reading is shown, and no notice (it was told since).
+    expect(rows[ROOM]).toMatchObject({ told: true, notice: null, reading: { at: 9, messages: 12, posts: 0, error: 'อ่านไม่ได้: Discord ตอบกลับ 500', cut: null } })
+    // Not told: why, and no reading (a room that is not told is not read).
+    expect(rows[FORUM]).toMatchObject({ told: false, notice: { at: 7, status: 403, error: 'บอตไม่มีสิทธิ์โพสต์ในห้องนี้' }, reading: null })
+    // Not listed: neither, whatever the app still keeps of it (one that was told and read, one that could not be told).
+    expect(rows[OFF]).toMatchObject({ listed: false, told: true, notice: null, reading: null })
+    expect(rows[LEFT]).toMatchObject({ listed: false, told: false, notice: null, reading: null })
+    // The readiness card: one room not told, and one that is told and could not be read.
+    expect(progressState().setup.rooms).toEqual({ listed: 2, untold: 1, failing: 1 })
+    set('director.progress.channels', [OFF])
+    expect(progressState().setup.rooms).toEqual({ listed: 1, untold: 0, failing: 1 })
   })
 })
 
@@ -148,7 +174,7 @@ describe('whether a round will work now', () => {
     set('director.progress.channels', [ROOM])
     set('director.progress.model', 'inherit')
     set('director.progress.tools', ['Read'])
-    expect(progressState().setup).toMatchObject({ rooms: { listed: 1, untold: 1 }, advisor: 'off', toolsIgnored: true, question: null, commits: {} })
+    expect(progressState().setup).toMatchObject({ rooms: { listed: 1, untold: 1, failing: 0 }, advisor: 'off', toolsIgnored: true, question: null, commits: {} })
     set('director.progress.model', 'sonnet')
     expect(progressState().setup.toolsIgnored).toBe(false)
   })
@@ -157,6 +183,19 @@ describe('whether a round will work now', () => {
     put(join(HOME(), '.claude', 'progress-settings.json'), JSON.stringify({ question: { round: 3, asked: '2026-11-14T10:00:00+07:00', expired: true } }))
     put(join(CLONE(), 'notes', 'progress', 'cursor.json'), JSON.stringify({ v: 1, round: 2, rooms: {}, repos: { 'game-test': { commit: '8f609dbabc' }, '../x': { commit: 'abcdef1' }, odd: { commit: 'not hex' } } }))
     expect(progressState().setup).toMatchObject({ question: { round: 3, expired: true }, commits: { 'game-test': '8f609db' }, unfinished: null })
+  })
+  // The use audit of 2026-11-14, finding 2: "ready" covered the clone and its config only. A round also needs
+  // three rules in the bot's own file, and with one missing it stops at its commit after spending its quota.
+  test('the rules a round\'s commit needs that the bot\'s own lists do not cover are named, from allow and ask together', () => {
+    const file = join(HOME(), '.claude', 'settings.json')
+    expect(progressState().setup.rules).toEqual(['Bash(git add:*)', 'Bash(git commit:*)', 'Bash(git push)'])
+    // A rule the owner refuses is no rule for the round: only allow and ask are read, as the guard reads them.
+    put(file, JSON.stringify({ permissions: { allow: ['Bash(git add:*)'], ask: ['Bash(git commit:*)'], deny: ['Bash(git push)'] } }))
+    expect(progressState().setup.rules).toEqual(['Bash(git push)'])
+    put(file, JSON.stringify({ permissions: { allow: ['Bash(git add:*)', 'Bash(git push)', 5, null], ask: ['Bash(git commit:*)'] } }))
+    expect(progressState().setup.rules).toEqual([])
+    put(file, JSON.stringify({ permissions: { allow: 'not a list' } }))
+    expect(progressState().setup.rules).toHaveLength(3)
   })
   // The use audit of 2026-11-14, finding 21: the page says in one line that a round is written and not on GitHub.
   test('a round that is written and not on GitHub, as the settings file names it; the paths stay with the bot', () => {

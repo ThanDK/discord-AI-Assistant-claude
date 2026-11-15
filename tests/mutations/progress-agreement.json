@@ -103,7 +103,7 @@
       "to": "answers.reduce((a, b) => (b > a ? b : a))"
     },
     {
-      "from": "        else if (told.asked != null && snowflakeTime(r.lastMessage) > told.asked) out.push(",
+      "from": "        else if (told.asked != null && snowflakeTime(r.lastMessage) > told.asked + CLOCK_SLACK_MS) out.push(",
       "to": "        else if (false) out.push("
     },
     {
@@ -193,6 +193,10 @@
     {
       "from": "  if (!file?.readId) return { reading: null, last: null, unnamed: null }",
       "to": "  if (!file) return { reading: null, last: null, unnamed: null }"
+    },
+    {
+      "from": "        else if (told.asked != null && snowflakeTime(r.lastMessage) > told.asked + CLOCK_SLACK_MS) out.push(",
+      "to": "        else if (told.asked != null && snowflakeTime(r.lastMessage) > told.asked) out.push("
     }
   ]
 }

@@ -128,6 +128,8 @@ td.when { white-space: nowrap; }
 .pick-rows { display: flex; flex-direction: column; gap: 2px; margin-top: var(--app-gap-small); }
 .pick-rows > div { border-radius: var(--app-radius-small); padding: 2px 6px; }
 .pick-rows > div:hover { background: var(--mat-sys-surface-container); }
+// A line under a row's name starts where the name does, past the tick box.
+.pick-rows > div > .hint { padding-left: var(--mat-checkbox-state-layer-size, 40px); }
 // Who a pop-up is about: picture, name and a line under it, in a quiet box.
 .person-box { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--app-radius-small); background: var(--mat-sys-surface-container); }
 

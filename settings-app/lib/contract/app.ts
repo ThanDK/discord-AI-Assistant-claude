@@ -168,6 +168,10 @@ export const ClaudeMdSaved = z.looseObject({ hash: z.string().optional() })
 export const Preflight = z.looseObject({ ready: z.boolean().optional(), checks: z.array(z.looseObject({ ok: z.boolean().nullable().optional(), text: z.string() })) })
 export const Memory = z.looseObject({
   ready: z.boolean().optional(), cloned: z.boolean().optional(), safe: z.boolean().optional(), token: z.boolean().nullable().optional(), repo: text, dir: text, workspace: text,
+  // What GitHub answered the last time the owner pressed set up (lib/memory.ts): ok, empty, refused,
+  // unreachable, or recheck when that answer is known to be old. tokenAt: when the token was last saved.
+  remote: z.looseObject({ state: z.string(), at: z.number(), error: text }).nullable().optional(),
+  tokenAt: z.number().nullable().optional(),
 })
 export type Memory = z.output<typeof Memory>
 // The game repositories /progress-record reads (lib/game-repos.ts), as the workspace in use has them.
@@ -186,10 +190,15 @@ export const GameRepos = z.looseObject({
 export type GameRepos = z.output<typeof GameRepos>
 // The rooms /progress-record can be told to read (lib/progress-rooms.ts): every text and forum room of the server.
 export const ProgressRooms = z.looseObject({
-  rooms: z.array(z.looseObject({ id: z.string(), name: z.string(), category: z.string(), kind: z.enum(['text', 'forum']), listed: z.boolean(), told: z.boolean() })),
+  rooms: z.array(z.looseObject({
+    id: z.string(), name: z.string(), category: z.string(), kind: z.enum(['text', 'forum']), listed: z.boolean(), told: z.boolean(),
+    // Why the notice could not be said there, and what the last reading of the room came to (lib/progress-rooms.ts).
+    notice: z.looseObject({ at: z.number(), status: z.number().nullable().optional(), error: z.string() }).nullable().optional(),
+    reading: z.looseObject({ at: z.number(), messages: z.number(), posts: z.number(), error: text, cut: text }).nullable().optional(),
+  })),
   error: text,
   // After a save: what telling each newly listed room came to.
-  told: z.array(z.looseObject({ id: z.string(), ok: z.boolean(), error: text })).optional(),
+  told: z.array(z.looseObject({ id: z.string(), ok: z.boolean(), error: text, status: z.number().nullable().optional() })).optional(),
 })
 export type ProgressRooms = z.output<typeof ProgressRooms>
 // Where the last round stands, as the app built it (lib/progress-files.ts).
@@ -199,7 +208,9 @@ export const ProgressState = z.looseObject({
   // What the readiness card needs besides the memory and the game repositories (lib/progress-app.ts).
   setup: z.looseObject({
     question: z.looseObject({ round: z.number(), expired: z.boolean() }).nullable(),
-    rooms: z.looseObject({ listed: z.number(), untold: z.number() }),
+    rooms: z.looseObject({ listed: z.number(), untold: z.number(), failing: z.number().optional() }),
+    // The rules a round's commit needs that the bot's own lists do not cover (lib/contract/round-rules.ts).
+    rules: z.array(z.string()).optional(),
     who: z.looseObject({ order: z.array(z.string()), missing: z.array(z.looseObject({ role: z.string(), groups: z.array(z.string()) })) }),
     advisor: z.string(), toolsIgnored: z.boolean(), commits: z.record(z.string(), z.string()),
     // A round that is written and not on GitHub yet: the next order finishes it before any new round.

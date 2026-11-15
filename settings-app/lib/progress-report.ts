@@ -94,8 +94,10 @@ export function disagreements(d: Data, ledger: z.output<typeof Ledger> | null = 
       for (const [id, r] of Object.entries(d.cursor.rooms)) {
         if (first !== null && BigInt(r.lastMessage) >= first) out.push(`cursor.json: rooms.${id}.lastMessage (${r.lastMessage}) เป็นข้อความคำตอบหรือหลังจากนั้น: ใส่ข้อความสุดท้ายที่อ่านได้ก่อนถามคำถาม คำตอบไม่นับเป็นแชตที่อ่าน`)
         // A round that closes with no answer (the questions waited too long) has no answer id: the time the
-        // questions were written bounds it instead.
-        else if (told.asked != null && snowflakeTime(r.lastMessage) > told.asked) out.push(`cursor.json: rooms.${id}.lastMessage (${r.lastMessage}) ถูกเขียนหลังจากที่รอบนี้ถามคำถาม: ใส่ข้อความสุดท้ายที่อ่านได้ก่อนถามคำถาม`)
+        // questions were written bounds it instead. That time is this PC's and a message's is Discord's, so
+        // the same two minutes are let through as for the round's own time: a PC that runs a little behind
+        // must not have the order itself refused, which the bot could not put right.
+        else if (told.asked != null && snowflakeTime(r.lastMessage) > told.asked + CLOCK_SLACK_MS) out.push(`cursor.json: rooms.${id}.lastMessage (${r.lastMessage}) ถูกเขียนหลังจากที่รอบนี้ถามคำถาม: ใส่ข้อความสุดท้ายที่อ่านได้ก่อนถามคำถาม`)
       }
       // A room the app read keeps the point the app's own file gave it, and a forum's point comes from that
       // file alone, so a forum that moved to it without naming the reading would lose its posts' points.
