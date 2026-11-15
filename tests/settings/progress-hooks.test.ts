@@ -23,7 +23,7 @@ const deps = (): Partial<HookDeps> => ({
   pushed: () => pushed,
   prepare: async (h, why) => { calls.push(`prepare ${why}`) },
   readRooms: async () => { calls.push('rooms') },
-  commitRead: () => { calls.push('commit') },
+  commitRead: (_h, built) => { calls.push(built === false ? 'commit-refused' : 'commit') },
   dropRoomsFile: (_h, older) => { calls.push(older === undefined ? 'drop' : 'drop-old') },
   writeSettings: () => { calls.push('settings') },
   waiting: () => waiting,
@@ -132,7 +132,8 @@ describe('a round', () => {
     h.onData!(HOME)
     calls = []
     h.onCommit!(HOME)
-    expect(calls).toEqual(['commit', 'drop'])
+    // Kept as of a round the app refused: no other point of its cursor.json is taken (lib/progress-rooms.ts commitRead).
+    expect(calls).toEqual(['commit-refused', 'drop'])
   })
   test('the commit of a question, of a round that wrote nothing, and of a built round keep no reading by themselves', async () => {
     const h = progressHooks(deps())

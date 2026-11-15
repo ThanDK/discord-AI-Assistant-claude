@@ -37,7 +37,8 @@ export const RETRY_MS = 10 * 60_000
 export type HookDeps = {
   prepare: (home: string, why: 'round' | 'timer') => Promise<unknown>
   readRooms: (home: string) => Promise<unknown>
-  commitRead: (home: string) => void
+  // built: the app accepted the round (lib/progress-rooms.ts commitRead).
+  commitRead: (home: string, built?: boolean) => void
   dropRoomsFile: (home: string, olderThan?: number) => void
   writeSettings: (home: string) => void
   waiting: (home: string) => boolean
@@ -102,11 +103,12 @@ export function progressHooks(over: Partial<HookDeps> = {}): TickHooks {
       // (the steps, step 7, after three tries). The commit of a question is not that: the round waits.
       // Its files are recorded, the cursor among them, though the app refused them: so the reading that
       // cursor names counts as read, as for a built round, and the rooms file goes (finding 15: recorded,
-      // not published). A reading it does not name is dropped and read again.
+      // not published). A reading it does not name is dropped and read again, and no other point of a
+      // refused cursor is taken.
       const r = rounds.get(home)
       if (r && r.wrote && r.builtAt === null && !d.waiting(home)) {
         rounds.delete(home)
-        d.commitRead(home)
+        d.commitRead(home, false)
         d.dropRoomsFile(home)
       }
     },

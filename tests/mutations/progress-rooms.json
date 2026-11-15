@@ -31,10 +31,6 @@
       "to": "  const one = String(s ?? '').trim()"
     },
     {
-      "from": "  while (Buffer.byteLength(text) > MAX_BYTES) {",
-      "to": "  while (false) {"
-    },
-    {
       "from": "    if (!listed.length) { dropRoomsFile(home); return",
       "to": "    if (!listed.length) { return"
     },
@@ -71,31 +67,11 @@
       "to": "blank: list.length === 0 })"
     },
     {
-      "from": "        if (from && BigInt(p.last ?? p.id) <= BigInt(from)) { next[p.id] = from; continue }\n",
-      "to": ""
-    },
-    {
-      "from": "        const from = read[p.id] ?? after",
-      "to": "        const from = after"
-    },
-    {
-      "from": "          next[p.id] = from ?? '0'\n          continue",
-      "to": "          continue"
-    },
-    {
-      "from": "        next[p.id] = r.list.at(-1)?.id ?? from ?? '0'",
-      "to": "        next[p.id] = from ?? '0'"
-    },
-    {
       "from": "  if (!state.pending || state.pending.home !== home) return\n",
       "to": ""
     },
     {
       "from": "    if (waiting(home)) return { rooms: 0, messages: 0, errors: 0, untold: 0, file: existsSync(file) }\n",
-      "to": ""
-    },
-    {
-      "from": "    writeJson(NOTIFIED_FILE, { ...after, pending: { home, reads: { ...Object.fromEntries(earlier), [readId]: next } } })\n",
       "to": ""
     },
     {
@@ -111,16 +87,148 @@
       "to": "${m.who} (${m.whoId})${m.bot ? ' · bot' : ''}: "
     },
     {
-      "from": "  const kept = used && Object.hasOwn(state.pending.reads, used) ? state.pending.reads[used] : {}",
-      "to": "  const kept = Object.values(state.pending.reads).reduce((a, r) => ({ ...a, ...r }), {})"
-    },
-    {
-      "from": ".filter(([k]) => k !== readId).slice(-(MAX_READS - 1))",
-      "to": ".slice(0, 0)"
-    },
-    {
       "from": "    `readId: ${readId}`,\n",
       "to": ""
+    },
+    {
+      "from": "  while (Buffer.byteLength(render()) > MAX_BYTES) {",
+      "to": "  while (false) {"
+    },
+    {
+      "from": "        const from = read[p.id] ?? (after && BigInt(p.id) > BigInt(after) ? after : '0')",
+      "to": "        const from = (after && BigInt(p.id) > BigInt(after) ? after : '0')"
+    },
+    {
+      "from": "        const from = read[p.id] ?? (after && BigInt(p.id) > BigInt(after) ? after : '0')",
+      "to": "        const from = read[p.id] ?? after ?? '0'"
+    },
+    {
+      "from": "        next[p.id] = from\n",
+      "to": ""
+    },
+    {
+      "from": "        if (BigInt(p.last ?? p.id) > BigInt(from)) fresh.push({ ...p, from })",
+      "to": "        fresh.push({ ...p, from })"
+    },
+    {
+      "from": "        } catch (e) {\n          inRow++\n",
+      "to": "        } catch (e) {\n          throw e\n"
+    },
+    {
+      "from": "          inRow = 0\n",
+      "to": ""
+    },
+    {
+      "from": "        if (inRow >= MAX_FAILED) { stopped++; continue }\n",
+      "to": ""
+    },
+    {
+      "from": "      if (failed.length) s.error =",
+      "to": "      if (false) s.error ="
+    },
+    {
+      "from": "    fit(sections, starts, next, render)\n",
+      "to": ""
+    },
+    {
+      "from": "    const first = biggest.kind === 'text' && !starts[biggest.id]",
+      "to": "    const first = biggest.kind === 'text'"
+    },
+    {
+      "from": "    const first = biggest.kind === 'text' && !starts[biggest.id]",
+      "to": "    const first = false"
+    },
+    {
+      "from": "    else if (biggest.kind === 'text') biggest.messages.splice(biggest.messages.length - drop, drop)",
+      "to": "    else if (biggest.kind === 'text') biggest.messages.splice(0, drop)"
+    },
+    {
+      "from": "p.messages.splice(p.messages.length - n, n); drop -= n",
+      "to": "p.messages.splice(0, n); drop -= n"
+    },
+    {
+      "from": "for (const p of s.posts) next[p.id] = p.messages.at(-1)!.id",
+      "to": "for (const p of s.posts) void p"
+    },
+    {
+      "from": "    else { const at = s.messages.at(-1)?.id ?? starts[s.id]; if (at) next[s.id] = at }",
+      "to": "    else { const at = starts[s.id]; if (at) next[s.id] = at }"
+    },
+    {
+      "from": "    s.last = newest ? { id: newest.id, at: newest.at } : null\n",
+      "to": ""
+    },
+    {
+      "from": "  const text = line(m.content, MAX_MESSAGE)",
+      "to": "  const text = line(m.content, MAX_TEXT)"
+    },
+    {
+      "from": "    if (end < text.length && c >= 0xd800 && c <= 0xdbff) end--\n",
+      "to": ""
+    },
+    {
+      "from": "  lines[lines.length - 1] += files\n",
+      "to": "  lines[0] += files\n"
+    },
+    {
+      "from": "...rest.map(p => `${CONTINUED}${p}`)]",
+      "to": "...rest.map(p => `- ${p}`)]"
+    },
+    {
+      "from": "        if (fetched >= MAX_POSTS) { over++; continue }\n",
+      "to": ""
+    },
+    {
+      "from": "        if (left <= 0) { full ??= p.name; continue }\n",
+      "to": ""
+    },
+    {
+      "from": "    if (page + 1 >= ARCHIVE_PAGES) { deep = true; break }",
+      "to": "    if (page + 1 >= 1) { deep = true; break }"
+    },
+    {
+      "from": "    if (page + 1 >= ARCHIVE_PAGES) { deep = true; break }\n",
+      "to": ""
+    },
+    {
+      "from": "      if (over) cuts.push(",
+      "to": "      if (true) cuts.push("
+    },
+    {
+      "from": "      const start = Object.hasOwn(read, id) ? read[id] : after",
+      "to": "      const start = after"
+    },
+    {
+      "from": "  if (built) {\n    const cursor = cursorOf(home)",
+      "to": "  {\n    const cursor = cursorOf(home)"
+    },
+    {
+      "from": "(!Object.hasOwn(posts, id) || BigInt(cursor[id]) > BigInt(posts[id])))",
+      "to": "(!Object.hasOwn(posts, id)))"
+    },
+    {
+      "from": "  if (built) {\n    const cursor = cursorOf(home)",
+      "to": "  if (false) {\n    const cursor = cursorOf(home)"
+    },
+    {
+      "from": "    writeJson(NOTIFIED_FILE, { ...after, pending: { home, reads: { ...earlier(mine?.reads ?? {}), [readId]: next }, starts: { ...earlier(mine?.starts ?? {}), [readId]: began } } })\n",
+      "to": ""
+    },
+    {
+      "from": "  const kept = named ? state.pending.reads[used!] : {}",
+      "to": "  const kept = Object.values(state.pending.reads).reduce((a, r) => ({ ...a, ...r }), {} as Record<string, string>)"
+    },
+    {
+      "from": ".filter(([k]) => k !== readId).slice(-(MAX_READS - 1)))",
+      "to": ".slice(0, 0))"
+    },
+    {
+      "from": "  const again = !named && newest && Object.hasOwn(state.pending.starts, newest) ? state.pending.starts[newest] : {}",
+      "to": "  const again = {}"
+    },
+    {
+      "from": "const at = starts[s.id] ?? (s.messages[0] ? String(BigInt(s.messages[0].id) - 1n) : null)",
+      "to": "const at = starts[s.id]"
     }
   ]
 }

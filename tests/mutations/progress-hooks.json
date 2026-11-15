@@ -83,11 +83,15 @@
       "to": ""
     },
     {
-      "from": "        d.commitRead(home)\n        d.dropRoomsFile(home)\n",
+      "from": "        d.commitRead(home, false)\n        d.dropRoomsFile(home)\n",
       "to": "        d.dropRoomsFile(home)\n"
     },
     {
-      "from": "        d.commitRead(home)\n        d.dropRoomsFile(home)\n",
+      "from": "        d.commitRead(home, false)\n        d.dropRoomsFile(home)\n",
+      "to": "        d.commitRead(home, false)\n"
+    },
+    {
+      "from": "        d.commitRead(home, false)\n",
       "to": "        d.commitRead(home)\n"
     }
   ]

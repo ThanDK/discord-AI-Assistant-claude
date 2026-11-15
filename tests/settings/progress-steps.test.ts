@@ -230,6 +230,8 @@ describe('what the steps promise', () => {
       ['the answer turn reads nothing again', 'you read no room again'],
       ['it copies the notes', 'which the turn that gets the answers copies into `cursor.json` and `read` as they stand'],
       ['an answer names its message', '`qa[].source` the answering message, as `answer:<message id>`'],
+      // 30: lib/progress-rooms.ts writes a long message on several lines; only the first is counted.
+      ['the rest of a long message', 'is the rest of that same message, not another message'],
     ] as [string, string][]) expect(`${what}: ${STEPS.includes(words)}`).toBe(`${what}: true`)
     // The rule commit 57ab421 wrote in, that the order and the answers count, is gone.
     expect(STEPS.includes('the order and the answers are messages of the room and count')).toBe(false)
