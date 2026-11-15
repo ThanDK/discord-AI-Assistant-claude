@@ -5,8 +5,10 @@
 name: CI
 
 # What it can spend (docs/DEVOPS.md has the sum): the plan includes 12 dollars of runner time a month. A push
-# of code is one Windows job of up to 8 minutes and one Linux job of up to 2, about 9 cents: room for about
-# 130 such pushes a month. A push of documents only runs the gates documents can break, about 3 cents.
+# is one Windows job of up to 8 minutes and one Linux job of up to 2, about 9 cents: room for about 130 pushes
+# a month. Every push runs every gate here, also a push of documents: the shortcut for documents is the local
+# hook's only. Here it would compare with the push before, whether or not that one passed, and a push of
+# documents after a failing push of code would show green (found in review, 2026-11-15).
 on:
   push:
     branches: [main, develop]
@@ -26,15 +28,15 @@ concurrency:
 jobs:
   checks:
     name: Build, guard and unit tests (Windows, PowerShell 5.1)
-    # A pull request from develop is the commit a push to develop has just checked: not a second time.
-    if: github.event_name != 'schedule' && !(github.event_name == 'pull_request' && github.head_ref == 'develop')
+    # A pull request from this repository's own develop is the commit a push to develop has just checked with
+    # every gate: not a second time. A branch of that name in a fork is someone else's code and is checked.
+    if: github.event_name != 'schedule' && !(github.event_name == 'pull_request' && github.head_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0 # the commit before this push is needed, to see whether only documents changed
       - name: Read toolchain.json
         id: tc
         shell: bash
@@ -51,14 +53,9 @@ jobs:
         timeout-minutes: 3
         shell: powershell
         run: ./scripts/ci/measure.ps1
-      # The commit this push or pull request started from, when there is one. Given it, the script runs only the
-      # gates documents can break when nothing but documents differ (scripts/ci/docs-only.ts), as the hook does.
       - name: Safe checks (same suite as the local pre-push hook)
         shell: powershell
-        env:
-          BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
-        run: |
-          if ($env:BASE) { ./scripts/ci/checks.ps1 -Install -Base $env:BASE -Head $env:GITHUB_SHA } else { ./scripts/ci/checks.ps1 -Install }
+        run: ./scripts/ci/checks.ps1 -Install
 
   scan:
     name: Vulnerability and secret scan

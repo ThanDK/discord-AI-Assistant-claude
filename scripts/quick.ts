@@ -12,9 +12,11 @@
 // Which tests a file reaches:
 //   1. a test file that changed runs;
 //   2. a test runs when it imports the changed file, directly or through other files;
-//   3. a test runs when tests/reads.json says it reads the changed file by path or starts it as a program
-//      (imports cannot show that). tests/tools/quick.test.ts fails when a test names a file of the project
-//      that neither its imports nor that list cover;
+//   3. a test runs when tests/reads.json says that it, or a file it reaches, reads the changed file by path
+//      or starts it as a program (imports cannot show that): a row can be a test's or a source file's, and
+//      what a started program imports counts too. tests/tools/quick.test.ts fails when a file a test reaches
+//      names a file of the project that neither its imports nor its row cover, or starts a program with no
+//      row and no word in "startsOutside";
 //   4. a file under "everything" in tests/reads.json can change any test (the packages, the test set-up):
 //      every test runs;
 //   5. a changed file that no rule places runs every test too. This command would sooner be slow than say
@@ -28,11 +30,24 @@ const ROOT = resolve(import.meta.dir, '..')
 export const READS = 'tests/reads.json'
 // tests/reads.json. `madeUpNames`: names tests give to made-up files that the project happens to have too.
 // `inputsOnly`: tests whose paths are inputs to the rule they test, with the reason; they open none of them.
-export type Reads = { everything: string[]; madeUpNames: string[]; inputsOnly: Record<string, string>; notChecked: Record<string, string>; reads: Record<string, string[]> }
+// `startsOutside`: files that start a program, none of them the project's own (git, a file it wrote itself), with
+// what they start. A file that starts a program has a row or is listed there: a program is not an import, and
+// its path is often a constant from another file, which no reading of the text finds.
+// `appData`: files the app's own code names under its data root (the bot's settings, its instructions, the
+// launchers). Every test points that root at a temp folder (tests/settings/setup.ts, tests/web-fixture.ts), so
+// in a file under settings-app/ such a name is not the project's file. A test that reads the real one says so
+// in its own row.
+export type Reads = { everything: string[]; madeUpNames: string[]; appData: string[]; inputsOnly: Record<string, string>; startsOutside: Record<string, string>; notChecked: Record<string, string>; reads: Record<string, string[]> }
 
 const isTest = (file: string) => /^tests\/.+\.test\.ts$/.test(file)
 const isCode = (file: string) => /\.(ts|tsx|mts|mjs|js)$/.test(file)
-export const matches = (pattern: string, file: string) => pattern === file || new Bun.Glob(pattern).match(file)
+const globs = new Map<string, InstanceType<typeof Bun.Glob>>()
+export function matches(pattern: string, file: string): boolean {
+  if (pattern === file) return true
+  let g = globs.get(pattern)
+  if (!g) globs.set(pattern, g = new Bun.Glob(pattern))
+  return g.match(file)
+}
 
 function git(root: string, args: string[]): string[] {
   const r = Bun.spawnSync(['git', '-C', root, ...args], { stdout: 'pipe', stderr: 'pipe' })
@@ -98,20 +113,46 @@ export function pathsNamed(test: string, text: string, files: string[]): string[
     if (s.includes('/') || s.includes('\\')) { consider(s); consider(posix.join(here, s.replace(/\\/g, '/'))) }
     else if (/\.[A-Za-z0-9]+$/.test(s)) consider(s)
   }
-  for (const m of text.matchAll(/\b(?:join|resolve)\(/g)) {
+  // join() and resolve(), in the order of the file. A constant made by one of them is remembered, so that
+  // `const SRC = resolve(here, '..', 'settings-app')` followed by `join(SRC, 'server.ts')` names the file.
+  // What this cannot see: a path that comes out of a loop or a function (`join(SRC, name)`), a folder that is
+  // listed (readdirSync) and a program found on PATH. A test that reads so needs its row written by hand.
+  const consts = new Map<string, { parts: string[]; fromHere: boolean }>()
+  for (const m of text.matchAll(/(?:\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*)?\b(?:join|resolve)\(/g)) {
     let depth = 1
     let end = m.index + m[0].length
     for (; end < text.length && depth; end++) depth += text[end] === '(' ? 1 : text[end] === ')' ? -1 : 0
-    const args = text.slice(m.index + m[0].length, end - 1)
-    const parts = strings(args).filter(s => s && !/\s/.test(s))
-    if (!parts.length) continue
-    const fromHere = /import\.meta\.dir|__dirname/.test(args)
-    consider(parts.filter(p => p !== '..' && p !== '.').join('/'))
-    if (fromHere) consider(posix.join(here, ...parts))
+    const parts: string[] = []
+    let fromHere = false
+    let level = 0
+    let arg = ''
+    const take = () => {
+      const a = arg.trim()
+      arg = ''
+      const literal = /^(?:'([^'\n]*)'|"([^"\n]*)"|`([^`$\n]*)`)$/.exec(a)
+      const known = consts.get(a)
+      if (literal) parts.push(literal[1] ?? literal[2] ?? literal[3] ?? '')
+      else if (known) { parts.push(...known.parts); fromHere ||= known.fromHere }
+      else if (/import\.meta\.dir|__dirname/.test(a)) fromHere = true
+    }
+    for (const ch of text.slice(m.index + m[0].length, end - 1)) {
+      if (ch === ',' && level === 0) { take(); continue }
+      level += '([{'.includes(ch) ? 1 : ')]}'.includes(ch) ? -1 : 0
+      arg += ch
+    }
+    take()
+    const clean = parts.filter(p => p && !/\s/.test(p))
+    if (m[1]) consts.set(m[1], { parts: clean, fromHere })
+    if (!clean.length) continue
+    consider(clean.filter(p => p !== '..' && p !== '.').join('/'))
+    if (fromHere) consider(posix.join(here, ...clean))
   }
-  return [...found].sort()
+  // A page's own template and styles beside it (x.ts names x.html and x.scss) are the same unit as the file.
+  const stem = test.replace(/\.[^./]+$/, '')
+  return [...found].filter(p => !(p.startsWith(`${stem}.`) && posix.dirname(p) === here)).sort()
 }
-// Does a test's imports or its row in tests/reads.json cover a path it names?
+export const startsProgram = (text: string): boolean => /\b(?:spawn|spawnSync|execFile|execFileSync|execSync)\s*\(/.test(text)
+// Does a file's imports or its row in tests/reads.json cover a path it names?
 export function covered(path: string, isFolder: boolean, reached: Set<string>, patterns: string[]): boolean {
   if (!isFolder) return reached.has(path) || patterns.some(p => matches(p, path))
   return patterns.some(p => p.startsWith(`${path}/`) || (p.includes('*') && `${path}/`.startsWith(p.split('*')[0])))
@@ -119,20 +160,27 @@ export function covered(path: string, isFolder: boolean, reached: Set<string>, p
 
 export function readReads(root = ROOT): Reads {
   const r = JSON.parse(readFileSync(join(root, READS), 'utf8')) as Partial<Reads>
-  return { everything: r.everything ?? [], madeUpNames: r.madeUpNames ?? [], inputsOnly: r.inputsOnly ?? {}, notChecked: r.notChecked ?? {}, reads: r.reads ?? {} }
+  return { everything: r.everything ?? [], madeUpNames: r.madeUpNames ?? [], appData: r.appData ?? [], inputsOnly: r.inputsOnly ?? {}, startsOutside: r.startsOutside ?? {}, notChecked: r.notChecked ?? {}, reads: r.reads ?? {} }
 }
-// What a test reaches besides its imports: the files its row names, and what those import in turn. A test
-// that starts settings-app/server.ts as a program depends on every file the server loads.
-export function readClosure(test: string, files: string[], graph: Map<string, string[]>, reads: Reads): Set<string> {
-  const patterns = reads.reads[test] ?? []
-  const out = new Set<string>()
-  if (!patterns.length) return out
-  for (const file of files) {
-    if (!patterns.some(p => matches(p, file))) continue
-    if (graph.has(file)) for (const f of reach(graph, file)) out.add(f)
-    else out.add(file)
+// Everything a file depends on: what it imports, and for each file on the way the row tests/reads.json has for
+// it (the files it reads by path, the programs it starts) with what those import and name in turn. A row can
+// be a test's or a source file's: lib/script.ts starts discord-bot.ps1 for every test that reaches it.
+// `patterns` are the rows met on the way: a file that was deleted is in no list of files, and a row still names it.
+export function dependsOn(start: string, files: string[], graph: Map<string, string[]>, reads: Reads): { files: Set<string>; patterns: string[] } {
+  const seen = new Set<string>()
+  const patterns: string[] = []
+  const todo = [start]
+  for (let file = todo.pop(); file !== undefined; file = todo.pop()) {
+    if (seen.has(file)) continue
+    seen.add(file)
+    for (const next of graph.get(file) ?? []) todo.push(next)
+    for (const p of reads.reads[file] ?? []) {
+      if (patterns.includes(p)) continue
+      patterns.push(p)
+      for (const f of files) if (!seen.has(f) && matches(p, f)) todo.push(f)
+    }
   }
-  return out
+  return { files: seen, patterns }
 }
 
 export type Selection = {
@@ -144,7 +192,9 @@ export type Selection = {
 }
 export function select(changed: string[], files: string[], graph: Map<string, string[]>, reads: Reads): Selection {
   const tests = files.filter(isTest)
-  const reached = new Map(tests.map(t => [t, new Set([...reach(graph, t), ...readClosure(t, files, graph, reads)])] as const))
+  const reached = new Map(tests.map(t => [t, dependsOn(t, files, graph, reads)] as const))
+  // A check this command does not run depends on files as a test does: the look check on the preview it starts.
+  const unrun = Object.entries(reads.notChecked).map(([pattern, check]) => ({ pattern, check, on: new Set(files.filter(f => isCode(f) && matches(pattern, f)).flatMap(f => [...dependsOn(f, files, graph, reads).files])) }))
   const s: Selection = { all: false, tests: new Map(), everything: [], unplaced: [], notChecked: new Map() }
   const add = (test: string, why: string) => { s.tests.set(test, [...(s.tests.get(test) ?? []), why]) }
   for (const file of changed) {
@@ -152,10 +202,11 @@ export function select(changed: string[], files: string[], graph: Map<string, st
     let placed = false
     for (const test of tests) {
       // The patterns once more: a file that was deleted is in no list of files, and its row still names it.
-      if (test === file || reached.get(test)!.has(file) || (reads.reads[test] ?? []).some(p => matches(p, file))) { add(test, file); placed = true }
+      const d = reached.get(test)!
+      if (d.files.has(file) || d.patterns.some(p => matches(p, file))) { add(test, file); placed = true }
     }
-    for (const [pattern, check] of Object.entries(reads.notChecked)) {
-      if (matches(pattern, file)) { s.notChecked.set(check, [...(s.notChecked.get(check) ?? []), file]); placed = true }
+    for (const u of unrun) {
+      if (matches(u.pattern, file) || u.on.has(file)) { s.notChecked.set(u.check, [...(s.notChecked.get(u.check) ?? []), file]); placed = true }
     }
     if (!placed) s.unplaced.push(file)
   }

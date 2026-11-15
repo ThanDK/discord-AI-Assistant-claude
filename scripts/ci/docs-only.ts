@@ -18,8 +18,10 @@ export function isDoc(path: string): boolean {
 export const docsOnly = (paths: string[]): boolean => paths.length > 0 && paths.every(isDoc)
 
 // The tests that read documents by path: links and the index, the skills, the session-start text and the top
-// of the hand-off. tests/tools/quick.test.ts fails when another test starts reading a document and is not here.
-export const DOC_TESTS = ['./tests/tools/docs.test.ts', './tests/tools/claude-settings.test.ts']
+// of the hand-off. tests/tools/quick.test.ts fails when another test starts reading a document and is not here,
+// and is here itself: it looks at which files there are, so a new document named like a path some test makes
+// up would fail it at the next push of code, on a test nobody touched.
+export const DOC_TESTS = ['./tests/tools/docs.test.ts', './tests/tools/claude-settings.test.ts', './tests/tools/quick.test.ts']
 
 // Every path that differs between two commits. A file that was moved is two paths, the old and the new: with
 // git's rename detection a file moved out of bot/ into docs/ would show as a document only.

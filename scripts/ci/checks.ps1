@@ -177,7 +177,10 @@ if ($Gate) {
 # A push of documents only? Then only the gates documents can break. Anything else, or no answer: all of them.
 $docsOnly = $false
 if ($Base) {
-  bun scripts/ci/docs-only.ts $Base $Head | Out-Null
+  # Not 0 before the question is asked: if bun could not be started, the 0 an earlier program left behind
+  # would read as "documents only".
+  $global:LASTEXITCODE = 2
+  try { bun scripts/ci/docs-only.ts $Base $Head | Out-Null } catch { $global:LASTEXITCODE = 2 }
   if ($LASTEXITCODE -eq 0) { $docsOnly = $true }
 }
 if ($docsOnly) {

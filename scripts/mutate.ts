@@ -25,8 +25,11 @@
 //      a change (five times the baseline, at least 20 seconds);
 //   3. the changes, several workers at once, slowest test first, each run stopped at its first failing test;
 //   4. whatever was not a plain answer (the code did not load, only a set-up step failed, a time limit) is
-//      run once more alone, when nothing else runs, and reported under its own name. Only a named test that
-//      fails is NOTICED;
+//      run once more alone, when nothing else runs, and reported under its own name. NOTICED is a named test
+//      that failed. Two things are counted with it and always said, in the list's line and in the last line:
+//      a set-up step that failed with an error of its own, and a build that failed (the baseline passed in an
+//      unchanged copy, so the change caused it). A time limit never counts, unless the list says the change
+//      makes a test wait for ever (`expect: "timeout"`);
 //   5. the record: a change that was noticed is not run again while not one file of the copy has changed.
 //
 // Exit code: 0 every change that was looked at was noticed · 1 wrong use, or a list fails the static check ·
@@ -77,7 +80,8 @@ export function removeTree(path: string, waitMs = 5000): void {
         const code = (e as NodeJS.ErrnoException).code ?? ''
         if (code === 'ENOENT') return
         if (!BUSY.includes(code) || Date.now() > until) throw e
-        if (code === 'EPERM' || code === 'EACCES') try { chmodSync(target, 0o666) } catch { /* not ours to change */ }
+        // Never through a link: chmod follows one, and a copy's links lead to the real node_modules.
+        if (code === 'EPERM' || code === 'EACCES') try { if (!lstatSync(target).isSymbolicLink()) chmodSync(target, 0o666) } catch { /* not ours to change */ }
         Bun.sleepSync(25)
       }
     }
@@ -177,7 +181,10 @@ export function readLists(root: string): { lists: List[]; problems: Problem[] } 
   const lists: List[] = []
   const problems: Problem[] = []
   if (!existsSync(dir)) return { lists, problems: [{ list: '', text: `no folder ${LISTS} in ${root}` }] }
-  for (const file of readdirSync(dir).filter(f => f.endsWith('.json')).sort()) {
+  const listFiles = readdirSync(dir).filter(f => f.endsWith('.json')).sort()
+  // No list at all is a problem, not "every change of 0 lists was noticed".
+  if (!listFiles.length) return { lists, problems: [{ list: '', text: `no list in ${LISTS}` }] }
+  for (const file of listFiles) {
     const name = file.replace(/\.json$/, '')
     const bad = (text: string) => { problems.push({ list: name, text }) }
     let raw: any
@@ -353,7 +360,9 @@ export function classify(r: { exit: number | null; timedOut: boolean; junit: str
   const real = named.find(f => f.type !== 'TimeoutError')
   if (real) return { kind: 'noticed', by: real.name }
   if (named.length) return { kind: 'limit', by: named[0].name }
-  return { kind: failed.length ? 'setup' : 'noload', by: '' }
+  // A set-up step that ran into its time limit is a time limit too, as a named test's is: a busy PC does that.
+  if (failed.length) return failed.every(f => f.type === 'TimeoutError') ? { kind: 'limit', by: 'a set-up step' } : { kind: 'setup', by: '' }
+  return { kind: 'noload', by: '' }
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -434,9 +443,17 @@ export async function main(argv: string[]): Promise<number> {
   let whole = !wanted.length
   if (flags.changed) {
     whole = false
-    const touched = new Set((git(root, ['diff', '--name-only', flags.changed]) + git(root, ['ls-files', '-o', '--exclude-standard'])).split('\n').map(s => s.trim()).filter(Boolean))
+    // A name of a commit or a branch and nothing else: git would read a value that starts with a dash as an
+    // option, and one of its options writes a file.
+    if (!/^[0-9A-Za-z._/@^~-]+$/.test(flags.changed) || flags.changed.startsWith('-')) throw new Usage(`--changed takes a commit or a branch, not "${flags.changed}"`)
+    const touched = new Set((git(root, ['diff', '--name-only', flags.changed, '--']) + git(root, ['ls-files', '-o', '--exclude-standard'])).split('\n').map(s => s.trim()).filter(Boolean))
     const under = (path: string) => { const p = path.replace(/^\.\//, '').replace(/\/$/, ''); return [...touched].some(t => t === p || t.startsWith(`${p}/`)) }
     lists = lists.filter(l => under(l.source) || under(l.test) || touched.has(`${LISTS}/${l.name}.json`))
+    // Said as it is: "all 0 were noticed" would read as a result.
+    if (!lists.length) {
+      console.log(`no list has a source, a test or a list file that differs from ${flags.changed}: nothing was run`)
+      return 0
+    }
   }
 
   // 3. What the record already holds for exactly this state of the project.
@@ -715,10 +732,13 @@ export async function main(argv: string[]): Promise<number> {
   const ran = `${flat.length - reused} run now in ${seconds} s, ${reused} not run again${reused ? ' (unchanged since they were noticed)' : ''}`
   const bad = (['missed', 'timeout', 'noload', 'notrun'] as Status[]).filter(s => n(s)).map(s => `${n(s)} ${WORDS[s]}`).join(', ')
   const scope = whole ? `${lists.length} lists, ${flat.length} changes` : `partial run, ${lists.length} of ${all.lists.length} lists, ${flat.length} changes`
+  // Said every time there is one: these count as noticed and are not a named test that failed.
+  const other = [n('setup') ? `${n('setup')} by a set-up step` : '', n('build') ? `${n('build')} by the build` : '', n('timeout-expected') ? `${n('timeout-expected')} by a timeout its list expects` : ''].filter(Boolean)
+  const how = other.length ? `, of them ${other.join(', ')}` : ''
   if (leftovers) console.log(leftovers)
   if (bad) console.log(`\nNOT every change was noticed: ${bad}. ${scope} (${ran})`)
-  else if (whole) console.log(`\nevery change of every list was noticed: ${scope} (${ran})`)
-  else console.log(`\n${scope}: all ${noticed} were noticed (${ran}). The other lists were not looked at.`)
+  else if (whole) console.log(`\nevery change of every list was noticed${how}: ${scope} (${ran})`)
+  else console.log(`\n${scope}: all ${noticed} were noticed${how} (${ran}). The other lists were not looked at.`)
   box.write(join(home, 'last-run.json'), JSON.stringify({ root, key: snap.key, at: Date.now(), whole, jobs: flags.jobs, seconds: Number(seconds), ran: flat.length - reused, reused, baselines, changes: flat }, null, 1))
   return n('missed') ? 2 : n('timeout') ? 3 : n('notrun') ? 4 : n('noload') ? 5 : 0
 }

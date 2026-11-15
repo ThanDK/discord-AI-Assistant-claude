@@ -1,14 +1,14 @@
 {
-  "about": "Seconds each gate of scripts/ci/checks.ps1 took on the owner's PC (12 logical cores) when this was written. The script says, and does not fail, when a gate takes half again as long and more than 5 s over. To renew: run the script on a quiet PC and copy the Seconds column of its table.",
+  "about": "Seconds each gate of scripts/ci/checks.ps1 took on the owner's PC (12 logical cores) in the run docs/ADR-016 cites. The script says, and does not fail, when a gate takes half again as long and more than 5 s over. To renew: run the script on a quiet PC and copy the Seconds column of its table.",
   "measured": "2026-11-15",
   "seconds": {
-    "whole": 115,
-    "settings": 72,
-    "tools": 49,
-    "flow": 34,
-    "look": 18,
+    "whole": 116,
+    "settings": 75,
+    "tools": 38,
+    "flow": 33,
+    "look": 19,
     "web": 9,
-    "guard": 9,
+    "guard": 8,
     "lint": 8,
     "types": 7
   }

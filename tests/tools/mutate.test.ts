@@ -167,6 +167,13 @@ describe('what one run on changed code says', () => {
   test('a set-up step that failed is told from a test that failed', () => {
     expect(classify({ exit: 1, timedOut: false, junit: report(failed('(unnamed)', 'Error')) }).kind).toBe('setup')
   })
+  // bun 1.4.4 writes a beforeAll past its limit as a test named "(unnamed)" with a TimeoutError (seen in review).
+  test('a set-up step cut off at its time limit is a time limit, not "noticed by set-up"', () => {
+    expect(classify({ exit: 1, timedOut: false, junit: report(failed('(unnamed)', 'TimeoutError')) }).kind).toBe('limit')
+    expect(classify({ exit: 1, timedOut: false, junit: report(passed, failed('(unnamed)', 'TimeoutError'), failed('(unnamed)', 'TimeoutError')) }).kind).toBe('limit')
+    // one of them failed for a reason of its own: that is a set-up failure
+    expect(classify({ exit: 1, timedOut: false, junit: report(failed('(unnamed)', 'TimeoutError'), failed('(unnamed)', 'Error')) }).kind).toBe('setup')
+  })
 })
 
 // The real tool on a made-up project: a source, its test, and four lists. One job runs the tool seven times, one
@@ -188,11 +195,18 @@ const real = jobs.add(async () => {
   const project = join(base, 'project')
   put(join(project, 'src', 'calc.ts'), CALC)
   put(join(project, 'calc.test.ts'), TEST)
-  const list = (name: string, change: { from: string; to: string }) => put(join(project, 'tests', 'mutations', `${name}.json`), JSON.stringify({ source: 'src/calc.ts', test: './calc.test.ts', changes: [change] }))
+  // A test that fails on unchanged code: its list has no baseline, and none of its changes may read "noticed".
+  put(join(project, 'red.test.ts'), `import { expect, test } from 'bun:test'\ntest('never passes', () => { expect(1).toBe(2) })\n`)
+  // Packages as the real project has them: a folder git leaves out, which a copy reaches through a junction.
+  put(join(project, '.gitignore'), 'node_modules/\n')
+  put(join(project, 'node_modules', 'pkg', 'keep.txt'), REAL)
+  const list = (name: string, change: { from: string; to: string; expect?: 'timeout' }, test = './calc.test.ts') => put(join(project, 'tests', 'mutations', `${name}.json`), JSON.stringify({ source: 'src/calc.ts', test, changes: [change] }))
   list('calc', { from: 'a + b', to: 'a - b' })
   list('weak', { from: 'n > 10', to: 'n >= 10' })
   list('broken', { from: 'export const big', to: 'export cons big' })
   list('hangs', { from: 'Bun.sleep(1)', to: 'Bun.sleep(600000)' })
+  list('slow', { from: 'Bun.sleep(1)', to: 'Bun.sleep(600000)', expect: 'timeout' })
+  list('red', { from: 'a + b', to: 'a - b' }, './red.test.ts')
   await run(['git', 'init', '-q', project], { limitMs: 30_000 })
   const home = join(base, 'home')
   const env = { ...process.env, MUTATE_HOME: home }
@@ -212,19 +226,29 @@ const real = jobs.add(async () => {
   const weakAgain = await tool('weak')
   const broken = await tool('broken')
   const hangs = await tool('hangs', '--min-timeout', '4000')
-  return { check, first, again, weak, weakAgain, broken, hangs, before, after: await state(), left: readdirSync(home).filter(n => n.startsWith('run-')), linked: existsSync(join(project, 'node_modules')) }
+  const slow = await tool('slow', '--min-timeout', '4000')
+  const red = await tool('red')
+  const dashed = await tool('--changed=--output=planted.txt')
+  const after = await state()
+  const packages = { names: readdirSync(join(project, 'node_modules')), text: readFileSync(join(project, 'node_modules', 'pkg', 'keep.txt'), 'utf8') }
+  const left = readdirSync(home).filter(n => n.startsWith('run-'))
+  // Last, the test is made weaker: it no longer looks at what add() gives. What was noticed before must not
+  // be taken from the record now: one file of the project has changed.
+  put(join(project, 'calc.test.ts'), TEST.replace('expect(add(2, 3)).toBe(5)', 'expect(add(2, 3)).toBeDefined()'))
+  const weakened = await tool('calc')
+  return { check, first, again, weak, weakAgain, broken, hangs, slow, red, dashed, weakened, before, after, left, packages, planted: existsSync(join(project, 'planted.txt')) }
 })
 beforeAll(jobs.run, RUN_LIMIT_MS)
 
 describe('the tool on a made-up project', () => {
   test('--check reads every list and starts no test', () => {
     expect(real().check.code).toBe(0)
-    expect(real().check.out).toContain('4 list(s), 4 changes')
+    expect(real().check.out).toContain('6 list(s), 6 changes')
   })
   test('a change a test fails on is noticed, and a run of one list never says the words of a whole run', () => {
     expect(real().first.code).toBe(0)
     expect(real().first.out).toMatch(/calc\s+1 changes: 1 noticed/)
-    expect(real().first.out).toContain('partial run, 1 of 4 lists')
+    expect(real().first.out).toContain('partial run, 1 of 6 lists')
     expect(real().first.out).not.toContain('every change of every list')
   })
   test('what was noticed is not run again while nothing has changed', () => {
@@ -248,9 +272,32 @@ describe('the tool on a made-up project', () => {
     expect(real().hangs.out).toContain('1 TIMEOUT')
     expect(real().hangs.out).not.toMatch(/hangs\s+1 changes: 1 noticed/)
   })
-  test('the project is byte for byte as it was, and no folder of a run is left', () => {
+  test('a timeout the list says to expect counts, and the last line says how many were counted that way', () => {
+    expect(real().slow.code).toBe(0)
+    expect(real().slow.out).toMatch(/slow\s+1 changes: 1 noticed \(1 by a timeout its list expects\)/)
+    expect(real().slow.out).toContain('all 1 were noticed, of them 1 by a timeout its list expects')
+  })
+  // If a failing baseline were let through, every change of the list would read "noticed": the test fails anyway.
+  test('a test that fails on unchanged code runs none of its changes: exit code 4, and nothing is called noticed', () => {
+    expect(real().red.code).toBe(4)
+    expect(real().red.out).toContain('BASELINE FAILS')
+    expect(real().red.out).toContain('1 NOT RUN: BASELINE FAILS')
+    expect(real().red.out).toMatch(/red\s+1 changes: 0 noticed/)
+  })
+  test('what was noticed is run again once a file of the project has changed, and a weaker test is found out', () => {
+    expect(real().weakened.code).toBe(2)
+    expect(real().weakened.out).toContain('1 run now')
+    expect(real().weakened.out).toContain('1 MISSED')
+  })
+  test('--changed takes a commit or a branch: a value git would read as an option is refused and writes nothing', () => {
+    expect(real().dashed.code).toBe(1)
+    expect(real().dashed.err).toContain('--changed takes a commit or a branch')
+    expect(real().planted).toBe(false)
+  })
+  test('the project is byte for byte as it was, its packages too, and no folder of a run is left', () => {
     expect(real().after).toBe(real().before)
     expect(real().left).toEqual([])
-    expect(real().linked).toBe(false)
+    // Every run linked its copies to this folder and removed them: the folder is whole.
+    expect(real().packages).toEqual({ names: ['pkg'], text: REAL })
   })
 })
