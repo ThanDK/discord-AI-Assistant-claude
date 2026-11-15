@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { RouterLink } from '@angular/router';
-import { API, ProgressRooms, type Memory } from '../../../../../lib/contract/app';
+import { API, ProgressRooms, wantsNotice, type Memory } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
 import { DIRECTOR, PROGRESS } from '../../core/i18n/director';
 import { GROUP_TEXT } from '../../core/i18n/roles';
@@ -11,7 +11,8 @@ import { Notify } from '../../core/ui/notify';
 import { Empty, Help } from '../../core/ui/pieces';
 import { blocking, countSkipped, type Left, type ReadyLine, type Skip } from './director-ready';
 import { DirectorStore } from './director.store';
-import { toggled } from './progress-rooms-draft';
+import { toggled, type ForumChoice } from './progress-rooms-draft';
+import { ForumPicker } from './forum-picker';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const when = (iso: string | number | null | undefined) => {
@@ -241,10 +242,11 @@ export class GameReposCard {
   }
 }
 
-// The rooms the app reads for every round, picked by name. A forum is one line: all its posts are read.
+// The rooms the app reads for every round, picked by name. Under a picked room: whether it is told (ADR-018 D5),
+// and for a forum which of its posts are read (D4). A room the bot cannot read says so (D7).
 @Component({
   selector: 'app-progress-rooms-card',
-  imports: [Empty, Help, MatButtonModule, MatCheckboxModule],
+  imports: [Empty, ForumPicker, Help, MatButtonModule, MatCheckboxModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card">
@@ -256,12 +258,25 @@ export class GameReposCard {
             @for (r of list; track r.id) {
               <div>
                 <mat-checkbox [checked]="picked().has(r.id)" (change)="toggle(r.id)">
-                  {{ r.category ? r.category + ' / ' : '' }}{{ r.name }}@if (r.kind === 'forum') { · {{ t.forum }} }@if (r.listed) { · {{ r.told ? t.told : t.untold }} }@if (r.reading; as rd) { @if (!rd.error) { · {{ t.roomRead(when(rd.at), rd.messages) }} } }
+                  {{ r.category ? r.category + ' / ' : '' }}{{ r.name }}@if (r.kind === 'forum') { · {{ t.forum }} }@if (r.listed) { · {{ r.silent ? t.silent : r.told ? t.told : t.untold }} }@if (r.reading; as rd) { @if (!rd.error) { · {{ t.roomRead(when(rd.at), rd.messages) }} } }
                 </mat-checkbox>
                 <!-- Only what is wrong with a room has a line of its own: why it could not be told, or read. -->
-                @if (r.notice; as n) { <div class="hint">{{ t.roomNotice(n.error, when(n.at)) }}</div> }
-                @if (r.reading; as rd) { @if (rd.error; as e) { <div class="hint">{{ t.roomReadFailed(e, when(rd.at)) }}</div> } }
-                @if (!r.reading?.error && r.reading?.cut; as c) { <div class="hint">{{ t.roomReadCut(c) }}</div> }
+                @if (r.readable === false) { <div class="hint" data-reason>{{ t.roomUnreadable }}</div> }
+                @if (picked().has(r.id)) {
+                  <div class="hint">
+                    <mat-checkbox [checked]="tells(r)" (change)="setNotice(r.id, $event.checked)">{{ r.kind === 'forum' ? t.noticeHereForum : t.noticeHere }}</mat-checkbox>
+                    @if (r.kind === 'forum') {
+                      · {{ t.forumNow(forums()[r.id]?.mode ?? 'all', forumSize(r.id)) }}
+                      <button matButton type="button" (click)="toggleOpen(r.id)">{{ open().has(r.id) ? t.closePosts : t.pickPosts }}</button>
+                    }
+                  </div>
+                  @if (r.kind === 'forum' && open().has(r.id)) {
+                    <div class="hint"><app-forum-picker [forum]="r.id" [choice]="forums()[r.id]" (changed)="setForum(r.id, $event)" /></div>
+                  }
+                }
+                @if (r.notice; as n) { <div class="hint" data-reason>{{ t.roomNotice(n.error, when(n.at)) }}</div> }
+                @if (r.reading; as rd) { @if (rd.error; as e) { <div class="hint" data-reason>{{ t.roomReadFailed(e, when(rd.at)) }}</div> } }
+                @if (!r.reading?.error && r.reading?.cut; as c) { <div class="hint" data-reason>{{ t.roomReadCut(c) }}</div> }
               </div>
             }
           </div>
@@ -282,6 +297,11 @@ export class ProgressRoomsCard implements OnInit {
   protected readonly rooms = signal<ProgressRooms['rooms'] | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly picked = signal<ReadonlySet<string>>(new Set());
+  // The owner's choices as edited here, saved with the list: a notice or not, and which posts of each forum.
+  protected readonly notices = signal<Record<string, boolean>>({});
+  protected readonly forums = signal<Record<string, ForumChoice>>({});
+  // The forums whose posts are open for choosing.
+  protected readonly open = signal<ReadonlySet<string>>(new Set());
   protected readonly dirty = signal(false);
   protected readonly busy = signal(false);
 
@@ -293,7 +313,33 @@ export class ProgressRoomsCard implements OnInit {
     this.rooms.set(r.rooms);
     this.error.set(r.error ?? null);
     this.picked.set(new Set(r.rooms.filter(x => x.listed).map(x => x.id)));
+    this.notices.set({ ...(r.notify ?? {}) });
+    this.forums.set({ ...(r.forums ?? {}) });
     this.dirty.set(false);
+  }
+
+  protected tells(r: ProgressRooms['rooms'][number]): boolean {
+    return wantsNotice(this.notices()[r.id], r.kind === 'forum');
+  }
+
+  protected setNotice(id: string, on: boolean): void {
+    this.notices.set({ ...this.notices(), [id]: on });
+    this.dirty.set(true);
+  }
+
+  protected toggleOpen(id: string): void {
+    this.open.set(toggled(this.open(), id));
+  }
+
+  protected setForum(id: string, c: ForumChoice): void {
+    this.forums.set({ ...this.forums(), [id]: c });
+    this.dirty.set(true);
+  }
+
+  // What the line under a forum counts: its chosen tags or posts.
+  protected forumSize(id: string): number {
+    const c = this.forums()[id];
+    return c?.mode === 'tags' ? c.tags.length : c?.mode === 'posts' ? c.posts.length : 0;
   }
 
   private async load(): Promise<void> {
@@ -318,7 +364,9 @@ export class ProgressRoomsCard implements OnInit {
   protected async save(): Promise<void> {
     this.busy.set(true);
     try {
-      const r = await this.api.withConfirm('PUT', API.progressRooms, ProgressRooms, { channels: [...this.picked()] });
+      // Only the choices of rooms still in the list go: a room taken out leaves its choices behind.
+      const keep = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([id]) => this.picked().has(id)));
+      const r = await this.api.withConfirm('PUT', API.progressRooms, ProgressRooms, { channels: [...this.picked()], notify: keep(this.notices()), forums: keep(this.forums()) });
       if (!r) return;
       this.take(r);
       const failed = (r.told ?? []).filter(x => !x.ok).length;

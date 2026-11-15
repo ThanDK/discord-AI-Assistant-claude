@@ -79,8 +79,25 @@ export const Progress = z.object({
     .default([]).meta(m({
       title: 'ห้องที่อ่านทุกรอบ', description: 'ห้องข้อความและห้องแบบฟอรัมที่แอปอ่านให้บอตตอนเริ่มรอบ โดยไม่ต้องมีใครสั่ง /on ในห้องนั้น',
       group: 'progress', scope: 'app', restart: 'live', risk: 'high', store: 'config', internal: true, since: '0.7.0',
-      confirm: 'ข้อความของทุกคนในห้องที่เลือกจะถูกส่งให้ Claude ทุกรอบของ /progress-record · แอปจะโพสต์แจ้งในห้องที่เพิ่มใหม่หนึ่งครั้ง · ระหว่างรอบ คนที่คุยกับบอตได้อาจถามถึงข้อความเหล่านี้ได้ ยืนยันหรือไม่',
+      confirm: 'ข้อความของทุกคนในห้องที่เลือกจะถูกส่งให้ Claude ทุกรอบของ /progress-record · ห้องข้อความที่เพิ่มใหม่ได้ข้อความแจ้งหนึ่งข้อความ ส่วนฟอรัมไม่มีโพสต์แจ้ง เว้นแต่เปิด "แจ้งในห้องนี้" ไว้ · ระหว่างรอบ คนที่คุยกับบอตได้อาจถามถึงข้อความเหล่านี้ได้ ยืนยันหรือไม่',
     })),
+  // Whether a listed room is told that the bot reads it (ADR-018 D5). Not named here: a text room is told with
+  // one message, a forum gets no post (in a forum the notice is a new post of its own). A room not told by
+  // choice is read all the same; one whose notice failed is not, until it can be told.
+  notify: z.record(z.string().regex(ROOM_ID), z.boolean()).default({}).meta(m({
+    title: 'แจ้งในห้องที่อ่าน', description: 'ห้องข้อความได้ข้อความแจ้งหนึ่งข้อความเมื่อเพิ่มเข้ารายการ ฟอรัมไม่มีโพสต์แจ้ง เว้นแต่เปิดไว้ทีละห้อง',
+    group: 'progress', scope: 'app', restart: 'live', risk: 'medium', store: 'config', internal: true, since: '0.7.0',
+  })),
+  // Which posts of a listed forum are read (ADR-018 D4): every post (the default, a new post included), the posts
+  // that carry one of `tags`, or only the posts in `posts` (a new post waits until someone picks it).
+  forums: z.record(z.string().regex(ROOM_ID), z.object({
+    mode: z.enum(['all', 'tags', 'posts']),
+    tags: z.array(z.string().regex(ROOM_ID)).max(20).default([]),
+    posts: z.array(z.string().regex(ROOM_ID)).max(500).default([]),
+  })).default({}).meta(m({
+    title: 'โพสต์ของฟอรัมที่อ่าน', description: 'ต่อฟอรัม: ทุกโพสต์ (รวมโพสต์ใหม่), เฉพาะโพสต์ที่มีแท็กที่เลือก หรือเฉพาะโพสต์ที่เลือก (โพสต์ใหม่ไม่รวม)',
+    group: 'progress', scope: 'app', restart: 'live', risk: 'medium', store: 'config', internal: true, since: '0.7.0',
+  })),
   // What the bot may read of a game repository (docs/ADR-015): never code, never another AI's instructions
   // (lib/game-files.ts decides). Patterns from the repository's root, like git's.
   docFiles: z.array(z.string().regex(RULE_PATTERN, { error: 'ใช้ได้เฉพาะตัวอักษร ตัวเลข - _ . / * และช่องว่าง ไม่ขึ้นต้นด้วย / และไม่มี ..' }))

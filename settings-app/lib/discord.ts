@@ -8,6 +8,7 @@ import { ENV_FILE, HttpError, SAFE, readConfig } from './store'
 import { settings } from './settings/service'
 import { devlog, restPath } from './devlog'
 import type { CardMessage } from './notices'
+import { canRead, permissionsIn } from './discord-perms'
 
 const API = 'https://discord.com/api/v10'
 
@@ -111,14 +112,27 @@ export async function guildChannels(guildId: string): Promise<ChannelInfo[]> {
 // The rooms /progress-record can be told to read (lib/progress-rooms.ts): text and announcement rooms
 // as above, and forum and media rooms (15, 16), whose messages live in their posts. Not cached: the
 // director page asks once when it opens.
-export type RoomInfo = { id: string; name: string; category: string; kind: 'text' | 'forum' }
+// `readable`: whether the bot may see the room and read its past (lib/discord-perms.ts, ADR-018 D7); null when
+// the server's roles or the bot's own roles could not be asked. A room it cannot read came back as "0 messages"
+// with no word of why (the use audit of 2026-11-14, finding 34).
+export type RoomInfo = { id: string; name: string; category: string; kind: 'text' | 'forum'; readable?: boolean | null }
 export async function guildRooms(guildId: string): Promise<RoomInfo[]> {
   const all: any[] = await discord(`/guilds/${guildId}/channels`)
   const cats = new Map(all.filter(c => c.type === 4).map(c => [c.id, c]))
+  let reads: ((c: any) => boolean) | null = null
+  try {
+    const me = await botUser()
+    if (me) {
+      const [roles, member]: [any[], any] = await Promise.all([discord(`/guilds/${guildId}/roles`), discord(`/guilds/${guildId}/members/${me.id}`)])
+      const ownRoles: string[] = Array.isArray(member?.roles) ? member.roles.map(String) : []
+      const roleList = (Array.isArray(roles) ? roles : []).map(r => ({ id: String(r.id), permissions: String(r.permissions) }))
+      reads = c => canRead(permissionsIn(guildId, null, roleList, { userId: me.id, roles: ownRoles }, (Array.isArray(c.permission_overwrites) ? c.permission_overwrites : []).map((o: any) => ({ id: String(o.id), type: Number(o.type), allow: String(o.allow), deny: String(o.deny) }))))
+    }
+  } catch { reads = null }
   return all
     .filter(c => [0, 5, 15, 16].includes(c.type))
     .sort((a, b) => (cats.get(a.parent_id)?.position ?? -1) - (cats.get(b.parent_id)?.position ?? -1) || a.position - b.position)
-    .map(c => ({ id: String(c.id), name: String(c.name), category: String(cats.get(c.parent_id)?.name ?? ''), kind: c.type === 15 || c.type === 16 ? 'forum' as const : 'text' as const }))
+    .map(c => ({ id: String(c.id), name: String(c.name), category: String(cats.get(c.parent_id)?.name ?? ''), kind: c.type === 15 || c.type === 16 ? 'forum' as const : 'text' as const, readable: reads ? reads(c) : null }))
 }
 
 // The bot's own name and picture, refreshed like any other user (system.userCacheMin) instead of

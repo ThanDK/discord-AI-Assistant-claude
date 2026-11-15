@@ -45,10 +45,23 @@ test.beforeAll(async ({ browser }, info) => {
   await page.route('**/api/progress/rooms', route => route.fulfill({ json: { error: null, rooms: [
     { id: '200000000000000001', name: 'general', category: 'Text', kind: 'text', listed: true, told: true, notice: null, reading: { at: Date.now() - 3_600_000, messages: 142, posts: 0, error: null, cut: null } },
     { id: '200000000000000004', name: 'share-zone', category: 'งานศิลป์และเอกสารของทีมทั้งหมด', kind: 'forum', listed: true, told: false, reading: null, notice: { at: Date.now(), status: 400, error: 'ฟอรัมนี้บังคับให้ทุกโพสต์มี tag และมีแต่ tag ที่ผู้ดูแลเท่านั้นใช้ได้: เพิ่ม tag ที่ทุกคนใช้ได้ หรือเลิกบังคับ tag แล้วกดบันทึกอีกครั้ง' } },
-    { id: '200000000000000005', name: 'art-review', category: 'Text', kind: 'text', listed: true, told: true, notice: null, reading: { at: Date.now() - 3_600_000, messages: 0, posts: 0, error: 'บอตไม่มีสิทธิ์เห็นห้องนี้หรืออ่านประวัติข้อความ', cut: null } },
-    { id: '200000000000000006', name: 'character-design', category: 'งานศิลป์และเอกสารของทีมทั้งหมด', kind: 'forum', listed: true, told: true, notice: null, reading: { at: Date.now() - 3_600_000, messages: 400, posts: 37, error: null, cut: 'ถึงเพดาน 400 ข้อความของห้อง โพสต์ "ตัวละครหลักและชุดเกราะทั้งหมดของภาคแรก" และโพสต์ที่เก่ากว่ายังไม่ได้อ่าน รอบถัดไปจะอ่านต่อ' } },
+    { id: '200000000000000005', name: 'art-review', category: 'Text', kind: 'text', listed: true, told: true, readable: false, notice: null, reading: { at: Date.now() - 3_600_000, messages: 0, posts: 0, error: 'บอตไม่มีสิทธิ์เห็นห้องนี้หรืออ่านประวัติข้อความ', cut: null } },
+    { id: '200000000000000006', name: 'character-design', category: 'งานศิลป์และเอกสารของทีมทั้งหมด', kind: 'forum', listed: true, told: true, silent: true, notice: null, reading: { at: Date.now() - 3_600_000, messages: 400, posts: 37, error: null, cut: 'ถึงเพดาน 400 ข้อความของห้อง โพสต์ "ตัวละครหลักและชุดเกราะทั้งหมดของภาคแรก" และโพสต์ที่เก่ากว่ายังไม่ได้อ่าน รอบถัดไปจะอ่านต่อ' } },
     { id: '200000000000000002', name: 'dev-room-with-a-rather-long-name-for-a-phone', category: 'Text', kind: 'text', listed: false, told: false, notice: null, reading: null },
-  ] } }))
+  ],
+  // ADR-018 D4, D5: one forum read by the posts picked, one by a tag and kept quiet.
+  notify: { '200000000000000006': false },
+  forums: { '200000000000000004': { mode: 'posts', tags: [], posts: ['600000000000000001'] }, '200000000000000006': { mode: 'tags', tags: ['500000000000000001'], posts: [] } },
+  } }))
+  // The posts of a forum, at their longest: long names, an archived post, more than the app can list.
+  await page.route('**/api/progress/forum/**', route => route.fulfill({ json: { deep: true,
+    tags: [{ id: '500000000000000001', name: 'Document' }, { id: '500000000000000002', name: 'รูปภาพ' }, { id: '500000000000000003', name: 'ได้รับคำตอบแล้ว' }],
+    posts: [
+      { id: '600000000000000001', name: 'ตัวละครหลักและชุดเกราะทั้งหมดของภาคแรก รวมแบบร่างที่ยังไม่ผ่าน', tags: ['500000000000000002'], archived: false },
+      { id: '600000000000000002', name: 'Card info', tags: ['500000000000000001'], archived: false },
+      { id: '600000000000000003', name: 'BG', tags: ['500000000000000002'], archived: true },
+    ],
+  } }))
   // The memory card at its longest once the clone is set up: GitHub refused the token, and the two steps that
   // set-up cannot do are still owed (the rules below are missing; the bot runs since before the token).
   await page.route('**/api/memory', route => route.fulfill({ json: {
@@ -114,6 +127,17 @@ for (const nav of NAV) {
     }
   })
 }
+
+// ADR-018 D4: the posts of a forum open for choosing, at their longest.
+test('a forum\x27s posts open for choosing', async ({}, info) => {
+  await page.locator('.nav-item[href$="/director"]').dispatchEvent('click')
+  await settle()
+  await page.getByRole('button', { name: PROGRESS.pickPosts }).first().click()
+  await expect(page.locator('app-forum-picker mat-checkbox')).toHaveCount(3)
+  // The click scrolled the page under its sticky title: a picture is taken from the top, as a person opens it.
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await check('director-forum', info)
+})
 
 test('the usage page shows its chart, and a day pointed at is read out', async ({}, info) => {
   await page.locator('.nav-item[href$="/usage"]').dispatchEvent('click')
@@ -184,11 +208,15 @@ test('the director page while the bot runs since before the token was saved', as
   await expect(page.locator('app-memory-card .notice.warn')).toHaveCount(1)
   await expect(page.locator('app-memory-card .notice.warn')).toContainText('setup-memory-token.cmd')
   await expect(page.locator('app-memory-card ol.steps li').last()).toHaveText(DIRECTOR.stepRestart)
-  const reasons = page.locator('app-progress-rooms-card .pick-rows .hint')
-  await expect(reasons).toHaveCount(3)
+  // Only the lines that say what is wrong with a room carry data-reason; the notice choice under each picked
+  // room is a line of its own (ADR-018 D5). A room the bot cannot read says so before any reading (D7).
+  const reasons = page.locator('app-progress-rooms-card .pick-rows .hint[data-reason]')
+  await expect(reasons).toHaveCount(4)
   await expect(reasons.nth(0)).toContainText('tag ที่ผู้ดูแลเท่านั้นใช้ได้')
-  await expect(reasons.nth(1)).toContainText('บอตไม่มีสิทธิ์เห็นห้องนี้หรืออ่านประวัติข้อความ')
-  await expect(reasons.nth(2)).toContainText('ถึงเพดาน 400 ข้อความของห้อง')
+  await expect(reasons.nth(1)).toContainText(PROGRESS.roomUnreadable)
+  await expect(reasons.nth(2)).toContainText('บอตไม่มีสิทธิ์เห็นห้องนี้หรืออ่านประวัติข้อความ')
+  await expect(reasons.nth(3)).toContainText('ถึงเพดาน 400 ข้อความของห้อง')
+  await expect(page.locator('app-progress-rooms-card .pick-rows')).toContainText(PROGRESS.silent)
   await expect(page.locator('app-progress-rooms-card mat-checkbox').first()).toContainText('142')
   await check('director-bot-running', info)
 })

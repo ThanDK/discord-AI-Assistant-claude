@@ -82,11 +82,24 @@ export const PROGRESS = {
   repoState: { ready: 'พร้อม', missing: 'ยังไม่ได้ดึง', other: 'โฟลเดอร์เป็นของ repo อื่น', 'not-a-clone': 'โฟลเดอร์ไม่ใช่ clone' } as Record<string, string>,
   reposSetup: 'เตรียม repo ของเกม',
   roomsTitle: 'ห้องที่อ่านทุกรอบ',
-  roomsHelp: 'ห้องที่ติ๊กจะถูกอ่านทุกรอบโดยไม่ต้องมีใครสั่ง /on รวมห้องแบบฟอรัมซึ่งอ่านทุกโพสต์ · แอปโพสต์แจ้งในห้องที่เพิ่มใหม่หนึ่งครั้ง ห้องที่ยังแจ้งไม่ได้จะไม่ถูกอ่าน · ห้องที่ไม่ติ๊กยังอ่านได้แบบเดิม คือสั่ง /progress-record จากห้องนั้น',
+  roomsHelp: 'ห้องที่ติ๊กจะถูกอ่านทุกรอบโดยไม่ต้องมีใครสั่ง /on · ห้องข้อความที่เพิ่มใหม่ได้ข้อความแจ้งหนึ่งครั้ง ฟอรัมไม่มีโพสต์แจ้ง เว้นแต่ติ๊กไว้ · ฟอรัมเลือกได้ว่าอ่านทุกโพสต์ ตามแท็ก หรือเฉพาะโพสต์ที่เลือก · รูปในโพสต์ บอตได้แค่ชื่อไฟล์ ยังไม่ได้ดูรูปจริง · ห้องที่ไม่ติ๊กยังอ่านได้แบบเดิม คือสั่ง /progress-record จากห้องนั้น',
   forum: 'ฟอรัม', told: 'แจ้งแล้ว', untold: 'ยังไม่ได้แจ้ง', roomsSave: 'บันทึกรายการห้อง', roomsSaved: 'บันทึกรายการห้องแล้ว',
   roomsNone: 'ไม่พบห้อง', roomsNoneHint: 'ต้องตั้ง Bot Token และเซิร์ฟเวอร์ก่อน แอปจึงจะเห็นรายชื่อห้อง',
   noticeFailed: (n: number) => `แจ้งไม่ได้ ${n} ห้อง: เหตุอยู่ใต้ชื่อห้องนั้นในรายการ ห้องนั้นจะยังไม่ถูกอ่าน`,
   // Under a room's name, only when something is wrong with it; `why` is the app's own sentence for the cause.
+  // ADR-018 D4, D5, D7: the notice of a room, which posts of a forum, and a room the bot cannot read.
+  noticeHere: 'แจ้งในห้องนี้ว่าบอตอ่าน', noticeHereForum: 'ตั้งโพสต์แจ้งในฟอรัมนี้ว่าบอตอ่าน',
+  silent: 'ไม่แจ้ง (เลือกเอง)',
+  roomUnreadable: 'บอตอ่านห้องนี้ไม่ได้: ให้สิทธิ์เห็นห้องและอ่านประวัติข้อความแก่บอตใน Discord',
+  pickPosts: 'เลือกโพสต์ที่อ่าน', closePosts: 'ปิด',
+  forumModes: { all: 'ทุกโพสต์', tags: 'ตามแท็ก', posts: 'เลือกเอง' },
+  forumNow: (mode: string, n: number) => (mode === 'tags' ? `อ่านตามแท็ก ${n} แท็ก` : mode === 'posts' ? `อ่าน ${n} โพสต์ที่เลือก` : 'อ่านทุกโพสต์ รวมโพสต์ใหม่'),
+  forumCount: (n: number, deep: boolean) => `ฟอรัมนี้มี ${n} โพสต์${deep ? ' (มีโพสต์เก่ากว่านี้ที่แอปไม่เห็น)' : ''}`,
+  forumReads: (n: number) => `รอบจะอ่าน ${n} โพสต์`,
+  forumNoTags: 'ฟอรัมนี้ไม่มีแท็ก: เลือกเป็นโพสต์แทน',
+  forumNewPostsWait: 'โพสต์ที่ตั้งใหม่ภายหลังจะยังไม่ถูกอ่าน จนกว่าจะเลือก',
+  archived: 'เก็บถาวร', loadingPosts: 'กำลังดึงรายการโพสต์จาก Discord…',
+  postsFailed: (e: string) => `ดึงรายการโพสต์ไม่ได้: ${e}`,
   roomRead: (when: string, n: number) => `อ่านล่าสุด ${when} · ${n} ข้อความ`,
   // With the time of the try: an owner who has just put the permission right must be able to tell whether
   // the line is from before or after.

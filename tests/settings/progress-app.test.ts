@@ -11,7 +11,8 @@ import { pageAddress, progressRooms, progressState, whoCanRecord } from '../../s
 import { BUILTIN_ROLES } from '../../settings-app/lib/settings/schema/roles'
 import { REPORT_FILE, buildReport, writeSettingsFiles } from '../../settings-app/lib/progress-files'
 import { notifyRooms } from '../../settings-app/lib/progress-rooms'
-import { toggled } from '../../settings-app/web/src/app/features/director/progress-rooms-draft'
+import { EVERY_POST, readCount, toggled, withMode, withPost, withTag } from '../../settings-app/web/src/app/features/director/progress-rooms-draft'
+import { wantsNotice } from '../../settings-app/lib/contract/app'
 import { readFileSync } from 'node:fs'
 
 const STEPS = readFileSync(join(resolve(import.meta.dir, '..', '..'), 'bot', '.claude', 'progress-record.md'), 'utf8').replace(/\r\n/g, '\n')
@@ -54,9 +55,10 @@ describe('the rooms the page can list', () => {
   const realFetch = globalThis.fetch
   test('every room of the server, with which are listed and told; a listed room that is gone is still shown, so it can be unticked', async () => {
     put(join(STATE, '.env'), 'DISCORD_BOT_TOKEN=made-up-token-for-tests\n')
-    globalThis.fetch = (async () => new Response(JSON.stringify([
+    // The server's rooms; the bot's roles are not answered, so whether it can read a room is not known (null).
+    globalThis.fetch = (async (url: unknown) => (String(url).endsWith('/channels') ? new Response(JSON.stringify([
       { id: ROOM, type: 0, name: 'general', position: 0 }, { id: '200000000000000002', type: 15, name: 'share-zone', position: 1 },
-    ]))) as unknown as typeof fetch
+    ])) : new Response('{}', { status: 404 }))) as unknown as typeof fetch
     try {
       set('director.progress.channels', [ROOM, GONE])
       await notifyRooms()
@@ -64,9 +66,9 @@ describe('the rooms the page can list', () => {
       const r = await progressRooms()
       expect(r.error).toBe(null)
       expect(r.rooms).toEqual([
-        { id: ROOM, name: 'general', category: '', kind: 'text', listed: true, told: true, notice: null, reading: null },
-        { id: '200000000000000002', name: 'share-zone', category: '', kind: 'forum', listed: false, told: false, notice: null, reading: null },
-        { id: GONE, name: GONE, category: '', kind: 'text', listed: true, told: true, notice: null, reading: null },
+        { id: ROOM, name: 'general', category: '', kind: 'text', readable: null, listed: true, told: true, silent: false, notice: null, reading: null },
+        { id: '200000000000000002', name: 'share-zone', category: '', kind: 'forum', readable: null, listed: false, told: false, silent: false, notice: null, reading: null },
+        { id: GONE, name: GONE, category: '', kind: 'text', listed: true, told: true, silent: false, notice: null, reading: null },
       ])
     } finally { globalThis.fetch = realFetch }
   })
@@ -74,7 +76,7 @@ describe('the rooms the page can list', () => {
     set('director.progress.channels', [ROOM])
     const r = await progressRooms()
     expect(r.error).toContain('Bot Token')
-    expect(r.rooms).toEqual([{ id: ROOM, name: ROOM, category: '', kind: 'text', listed: true, told: false, notice: null, reading: null }])
+    expect(r.rooms).toEqual([{ id: ROOM, name: ROOM, category: '', kind: 'text', listed: true, told: false, silent: false, notice: null, reading: null }])
   })
   // The use audit of 2026-11-14, finding 34: the app knew why a notice failed and what each reading came to,
   // and kept neither where the page could ask. Both are in the app's own state file now (lib/progress-rooms.ts).
@@ -157,6 +159,28 @@ describe('ticking a room on the page', () => {
     expect([...one]).toEqual(['a'])
     expect([...none]).toEqual([])
     expect([...toggled(toggled(one, 'b'), 'a')]).toEqual(['b'])
+  })
+})
+
+// ADR-018 D4, D5: what the page does to the choices it saves with the list.
+describe('choosing what a forum gives and whether a room is told, on the page', () => {
+  const posts = [{ id: 'p1', tags: ['t1'] }, { id: 'p2', tags: [] }, { id: 'p3', tags: ['t1', 't2'] }]
+  test('a mode keeps what was picked, a tag or a post toggles in its own mode, and nothing chosen reads every post', () => {
+    expect(readCount(undefined, posts)).toBe(3)
+    const tagged = withTag(undefined, 't1')
+    expect(tagged).toEqual({ mode: 'tags', tags: ['t1'], posts: [] })
+    expect(readCount(tagged, posts)).toBe(2)
+    expect(withTag(tagged, 't1').tags).toEqual([])
+    const picked = withPost(tagged, 'p2')
+    expect(picked).toEqual({ mode: 'posts', tags: ['t1'], posts: ['p2'] })
+    expect(readCount(picked, posts)).toBe(1)
+    // Back to every post and back again: what was picked is still there.
+    expect(withMode(withMode(picked, 'all'), 'posts').posts).toEqual(['p2'])
+    expect(readCount(withMode(picked, 'all'), posts)).toBe(3)
+    expect(withMode(undefined, 'tags')).toEqual({ ...EVERY_POST, mode: 'tags' })
+  })
+  test('a text room is told and a forum is not, unless the owner chose otherwise', () => {
+    expect([wantsNotice(undefined, false), wantsNotice(undefined, true), wantsNotice(false, false), wantsNotice(true, true)]).toEqual([true, false, false, true])
   })
 })
 

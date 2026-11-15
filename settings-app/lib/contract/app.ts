@@ -33,7 +33,7 @@ export const API = {
   activate: (w: string) => `/api/workspaces/${id(w)}/activate`,
   move: (w: string) => `/api/workspaces/${id(w)}/move`,
   botctl: '/api/botctl', botctlResolve: '/api/botctl/resolve', memory: '/api/memory', memorySetup: '/api/memory/setup',
-  gameRepos: '/api/game-repos', gameReposSetup: '/api/game-repos/setup', progressRooms: '/api/progress/rooms', progressState: '/api/progress',
+  gameRepos: '/api/game-repos', gameReposSetup: '/api/game-repos/setup', progressRooms: '/api/progress/rooms', progressForum: (id: string) => `/api/progress/forum/${encodeURIComponent(id)}`, progressState: '/api/progress',
 } as const
 
 const text = z.string().nullable().optional()
@@ -191,9 +191,16 @@ export const GameRepos = z.looseObject({
 })
 export type GameRepos = z.output<typeof GameRepos>
 // The rooms /progress-record can be told to read (lib/progress-rooms.ts): every text and forum room of the server.
+export const ForumChoice = z.looseObject({ mode: z.enum(['all', 'tags', 'posts']), tags: z.array(z.string()), posts: z.array(z.string()) })
+export type ForumChoice = z.output<typeof ForumChoice>
+// Whether a listed room gets a notice: the owner's choice, or by its kind (ADR-018 D5): a text room yes, a forum
+// no, since there the notice is a new post of its own. The app and the page both decide it here.
+export const wantsNotice = (choice: boolean | undefined, forum: boolean): boolean => choice ?? !forum
 export const ProgressRooms = z.looseObject({
   rooms: z.array(z.looseObject({
     id: z.string(), name: z.string(), category: z.string(), kind: z.enum(['text', 'forum']), listed: z.boolean(), told: z.boolean(),
+    // Read without a notice by the owner's choice; whether the bot may read the room at all (null: not known).
+    silent: z.boolean().optional(), readable: z.boolean().nullable().optional(),
     // Why the notice could not be said there, and what the last reading of the room came to (lib/progress-rooms.ts).
     notice: z.looseObject({ at: z.number(), status: z.number().nullable().optional(), error: z.string() }).nullable().optional(),
     reading: z.looseObject({ at: z.number(), messages: z.number(), posts: z.number(), error: text, cut: text }).nullable().optional(),
@@ -201,8 +208,18 @@ export const ProgressRooms = z.looseObject({
   error: text,
   // After a save: what telling each newly listed room came to.
   told: z.array(z.looseObject({ id: z.string(), ok: z.boolean(), error: text, status: z.number().nullable().optional() })).optional(),
+  // The owner's choices, edited with the list (ADR-018 D4, D5): a notice or not, and which posts of a forum.
+  notify: z.record(z.string(), z.boolean()).optional(),
+  forums: z.record(z.string(), ForumChoice).optional(),
 })
 export type ProgressRooms = z.output<typeof ProgressRooms>
+// The posts and tags of one forum, asked when the owner opens it on the director page (lib/progress-rooms.ts).
+export const ForumPosts = z.looseObject({
+  posts: z.array(z.looseObject({ id: z.string(), name: z.string(), tags: z.array(z.string()), archived: z.boolean() })),
+  tags: z.array(z.looseObject({ id: z.string(), name: z.string() })),
+  deep: z.boolean(),
+})
+export type ForumPosts = z.output<typeof ForumPosts>
 // Where the last round stands, as the app built it (lib/progress-files.ts).
 export const ProgressState = z.looseObject({
   state: z.enum(['no-memory', 'no-data', 'built', 'not-built']), round: z.number().nullable().optional(), problems: z.array(z.string()).optional(),

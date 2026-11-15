@@ -147,9 +147,24 @@ describe('rooms and the bot itself', () => {
       { id: 'v1', type: 2, name: 'voice', position: 0 }, { id: 's1', type: 13, name: 'stage', position: 0 }, { id: 't1', type: 11, name: 'a-thread', parent_id: 'r1' },
     ])
     expect(await guildRooms('300000000000000001')).toEqual([
-      { id: 'r1', name: 'general', category: '', kind: 'text' },
-      { id: 'n1', name: 'news', category: 'Art', kind: 'text' }, { id: 'f1', name: 'share-zone', category: 'Art', kind: 'forum' }, { id: 'm1', name: 'gallery', category: 'Art', kind: 'forum' },
+      { id: 'r1', name: 'general', category: '', kind: 'text', readable: null },
+      { id: 'n1', name: 'news', category: 'Art', kind: 'text', readable: null }, { id: 'f1', name: 'share-zone', category: 'Art', kind: 'forum', readable: null }, { id: 'm1', name: 'gallery', category: 'Art', kind: 'forum', readable: null },
     ])
+  })
+  // ADR-018 D7: a room the bot cannot read came back as "0 messages" with no word of why.
+  test('each room says whether the bot may read it, from the server\'s roles, the bot\'s own roles and the room\'s overwrites', async () => {
+    const BOT = '900000000000000001'
+    const GUILD = '300000000000000001'
+    const READ = String((1n << 10n) | (1n << 16n))
+    answers['/users/@me'] = { id: BOT, username: 'bot', avatar: null }
+    answers[`/guilds/${GUILD}/members/${BOT}`] = { roles: ['400000000000000001'] }
+    answers[`/guilds/${GUILD}/roles`] = json([{ id: GUILD, permissions: READ }, { id: '400000000000000001', permissions: '0' }])
+    answers[`/guilds/${GUILD}/channels`] = json([
+      { id: 'open', type: 0, name: 'general', position: 0, permission_overwrites: [] },
+      { id: 'staff', type: 0, name: 'staff-only', position: 1, permission_overwrites: [{ id: GUILD, type: 0, allow: '0', deny: String(1n << 10n) }] },
+      { id: 'mine', type: 15, name: 'bot-forum', position: 2, permission_overwrites: [{ id: GUILD, type: 0, allow: '0', deny: String(1n << 10n) }, { id: '400000000000000001', type: 0, allow: READ, deny: '0' }] },
+    ])
+    expect((await guildRooms(GUILD)).map(r => [r.name, r.readable])).toEqual([['general', true], ['staff-only', false], ['bot-forum', true]])
   })
   test('the bot shows the name and picture people in the server see, else its own', async () => {
     answers['/users/@me'] = { id: '900000000000000001', username: 'bot', global_name: 'Global Bot', avatar: 'g1' }

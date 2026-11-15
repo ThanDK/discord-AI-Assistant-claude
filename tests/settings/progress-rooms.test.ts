@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { LOCAL, ROOT, seed, withinDiscordLimits } from './setup'
 import { applyChanges } from '../../settings-app/lib/settings/service'
 import { DiscordError } from '../../settings-app/lib/discord'
-import { ARCHIVE_PAGES, KEEP_MS, MAX_BYTES, MAX_FAILED, MAX_MESSAGE, MAX_MESSAGES, MAX_POSTS, MAX_TEXT, ROOMS_FILE, commitRead, dropRoomsFile, isNotified, noticeCard, notifyRooms, readRooms, roomNotes } from '../../settings-app/lib/progress-rooms'
+import { ARCHIVE_PAGES, KEEP_MS, MAX_BYTES, MAX_FAILED, MAX_MESSAGE, MAX_MESSAGES, MAX_POSTS, MAX_TEXT, ROOMS_FILE, commitRead, dropRoomsFile, chosenPosts, forumPosts, isNotified, noticeCard, notifyRooms, readRooms, roomNotes, wantsNotice } from '../../settings-app/lib/progress-rooms'
 
 const GUILD = '900000000000000001'
 const TEXT = '200000000000000001'
@@ -61,10 +61,10 @@ const get = async (path: string): Promise<any> => {
   if (after) return desc.filter(m => BigInt(m.id) > BigInt(after)).slice(-limit)
   return (before ? desc.filter(m => BigInt(m.id) < BigInt(before)) : desc).slice(0, limit)
 }
-const post = (n: number, name: string, messages: Msg[], archived = false) => {
+const post = (n: number, name: string, messages: Msg[], archived = false, tags: string[] = []) => {
   const tid = String(400000000000000000n + BigInt(n))
   channels[tid] = { type: 11, name, guild_id: GUILD, messages }
-  const t = { id: tid, parent_id: FORUM, name, last_message_id: messages.at(-1)?.id ?? tid, thread_metadata: { archive_timestamp: new Date(Date.UTC(2026, 9, 1, 0, 0, n)).toISOString() } }
+  const t = { id: tid, parent_id: FORUM, name, last_message_id: messages.at(-1)?.id ?? tid, applied_tags: tags, thread_metadata: { archive_timestamp: new Date(Date.UTC(2026, 9, 1, 0, 0, n)).toISOString(), archived } }
   if (archived) (threads.archived[FORUM] ??= []).unshift(t)
   else threads.active.push(t)
   return tid
@@ -524,6 +524,8 @@ describe('why a room could not be told, and what its last reading came to (the u
   test('a text room gets the notice as a message and a forum as a post; a forum that asks for a tag gets the first one anyone may use', async () => {
     channels[FORUM].more = { flags: 16, available_tags: [{ id: '500000000000000001', moderated: true }, { id: '500000000000000002', moderated: false }] }
     set('director.progress.channels', [TEXT, FORUM])
+    // A forum is told only when the owner asks for it (ADR-018 D5): this test is about that post.
+    set('director.progress.notify', { [FORUM]: true })
     expect(await notify()).toEqual([{ id: TEXT, ok: true, error: null }, { id: FORUM, ok: true, error: null }])
     expect(sent.map(s => s.path)).toEqual([`/channels/${TEXT}/messages`, `/channels/${FORUM}/threads`])
     expect(sent[0].body).toEqual(noticeCard(NOW))
@@ -534,12 +536,14 @@ describe('why a room could not be told, and what its last reading came to (the u
     seed({ config: config() })
     channels[FORUM].more = { flags: 0, available_tags: [{ id: '500000000000000002', moderated: false }] }
     set('director.progress.channels', [FORUM])
+    set('director.progress.notify', { [FORUM]: true })
     sent = []
     await notify()
     expect(Object.hasOwn(sent[0].body, 'applied_tags')).toBe(false)
   })
   test('a room that could not be told stays untold, with Discord\'s answer and words that say what to do; told later, the reason goes', async () => {
     set('director.progress.channels', [TEXT, FORUM, '200000000000000077', HIDDEN])
+    set('director.progress.notify', { [FORUM]: true })
     const fail = {
       [TEXT]: () => new DiscordError(403, 'Discord ตอบกลับ 403: Missing Permissions'),
       [FORUM]: () => new DiscordError(400, 'Discord ตอบกลับ 400: Invalid Form Body'),
@@ -571,6 +575,7 @@ describe('why a room could not be told, and what its last reading came to (the u
   test('a forum that asks every post for a tag and has only moderators\' tags: nothing is posted, and the page is told that', async () => {
     channels[FORUM].more = { flags: 16, available_tags: [{ id: '500000000000000001', moderated: true }] }
     set('director.progress.channels', [FORUM])
+    set('director.progress.notify', { [FORUM]: true })
     const r = await notify()
     expect(sent).toEqual([])
     expect(r).toEqual([{ id: FORUM, ok: false, status: 400, error: roomNotes().notice(FORUM)!.error }])
@@ -851,5 +856,75 @@ describe('nothing a reading leaves out is lost (the use audit, findings 28 to 31
     commitRead(HOME())
     await readRooms(HOME(), deps)
     expect(read()).toEqual([3])
+  })
+})
+
+// ADR-018 D4 and D5: the owner chooses which posts of a forum are read, and whether a room is told. The owner found a
+// notice post the app had made in the real share-zone forum, and could not choose its posts, on 2026-11-15.
+describe('the owner chooses what is read and who is told', () => {
+  const TAG = '500000000000000009'
+  let sent: string[]
+  const send = async (path: string) => { sent.push(path) }
+  beforeEach(() => { sent = [] })
+
+  test('a text room is told, a forum is not unless asked; the forum is read all the same, and told once asked', async () => {
+    expect(wantsNotice(undefined, false)).toBe(true)
+    expect(wantsNotice(undefined, true)).toBe(false)
+    expect(wantsNotice(true, true)).toBe(true)
+    set('director.progress.channels', [TEXT, FORUM])
+    expect(await notifyRooms({ ...deps, post: send })).toEqual([{ id: TEXT, ok: true, error: null }, { id: FORUM, ok: true, error: null }])
+    expect(sent).toEqual([`/channels/${TEXT}/messages`])
+    expect(roomNotes().told(FORUM)).toBe(true)
+    expect(roomNotes().silent(FORUM)).toBe(true)
+    set('director.progress.notify', { [FORUM]: true })
+    await notifyRooms({ ...deps, post: send })
+    expect(sent).toEqual([`/channels/${TEXT}/messages`, `/channels/${FORUM}/threads`])
+    expect(roomNotes().silent(FORUM)).toBe(false)
+  })
+
+  test('a text room the owner keeps quiet gets no message and is read', async () => {
+    channels[TEXT].messages = [msg(1)]
+    set('director.progress.notify', { [TEXT]: false })
+    set('director.progress.channels', [TEXT])
+    await notifyRooms({ ...deps, post: send })
+    expect(sent).toEqual([])
+    expect((await readRooms(HOME(), deps))!.messages).toBe(1)
+  })
+
+  test('a forum read by tag reads only the posts that carry it; by posts, only the ones picked, and a new post waits', async () => {
+    const tagged = post(1, 'ตัวละคร', [msg(11)], false, [TAG])
+    const other = post(2, 'คำถาม', [msg(21)])
+    await tell(FORUM)
+    set('director.progress.forums', { [FORUM]: { mode: 'tags', tags: [TAG], posts: [] } })
+    await readRooms(HOME(), deps)
+    expect(text()).toContain(`### post ${tagged} · ตัวละคร`)
+    expect(text()).not.toContain(`### post ${other}`)
+    set('director.progress.forums', { [FORUM]: { mode: 'posts', tags: [], posts: [other] } })
+    const born = post(3, 'เพิ่งตั้ง', [msg(30)])
+    await readRooms(HOME(), deps)
+    expect(text()).toContain(`### post ${other} · คำถาม`)
+    expect(text()).not.toContain(`### post ${tagged}`)
+    expect(text()).not.toContain(`### post ${born}`)
+  })
+
+  test('the choice itself: all, by tag, by post; a tag or a post that is gone matches nothing', () => {
+    const list = [{ id: 'a', tags: ['t1'] }, { id: 'b', tags: [] }, { id: 'c', tags: ['t2', 't1'] }]
+    expect(chosenPosts(list, undefined).map(p => p.id)).toEqual(['a', 'b', 'c'])
+    expect(chosenPosts(list, { mode: 'all', tags: ['t9'], posts: ['zz'] }).map(p => p.id)).toEqual(['a', 'b', 'c'])
+    expect(chosenPosts(list, { mode: 'tags', tags: ['t1'], posts: [] }).map(p => p.id)).toEqual(['a', 'c'])
+    expect(chosenPosts(list, { mode: 'tags', tags: ['gone'], posts: [] })).toEqual([])
+    expect(chosenPosts(list, { mode: 'posts', tags: [], posts: ['b', 'gone'] }).map(p => p.id)).toEqual(['b'])
+  })
+
+  test('the page gets a forum\'s posts with their tags and whether each is archived, and nothing for a room that is not a forum', async () => {
+    channels[FORUM].more = { available_tags: [{ id: TAG, name: 'Document' }, { id: 'not-an-id', name: 'x' }] }
+    const open = post(1, 'ตัวละคร', [msg(11)], false, [TAG])
+    const old = post(2, 'GitHub', [msg(21)], true)
+    const r = await forumPosts(FORUM, deps)
+    expect(r!.tags).toEqual([{ id: TAG, name: 'Document' }])
+    expect(r!.posts).toEqual([{ id: old, name: 'GitHub', tags: [], archived: true }, { id: open, name: 'ตัวละคร', tags: [TAG], archived: false }])
+    expect(r!.deep).toBe(false)
+    expect(await forumPosts(TEXT, deps)).toBe(null)
+    expect(await forumPosts(ELSEWHERE, deps)).toBe(null)
   })
 })

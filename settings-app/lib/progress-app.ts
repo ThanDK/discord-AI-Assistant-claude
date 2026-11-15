@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { readBotSettings, readConfig, roleDefs } from './store'
 import { settings } from './settings/service'
 import { guildRooms, type RoomInfo } from './discord'
-import { roomNotes, type NoticeFailure, type RoomReading } from './progress-rooms'
+import { roomNotes, type ForumChoice, type NoticeFailure, type RoomReading } from './progress-rooms'
 import { missingRoundRules } from './contract/round-rules'
 import { REPORT_FILE, SETTINGS_FILE, activeHome, workerModel, type ProgressSettingsFile } from './progress-files'
 import { reportHead } from './progress'
@@ -29,18 +29,20 @@ export function whoCanRecord(defs: Record<string, RoleDef>, toolsLimited: boolea
 
 // notice: why the app could not say its notice there, the last time it tried. reading: what the last reading
 // of the room came to. Both only for a listed room; null when there is nothing to say.
-export type ProgressRoomRow = RoomInfo & { listed: boolean; told: boolean; notice: NoticeFailure | null; reading: RoomReading | null }
-// Every room of the server that can be listed, and the listed ones that are no longer there (so they can be unticked).
-export async function progressRooms(): Promise<{ rooms: ProgressRoomRow[]; error: string | null }> {
-  const listed = settings().director.progress.channels
+// silent: read without a notice, by the owner's choice (ADR-018 D5).
+export type ProgressRoomRow = RoomInfo & { listed: boolean; told: boolean; silent: boolean; notice: NoticeFailure | null; reading: RoomReading | null }
+// Every room of the server that can be listed, and the listed ones that are no longer there (so they can be unticked),
+// with the owner's choices of notice and of forum posts, which the page edits with the list.
+export async function progressRooms(): Promise<{ rooms: ProgressRoomRow[]; error: string | null; notify: Record<string, boolean>; forums: Record<string, ForumChoice> }> {
+  const { channels: listed, notify, forums } = settings().director.progress
   let all: RoomInfo[] = []
   let error: string | null = null
   try { all = await guildRooms(readConfig().guildId) } catch (e) { error = (e as Error).message }
   const notes = roomNotes()
-  const row = (r: RoomInfo, on: boolean): ProgressRoomRow => ({ ...r, listed: on, told: notes.told(r.id), notice: on && !notes.told(r.id) ? notes.notice(r.id) : null, reading: on && notes.told(r.id) ? notes.reading(r.id) : null })
+  const row = (r: RoomInfo, on: boolean): ProgressRoomRow => ({ ...r, listed: on, told: notes.told(r.id), silent: notes.silent(r.id), notice: on && !notes.told(r.id) ? notes.notice(r.id) : null, reading: on && notes.told(r.id) ? notes.reading(r.id) : null })
   const rows: ProgressRoomRow[] = all.map(r => row(r, listed.includes(r.id)))
   for (const id of listed) if (!all.some(r => r.id === id)) rows.push(row({ id, name: id, category: '', kind: 'text' }, true))
-  return { rooms: rows, error }
+  return { rooms: rows, error, notify, forums }
 }
 
 const small = (file: string): string | null => {

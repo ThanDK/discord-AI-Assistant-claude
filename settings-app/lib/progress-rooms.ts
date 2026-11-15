@@ -17,6 +17,7 @@ import { DiscordError, discord } from './discord'
 import { card, type CardMessage } from './notices'
 import { devlog } from './devlog'
 import { MAX_FILE_BYTES } from './progress'
+import { wantsNotice } from './contract/app'
 
 export const ROOMS_FILE = '.claude/progress-rooms.md'
 // A round reads this much of one room at most; what is left waits for the next round, and the file says so.
@@ -68,7 +69,9 @@ type Reads = Record<string, Record<string, string>>
 // nothing at all (the use audit of 2026-11-14, finding 34).
 export type NoticeFailure = { at: number; status: number | null; error: string }
 export type RoomReading = { at: number; messages: number; posts: number; error: string | null; cut: string | null }
-type Notified = { v: 1; rooms: Record<string, number>; posts: Record<string, string>; pending: { home: string; reads: Reads; starts: Reads } | null; notice: Record<string, NoticeFailure>; reading: Record<string, RoomReading> }
+// `silent`: rooms read without a notice, by the owner's choice (ADR-018 D5). Such a room is in `rooms` as well, so
+// that it is read like a room that was told; it leaves both when the owner asks for its notice after all.
+type Notified = { v: 1; rooms: Record<string, number>; silent: Record<string, number>; posts: Record<string, string>; pending: { home: string; reads: Reads; starts: Reads } | null; notice: Record<string, NoticeFailure>; reading: Record<string, RoomReading> }
 const ids = (o: unknown): Record<string, string> => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o as Record<string, unknown> : {}).filter(([k, v]) => /^\d{17,20}$/.test(k) && typeof v === 'string' && /^\d{1,20}$/.test(v)) as [string, string][])
 const readsOf = (o: unknown): Reads => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o as Record<string, unknown> : {}).filter(([k]) => READ_ID.test(k)).map(([k, v]) => [k, ids(v)]))
 // By room id, each value made the shape again: the file is the app's own, and it is still only shown as text.
@@ -79,6 +82,7 @@ const notified = (): Notified => {
   const n = readJson<Partial<Notified> | null>(NOTIFIED_FILE, null)
   return {
     v: 1, rooms: n?.rooms && typeof n.rooms === 'object' ? n.rooms as Record<string, number> : {}, posts: ids(n?.posts),
+    silent: Object.fromEntries(Object.entries(n?.silent && typeof n.silent === 'object' ? n.silent : {}).filter(([k, v]) => /^\d{17,20}$/.test(k) && typeof v === 'number')),
     // A pending reading of the shape before readIds (no `reads`) names no reading, so it is not kept.
     pending: n?.pending && typeof n.pending.home === 'string' ? { home: n.pending.home, reads: readsOf(n.pending.reads), starts: readsOf(n.pending.starts) } : null,
     notice: byRoom(n?.notice, v => (typeof v.at === 'number' && words(v.error, 400) ? { at: v.at, status: typeof v.status === 'number' ? v.status : null, error: words(v.error, 400)! } : null)),
@@ -86,10 +90,14 @@ const notified = (): Notified => {
   }
 }
 // What the page is told of the rooms, read once for all of them.
-export function roomNotes(): { told: (id: string) => boolean; notice: (id: string) => NoticeFailure | null; reading: (id: string) => RoomReading | null } {
+// `told`: read from now on, told or not by choice; `silent`: read without a notice, by choice.
+export function roomNotes(): { told: (id: string) => boolean; silent: (id: string) => boolean; notice: (id: string) => NoticeFailure | null; reading: (id: string) => RoomReading | null } {
   const n = notified()
-  return { told: id => Object.hasOwn(n.rooms, id), notice: id => (Object.hasOwn(n.notice, id) ? n.notice[id] : null), reading: id => (Object.hasOwn(n.reading, id) ? n.reading[id] : null) }
+  return { told: id => Object.hasOwn(n.rooms, id), silent: id => Object.hasOwn(n.silent, id), notice: id => (Object.hasOwn(n.notice, id) ? n.notice[id] : null), reading: id => (Object.hasOwn(n.reading, id) ? n.reading[id] : null) }
 }
+
+// Whether a room gets a notice (lib/contract/app.ts). The owner found a notice post in share-zone, 2026-11-15.
+export { wantsNotice }
 // A round was recorded: the reading it names in cursor.json counts as read, and every other reading of
 // this workspace is dropped, to be read again.
 // A text room of a reading that was not named keeps the place that reading began at, when the app has no
@@ -148,15 +156,28 @@ export async function notifyRooms(deps: RoomsDeps = {}): Promise<NoticeResult[]>
   const post = deps.post ?? ((path: string, body: unknown) => discord(path, { method: 'POST', body: JSON.stringify(body) }))
   const now = (deps.now ?? Date.now)()
   const state = notified()
-  const listed = settings().director.progress.channels
+  const { channels: listed, notify: choice } = settings().director.progress
   const out: NoticeResult[] = []
+  // A room read without a notice whose notice the owner has now asked for: told on this pass.
+  for (const id of Object.keys(state.silent)) if (choice[id] === true) { delete state.silent[id]; delete state.rooms[id] }
   for (const id of listed) {
     if (Object.hasOwn(state.rooms, id)) continue
     try {
+      // Whether to tell a room needs its kind when the owner did not choose. In safe mode nothing is asked of
+      // Discord and nothing is sent, as before (a test passes `post` to run the real sending): a room there
+      // counts as a text room.
+      const ch = !SAFE || deps.post ? await get(`/channels/${id}`) : null
+      const forum = ch?.type === 15 || ch?.type === 16
+      if (!wantsNotice(choice[id], forum)) {
+        state.rooms[id] = now
+        state.silent[id] = now
+        delete state.notice[id]
+        out.push({ id, ok: true, error: null })
+        continue
+      }
       if (!SAFE || deps.post) {
-        const ch = await get(`/channels/${id}`)
         const body = noticeCard(now)
-        if (ch?.type === 15 || ch?.type === 16) {
+        if (forum) {
           // A forum that asks every post for a tag (flag 16) gets the first tag anyone may use.
           const tag = (ch?.flags & 16) ? (Array.isArray(ch?.available_tags) ? ch.available_tags : []).find((x: any) => !x?.moderated)?.id : undefined
           if ((ch?.flags & 16) && !tag) throw new NoTag()
@@ -175,6 +196,7 @@ export async function notifyRooms(deps: RoomsDeps = {}): Promise<NoticeResult[]>
   }
   for (const id of Object.keys(state.notice)) if (!listed.includes(id)) delete state.notice[id]
   for (const id of Object.keys(state.reading)) if (!listed.includes(id)) delete state.reading[id]
+  for (const id of Object.keys(state.silent)) if (!listed.includes(id)) delete state.silent[id]
   writeJson(NOTIFIED_FILE, state)
   return out
 }
@@ -243,12 +265,17 @@ async function messagesOf(get: Get, channel: string, after: string | null, budge
   return done(out.reverse(), true)
 }
 
-type Post = { id: string; name: string; last: string | null }
-// Every post of a forum, open and archived, the one someone wrote in last first. `deep`: the archive goes on
-// past what is listed here.
+type Post = { id: string; name: string; last: string | null; tags: string[]; archived: boolean }
+const SNOW = /^\d{17,20}$/
+// Every post of a forum, open and archived, the one someone wrote in last first, with its tags. `deep`: the
+// archive goes on past what is listed here.
 async function postsOf(get: Get, guild: string, forum: string): Promise<{ list: Post[]; deep: boolean }> {
   const seen = new Map<string, Post>()
-  const add = (t: any) => { if (t && String(t.parent_id) === forum && /^\d{17,20}$/.test(String(t.id))) seen.set(String(t.id), { id: String(t.id), name: line(t.name, 100), last: /^\d{17,20}$/.test(String(t.last_message_id)) ? String(t.last_message_id) : null }) }
+  const add = (t: any) => {
+    if (!t || String(t.parent_id) !== forum || !SNOW.test(String(t.id))) return
+    const tags = (Array.isArray(t.applied_tags) ? t.applied_tags : []).map(String).filter((x: string) => SNOW.test(x))
+    seen.set(String(t.id), { id: String(t.id), name: line(t.name, 100), last: SNOW.test(String(t.last_message_id)) ? String(t.last_message_id) : null, tags, archived: t.thread_metadata?.archived === true })
+  }
   for (const t of (await get(`/guilds/${guild}/threads/active`))?.threads ?? []) add(t)
   let before: string | null = null
   let deep = false
@@ -265,6 +292,28 @@ async function postsOf(get: Get, guild: string, forum: string): Promise<{ list: 
     if (!before) break
   }
   return { list: [...seen.values()].sort((a, b) => (BigInt(b.last ?? b.id) > BigInt(a.last ?? a.id) ? 1 : -1)), deep }
+}
+
+// Which posts of a forum a round reads (ADR-018 D4): all of them (a new one included), those with one of the
+// chosen tags, or only the chosen ones. A tag or a post that is gone simply matches nothing.
+export type ForumChoice = { mode: 'all' | 'tags' | 'posts'; tags: string[]; posts: string[] }
+export function chosenPosts<P extends { id: string; tags: string[] }>(list: P[], c: ForumChoice | undefined): P[] {
+  if (!c || c.mode === 'all') return list
+  if (c.mode === 'tags') return list.filter(p => p.tags.some(t => c.tags.includes(t)))
+  return list.filter(p => c.posts.includes(p.id))
+}
+
+// The posts and tags of one forum for the director page, where the owner picks what is read. Asked when the
+// owner opens a forum there, not with every room (each archived page is one request to Discord).
+export type ForumPosts = { posts: { id: string; name: string; tags: string[]; archived: boolean }[]; tags: { id: string; name: string }[]; deep: boolean }
+export async function forumPosts(id: string, deps: RoomsDeps = {}): Promise<ForumPosts | null> {
+  const get = deps.get ?? discord
+  const guild = deps.guildId ?? readConfig().guildId
+  const ch = await get(`/channels/${id}`)
+  if (String(ch?.guild_id) !== guild || !(ch?.type === 15 || ch?.type === 16)) return null
+  const tags = (Array.isArray(ch.available_tags) ? ch.available_tags : []).filter((t: any) => SNOW.test(String(t?.id))).map((t: any) => ({ id: String(t.id), name: line(t.name, 50) }))
+  const { list, deep } = await postsOf(get, guild, id)
+  return { posts: list.map(p => ({ id: p.id, name: p.name, tags: p.tags, archived: p.archived })), tags, deep }
 }
 
 const why = (e: unknown): string => {
@@ -285,8 +334,10 @@ async function readRoom(get: Get, guild: string, id: string, after: string | nul
     if (String(ch?.guild_id) !== guild) { s.error = 'ห้องนี้ไม่อยู่ในเซิร์ฟเวอร์ของบอต'; return s }
     if (ch?.type === 15 || ch?.type === 16) {
       s.kind = 'forum'
-      const posts = await postsOf(get, guild, id)
-      const cuts: string[] = posts.deep ? [`ฟอรัมนี้มีโพสต์ที่เก็บถาวรมากกว่า ${ARCHIVE_PAGES * PAGE} โพสต์ แอปเห็นเฉพาะที่เก็บล่าสุด โพสต์ที่เก่ากว่านั้นไม่ได้อ่าน`] : []
+      const all = await postsOf(get, guild, id)
+      // Only the posts the owner chose for this forum are read, and only they take a point (ADR-018 D4).
+      const posts = { ...all, list: chosenPosts(all.list, settings().director.progress.forums[id]) }
+      const cuts: string[] = all.deep ? [`ฟอรัมนี้มีโพสต์ที่เก็บถาวรมากกว่า ${ARCHIVE_PAGES * PAGE} โพสต์ แอปเห็นเฉพาะที่เก็บล่าสุด โพสต์ที่เก่ากว่านั้นไม่ได้อ่าน`] : []
       // Every post gets its point here, before any is fetched, so that none leaves this function without
       // one: not the post that fails, not the one the limits do not reach. A post with no point of the
       // app's own starts at its first message, and is read oldest first: its opening message is the picture

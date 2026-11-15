@@ -11,7 +11,7 @@ import { prepareGame, preparedOf, preparingNow } from '../lib/game-prepare'
 import { activeHome, writeSettingsFiles } from '../lib/progress-files'
 import { HttpError } from '../lib/store'
 import { progressRooms, progressState } from '../lib/progress-app'
-import { notifyRooms } from '../lib/progress-rooms'
+import { forumPosts, notifyRooms } from '../lib/progress-rooms'
 import { claudeAccount } from '../lib/account'
 import { confirmOf, need } from '../lib/requests'
 import type { Api, Json, SaveLegacy } from './types'
@@ -83,10 +83,23 @@ export function registerWorkspaceRoutes(api: Api, json: Json, saveLegacy: SaveLe
     return json({ ok: true, ...now, preparing: true, prepared: preparedOf() }, 202)
   })
   api('GET', 'progress/rooms', async () => json(await progressRooms()))
+  // The posts and tags of one listed forum, for the owner to choose which are read (ADR-018 D4).
+  api('GET', 'progress/forum/:id', async ({ id }) => {
+    if (!/^\d{17,20}$/.test(id)) throw new HttpError(400, 'id ของฟอรัมไม่ถูกต้อง')
+    const r = await forumPosts(id)
+    if (!r) throw new HttpError(404, 'ห้องนี้ไม่ใช่ฟอรัมของเซิร์ฟเวอร์นี้')
+    return json(r)
+  })
   api('PUT', 'progress/rooms', async ({ ctx, body, log }) => {
-    need(body, { channels: z.array(z.string()) })
-    // Through the settings themselves, so the list is checked, the confirmation asked and each new room told.
-    const { effects } = await saveLegacy(ctx, [{ path: 'director.progress.channels', to: body.channels }], confirmOf(body))
+    need(body, { channels: z.array(z.string()), notify: z.record(z.string(), z.boolean()).optional(), forums: z.record(z.string(), z.unknown()).optional() })
+    // Through the settings themselves, so the list is checked, the confirmation asked and each new room told. The
+    // choices of notice and of forum posts go with it, so one save is one confirmation (ADR-018 D4, D5).
+    const changes = [
+      { path: 'director.progress.channels', to: body.channels },
+      ...(body.notify ? [{ path: 'director.progress.notify', to: body.notify }] : []),
+      ...(body.forums ? [{ path: 'director.progress.forums', to: body.forums }] : []),
+    ]
+    const { effects } = await saveLegacy(ctx, changes, confirmOf(body))
     log('ตั้งห้องที่ /progress-record อ่านทุกรอบ', `${body.channels.length} ห้อง`)
     // Saved again with nothing changed: a room that could not be told before is tried again now. The rooms
     // are told first and the rows read after: read first, a room that was just told still came back as

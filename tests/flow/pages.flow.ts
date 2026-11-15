@@ -497,11 +497,13 @@ test.describe('/progress-record on the director page', () => {
     // The rooms card: the reason under each room's name, with the time of the try where the app keeps one.
     const text = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const withTime = (make: (why: string, when: string) => string, why: string) => new RegExp(`^${text(make(why, '\u0001')).replace('\u0001', '\\S.*')}$`)
-    await expect(page.locator('app-progress-rooms-card .pick-rows .hint')).toHaveText([
+    // Only the lines that say what is wrong carry data-reason: under each picked room is also its notice choice (ADR-018 D5).
+    await expect(page.locator('app-progress-rooms-card .pick-rows .hint[data-reason]')).toHaveText([
       withTime(PROGRESS.roomNotice, WHY.notice), withTime(PROGRESS.roomReadFailed, WHY.read), PROGRESS.roomReadCut(WHY.cut),
     ])
     // A reading that worked is said beside the name, and one that failed is not said as "read".
-    const rows = page.locator('app-progress-rooms-card mat-checkbox')
+    // The room's own box: the one under it says whether the room is told (ADR-018 D5).
+    const rows = page.locator('app-progress-rooms-card .pick-rows > div > mat-checkbox')
     await expect(rows.nth(2)).toContainText(PROGRESS.roomRead('', 400).split(' · ')[1])
     await expect(rows.nth(1)).not.toContainText(PROGRESS.roomRead('', 0).split(' · ')[1])
   })
