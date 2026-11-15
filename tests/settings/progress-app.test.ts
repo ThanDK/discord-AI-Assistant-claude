@@ -85,7 +85,7 @@ describe('the rooms the page can list', () => {
     set('director.progress.channels', [ROOM, FORUM])
     writeFileSync(join(LOCAL, 'progress-rooms.json'), JSON.stringify({ v: 1, rooms: { [ROOM]: 1, [OFF]: 1 }, posts: {}, pending: null,
       notice: { [FORUM]: { at: 7, status: 403, error: 'บอตไม่มีสิทธิ์โพสต์ในห้องนี้' }, [ROOM]: { at: 7, status: 403, error: 'ของเก่าก่อนแจ้งได้' }, [LEFT]: { at: 7, status: 404, error: 'ของห้องที่เอาออกแล้ว' }, 'not-a-room': { at: 1, status: 1, error: 'x' } },
-      reading: { [ROOM]: { at: 9, messages: 12, posts: 0, error: 'อ่านไม่ได้: Discord ตอบกลับ 500', cut: null }, [OFF]: { at: 9, messages: 3, posts: 0, error: 'x', cut: null }, [FORUM]: { at: 9, messages: 1, posts: 1, error: null, cut: null } } }))
+      reading: { [ROOM]: { at: 9, messages: 12, posts: 0, error: 'อ่านไม่ได้: Discord ตอบกลับ 500', cut: null }, [OFF]: { at: 9, messages: 3, posts: 0, error: 'x', cut: null }, [FORUM]: { at: 9, messages: 0, posts: 0, error: 'ของก่อนที่ห้องจะถูกแจ้งใหม่', cut: null } } }))
     put(join(STATE, '.env'), 'DISCORD_BOT_TOKEN=made-up-token-for-tests\n')
     globalThis.fetch = (async () => new Response(JSON.stringify([ROOM, FORUM, OFF, LEFT].map((id, i) => ({ id, type: id === FORUM ? 15 : 0, name: `room-${i}`, position: i }))))) as unknown as typeof fetch
     let rows: Record<string, Awaited<ReturnType<typeof progressRooms>>['rooms'][number]>
@@ -97,7 +97,8 @@ describe('the rooms the page can list', () => {
     // Not listed: neither, whatever the app still keeps of it (one that was told and read, one that could not be told).
     expect(rows[OFF]).toMatchObject({ listed: false, told: true, notice: null, reading: null })
     expect(rows[LEFT]).toMatchObject({ listed: false, told: false, notice: null, reading: null })
-    // The readiness card: one room not told, and one that is told and could not be read.
+    // The readiness card: one room not told, and one that is told and could not be read. A failed reading kept
+    // of the room that is not told is not counted: that room has its own line.
     expect(progressState().setup.rooms).toEqual({ listed: 2, untold: 1, failing: 1 })
     set('director.progress.channels', [OFF])
     expect(progressState().setup.rooms).toEqual({ listed: 1, untold: 0, failing: 1 })

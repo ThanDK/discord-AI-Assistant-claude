@@ -270,6 +270,10 @@ describe('what the steps promise', () => {
       // 22: disagreements() refuses a point at or after the first answer, and an answer with no source.
       ['the point a round leaves', 'is the newest message that fetch returned'],
       ['an answer is not chat', 'An answer to your questions is not chat you read: it is never the point and is never counted'],
+      // The real run of 2026-11-15: round 2's fetch returned round 1's answer, which lies after round 1's point.
+      ['nor is it counted by the round after', 'an answer to your questions never is, neither in the round it answers nor in a later round whose fetch returns it: it is in `qa`'],
+      // A listed room is counted by the app from its own file, answers and all: the bot's number must be that one.
+      ['a listed room takes the count of the file as it is', 'every one of them whatever it says, because the settings app counts those same lines'],
       ['chat while a question waits', 'what people write in a room while a question waits is read by the next round'],
       ['the answer turn reads nothing again', 'you read no room again'],
       ['it copies the notes', 'which the turn that gets the answers copies into `cursor.json` and `read` as they stand'],
