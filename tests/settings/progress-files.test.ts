@@ -10,6 +10,7 @@ import { applyChanges } from '../../settings-app/lib/settings/service'
 import { AGENT_FILE, REPORT_FILE, SETTINGS_FILE, agentFileOf, buildReport, resetTick, settingsFileOf, tick, workerModel, writeSettingsFiles, type ProgressSettingsFile } from '../../settings-app/lib/progress-files'
 import { builtRound } from '../../settings-app/lib/progress-report'
 import { ROOMS_FILE, roomsText } from '../../settings-app/lib/progress-rooms'
+import { writeLedger } from '../../settings-app/lib/asset-ledger'
 
 const STEPS = readFileSync(join(resolve(import.meta.dir, '..', '..'), 'bot', '.claude', 'progress-record.md'), 'utf8').replace(/\r\n/g, '\n')
 const example = (kind: string) => new RegExp('```json ' + kind + '\\n([\\s\\S]*?)\\n```').exec(STEPS)![1]
@@ -258,6 +259,27 @@ describe('the report of a round', () => {
     put(note('progress/cursor.json'), JSON.stringify({ ...cursor, roomsRead: 'r-other' }))
     expect(buildReport(HOME())).toEqual({ state: 'built', round: 12 })
   })
+  // The use audit of 2026-11-14: "done" was checked against the ledger in the memory, which the bot can write.
+  test('an asset is done only by the app\'s own ledger: the copy in the memory, which the bot can write, is not asked', () => {
+    round()
+    set('director.gameRepos', ['acme/game'])
+    const seen = { commit: '0a1b2c3', at: '2026-11-10T13:00:00+00:00' }
+    const entry = { sha: 'a'.repeat(40), size: 2_000_000, image: null, first: seen, changed: seen }
+    // The app never saw slime.png, and the memory's copy says it did.
+    writeLedger({ v: 1, repos: { game: { repo: 'acme/game', commit: '0a1b2c3', at: seen.at, files: { 'assets/monsters/other.png': entry } } } })
+    put(note('assets/ledger.json'), JSON.stringify({ v: 1, repos: { game: { repo: 'acme/game', commit: '0a1b2c3', at: seen.at, files: { 'assets/monsters/slime.png': entry } } } }))
+    const refused = buildReport(HOME())
+    expect(refused).toMatchObject({ state: 'not-built', round: 12 })
+    if (refused.state === 'not-built') expect(refused.problems).toEqual(['assets.json: items.0 (monster-slime) state เป็น done แต่ไฟล์ assets/monsters/slime.png ไม่มีใน repo game รุ่นที่อ่าน: ใช้ wip หรือ planned'])
+    // With the file in the app's own ledger (of a size over a million bytes), the round is built.
+    writeLedger({ v: 1, repos: { game: { repo: 'acme/game', commit: '0a1b2c3', at: seen.at, files: { 'assets/monsters/slime.png': entry } } } })
+    expect(buildReport(HOME())).toEqual({ state: 'built', round: 12 })
+    // A repository listed that the app has never read: nothing from it can be done yet.
+    writeLedger({ v: 1, repos: {} })
+    const none = buildReport(HOME())
+    if (none.state === 'not-built') expect(none.problems).toEqual(['assets.json: items.0 (monster-slime) อ้าง repo game ซึ่งไม่มีในทะเบียน asset'])
+    expect(none.state).toBe('not-built')
+  })
   test('numbers that disagree between the files are a problem of the round', () => {
     round()
     const s = JSON.parse(example('status'))
@@ -271,6 +293,37 @@ describe('the report of a round', () => {
 
 describe('the once-a-second look', () => {
   const touch = (file: string, text: string) => { put(file, text); const t = new Date(Date.now() + Math.floor(Math.random() * 1e6) + 5000); utimesSync(file, t, t) }
+  // What lib/progress-hooks.ts is told, so that it can tell an order from a round at work and from a commit
+  // (the use audit of 2026-11-14, findings 3, 9): each sign on its own, from real files.
+  test('a pull, a data file written, a commit with no pull: each is told as what it is', () => {
+    round()
+    const seen: string[] = []
+    const hooks = { onPull: () => seen.push('pull'), onData: () => seen.push('data'), onCommit: () => seen.push('commit'), onBuilt: () => seen.push('built') }
+    const git = (file: string) => join(CLONE(), '.git', ...file.split('/'))
+    put(git('HEAD'), 'ref: refs/heads/main\n')
+    put(git('refs/heads/main'), 'a'.repeat(40) + '\n')
+    tick(hooks, NOW)
+    expect(seen).toEqual([])
+    // Two pulls with nothing written between them are two pulls: the second is an order sent again.
+    touch(git('FETCH_HEAD'), 'one')
+    tick(hooks, NOW + 1000)
+    touch(git('FETCH_HEAD'), 'two')
+    tick(hooks, NOW + 2000)
+    expect(seen).toEqual(['pull', 'pull'])
+    // The questions file counts as the round at work, as a data file does.
+    touch(note('progress/questions.md'), 'round: 13\n')
+    tick(hooks, NOW + 3000)
+    expect(seen).toEqual(['pull', 'pull', 'data'])
+    // The clone's commit moved and nothing was pulled: the bot committed.
+    put(git('refs/heads/main'), 'b'.repeat(40) + '\n')
+    tick(hooks, NOW + 4000)
+    expect(seen).toEqual(['pull', 'pull', 'data', 'commit'])
+    // A pull that moves the commit is a pull, not a commit of the bot's.
+    put(git('refs/heads/main'), 'c'.repeat(40) + '\n')
+    touch(git('FETCH_HEAD'), 'three')
+    tick(hooks, NOW + 5000)
+    expect(seen).toEqual(['pull', 'pull', 'data', 'commit', 'pull'])
+  })
   test('the first look builds what is there; later looks build only when a data file changed', () => {
     round()
     const built: number[] = []

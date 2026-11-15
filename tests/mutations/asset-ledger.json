@@ -1,0 +1,14 @@
+{
+  "source": "settings-app/lib/asset-ledger.ts",
+  "test": "./tests/settings/game-prepare.test.ts",
+  "changes": [
+    {
+      "from": "      if (path.length < 1 || path.length > LEDGER_PATH_MAX || !entry.success) { dropped++; continue }",
+      "to": "      if (!entry.success) throw new Error(path)"
+    },
+    {
+      "from": "  if (!existsSync(LEDGER_OWN)) return { ledger: { v: 1, repos: {} }, state: 'none' }",
+      "to": "  if (!existsSync(LEDGER_OWN)) return { ledger: { v: 1, repos: {} }, state: 'ok' }"
+    }
+  ]
+}

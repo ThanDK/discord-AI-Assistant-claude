@@ -3,18 +3,6 @@
   "test": "./tests/settings/progress-hooks.test.ts",
   "changes": [
     {
-      "from": "      if (d.waiting(home) || roundRunning(home, d.now())) return",
-      "to": "      if (roundRunning(home, d.now())) return"
-    },
-    {
-      "from": "      if (d.waiting(home) || roundRunning(home, d.now())) return",
-      "to": "      if (d.waiting(home)) return"
-    },
-    {
-      "from": "      started.delete(home)\n",
-      "to": ""
-    },
-    {
       "from": "      d.commitRead(home)\n",
       "to": ""
     },
@@ -31,10 +19,6 @@
       "to": ".then(() => {"
     },
     {
-      "from": "return t !== undefined && now - t < ROUND_MS }",
-      "to": "return t !== undefined }"
-    },
-    {
       "from": "% every === 0 && !d.waiting(home) && !roundRunning(home, now)) prepare(",
       "to": "% every === 0 && !roundRunning(home, now)) prepare("
     },
@@ -49,6 +33,46 @@
     {
       "from": "      d.dropRoomsFile(home, now)\n",
       "to": ""
+    },
+    {
+      "from": "          if (r.wrote && now - r.startedAt < ROUND_MS) return",
+      "to": "          if (now - r.startedAt < ROUND_MS) return"
+    },
+    {
+      "from": "        } else if (!r.retrySeen && now - r.builtAt < RETRY_MS && d.pushed(home) === false) {",
+      "to": "        } else if (now - r.builtAt < RETRY_MS && d.pushed(home) === false) {"
+    },
+    {
+      "from": "        } else if (!r.retrySeen && now - r.builtAt < RETRY_MS && d.pushed(home) === false) {",
+      "to": "        } else if (!r.retrySeen && d.pushed(home) === false) {"
+    },
+    {
+      "from": "        } else if (!r.retrySeen && now - r.builtAt < RETRY_MS && d.pushed(home) === false) {",
+      "to": "        } else if (!r.retrySeen && now - r.builtAt < RETRY_MS) {"
+    },
+    {
+      "from": "      if (r && r.wrote && r.builtAt === null && !d.waiting(home)) rounds.delete(home)",
+      "to": "      if (r && r.wrote && r.builtAt === null) rounds.delete(home)"
+    },
+    {
+      "from": "      if (r && r.wrote && r.builtAt === null && !d.waiting(home)) rounds.delete(home)",
+      "to": ""
+    },
+    {
+      "from": "      if (r && r.builtAt === null) r.wrote = true",
+      "to": ""
+    },
+    {
+      "from": "      if (d.waiting(home)) return\n      const now = d.now()",
+      "to": "      const now = d.now()"
+    },
+    {
+      "from": "return !!r && r.builtAt === null && now - r.startedAt < ROUND_MS }",
+      "to": "return !!r && now - r.startedAt < ROUND_MS }"
+    },
+    {
+      "from": "return !!r && r.builtAt === null && now - r.startedAt < ROUND_MS }",
+      "to": "return false }"
     }
   ]
 }

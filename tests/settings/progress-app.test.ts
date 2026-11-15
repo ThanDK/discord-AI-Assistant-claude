@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { ROOT, STATE, seed } from './setup'
 import { applyChanges } from '../../settings-app/lib/settings/service'
-import { headOf } from '../../settings-app/lib/git-head'
+import { headFull, headOf, pushedOf } from '../../settings-app/lib/git-head'
 import { pageAddress, progressRooms, progressState, whoCanRecord } from '../../settings-app/lib/progress-app'
 import { BUILTIN_ROLES } from '../../settings-app/lib/settings/schema/roles'
 import { REPORT_FILE, buildReport, writeSettingsFiles } from '../../settings-app/lib/progress-files'
@@ -156,5 +156,27 @@ describe('whether a round will work now', () => {
     put(join(HOME(), '.claude', 'progress-settings.json'), JSON.stringify({ question: { round: 3, asked: '2026-11-14T10:00:00+07:00', expired: true } }))
     put(join(CLONE(), 'notes', 'progress', 'cursor.json'), JSON.stringify({ v: 1, round: 2, rooms: {}, repos: { 'game-test': { commit: '8f609dbabc' }, '../x': { commit: 'abcdef1' }, odd: { commit: 'not hex' } } }))
     expect(progressState().setup).toMatchObject({ question: { round: 3, expired: true }, commits: { 'game-test': '8f609db' } })
+  })
+})
+
+// For telling what a pull of the memory means (lib/progress-hooks.ts): whether the clone's commit moved, and
+// whether it is the one its origin has. Read from the files of .git, never through git.
+describe('the clone\'s commit against its origin', () => {
+  const A = 'a'.repeat(40)
+  const B = 'b'.repeat(40)
+  const dir = (name: string, files: Record<string, string>) => { for (const [f, t] of Object.entries(files)) put(join(ROOT, name, '.git', ...f.split('/')), t); return join(ROOT, name) }
+  test('pushed when the branch and origin\'s branch name one commit; not while a commit waits; unknown without either', () => {
+    expect(pushedOf(dir('p1', { HEAD: 'ref: refs/heads/main\n', 'refs/heads/main': A + '\n', 'refs/remotes/origin/main': A + '\n' }))).toBe(true)
+    expect(pushedOf(dir('p2', { HEAD: 'ref: refs/heads/main\n', 'refs/heads/main': B + '\n', 'refs/remotes/origin/main': A + '\n' }))).toBe(false)
+    expect(pushedOf(dir('p3', { HEAD: 'ref: refs/heads/main\n', 'refs/heads/main': B + '\n', 'packed-refs': A + ' refs/remotes/origin/main\n' }))).toBe(false)
+    expect(pushedOf(dir('p4', { HEAD: 'ref: refs/heads/main\n', 'refs/heads/main': A + '\n' }))).toBe(null)
+    expect(pushedOf(dir('p5', { HEAD: A + '\n' }))).toBe(null)
+    expect(pushedOf(join(ROOT, 'no-such-clone'))).toBe(null)
+  })
+  test('the whole commit the clone is at, by a ref, by packed-refs, or detached', () => {
+    expect(headFull(dir('h1', { HEAD: 'ref: refs/heads/main\n', 'refs/heads/main': A + '\n' }))).toBe(A)
+    expect(headFull(dir('h2', { HEAD: 'ref: refs/heads/main\n', 'packed-refs': B + ' refs/heads/main\n' }))).toBe(B)
+    expect(headFull(dir('h3', { HEAD: B + '\n' }))).toBe(B)
+    expect(headFull(dir('h4', { HEAD: 'ref: refs/heads/../../x\n' }))).toBe(null)
   })
 })

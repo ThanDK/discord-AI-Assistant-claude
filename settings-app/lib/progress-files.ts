@@ -20,8 +20,9 @@ import { devlog } from './devlog'
 import { MAX_FILE_BYTES, deepLink } from './progress'
 import { builtRound, deepText, disagreements, pageHtml, readData, readingCounts, summaryText, type Texts } from './progress-report'
 import { ROOMS_FILE } from './progress-rooms'
-import { Ledger } from './progress'
-import { headOf } from './git-head'
+import type { Ledger } from './progress'
+import { readLedger } from './asset-ledger'
+import { headFull, headOf } from './git-head'
 import { cloneDirOf } from './game-repos'
 
 // Where lib/game-prepare.ts writes the summary of the game repositories (named here too, because the
@@ -210,12 +211,12 @@ export function reportFileOf(b: Exclude<Built, { state: 'no-data' }>, summary: s
 }
 
 const tooBig = (file: string) => { try { const st = lstatSync(file); return st.isFile() && st.size > MAX_FILE_BYTES } catch { return false } }
-// The asset ledger the app wrote into the clone (lib/game-prepare.ts), or null when there is none or it is
-// not the app's shape.
-function ledgerOf(clone: string): Ledger | null {
-  const t = textOf(at(clone, 'notes/assets/ledger.json'), 8 * 1024 * 1024)
-  if (!t) return null
-  try { const r = Ledger.safeParse(JSON.parse(t)); return r.success ? r.data : null } catch { return null }
+// The asset ledger "done" is checked against: the app's own (lib/asset-ledger.ts), never the copy in the
+// memory, which the bot can write. null only when no game repository is listed, so that there is nothing
+// to check against; with one listed, a ledger that is not there yet is an empty one, and an asset said to
+// be done from a repository the app never read is refused (the use audit of 2026-11-14, finding 8).
+function ledgerOf(): Ledger | null {
+  return settings().director.gameRepos.length ? readLedger() : null
 }
 
 // Reads the round's data files from the clone and writes what is built from them. A file that is
@@ -239,7 +240,7 @@ export function buildReport(home: string): Built {
     if (!history?.rounds.some(r => r.round === status.round)) problems.push(`history.json: ยังไม่มีแถวของรอบที่ ${status.round}`)
     if (history && history.rounds.some(r => r.round > status.round)) problems.push(`history.json: มีแถวของรอบที่มากกว่า ${status.round}`)
     if (cursor && cursor.round !== status.round) problems.push(`cursor.json: round เป็น ${cursor.round} แต่ status.json เป็นรอบที่ ${status.round}`)
-    problems.push(...disagreements(read.data, ledgerOf(clone), {
+    problems.push(...disagreements(read.data, ledgerOf(), {
       // The rooms file is still there while the round records (it goes once the report is built).
       reading: readingCounts(textOf(at(home, ROOMS_FILE)), cursor?.roomsRead),
       // STATUS.md of this very round: the app accepted these files before, under the rules of that day.
@@ -268,7 +269,9 @@ export function buildReport(home: string): Built {
 // What the app last saw of the clone's files. Their times and sizes are all it reads until one changes.
 const seen = new Map<string, string>()
 const stamp = (file: string) => { try { const s = statSync(file); return `${s.mtimeMs}:${s.size}` } catch { return '' } }
-export type TickHooks = { onPull?: (home: string) => void; onBuilt?: (home: string, round: number) => void; onMinute?: (home: string, now: number) => void }
+// onData: a data file of the round or its questions changed (the round is at work). onCommit: the clone's
+// commit moved with no pull (the bot committed). Both let lib/progress-hooks.ts tell what a pull means.
+export type TickHooks = { onPull?: (home: string) => void; onData?: (home: string) => void; onBuilt?: (home: string, round: number) => void; onCommit?: (home: string) => void; onMinute?: (home: string, now: number) => void }
 
 // Looks at the workspace in use. Rebuilds the report when a data file changed, rewrites the settings
 // file when the day's count or the waiting question changed, and tells `onPull` when the bot pulled
@@ -304,6 +307,11 @@ function look(hooks: TickHooks, now: number): void {
   for (const [name, rel] of Object.entries(NOTES)) data = changed(name, at(clone, rel)) || data
   const questions = changed('questions', at(clone, QUESTIONS))
   const pulled = changed('pull', join(clone, '.git', 'FETCH_HEAD'))
+  const head = headFull(clone) ?? ''
+  const headWas = seen.get(key('head'))
+  seen.set(key('head'), head)
+  const committed = headWas !== undefined && headWas !== head && !pulled
+  if (data || questions) hooks.onData?.(home)
   if (data || first) {
     const built = buildReport(home)
     // A round was just recorded when the report is built for a round above the last one built. Not the
@@ -313,6 +321,7 @@ function look(hooks: TickHooks, now: number): void {
     if (built.state === 'built') lastBuilt.set(home, Math.max(before, built.round))
     if (!first && built.state === 'built' && built.round > before) hooks.onBuilt?.(home, built.round)
   }
+  if (committed) hooks.onCommit?.(home)
   // The day turns over without any file changing, so the settings file is looked at every minute too.
   const minute = Math.floor(now / 60_000) !== Math.floor((lastSettings.get(home) ?? 0) / 60_000)
   if (data || questions || first || minute) {

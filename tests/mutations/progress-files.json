@@ -103,8 +103,8 @@
       "to": "  const problems = 'problems' in read ? [...read.problems] : []"
     },
     {
-      "from": "    problems.push(...disagreements(read.data, ledgerOf(clone), {",
-      "to": "    void (disagreements(read.data, ledgerOf(clone), {"
+      "from": "    problems.push(...disagreements(read.data, ledgerOf(), {",
+      "to": "    void (disagreements(read.data, ledgerOf(), {"
     },
     {
       "from": "    summary: REPOS_SUMMARY, assetViews: o.assetViews ?? 20,",
@@ -128,6 +128,22 @@
     },
     {
       "from": "    ...(o.effort && o.effort !== 'inherit' ? [`effort: ${o.effort}`] : []),\n",
+      "to": ""
+    },
+    {
+      "from": "  return settings().director.gameRepos.length ? readLedger() : null",
+      "to": "  return null"
+    },
+    {
+      "from": "  if (data || questions) hooks.onData?.(home)\n",
+      "to": "  if (data) hooks.onData?.(home)\n"
+    },
+    {
+      "from": "  const committed = headWas !== undefined && headWas !== head && !pulled",
+      "to": "  const committed = headWas !== undefined && headWas !== head"
+    },
+    {
+      "from": "  if (committed) hooks.onCommit?.(home)\n",
       "to": ""
     }
   ]

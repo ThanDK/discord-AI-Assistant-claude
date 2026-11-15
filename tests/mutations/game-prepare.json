@@ -77,6 +77,22 @@
     {
       "from": "      await stage(memory, LEDGER_FILE)\n",
       "to": ""
+    },
+    {
+      "from": "      if (!Object.hasOwn(ledger.repos, g.folder) && Object.hasOwn(prevLedger.repos, g.folder)) ledger.repos[g.folder] = prevLedger.repos[g.folder]\n",
+      "to": ""
+    },
+    {
+      "from": "at: same ? before.at : at, files }",
+      "to": "at, files }"
+    },
+    {
+      "from": "    const prevLedger = own.state === 'ok' ? own.ledger : seedFrom(",
+      "to": "    const prevLedger = own.state !== 'ok' ? own.ledger : seedFrom("
+    },
+    {
+      "from": "    writeLedger(ledger)\n",
+      "to": ""
     }
   ]
 }

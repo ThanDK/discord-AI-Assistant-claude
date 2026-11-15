@@ -1,11 +1,16 @@
 // When the app pulls the game repositories and reads the listed rooms for /progress-record
-// (lib/progress-hooks.ts, docs/ADR-015 decision 3). Held: a round's pull prepares once; while that round
-// runs or waits for an answer nothing is pulled or read again; a recorded round keeps its reading; outside
-// rounds the repositories are pulled on the owner's timer; the settings file is written again once a pull
-// is done, so it never names the commit from before it (audit D2).
+// (lib/progress-hooks.ts, docs/ADR-015 decision 3). Held: a round's pull prepares once; once that round has
+// written anything, or while it waits for an answer, nothing is pulled or read again; a recorded round keeps
+// its reading; outside rounds the repositories are pulled on the owner's timer; the settings file is written
+// again once a pull is done, so it never names the commit from before it (audit D2).
+//
+// The use audit of 2026-11-14 (findings 3, 4, 9, 23): one sign (the memory was pulled) stood for three things,
+// an order, the retry of a push, and an order sent again after a round stopped, and a round was "over" at the
+// build although its own steps still commit, push and may pull once more. An order sent again within 45
+// minutes of a stopped round read nothing. The rounds below are the ones the steps can really take.
 import './setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { ROUND_MS, progressHooks, resetRounds, type HookDeps } from '../../settings-app/lib/progress-hooks'
+import { RETRY_MS, ROUND_MS, progressHooks, resetRounds, type HookDeps } from '../../settings-app/lib/progress-hooks'
 
 const HOME = 'C:/x/bot'
 const T0 = Date.UTC(2026, 10, 14, 13, 0, 0)
@@ -13,7 +18,9 @@ let calls: string[]
 let now: number
 let waiting: boolean
 let every: number
+let pushed: boolean | null
 const deps = (): Partial<HookDeps> => ({
+  pushed: () => pushed,
   prepare: async (h, why) => { calls.push(`prepare ${why}`) },
   readRooms: async () => { calls.push('rooms') },
   commitRead: () => { calls.push('commit') },
@@ -30,6 +37,7 @@ beforeEach(() => {
   now = T0
   waiting = false
   every = 15
+  pushed = true
   resetRounds()
 })
 
@@ -39,14 +47,93 @@ describe('a round', () => {
     await settle()
     expect(calls).toEqual(['prepare round', 'rooms', 'settings'])
   })
-  test('a second pull while the round runs (the push retried, someone\'s own pull) reads nothing again', async () => {
+  const count = (what: string) => calls.filter(c => c === what).length
+  // Was "a second pull while the round runs reads nothing again", which held the fault: the bot's steps pull
+  // only at the start of a round and at the retry of a push, so a pull with nothing written since the last
+  // one is an order sent again, and it must be read for.
+  test('an order sent again after a round that stopped before it wrote anything is read for again', async () => {
     const h = progressHooks(deps())
     h.onPull!(HOME)
+    now += 3 * 60_000
+    h.onPull!(HOME)
+    await settle()
+    expect(count('prepare round')).toBe(2)
+    expect(count('rooms')).toBe(2)
+  })
+  test('a pull while the round is writing its files, before the report is built, reads nothing again', async () => {
+    const h = progressHooks(deps())
+    h.onPull!(HOME)
+    h.onData!(HOME)
     now += 10 * 60_000
     h.onPull!(HOME)
     await settle()
-    expect(calls.filter(c => c === 'prepare round')).toHaveLength(1)
-    expect(calls.filter(c => c === 'rooms')).toHaveLength(1)
+    expect(count('prepare round')).toBe(1)
+    expect(count('rooms')).toBe(1)
+  })
+  test('the pull of a push that is retried, right after the build with the commit not on GitHub yet, is the same round', async () => {
+    const h = progressHooks(deps())
+    h.onPull!(HOME)
+    h.onData!(HOME)
+    h.onBuilt!(HOME, 1)
+    pushed = false
+    now += 60_000
+    h.onPull!(HOME)
+    await settle()
+    expect(count('prepare round')).toBe(1)
+    // And it opened nothing: the timer pulls again, and the next order is a new round.
+    const on15 = Math.floor(now / 60_000 / 15) * 15 * 60_000 + 15 * 60_000
+    h.onMinute!(HOME, on15)
+    pushed = true
+    now = on15 + 60_000
+    h.onPull!(HOME)
+    await settle()
+    expect(count('prepare timer')).toBe(1)
+    expect(count('prepare round')).toBe(2)
+  })
+  test('a round built and never pushed: one pull is its retry, and the order after that is read for', async () => {
+    const h = progressHooks(deps())
+    h.onPull!(HOME)
+    h.onData!(HOME)
+    h.onBuilt!(HOME, 1)
+    pushed = false
+    h.onPull!(HOME)
+    h.onPull!(HOME)
+    await settle()
+    expect(count('prepare round')).toBe(2)
+  })
+  test('a round built and never pushed, and the next order long after: it is read for', async () => {
+    const h = progressHooks(deps())
+    h.onPull!(HOME)
+    h.onData!(HOME)
+    h.onBuilt!(HOME, 1)
+    pushed = false
+    now += RETRY_MS + 1
+    h.onPull!(HOME)
+    await settle()
+    expect(count('prepare round')).toBe(2)
+  })
+  test('a round that gave up on the report and committed what it had is over: the next order is read for', async () => {
+    const h = progressHooks(deps())
+    h.onPull!(HOME)
+    h.onData!(HOME)
+    h.onCommit!(HOME)
+    now += 5 * 60_000
+    h.onPull!(HOME)
+    await settle()
+    expect(count('prepare round')).toBe(2)
+  })
+  test('the commit of a question does not end the round: it goes on when the answer comes', async () => {
+    const h = progressHooks(deps())
+    h.onPull!(HOME)
+    h.onData!(HOME)
+    waiting = true
+    h.onCommit!(HOME)
+    h.onPull!(HOME)
+    waiting = false
+    now += 60_000
+    h.onPull!(HOME)
+    await settle()
+    expect(count('prepare round')).toBe(1)
   })
   test('the pull of an answer turn reads nothing again: the round keeps what it read before it asked', async () => {
     waiting = true
@@ -66,9 +153,10 @@ describe('a round', () => {
     await settle()
     expect(calls).toEqual(['prepare round', 'rooms', 'settings'])
   })
-  test('a round that recorded nothing for 45 minutes is taken as stopped', async () => {
+  test('a round that wrote and then recorded nothing for 45 minutes is taken as stopped', async () => {
     const h = progressHooks(deps())
     h.onPull!(HOME)
+    h.onData!(HOME)
     now += ROUND_MS + 1
     h.onPull!(HOME)
     await settle()

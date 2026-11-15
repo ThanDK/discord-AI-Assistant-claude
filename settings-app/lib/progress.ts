@@ -93,18 +93,25 @@ export const Stages = z.strictObject({
 // bot's copy, so that a file planted in the bot's folder cannot count as an asset.
 const Sha = z.string().regex(/^[0-9a-f]{40,64}$/)
 const Seen = z.strictObject({ commit: z.string().regex(/^[0-9a-f]{7,64}$/), at: When })
+// A file's size in bytes: its own shape, not a count of things. Under `Count` one asset over a million
+// bytes made the ledger its own writer wrote unreadable (the use audit of 2026-11-14, finding 8).
+const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+export const LEDGER_PATH_MAX = 1000
+export const LedgerEntry = z.strictObject({
+  sha: Sha, size: Bytes,
+  image: z.strictObject({ type: z.enum(['png', 'jpeg', 'gif', 'webp']), width: Count, height: Count }).nullable(),
+  first: Seen, changed: Seen,
+})
+export const LedgerRepo = z.strictObject({
+  repo: z.string().min(3).max(200),
+  commit: z.string().regex(/^[0-9a-f]{7,64}$/),
+  at: When,
+  files: z.record(z.string().min(1).max(LEDGER_PATH_MAX), LedgerEntry),
+})
+export const LEDGER_FOLDER = /^[a-z0-9][a-z0-9-]{0,39}$/
 export const Ledger = z.strictObject({
   v: z.literal(1),
-  repos: z.record(Id, z.strictObject({
-    repo: z.string().min(3).max(200),
-    commit: z.string().regex(/^[0-9a-f]{7,64}$/),
-    at: When,
-    files: z.record(z.string().min(1).max(400), z.strictObject({
-      sha: Sha, size: Count,
-      image: z.strictObject({ type: z.enum(['png', 'jpeg', 'gif', 'webp']), width: Count, height: Count }).nullable(),
-      first: Seen, changed: Seen,
-    })),
-  })),
+  repos: z.record(Id, LedgerRepo),
 })
 export type Ledger = z.output<typeof Ledger>
 

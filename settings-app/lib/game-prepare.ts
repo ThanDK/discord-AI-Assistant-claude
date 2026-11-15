@@ -17,7 +17,8 @@ import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, rea
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { settings } from './settings/service'
 import { devlog } from './devlog'
-import { Ledger } from './progress'
+import { LEDGER_PATH_MAX, type Ledger } from './progress'
+import { readLedgerState, seedFrom, writeLedger } from './asset-ledger'
 import { REPOS_SUMMARY, put, textOf } from './progress-files'
 import { classify, type GameFilesRules } from './game-files'
 import { officeText } from './office-text'
@@ -208,6 +209,8 @@ type LedgerFile = Ledger['repos'][string]['files']
 function ledgerOf(prev: LedgerFile, assets: { path: string; sha: string; size: number }[], clone: string, commit: string, at: string): LedgerFile {
   const out: LedgerFile = {}
   for (const a of assets) {
+    // A path longer than the ledger takes is left out of it and said in the log, never written to break the file.
+    if (a.path.length > LEDGER_PATH_MAX) { devlog.warn('game-prepare.ledger', { result: 'path too long, left out', length: a.path.length }); continue }
     const before = Object.hasOwn(prev, a.path) ? prev[a.path] : null
     const head = /\.(png|jpe?g|gif|webp)$/i.test(a.path) ? headBytes(join(clone, ...a.path.split('/'))) : null
     const image = head ? imageSize(head) : null
@@ -257,10 +260,20 @@ export async function prepareGame(home: string, why: 'setup' | 'round' | 'timer'
     const at = iso(now())
     const rules = rulesNow()
     const memory = join(home, 'repos', 'memory')
-    const prevLedger = (() => { const t = textOf(join(memory, ...LEDGER_FILE.split('/')), 8 * 1024 * 1024); const r = t ? Ledger.safeParse((() => { try { return JSON.parse(t) } catch { return null } })()) : null; return r?.success ? r.data : { v: 1 as const, repos: {} } })()
+    // The history is the app's own ledger (lib/asset-ledger.ts). On a PC that has none yet, or whose own
+    // file cannot be read, the memory's copy seeds it: an empty start would stamp every asset as new today.
+    const own = readLedgerState()
+    const prevLedger = own.state === 'ok' ? own.ledger : seedFrom(textOf(join(memory, ...LEDGER_FILE.split('/')), 64 * 1024 * 1024))
     const ledger: Ledger = { v: 1, repos: {} }
     const out: Prepared[] = []
-    for (const g of synced.repos) out.push(await prepareOne(home, g, rules, at, prevLedger, ledger))
+    for (const g of synced.repos) {
+      out.push(await prepareOne(home, g, rules, at, prevLedger, ledger))
+      // A listed repository that could not be read this time (not cloned yet, a clone that cannot be used, a
+      // tree that did not read) keeps what the ledger had of it. Only one taken off the list loses its entry.
+      if (!Object.hasOwn(ledger.repos, g.folder) && Object.hasOwn(prevLedger.repos, g.folder)) ledger.repos[g.folder] = prevLedger.repos[g.folder]
+    }
+    writeLedger(ledger)
+    // The memory's copy is written from the app's own every time, so one the bot changed is put right.
     if (existsSync(join(memory, '.git')) && synced.repos.length) {
       put(memory, LEDGER_FILE, JSON.stringify(ledger, null, 1) + '\n')
       await stage(memory, LEDGER_FILE)
@@ -297,8 +310,12 @@ async function prepareOne(home: string, g: GameRepo, rules: GameFilesRules, at: 
     commits = (await commitsSince(clone, b.commit)) ?? []
   } else commits = (await commitsSince(clone, null, 10)) ?? []
   const assets = entries.filter(e => e.kind === 'asset')
-  const prev = Object.hasOwn(prevLedger.repos, g.folder) ? prevLedger.repos[g.folder].files : {}
-  ledger.repos[g.folder] = { repo: g.repo, commit: g.commit, at, files: ledgerOf(prev, assets, clone, g.commit, at) }
+  const before = Object.hasOwn(prevLedger.repos, g.folder) ? prevLedger.repos[g.folder] : null
+  const files = ledgerOf(before?.files ?? {}, assets, clone, g.commit, at)
+  // The time is when this version was first prepared: a preparation that found nothing new writes the same
+  // file, so the memory has nothing to commit every quarter of an hour.
+  const same = !!before && before.commit === g.commit && JSON.stringify(before.files) === JSON.stringify(files)
+  ledger.repos[g.folder] = { repo: g.repo, commit: g.commit, at: same ? before.at : at, files }
   const copied = entries.filter(e => !skipped.some(s => s.path === e.path))
   return {
     ...base,
