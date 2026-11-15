@@ -10,7 +10,7 @@ import { ROOT, TMP, seed, settled, tracked } from './setup'
 import { keptFolders, tempDir } from './temp'
 import { applyChanges } from '../../settings-app/lib/settings/service'
 import { repoFolder } from '../../settings-app/lib/settings/schema/director'
-import { gameRemote, gameRepos, instructionFiles, oddConfig, syncGameRepos as syncNow } from '../../settings-app/lib/game-repos'
+import { CLONE_LIMIT_MS, PULL_LIMIT_MS, explain, gameRemote, gameRepos, git as runGit, instructionFiles, oddConfig, syncGameRepos as syncNow } from '../../settings-app/lib/game-repos'
 import { heavy } from '../pool'
 
 // This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
@@ -202,12 +202,77 @@ describe('clone and pull', () => {
     set('director.gameRepos', ['acme/game'])
     expect((await syncGameRepos('setup')).repos[0].note).toBe(null)
   })
-  test('a repository that cannot be reached says why, and names the token file for a private one', async () => {
+  // Was named "... and names the token file for a private one", and asserted nothing about it: in safe mode the
+  // remote is a path on this PC, so git never says what GitHub says of a token (the use audit of 2026-11-14,
+  // finding 14). What it proves is in its name now; the token's words are held below, on git's own texts.
+  test('a repository that cannot be reached says what git said, with its cause, and leaks no token', async () => {
     set('director.gameRepos', ['acme/nowhere'])
     const s = await syncGameRepos('setup')
     expect(s.repos[0].state).toBe('missing')
-    expect(s.repos[0].error!.length).toBeGreaterThan(0)
+    expect(s.repos[0].error).toContain('does not appear to be a git repository')
+    expect(s.repos[0].cause).toBe('gone')
     expect(s.repos[0].error).not.toMatch(/github_pat_/)
+  })
+  test('a repository that is fine has no cause, and one that was pulled again after a failure loses it', async () => {
+    const work = remote('acme/game')
+    set('director.gameRepos', ['acme/game'])
+    expect((await syncGameRepos('setup')).repos[0]).toMatchObject({ error: null, cause: null })
+    git([...ident, 'commit', '-q', '--amend', '-m', 'rewritten'], work)
+    git(['push', '-q', '--force', 'origin', 'main'], work)
+    expect((await syncGameRepos('round')).repos[0]).toMatchObject({ cause: 'history' })
+    expect(gameRepos().repos[0].cause).toBe('history')
+  })
+  // The use audit, finding 13: a pull had the control script's 60 seconds, and at the limit only the launcher
+  // of git was ended, so the app said "failed" while git went on in the clone behind it.
+  test('a git that passes its limit is ended with everything it started, and the app says so only then', async () => {
+    const dir = tempDir('game-repos-limit-')
+    const marker = join(dir, 'still-running')
+    const started = Date.now()
+    // git starts a shell, which waits and then writes a file: what is left of it after the limit shows in that file.
+    const r = await runGit('wait', ['-c', 'alias.wait=!sleep 3; echo late > still-running', 'wait'], dir, 400)
+    expect(r).toMatchObject({ code: 124, timedOut: true })
+    expect(Date.now() - started).toBeLessThan(2500)
+    await Bun.sleep(3200)
+    expect(existsSync(marker)).toBe(false)
+    // The same command with time enough ends by itself: the limit is what ended the first.
+    expect((await runGit('wait', ['-c', 'alias.wait=!echo done > still-running', 'wait'], dir, 10_000)).code).toBe(0)
+    expect(existsSync(marker)).toBe(true)
+  }, 15_000)
+  // A pull cut at its limit is not run here end to end: a pull of a repository on this PC cannot be made slow
+  // without a setting in the clone's config, and the app pulls no clone whose config holds one. Held instead:
+  // the limit's value, that the limit ends everything git started (above), and the words (below).
+  test('a pull has the limit of a clone, not the 60 seconds of the bot\'s control script', () => {
+    expect(PULL_LIMIT_MS).toBe(CLONE_LIMIT_MS)
+    expect(PULL_LIMIT_MS).toBe(20 * 60_000)
+  })
+  // Finding 14: the words a person sees for each cause, from what git prints for it. The text before the
+  // cause is longer than what is shown, so the cause is found in the whole text and not in the cut one.
+  test('what the page says for each cause: a refused token names the token file, a rewritten history and a lock say what to do, anything else is git\'s own text', () => {
+    const noise = `Cloning into '${'x'.repeat(260)}'...\n`
+    const ran = (err: string) => ({ code: 128, out: '', err })
+    for (const err of ["fatal: could not read Username for 'https://github.com': terminal prompts disabled", "remote: Invalid username or token.\nfatal: Authentication failed for 'https://github.com/acme/game.git/'", 'remote: Repository not found.', "fatal: unable to access 'https://github.com/acme/game.git/': The requested URL returned error: 403"]) {
+      const e = explain(ran(noise + err))
+      expect(e.cause).toBe('auth')
+      expect(e.text).toContain('setup-game-token.cmd')
+      expect(e.text).toContain('GitHub ไม่ให้อ่าน repo นี้')
+    }
+    const history = explain(ran(`${noise}fatal: Not possible to fast-forward, aborting.`))
+    expect(history).toMatchObject({ cause: 'history' })
+    expect(history.text).toContain('ประวัติบน GitHub ถูกเขียนใหม่')
+    const locked = explain(ran("fatal: Unable to create 'C:/x/.git/index.lock': File exists."))
+    expect(locked.cause).toBe('locked')
+    expect(locked.text).toContain('ไฟล์ล็อก')
+    // Anything else: what git said, one line, cut, and with no credential in it.
+    const other = explain(ran(`error: something new\nfrom https://someone:github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz@github.com/a/b ${'y'.repeat(400)}`))
+    expect(other.cause).toBe('other')
+    expect(other.text).toStartWith('error: something new from https://github.com/a/b')
+    expect(other.text).toHaveLength(240)
+    expect(other.text).not.toMatch(/github_pat_|someone/)
+    // A limit that was passed says how long it was and where the clone is.
+    const late = explain({ code: 124, out: '', err: '', timedOut: true }, { what: 'pull', limitMs: 20 * 60_000, dir: 'C:/x/game-clones/game' })
+    expect(late.cause).toBe('timeout')
+    expect(late.text).toContain('git pull ใช้เวลาเกิน 20 นาที')
+    expect(late.text).toContain('C:/x/game-clones/game')
   })
   test('nothing listed: nothing to do, and the page gets an empty list', async () => {
     expect((await syncGameRepos('setup')).repos).toEqual([])

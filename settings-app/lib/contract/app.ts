@@ -173,12 +173,14 @@ export type Memory = z.output<typeof Memory>
 // The game repositories /progress-record reads (lib/game-repos.ts), as the workspace in use has them.
 export const GameRepos = z.looseObject({
   workspace: text, token: z.boolean().nullable().optional(), safe: z.boolean().optional(), preparing: z.boolean().optional(),
-  repos: z.array(z.looseObject({ repo: z.string(), folder: z.string(), state: z.enum(['ready', 'missing', 'other', 'not-a-clone']), commit: text, at: z.number().nullable().optional(), error: text, note: text })),
+  repos: z.array(z.looseObject({ repo: z.string(), folder: z.string(), state: z.enum(['ready', 'missing', 'other', 'not-a-clone']), commit: text, at: z.number().nullable().optional(), error: text, cause: text, note: text })),
   // What the last preparation copied for the bot, by folder (lib/game-prepare.ts preparedOf).
   prepared: z.record(z.string(), z.looseObject({
     at: z.string(), commit: text, state: z.string(),
     counts: z.looseObject({ doc: z.number(), asset: z.number(), data: z.number() }),
-    skipped: z.array(z.looseObject({ path: z.string(), why: z.string() })),
+    // The first files left out, documents and game data first; `left` is how many there are in all, by kind.
+    skipped: z.array(z.looseObject({ path: z.string(), why: z.string(), kind: z.string().optional() })),
+    left: z.looseObject({ doc: z.number(), asset: z.number(), data: z.number() }).optional(),
   })).optional(),
 })
 export type GameRepos = z.output<typeof GameRepos>

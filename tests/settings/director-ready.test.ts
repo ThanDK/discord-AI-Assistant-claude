@@ -1,7 +1,7 @@
 // What still stands between the owner and a round of /progress-record (the director page's readiness card,
 // web/src/app/features/director/director-ready.ts): a line only for what needs doing now.
 import { describe, expect, test } from 'bun:test'
-import { blocking, readyLines } from '../../settings-app/web/src/app/features/director/director-ready'
+import { blocking, countSkipped, readyLines } from '../../settings-app/web/src/app/features/director/director-ready'
 
 const memory = (ready = true) => ({ ready, cloned: ready, token: true, repo: 'ThanDK/memory', dir: 'x', workspace: 'coordinator' })
 const repo = (o: Record<string, unknown> = {}) => ({ repo: 'ThanDK/game-test', folder: 'game-test', state: 'ready' as const, commit: '8f609db', error: null, note: null, ...o })
@@ -14,11 +14,24 @@ describe('the readiness card', () => {
   })
   test('the memory not ready, a repository not pulled, one that failed, and no token: each said once', () => {
     const lines = readyLines(memory(false), { token: false, repos: [repo({ repo: 'a/one', state: 'missing', commit: null }), repo({ repo: 'a/two', error: 'GitHub ไม่ให้อ่าน' })] }, state())
-    expect(lines).toEqual([{ id: 'memory' }, { id: 'repos-missing', repos: ['a/one'] }, { id: 'repos-failing', repos: ['a/two'] }, { id: 'token' }])
+    expect(lines).toEqual([{ id: 'memory' }, { id: 'repos-missing', repos: ['a/one'] }, { id: 'repos-failing', repos: ['a/two'] }, { id: 'token', refused: false }])
     expect(lines.filter(blocking).map(l => l.id)).toEqual(['memory'])
   })
   test('a repository that was never cloned because GitHub refused it is a failure, not a click to make', () => {
-    expect(readyLines(memory(), { token: false, repos: [repo({ state: 'missing', commit: null, error: 'GitHub ไม่ให้อ่าน' })] }, state())).toEqual([{ id: 'repos-failing', repos: ['ThanDK/game-test'] }, { id: 'token' }])
+    expect(readyLines(memory(), { token: false, repos: [repo({ state: 'missing', commit: null, error: 'GitHub ไม่ให้อ่าน' })] }, state())).toEqual([{ id: 'repos-failing', repos: ['ThanDK/game-test'] }, { id: 'token', refused: false }])
+  })
+  // The use audit of 2026-11-14, finding 14: a token that expired is still a token file, so no line said to
+  // enter a new one. The app now says why a pull failed (`cause`), and a refusal by GitHub is that line.
+  test('a token that is there and that GitHub refused is said, with the line that asks for a new one', () => {
+    const refused = repo({ error: 'GitHub ไม่ให้อ่าน repo นี้', cause: 'auth' })
+    expect(readyLines(memory(), { token: true, repos: [refused] }, state())).toEqual([{ id: 'repos-failing', repos: ['ThanDK/game-test'] }, { id: 'token', refused: true }])
+    // A pull that failed for another reason says nothing of the token, and neither does a cause left from a pull that now works.
+    expect(readyLines(memory(), { token: true, repos: [repo({ error: 'ประวัติบน GitHub ถูกเขียนใหม่', cause: 'history' })] }, state())).toEqual([{ id: 'repos-failing', repos: ['ThanDK/game-test'] }])
+    expect(readyLines(memory(), { token: true, repos: [repo({ error: null, cause: 'auth' })] }, state())).toEqual([])
+  })
+  test('the files a copy left out are counted by kind: from the list when the app sent no count', () => {
+    expect(countSkipped([{ kind: 'doc' }, { kind: 'doc' }, { kind: 'data' }, { kind: 'asset' }, {}])).toEqual({ doc: 2, data: 1, asset: 2 })
+    expect(countSkipped([])).toEqual({ doc: 0, data: 0, asset: 0 })
   })
   test('a public repository needs no token: nothing is said of one while all are ready', () => {
     expect(readyLines(memory(), { token: false, repos: [repo()] }, state())).toEqual([])

@@ -18,6 +18,7 @@ import { childEnv } from './script'
 import { devlog } from './devlog'
 import { CREDENTIAL_HELPER } from './memory'
 import { headOf } from './git-head'
+import { gitCause, point, scrub, short } from './git-explain'
 
 export const GAME_TOKEN_FILE = join(LOCAL_DIR, 'game-token')
 // Outside every bot folder: the guard lets no one but an Admin read there (docs/ADR-015 decision 1).
@@ -52,12 +53,29 @@ export const quiet = () => [
   // The work tree holds the commit's own bytes: a Windows git set to turn line ends into CRLF would make
   // every text file differ from the commit the ledger and the summary name.
   '-c', 'core.autocrlf=false',
+  // A transfer that has stopped moving ends by itself, long before the limit of a clone or a pull: under
+  // 1,000 bytes a second for two minutes (git's own http.lowSpeedLimit and http.lowSpeedTime).
+  '-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=120',
 ]
 
-// A pull is small; a first clone of a game with its art can take minutes on a home line.
+// A first clone of a game with its art can take minutes on a home line, and so can the pull after someone
+// pushed a few hundred megabytes of art in one go. A pull had the limit of the bot's control script (60
+// seconds by default), which is a setting for something else: the app then said "failed" while the git it
+// had started went on in the clone behind it (the use audit of 2026-11-14, finding 13).
 export const CLONE_LIMIT_MS = 20 * 60_000
-type Ran = { code: number; out: string; err: string }
-async function git(what: string, args: string[], cwd: string | undefined, limitMs: number): Promise<Ran> {
+export const PULL_LIMIT_MS = CLONE_LIMIT_MS
+type Ran = { code: number; out: string; err: string; timedOut?: boolean }
+// Ends a git the app started, and everything it started in turn. On Windows `git` is a small launcher that
+// starts the real one, and git starts helpers of its own (a shell, git-remote-https): ending only the
+// process the app holds left the rest running in the clone, with the app already saying it had failed.
+function endTree(proc: { pid: number; kill: () => void }): void {
+  if (process.platform === 'win32') {
+    try { Bun.spawnSync([join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'), '/T', '/F', '/PID', String(proc.pid)], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore', timeout: 10_000 }) } catch { /* ended below */ }
+  }
+  try { proc.kill() } catch { /* gone already */ }
+}
+// Exported for its test: the limit, and what is left running after it.
+export async function git(what: string, args: string[], cwd: string | undefined, limitMs: number): Promise<Ran> {
   mkdirSync(NO_HOOKS, { recursive: true })
   const t = token()
   const proc = Bun.spawn(['git', ...quiet(), ...args], {
@@ -65,29 +83,32 @@ async function git(what: string, args: string[], cwd: string | undefined, limitM
     env: { ...childEnv(), GIT_TERMINAL_PROMPT: '0', GIT_LFS_SKIP_SMUDGE: '1', ...(t ? { GH_TOKEN: t } : {}) },
   })
   let timedOut = false
-  const timer = setTimeout(() => { timedOut = true; proc.kill() }, limitMs)
+  const timer = setTimeout(() => { timedOut = true; endTree(proc) }, limitMs)
   // The pipes are read while git runs: one that waited for the exit could fill and stall git (a tree of
   // thousands of files prints more than a pipe holds).
   const out = new Response(proc.stdout).text()
   const err = new Response(proc.stderr).text()
   try { await proc.exited } finally { clearTimeout(timer) }
-  if (timedOut) return { code: 124, out: '', err: `git ${what} ใช้เวลานานเกินไป` }
+  if (timedOut) return { code: 124, out: '', err: `git ${what} ใช้เวลานานเกินไป`, timedOut: true }
   return { code: proc.exitCode ?? 1, out: await out, err: await err }
 }
 
 // `note`: something the owner should know that is no fault (instruction files found in the repository).
-export type GameRepo = { repo: string; folder: string; dir: string; state: 'ready' | 'missing' | 'other' | 'not-a-clone'; commit: string | null; at: number | null; error: string | null; note: string | null }
+// `cause`: why the last clone or pull failed, as a word the page can act on (lib/git-explain.ts, and
+// 'timeout'); null when it did not fail. A token that is there and that GitHub refuses is 'auth': the page
+// then says to enter a new one, which "is a token file there" alone could never say.
+export type GameRepo = { repo: string; folder: string; dir: string; state: 'ready' | 'missing' | 'other' | 'not-a-clone'; commit: string | null; at: number | null; error: string | null; cause: string | null; note: string | null }
 export type GameRepos = { workspace: string; token: boolean | null; safe: boolean; repos: GameRepo[] }
 
 // What the last clone or pull of each folder came to. Kept in a file so that a failure is still said after
 // the app restarts (audit D11).
-type Last = { at: number; error: string | null; note: string | null }
+type Last = { at: number; error: string | null; cause?: string | null; note: string | null }
 const lastOf = (): Record<string, Last> => {
   const raw = readJson<Record<string, unknown>>(STATE_FILE, {})
   const out: Record<string, Last> = {}
   for (const [k, v] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
     const x = v as Partial<Last> | null
-    if (/^[a-z0-9][a-z0-9-]{0,39}$/.test(k) && x && typeof x.at === 'number') out[k] = { at: x.at, error: typeof x.error === 'string' ? x.error.slice(0, 300) : null, note: typeof x.note === 'string' ? x.note.slice(0, 300) : null }
+    if (/^[a-z0-9][a-z0-9-]{0,39}$/.test(k) && x && typeof x.at === 'number') out[k] = { at: x.at, error: typeof x.error === 'string' ? x.error.slice(0, 300) : null, cause: typeof x.cause === 'string' && /^[a-z]{1,20}$/.test(x.cause) ? x.cause : null, note: typeof x.note === 'string' ? x.note.slice(0, 300) : null }
   }
   return out
 }
@@ -145,7 +166,7 @@ function stateOf(repo: string, last: Record<string, Last> = lastOf()): GameRepo 
   const folder = repoFolder(repo)
   const dir = cloneDirOf(folder)
   const seen = last[folder]
-  const base = { repo, folder, dir, commit: null, at: seen?.at ?? null, error: seen?.error ?? null, note: seen?.note ?? null }
+  const base = { repo, folder, dir, commit: null, at: seen?.at ?? null, error: seen?.error ?? null, cause: seen?.cause ?? null, note: seen?.note ?? null }
   if (!existsSync(dir)) return { ...base, state: 'missing' }
   let g: ReturnType<typeof lstatSync>
   try { g = lstatSync(join(dir, '.git')) } catch { return { ...base, state: 'not-a-clone' } }
@@ -163,16 +184,17 @@ export function gameRepos(): GameRepos {
   return { workspace: active, token: SAFE ? null : token() !== null, safe: SAFE, repos: settings().director.gameRepos.map(r => stateOf(r, last)) }
 }
 
-// What git said, short, with nothing that could be a credential in it.
-const reason = (r: { err: string; out: string }) => (r.err || r.out).replace(/https:\/\/[^@\s/]+@/g, 'https://').replace(/github_pat_\w+/g, '***').replace(/\s+/g, ' ').trim().slice(0, 240)
-function hint(text: string): string {
-  if (/could not read Username|Authentication failed|Repository not found|terminal prompts disabled|403/i.test(text)) {
-    return 'GitHub ไม่ให้อ่าน repo นี้: ถ้าเป็น repo ส่วนตัว ดับเบิลคลิก setup-game-token.cmd บนคอมที่รันบอต แล้วใส่ token ที่อ่าน repo นี้ได้'
-  }
-  if (/Not possible to fast-forward|diverg|can't be fast-forwarded|non-fast-forward|would be overwritten|unrelated histories|forced update/i.test(text)) {
-    return 'ประวัติบน GitHub ถูกเขียนใหม่ หรือ clone ของแอปมีของที่ไม่ได้มาจาก GitHub: แอปจึงไม่ดึงทับ · ลบโฟลเดอร์ clone แล้วกด "เตรียม repo ของเกม" ใหม่'
-  }
-  return text
+// Why a clone or a pull failed, and what the page says of it: the cause first, from the whole of what git
+// printed, and only then the words. A cause the app knows what to do about gets the instruction; any other
+// is git's own text, short, with nothing that could be a credential in it.
+export function explain(r: Ran, o: { what?: string; limitMs?: number; dir?: string } = {}): { cause: string; text: string } {
+  if (r.timedOut) return { cause: 'timeout', text: `git ${o.what ?? ''} ใช้เวลาเกิน ${Math.round((o.limitMs ?? 0) / 60_000)} นาที แอปจึงหยุดไว้ · การดึงครั้งถัดไปจะลองใหม่เอง · ถ้าเป็นทุกครั้ง ลบโฟลเดอร์ ${o.dir ?? 'clone'} แล้วกด "เตรียม repo ของเกม" ใหม่`.replace(/\s+/g, ' ') }
+  const full = scrub(r)
+  const cause = gitCause(full)
+  if (cause === 'auth') return { cause, text: 'GitHub ไม่ให้อ่าน repo นี้: ถ้าเป็น repo ส่วนตัว ดับเบิลคลิก setup-game-token.cmd บนคอมที่รันบอต แล้วใส่ token ที่อ่าน repo นี้ได้' }
+  if (cause === 'history') return { cause, text: 'ประวัติบน GitHub ถูกเขียนใหม่ หรือ clone ของแอปมีของที่ไม่ได้มาจาก GitHub: แอปจึงไม่ดึงทับ · ลบโฟลเดอร์ clone แล้วกด "เตรียม repo ของเกม" ใหม่' }
+  if (cause === 'locked') return { cause, text: 'git ครั้งก่อนถูกหยุดกลางคันและทิ้งไฟล์ล็อกไว้ใน clone: ลบโฟลเดอร์ clone แล้วกด "เตรียม repo ของเกม" ใหม่' }
+  return { cause, text: short(point(full)) }
 }
 
 // Files Claude Code would load as instructions once a model reads a file beside them (docs: memory,
@@ -251,10 +273,11 @@ export async function syncGameRepos(why: 'setup' | 'round' | 'timer'): Promise<G
         if (r.code !== 0) rmSync(tmp, { recursive: true, force: true })
       } else {
         // Fast-forward only: it never rewrites what is in the clone.
-        r = await git('pull', ['pull', '--ff-only', '--no-rebase'], s.dir, Math.max(60, settings().system.scriptTimeoutSec) * 1000)
+        r = await git('pull', ['pull', '--ff-only', '--no-rebase'], s.dir, PULL_LIMIT_MS)
       }
-      const error = r.code === 0 ? null : hint(reason(r))
-      remember(s.folder, { at: Date.now(), error, note: r.code === 0 ? noteOf(s.dir) : null })
+      const failed = r.code === 0 ? null : explain(r, { what: s.state === 'missing' ? 'clone' : 'pull', limitMs: s.state === 'missing' ? CLONE_LIMIT_MS : PULL_LIMIT_MS, dir: s.dir })
+      const error = failed?.text ?? null
+      remember(s.folder, { at: Date.now(), error, cause: failed?.cause ?? null, note: r.code === 0 ? noteOf(s.dir) : null })
       devlog[r.code === 0 ? 'info' : 'warn']('game-repo.sync', { repo, why, result: r.code === 0 ? (s.state === 'missing' ? 'cloned' : 'pulled') : 'failed', ...(error ? { reason: error.slice(0, 120) } : {}) })
     }
     return gameRepos()

@@ -1,0 +1,86 @@
+{
+  "source": "settings-app/lib/git-explain.ts",
+  "test": "./tests/settings/git-explain.test.ts",
+  "changes": [
+    {
+      "from": "replace(/https:\\/\\/[^@\\s/]+@/g, 'https://')",
+      "to": "replace(/https:\\/\\/nobody@/g, 'https://')"
+    },
+    {
+      "from": ".replace(/github_pat_\\w+/g, '***')",
+      "to": ""
+    },
+    {
+      "from": "(r.err || r.out)",
+      "to": "(r.out || r.err)"
+    },
+    {
+      "from": ".replace(/\\s+/g, ' ').trim().slice(0, max)",
+      "to": ".trim().slice(0, max)"
+    },
+    {
+      "from": ".replace(/\\s+/g, ' ').trim().slice(0, max)",
+      "to": ".replace(/\\s+/g, ' ').trim()"
+    },
+    {
+      "from": "  ['auth', /could not read Username|",
+      "to": "  ['auth', /"
+    },
+    {
+      "from": "|Authentication failed|",
+      "to": "|"
+    },
+    {
+      "from": "|Repository not found|",
+      "to": "|"
+    },
+    {
+      "from": "|returned error: 40[134]|HTTP 40[134]|\\b403\\b/i],",
+      "to": "/i],"
+    },
+    {
+      "from": "  ['history', /Not possible to fast-forward|",
+      "to": "  ['history', /"
+    },
+    {
+      "from": "|unrelated histories|",
+      "to": "|"
+    },
+    {
+      "from": "  ['empty', /remote repository is empty|You appear to have cloned an empty repository|",
+      "to": "  ['empty', /remote repository is empty|"
+    },
+    {
+      "from": "|no such ref was fetched|",
+      "to": "|"
+    },
+    {
+      "from": "  ['network', /Could not resolve host|",
+      "to": "  ['network', /"
+    },
+    {
+      "from": "(?!The requested URL returned error)",
+      "to": ""
+    },
+    {
+      "from": "  ['gone', /does not appear to be a git repository|",
+      "to": "  ['gone', /"
+    },
+    {
+      "from": "  for (const [cause, pattern] of CAUSES) if (pattern.test(text)) return cause\n",
+      "to": ""
+    },
+    {
+      "from": "return at > 0 ? text.slice(at) : text }",
+      "to": "return text }"
+    },
+    {
+      "from": "text.search(/^(fatal|error): /m)",
+      "to": "text.search(/^(fatal|error): /)"
+    },
+    {
+      "from": "text.search(/^(fatal|error): /m)",
+      "to": "text.search(/(fatal|error): /m)"
+    }
+  ]
+}

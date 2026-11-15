@@ -27,8 +27,24 @@
       "to": ""
     },
     {
-      "from": "      if (g.token === false && (missing.length || failing.length)) out.push({ id: 'token' });",
-      "to": "      if (g.token === false) out.push({ id: 'token' });"
+      "from": "      if (g.token === false ? missing.length || failing.length : refused) out.push({ id: 'token', refused: g.token !== false });",
+      "to": "      if (g.token === false ? true : refused) out.push({ id: 'token', refused: g.token !== false });"
+    },
+    {
+      "from": "      if (g.token === false ? missing.length || failing.length : refused) out.push({ id: 'token', refused: g.token !== false });",
+      "to": "      if (g.token === false ? missing.length || failing.length : false) out.push({ id: 'token', refused: g.token !== false });"
+    },
+    {
+      "from": "const refused = g.repos.some(r => !!r.error && r.cause === 'auth');",
+      "to": "const refused = g.repos.some(r => !!r.error);"
+    },
+    {
+      "from": "const refused = g.repos.some(r => !!r.error && r.cause === 'auth');",
+      "to": "const refused = g.repos.some(r => r.cause === 'auth');"
+    },
+    {
+      "from": "asset: list.filter(s => s.kind !== 'doc' && s.kind !== 'data').length",
+      "to": "asset: list.filter(s => s.kind === 'asset').length"
     }
   ]
 }

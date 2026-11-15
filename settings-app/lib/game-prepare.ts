@@ -31,11 +31,22 @@ export const LEDGER_FILE = 'notes/assets/ledger.json'
 const CURSOR_FILE = 'notes/progress/cursor.json'
 
 // A copy has limits of its own: a repository of art can be gigabytes, and the bot reads none of it whole.
-export const LIMITS = { files: 5000, bytes: 300 * 1024 * 1024, doc: 20 * 1024 * 1024, asset: 50 * 1024 * 1024, data: 2 * 1024 * 1024, listed: 300 } as const
+// `files` and `bytes` are for the whole copy, and are spent on what the bot reads first: documents, then game
+// data, then assets (ORDER). `doc`, `asset` and `data` are the most one file of that kind may be.
+export type Limits = { files: number; bytes: number; doc: number; asset: number; data: number; listed: number }
+export const LIMITS: Limits = Object.freeze({ files: 5000, bytes: 300 * 1024 * 1024, doc: 20 * 1024 * 1024, asset: 50 * 1024 * 1024, data: 2 * 1024 * 1024, listed: 300 })
 // The copies of one repository kept at once: the one the summary names and the one before it.
 const KEEP_COPIES = 2
+// How many of the files left out are named, to the bot and on the page. How many there are in all is always said.
+const NAMED = 50
 
 type Kind = 'doc' | 'asset' | 'data'
+// The owner's first rule for this feature is that the bot reads the documents ("repo game เราจะอ่านแค่ .doc").
+// git lists a tree by path, so `assets/` and `data/` came before `docs/`, and a game with many or heavy assets
+// used the copy's limits up before its documents (the use audit of 2026-11-14, finding 11).
+const ORDER: Record<Kind, number> = { doc: 0, data: 1, asset: 2 }
+export type Skipped = { path: string; why: string; kind: Kind }
+const byKind = (list: { kind: Kind }[]): Record<Kind, number> => ({ doc: list.filter(x => x.kind === 'doc').length, asset: list.filter(x => x.kind === 'asset').length, data: list.filter(x => x.kind === 'data').length })
 export type Prepared = {
   repo: string
   folder: string
@@ -51,9 +62,13 @@ export type Prepared = {
   counts: Record<Kind, number>
   files: { kind: Kind; path: string; read: string }[]
   // null: no base to compare with, so a first read (every file is new to the bot).
-  changes: { status: 'A' | 'M' | 'D'; kind: Kind; path: string }[] | null
+  // `read`: the file's name in the copy. `notCopied`: why it is not there. A file that is there or changed has
+  // the one or the other, set here from the same lists that make the copy, so the summary cannot name a file
+  // to read that the copy does not hold (finding 12: an over-large or damaged document was listed to read).
+  changes: { status: 'A' | 'M' | 'D'; kind: Kind; path: string; read?: string; notCopied?: string }[] | null
   commits: Commit[]
-  skipped: { path: string; why: string }[]
+  // Every file left out of the copy, documents and game data first.
+  skipped: Skipped[]
   note: string | null
 }
 
@@ -95,19 +110,23 @@ function headBytes(file: string): Uint8Array | null {
 // also says by which rules it was made and what it left out: a copy is made again when the owner's rules
 // change, and a second preparation of the same commit says again what was not copied (Fable's audit of
 // 2026-11-14: both were lost when a copy that was there was taken as it stood).
+// Version 3: a copy of version 2 was filled in path order, so it may lack the documents the limits left out
+// behind the assets. Such a copy is made again, once.
 const MANIFEST = '.manifest.json'
-type Manifest = { v: 2; rules: GameFilesRules; files: Record<string, string>; skipped: Prepared['skipped'] }
+type Manifest = { v: 3; rules: GameFilesRules; limits: [number, number]; files: Record<string, string>; skipped: Skipped[] }
 const sameRules = (a: GameFilesRules, b: GameFilesRules) => JSON.stringify([a.docs, a.assets, a.data]) === JSON.stringify([b.docs, b.assets, b.data])
+const KINDS: readonly string[] = ['doc', 'asset', 'data']
 function manifestOf(dir: string): Manifest | null {
   try {
     const raw = JSON.parse(textOf(join(dir, MANIFEST), 8 * 1024 * 1024) ?? 'null') as Partial<Manifest> | null
-    if (!raw || raw.v !== 2 || !raw.rules || !raw.files || typeof raw.files !== 'object' || !Array.isArray(raw.skipped)) return null
+    if (!raw || raw.v !== 3 || !raw.rules || !raw.files || typeof raw.files !== 'object' || !Array.isArray(raw.skipped)) return null
     const list = (x: unknown) => (Array.isArray(x) ? x.filter((p): p is string => typeof p === 'string') : [])
     return {
-      v: 2,
+      v: 3,
       rules: { docs: list(raw.rules.docs), assets: list(raw.rules.assets), data: list(raw.rules.data) },
+      limits: Array.isArray(raw.limits) && raw.limits.length === 2 ? [Number(raw.limits[0]) || 0, Number(raw.limits[1]) || 0] : [0, 0],
       files: Object.fromEntries(Object.entries(raw.files).filter(([k, v]) => typeof v === 'string' && /^[0-9a-f]{40,64}$/.test(v) && !k.split('/').includes('..')) as [string, string][]),
-      skipped: raw.skipped.filter(x => typeof x?.path === 'string' && typeof x?.why === 'string').map(x => ({ path: x.path, why: x.why })),
+      skipped: raw.skipped.filter(x => typeof x?.path === 'string' && typeof x?.why === 'string' && KINDS.includes(x?.kind)).map(x => ({ path: x.path, why: x.why, kind: x.kind })),
     }
   } catch { return null }
 }
@@ -127,12 +146,12 @@ function newestCopy(root: string, folder: string): { dir: string; manifest: Mani
 
 // Makes the copy of one commit by the owner's rules, if it is not there yet by those rules. Built in a
 // folder of its own and moved into place whole, so a copy is either complete or not there.
-async function copyOf(home: string, folder: string, commit: string, clone: string, entries: { path: string; sha: string; size: number; kind: Kind; convert: 'docx' | 'pptx' | null }[], rules: GameFilesRules, skipped: Prepared['skipped']): Promise<string | null> {
+async function copyOf(home: string, folder: string, commit: string, clone: string, entries: { path: string; sha: string; size: number; kind: Kind; convert: 'docx' | 'pptx' | null }[], rules: GameFilesRules, skipped: Skipped[], limits: Limits): Promise<string | null> {
   const name = `${folder}@${commit}`
   const root = join(home, ...GAME_DIR.split('/'))
   const dest = join(root, name)
   const there = existsSync(dest) ? manifestOf(dest) : null
-  if (there && sameRules(there.rules, rules)) {
+  if (there && sameRules(there.rules, rules) && there.limits[0] === limits.files && there.limits[1] === limits.bytes) {
     skipped.push(...there.skipped)
     return `${GAME_DIR}/${name}`
   }
@@ -143,18 +162,20 @@ async function copyOf(home: string, folder: string, commit: string, clone: strin
   const shas: Manifest['files'] = {}
   let bytes = 0
   let files = 0
-  for (const e of entries) {
-    const cap = e.kind === 'doc' ? LIMITS.doc : e.kind === 'asset' ? LIMITS.asset : LIMITS.data
-    if (e.size > cap) { skipped.push({ path: e.path, why: `ใหญ่เกิน ${Math.round(cap / 1024 / 1024)} MB` }); continue }
-    if (files >= LIMITS.files || bytes + e.size > LIMITS.bytes) { skipped.push({ path: e.path, why: 'เกินเพดานของสำเนา' }); continue }
+  const skip = (e: { path: string; kind: Kind }, why: string) => { skipped.push({ path: e.path, why, kind: e.kind }) }
+  // Documents first, then game data, then assets; inside a kind, git's own order (a sort keeps it).
+  for (const e of [...entries].sort((a, b) => ORDER[a.kind] - ORDER[b.kind])) {
+    const cap = e.kind === 'doc' ? limits.doc : e.kind === 'asset' ? limits.asset : limits.data
+    if (e.size > cap) { skip(e, `ใหญ่เกิน ${Math.round(cap / 1024 / 1024)} MB`); continue }
+    if (files >= limits.files || bytes + e.size > limits.bytes) { skip(e, 'เกินเพดานของสำเนา'); continue }
     const src = join(clone, ...e.path.split('/'))
     const out = resolve(tmp, ...readName(e.path, e.convert).split('/'))
     // A path from git never climbs out (lib/game-files.ts refuses '..'); checked again where it lands.
-    if (!out.startsWith(resolve(tmp) + sep)) { skipped.push({ path: e.path, why: 'ชื่อไฟล์ไม่ปลอดภัย' }); continue }
+    if (!out.startsWith(resolve(tmp) + sep)) { skip(e, 'ชื่อไฟล์ไม่ปลอดภัย'); continue }
     try {
       const st = lstatSync(src)
       // A link or a folder in the work tree is not the commit's file.
-      if (!st.isFile()) { skipped.push({ path: e.path, why: 'ไฟล์ใน clone ไม่ใช่ไฟล์ธรรมดา' }); continue }
+      if (!st.isFile()) { skip(e, 'ไฟล์ใน clone ไม่ใช่ไฟล์ธรรมดา'); continue }
       mkdirSync(dirname(out), { recursive: true })
       // The same content in the copy before: shared, not copied. Office text too, made from the same file.
       const same = before && before.manifest.files[e.path] === e.sha ? join(before.dir, ...readName(e.path, e.convert).split('/')) : null
@@ -168,19 +189,19 @@ async function copyOf(home: string, folder: string, commit: string, clone: strin
       // The work tree holds the commit's bytes when its size is the commit's (the app's git keeps line ends
       // as they are); a file a repository's own attributes changed on checkout is taken from git itself.
       const bytes0 = st.size === e.size ? null : await blobOf(clone, e.sha, cap)
-      if (st.size !== e.size && !bytes0) { skipped.push({ path: e.path, why: 'อ่านไฟล์ของ commit นี้ไม่ได้' }); continue }
+      if (st.size !== e.size && !bytes0) { skip(e, 'อ่านไฟล์ของ commit นี้ไม่ได้'); continue }
       if (e.convert) {
         const r = officeText(bytes0 ?? new Uint8Array(readFileSync(src)), e.convert)
-        if ('why' in r) { skipped.push({ path: e.path, why: `แปลงเป็นข้อความไม่ได้: ${r.why}` }); continue }
+        if ('why' in r) { skip(e, `แปลงเป็นข้อความไม่ได้: ${r.why}`); continue }
         writeFileSync(out, r.cut ? `${r.text}\n\n(ตัดที่ความยาวสูงสุดของสำเนา)\n` : `${r.text}\n`)
       } else if (bytes0) writeFileSync(out, bytes0)
       else copyFileSync(src, out)
       shas[e.path] = e.sha
       bytes += e.size
       files++
-    } catch (err) { skipped.push({ path: e.path, why: `คัดลอกไม่ได้: ${one((err as Error).message, 120)}` }) }
+    } catch (err) { skip(e, `คัดลอกไม่ได้: ${one((err as Error).message, 120)}`) }
   }
-  const manifest: Manifest = { v: 2, rules, files: shas, skipped: [...skipped] }
+  const manifest: Manifest = { v: 3, rules, limits: [limits.files, limits.bytes], files: shas, skipped: [...skipped] }
   writeFileSync(join(tmp, MANIFEST), JSON.stringify(manifest) + '\n')
   // A copy of this commit by other rules is set aside, the new one moved in, then the old one removed.
   const old = `${dest}.old-${process.pid}`
@@ -236,14 +257,20 @@ function dropUnlisted(home: string, listed: Set<string>): void {
 }
 
 // What the last preparation came to, for the Director page: the summary is the bot's, this is the owner's.
+// `skipped`: the first files left out, documents and game data before assets. `left`: how many were left out
+// in all, of each kind: the list is cut, and a count taken from it said 50 for any number above (finding 11).
 const PREPARED_FILE = join(CLONES_DIR, 'prepared.json')
-export type PreparedNote = { at: string; commit: string | null; state: Prepared['state']; counts: Record<Kind, number>; skipped: Prepared['skipped'] }
+export type PreparedNote = { at: string; commit: string | null; state: Prepared['state']; counts: Record<Kind, number>; skipped: Skipped[]; left: Record<Kind, number> }
+const noteOf = (p: Prepared, at: string): PreparedNote => ({ at, commit: p.commit, state: p.state, counts: p.counts, skipped: p.skipped.slice(0, NAMED), left: byKind(p.skipped) })
 export function preparedOf(): Record<string, PreparedNote> {
   const raw = readJson<Record<string, Partial<PreparedNote>>>(PREPARED_FILE, {})
   const out: Record<string, PreparedNote> = {}
+  const three = (c: Partial<Record<Kind, unknown>> | undefined): Record<Kind, number> => ({ doc: Number(c?.doc) || 0, asset: Number(c?.asset) || 0, data: Number(c?.data) || 0 })
   for (const [folder, p] of Object.entries(raw ?? {})) {
     if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(folder) || !p || typeof p.at !== 'string' || !p.counts) continue
-    out[folder] = { at: p.at, commit: typeof p.commit === 'string' ? p.commit : null, state: p.state ?? 'not-ready', counts: { doc: Number(p.counts.doc) || 0, asset: Number(p.counts.asset) || 0, data: Number(p.counts.data) || 0 }, skipped: Array.isArray(p.skipped) ? p.skipped.slice(0, 50) : [] }
+    const skipped = (Array.isArray(p.skipped) ? p.skipped : []).filter(s => typeof s?.path === 'string' && typeof s?.why === 'string').slice(0, NAMED).map(s => ({ path: s.path, why: s.why, kind: (KINDS.includes(s.kind) ? s.kind : 'asset') as Kind }))
+    // A note written before the counts were kept has only the list: its length is all that is known.
+    out[folder] = { at: p.at, commit: typeof p.commit === 'string' ? p.commit : null, state: p.state ?? 'not-ready', counts: three(p.counts), skipped, left: p.left ? three(p.left) : byKind(skipped) }
   }
   return out
 }
@@ -252,7 +279,7 @@ let preparing = false
 export const preparingNow = () => preparing
 // Pulls (or clones, on the owner's click) every listed repository, then prepares what the bot reads.
 // Returns null when another preparation is running.
-export async function prepareGame(home: string, why: 'setup' | 'round' | 'timer', now = Date.now): Promise<Prepared[] | null> {
+export async function prepareGame(home: string, why: 'setup' | 'round' | 'timer', now = Date.now, limits: Limits = LIMITS): Promise<Prepared[] | null> {
   if (preparing) return null
   preparing = true
   try {
@@ -267,7 +294,7 @@ export async function prepareGame(home: string, why: 'setup' | 'round' | 'timer'
     const ledger: Ledger = { v: 1, repos: {} }
     const out: Prepared[] = []
     for (const g of synced.repos) {
-      out.push(await prepareOne(home, g, rules, at, prevLedger, ledger))
+      out.push(await prepareOne(home, g, rules, at, prevLedger, ledger, limits))
       // A listed repository that could not be read this time (not cloned yet, a clone that cannot be used, a
       // tree that did not read) keeps what the ledger had of it. Only one taken off the list loses its entry.
       if (!Object.hasOwn(ledger.repos, g.folder) && Object.hasOwn(prevLedger.repos, g.folder)) ledger.repos[g.folder] = prevLedger.repos[g.folder]
@@ -279,8 +306,8 @@ export async function prepareGame(home: string, why: 'setup' | 'round' | 'timer'
       await stage(memory, LEDGER_FILE)
     }
     dropUnlisted(home, new Set(synced.repos.map(r => r.folder)))
-    try { writeJson(PREPARED_FILE, Object.fromEntries(out.map(p => [p.folder, { at, commit: p.commit, state: p.state, counts: p.counts, skipped: p.skipped.slice(0, 50) } satisfies PreparedNote]))) } catch (e) { devlog.warn('game-prepare.note', { result: 'not written', error: (e as Error).message }) }
-    put(home, REPOS_SUMMARY, reposText(out, at))
+    try { writeJson(PREPARED_FILE, Object.fromEntries(out.map(p => [p.folder, noteOf(p, at)]))) } catch (e) { devlog.warn('game-prepare.note', { result: 'not written', error: (e as Error).message }) }
+    put(home, REPOS_SUMMARY, reposText(out, at, limits.listed))
     devlog.info('game-prepare', { why, repos: out.map(p => ({ folder: p.folder, state: p.state, commit: p.commit, docs: p.counts.doc, assets: p.counts.asset, data: p.counts.data, skipped: p.skipped.length })) })
     return out
   } catch (e) {
@@ -291,7 +318,7 @@ export async function prepareGame(home: string, why: 'setup' | 'round' | 'timer'
   }
 }
 
-async function prepareOne(home: string, g: GameRepo, rules: GameFilesRules, at: string, prevLedger: Ledger, ledger: Ledger): Promise<Prepared> {
+async function prepareOne(home: string, g: GameRepo, rules: GameFilesRules, at: string, prevLedger: Ledger, ledger: Ledger, limits: Limits): Promise<Prepared> {
   const base: Prepared = { repo: g.repo, folder: g.folder, state: 'not-ready', error: g.error, commit: g.commit, pulledAt: g.at ? iso(g.at) : null, base: { commit: null, known: false }, copy: null, counts: { doc: 0, asset: 0, data: 0 }, files: [], changes: null, commits: [], skipped: [], note: g.note }
   if (g.state === 'missing') return { ...base, state: 'missing', error: g.error ?? 'ยังไม่ได้ clone: owner กด "เตรียม repo ของเกม" ที่หน้า Director' }
   if (g.state !== 'ready' || !g.commit) return { ...base, error: g.error ?? 'clone นี้ใช้ไม่ได้' }
@@ -299,14 +326,24 @@ async function prepareOne(home: string, g: GameRepo, rules: GameFilesRules, at: 
   const tree = await treeOf(clone)
   if (!tree) return { ...base, error: 'อ่านรายการไฟล์ของ commit นี้ไม่ได้' }
   const entries = tree.flatMap(e => { const c = classify(e.path, rules); return c ? [{ ...e, kind: c.kind, convert: c.convert }] : [] })
-  const skipped: Prepared['skipped'] = []
-  const copy = await copyOf(home, g.folder, g.commit, clone, entries, rules, skipped)
+  const skipped: Skipped[] = []
+  // What was left out comes back in the order it was tried: documents first, then game data, then assets.
+  const copy = await copyOf(home, g.folder, g.commit, clone, entries, rules, skipped, limits)
+  const left = new Map(skipped.map(s => [s.path, s.why]))
+  const copied = entries.filter(e => !left.has(e.path))
+  const reads = new Map(copied.map(e => [e.path, readName(e.path, e.convert)]))
   const kindOf = (path: string): Kind | null => classify(path, rules)?.kind ?? null
   const b = await baseOf(home, g.folder, clone)
   let changes: Prepared['changes'] = null
   let commits: Commit[]
   if (b.known && b.commit) {
-    changes = ((await changesSince(clone, b.commit)) ?? []).flatMap(c => { const k = kindOf(c.path); return k ? [{ ...c, kind: k }] : [] })
+    // Each file that is there now says where to read it, or why it cannot be read: never a name with no file.
+    changes = ((await changesSince(clone, b.commit)) ?? []).flatMap(c => {
+      const k = kindOf(c.path)
+      if (!k) return []
+      if (c.status === 'D') return [{ ...c, kind: k }]
+      return [left.has(c.path) || !reads.has(c.path) ? { ...c, kind: k, notCopied: left.get(c.path) ?? 'ไม่อยู่ในสำเนา' } : { ...c, kind: k, read: reads.get(c.path)! }]
+    })
     commits = (await commitsSince(clone, b.commit)) ?? []
   } else commits = (await commitsSince(clone, null, 10)) ?? []
   const assets = entries.filter(e => e.kind === 'asset')
@@ -316,12 +353,11 @@ async function prepareOne(home: string, g: GameRepo, rules: GameFilesRules, at: 
   // file, so the memory has nothing to commit every quarter of an hour.
   const same = !!before && before.commit === g.commit && JSON.stringify(before.files) === JSON.stringify(files)
   ledger.repos[g.folder] = { repo: g.repo, commit: g.commit, at: same ? before.at : at, files }
-  const copied = entries.filter(e => !skipped.some(s => s.path === e.path))
   return {
     ...base,
     // A pull that failed leaves the clone at the commit it had: the copy is of that commit, and said to be old.
     state: g.error ? 'stale' : 'ok', commit: g.commit, base: b, copy,
-    counts: { doc: copied.filter(e => e.kind === 'doc').length, asset: copied.filter(e => e.kind === 'asset').length, data: copied.filter(e => e.kind === 'data').length },
+    counts: byKind(copied),
     files: copied.map(e => ({ kind: e.kind, path: e.path, read: readName(e.path, e.convert) })),
     changes, commits, skipped,
   }
@@ -329,7 +365,7 @@ async function prepareOne(home: string, g: GameRepo, rules: GameFilesRules, at: 
 
 const STATE_TEXT: Record<Prepared['state'], string> = { ok: 'ok', stale: 'stale: the pull failed, the copy is of the commit the app still has', missing: 'missing: not cloned yet', 'not-ready': 'not ready: nothing was copied' }
 // The summary the bot reads at step 2. Pure: every line from the prepared state.
-export function reposText(list: Prepared[], at: string): string {
+export function reposText(list: Prepared[], at: string, listed: number = LIMITS.listed): string {
   const lines = [
     '# game repositories the settings app prepared for this round',
     '',
@@ -347,6 +383,9 @@ export function reposText(list: Prepared[], at: string): string {
     lines.push(`read by the round before: ${!p.base.commit ? 'nothing (first read)' : p.base.known ? p.base.commit : `${p.base.commit}, which this repository no longer has (history rewritten): read as a first read`}`)
     lines.push(`copy: ${p.copy ?? 'none'}`)
     lines.push(`counts: docs ${p.counts.doc} · assets ${p.counts.asset} · data ${p.counts.data}`)
+    // How many were left out in all, by kind: the names further down are only the first of them.
+    const out = byKind(p.skipped)
+    if (p.skipped.length) lines.push(`not copied: docs ${out.doc} · data ${out.data} · assets ${out.asset}`)
     if (p.note) lines.push(`note: ${one(p.note)}`)
     if (p.commits.length) {
       lines.push(p.changes ? 'commits since the round before:' : 'newest commits:')
@@ -354,18 +393,23 @@ export function reposText(list: Prepared[], at: string): string {
     }
     if (p.changes) {
       lines.push(`changed since the round before: ${p.changes.length ? '' : 'nothing'}`.trimEnd())
-      for (const c of p.changes.slice(0, LIMITS.listed)) lines.push(`- ${c.status} ${c.kind} ${one(c.path, 300)}${c.status !== 'D' ? ` · read: ${one(p.files.find(f => f.path === c.path)?.read ?? c.path, 300)}` : ''}`)
-      if (p.changes.length > LIMITS.listed) lines.push(`- and ${p.changes.length - LIMITS.listed} more, not listed`)
+      for (const c of p.changes.slice(0, listed)) lines.push(`- ${c.status} ${c.kind} ${one(c.path, 300)}${c.read !== undefined ? ` · read: ${one(c.read, 300)}` : c.notCopied !== undefined ? ` · not copied: ${one(c.notCopied, 160)}` : ''}`)
+      if (p.changes.length > listed) lines.push(`- and ${p.changes.length - listed} more, not listed`)
     } else if (p.files.length) {
       lines.push('files (first read: every one is new to the memory):')
-      for (const f of p.files.slice(0, LIMITS.listed)) lines.push(`- ${f.kind} ${one(f.path, 300)}${f.read !== f.path ? ` · read: ${one(f.read, 300)}` : ''}`)
-      if (p.files.length > LIMITS.listed) lines.push(`- and ${p.files.length - LIMITS.listed} more, not listed: open the copy folder for them`)
+      for (const f of p.files.slice(0, listed)) lines.push(`- ${f.kind} ${one(f.path, 300)}${f.read !== f.path ? ` · read: ${one(f.read, 300)}` : ''}`)
+      if (p.files.length > listed) lines.push(`- and ${p.files.length - listed} more, not listed: open the copy folder for them`)
     }
-    if (p.skipped.length) {
-      lines.push('not copied:')
-      for (const s of p.skipped.slice(0, 50)) lines.push(`- ${one(s.path, 300)}: ${one(s.why, 160)}`)
-      if (p.skipped.length > 50) lines.push(`- and ${p.skipped.length - 50} more`)
+    // Under two headings: a document or game data the round was not given is something people must be told
+    // (the steps, step 2); an asset left out is still counted from the ledger.
+    const named = (title: string, items: Skipped[]) => {
+      if (!items.length) return
+      lines.push(title)
+      for (const s of items.slice(0, NAMED)) lines.push(`- ${one(s.path, 300)}: ${one(s.why, 160)}`)
+      if (items.length > NAMED) lines.push(`- and ${items.length - NAMED} more`)
     }
+    named('documents and game data not copied (the round did not read them):', p.skipped.filter(s => s.kind !== 'asset'))
+    named('assets not copied:', p.skipped.filter(s => s.kind === 'asset'))
     lines.push('')
   }
   return lines.join('\n')

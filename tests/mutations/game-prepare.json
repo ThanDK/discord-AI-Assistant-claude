@@ -47,24 +47,12 @@
       "to": "const t = s.replace("
     },
     {
-      "from": "return k ? [{ ...c, kind: k }] : [] })",
-      "to": "return [{ ...c, kind: k ?? 'doc' }] })"
-    },
-    {
       "from": "  if (g.state === 'missing') return { ...base, state: 'missing',",
       "to": "  if (false) return { ...base, state: 'missing',"
     },
     {
-      "from": "      const bytes0 = st.size === e.size ? null : await blobOf(clone, e.sha, cap)",
-      "to": "      const bytes0 = null"
-    },
-    {
       "from": "    const c = cursor.repos && Object.hasOwn(cursor.repos, folder) ? cursor.repos[folder]?.commit : null",
       "to": "    const c = null as unknown"
-    },
-    {
-      "from": "  if (there && sameRules(there.rules, rules)) {",
-      "to": "  if (there) {"
     },
     {
       "from": "    skipped.push(...there.skipped)\n",
@@ -93,6 +81,74 @@
     {
       "from": "    writeLedger(ledger)\n",
       "to": ""
+    },
+    {
+      "from": "      if (!k) return []\n      if (c.status",
+      "to": "      if (!k) return [{ ...c, kind: 'doc' as Kind }]\n      if (c.status"
+    },
+    {
+      "from": "      const bytes0 = st.size === e.size ? null : await blobOf(clone, e.sha, cap)",
+      "to": "      const bytes0 = null as Uint8Array | null"
+    },
+    {
+      "from": "  if (there && sameRules(there.rules, rules) && there.limits[0] === limits.files && there.limits[1] === limits.bytes) {",
+      "to": "  if (there && there.limits[0] === limits.files && there.limits[1] === limits.bytes) {"
+    },
+    {
+      "from": "  if (there && sameRules(there.rules, rules) && there.limits[0] === limits.files && there.limits[1] === limits.bytes) {",
+      "to": "  if (there && sameRules(there.rules, rules)) {"
+    },
+    {
+      "from": "  for (const e of [...entries].sort((a, b) => ORDER[a.kind] - ORDER[b.kind])) {",
+      "to": "  for (const e of entries) {"
+    },
+    {
+      "from": "const ORDER: Record<Kind, number> = { doc: 0, data: 1, asset: 2 }",
+      "to": "const ORDER: Record<Kind, number> = { doc: 0, data: 2, asset: 1 }"
+    },
+    {
+      "from": "    if (files >= limits.files || bytes + e.size > limits.bytes) { skip(e, 'เกินเพดานของสำเนา'); continue }",
+      "to": "    if (files >= limits.files) { skip(e, 'เกินเพดานของสำเนา'); continue }"
+    },
+    {
+      "from": "    if (files >= limits.files || bytes + e.size > limits.bytes) { skip(e, 'เกินเพดานของสำเนา'); continue }",
+      "to": "    if (bytes + e.size > limits.bytes) { skip(e, 'เกินเพดานของสำเนา'); continue }"
+    },
+    {
+      "from": "    if (!raw || raw.v !== 3 || !raw.rules",
+      "to": "    if (!raw || !raw.rules"
+    },
+    {
+      "from": "skipped: p.skipped.slice(0, NAMED), left: byKind(p.skipped) })",
+      "to": "skipped: p.skipped.slice(0, NAMED), left: byKind(p.skipped.slice(0, NAMED)) })"
+    },
+    {
+      "from": "    if (p.skipped.length) lines.push(`not copied: docs ${out.doc} · data ${out.data} · assets ${out.asset}`)\n",
+      "to": ""
+    },
+    {
+      "from": "      if (items.length > NAMED) lines.push(`- and ${items.length - NAMED} more`)\n",
+      "to": ""
+    },
+    {
+      "from": "p.skipped.filter(s => s.kind !== 'asset'))",
+      "to": "p.skipped)"
+    },
+    {
+      "from": "left.has(c.path) || !reads.has(c.path) ? { ...c, kind: k, notCopied: left.get(c.path) ?? 'ไม่อยู่ในสำเนา' } : { ...c, kind: k, read: reads.get(c.path)! }",
+      "to": "{ ...c, kind: k, read: reads.get(c.path) ?? c.path }"
+    },
+    {
+      "from": "      if (c.status === 'D') return [{ ...c, kind: k }]\n",
+      "to": ""
+    },
+    {
+      "from": "c.read !== undefined ? ` · read: ${one(c.read, 300)}` : c.notCopied !== undefined ? ` · not copied: ${one(c.notCopied, 160)}` : ''",
+      "to": "c.read !== undefined ? ` · read: ${one(c.read, 300)}` : ''"
+    },
+    {
+      "from": "      if (p.changes.length > listed) lines.push(",
+      "to": "      if (false) lines.push("
     }
   ]
 }

@@ -3,7 +3,7 @@
 // changed since the round before; a pull that fails is said and the copy stays the version the app still has.
 import '../setup'
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { GAME_DIR, reposText, type Prepared } from '../../../settings-app/lib/game-prepare'
 import { HOME, gameFixture, git, ident, one, png, prepare, push, put, recorded, remote, set, short, summary } from './fixture'
@@ -48,10 +48,11 @@ describe('the summary', () => {
     push(work, 'golem and a new GDD', w => { put(w, 'docs/GDD.md', 'ตัวคูณดาเมจ 2 เท่า'); put(w, 'assets/sprites/characters/Golem.png', png(16, 16)); put(w, 'scripts/Golem.cs', 'class Golem {}') })
     push(work, 'no more foe cards', w => { Bun.spawnSync(['git', 'rm', '-q', 'data/cards/foe_cards.json'], { cwd: w }) })
     const p = await one()
+    // Each file that is there now carries its name in the copy (the use audit, finding 12); one that is gone has none.
     const want: NonNullable<Prepared['changes']> = [
       { status: 'D', kind: 'data', path: 'data/cards/foe_cards.json' },
-      { status: 'A', kind: 'asset', path: 'assets/sprites/characters/Golem.png' },
-      { status: 'M', kind: 'doc', path: 'docs/GDD.md' },
+      { status: 'A', kind: 'asset', path: 'assets/sprites/characters/Golem.png', read: 'assets/sprites/characters/Golem.png' },
+      { status: 'M', kind: 'doc', path: 'docs/GDD.md', read: 'docs/GDD.md' },
     ]
     expect(p.changes).toEqual(want.sort((a, b) => a.path.localeCompare(b.path)))
     const s = summary()
@@ -60,6 +61,43 @@ describe('the summary', () => {
     expect(s).toContain('golem and a new GDD')
     // Code that changed is not the bot's to read, and is not named.
     expect(s).not.toContain('Golem.cs')
+  })
+  // The use audit of 2026-11-14, finding 12: a document the app could not give the bot (over the size limit,
+  // damaged, saved with a password) was still listed as a file to read, under a name that is not in the copy.
+  test('a changed file that was not copied says why and names nothing to read; every name the list gives is a file of the copy', async () => {
+    const work = remote('acme/game')
+    set('director.gameRepos', ['acme/game'])
+    await one('setup')
+    recorded(short(work))
+    push(work, 'a broken Word file, a changed deck and a new GDD', w => { put(w, 'docs/Broken.docx', 'not a zip'); put(w, 'docs/Combat Flow.pptx', 'not a zip either'); put(w, 'docs/GDD.md', 'ตัวคูณดาเมจ 2 เท่า') })
+    const p = await one()
+    const changed = Object.fromEntries(p.changes!.map(c => [c.path, c]))
+    expect(changed['docs/Broken.docx']).toMatchObject({ status: 'A', kind: 'doc' })
+    expect(changed['docs/Broken.docx'].read).toBeUndefined()
+    expect(changed['docs/Broken.docx'].notCopied).toStartWith('แปลงเป็นข้อความไม่ได้')
+    expect(changed['docs/Combat Flow.pptx']).toMatchObject({ status: 'M' })
+    expect(changed['docs/Combat Flow.pptx'].read).toBeUndefined()
+    expect(changed['docs/GDD.md']).toEqual({ status: 'M', kind: 'doc', path: 'docs/GDD.md', read: 'docs/GDD.md' })
+    const lines = summary().split('\n')
+    expect(lines.filter(l => l.includes('read: docs/Broken.docx') || l.includes('read: docs/Combat Flow.pptx'))).toEqual([])
+    expect(lines.find(l => l.startsWith('- A doc docs/Broken.docx'))).toStartWith('- A doc docs/Broken.docx · not copied: แปลงเป็นข้อความไม่ได้')
+    expect(lines.find(l => l.startsWith('- M doc docs/Combat Flow.pptx'))).toStartWith('- M doc docs/Combat Flow.pptx · not copied: ')
+    expect(summary()).toContain('not copied: docs 2 · data 0 · assets 0')
+    // A general check, not one for these files: whatever the changed list says to read is there to be read.
+    const named = lines.filter(l => /^- [AM] /.test(l)).flatMap(l => { const m = / · read: (.+)$/.exec(l); return m ? [m[1]] : [] })
+    expect(named).toEqual(['docs/GDD.md'])
+    for (const name of named) expect(`${name}: ${existsSync(join(HOME(), ...p.copy!.split('/'), ...name.split('/')))}`).toBe(`${name}: true`)
+  })
+  test('the summary says where to read a changed file, or why it cannot be read, from the prepared state alone', () => {
+    const p: Prepared = { repo: 'a/b', folder: 'b', state: 'ok', error: null, commit: 'abcdef1', pulledAt: null, base: { commit: '1234567', known: true }, copy: '.claude/game/b@abcdef1', counts: { doc: 1, asset: 0, data: 0 }, files: [{ kind: 'doc', path: 'docs/a.docx', read: 'docs/a.docx.txt' }],
+      changes: [{ status: 'M', kind: 'doc', path: 'docs/a.docx', read: 'docs/a.docx.txt' }, { status: 'A', kind: 'doc', path: 'docs/big.pptx', notCopied: 'ใหญ่เกิน 20 MB' }, { status: 'D', kind: 'data', path: 'data/old.json' }, { status: 'A', kind: 'asset', path: 'assets/x.png', read: 'assets/x.png' }],
+      commits: [], skipped: [{ path: 'docs/big.pptx', why: 'ใหญ่เกิน 20 MB', kind: 'doc' }, { path: 'data/huge.json', why: 'ใหญ่เกิน 2 MB', kind: 'data' }, { path: 'assets/film.psd', why: 'ใหญ่เกิน 50 MB', kind: 'asset' }], note: null }
+    const s = reposText([p], '2026-11-14T00:00:00+00:00')
+    expect(s).toContain('- M doc docs/a.docx · read: docs/a.docx.txt\n- A doc docs/big.pptx · not copied: ใหญ่เกิน 20 MB\n- D data data/old.json\n- A asset assets/x.png · read: assets/x.png\n')
+    expect(s).toContain('not copied: docs 1 · data 1 · assets 1\n')
+    expect(s).toContain('documents and game data not copied (the round did not read them):\n- docs/big.pptx: ใหญ่เกิน 20 MB\n- data/huge.json: ใหญ่เกิน 2 MB\nassets not copied:\n- assets/film.psd: ใหญ่เกิน 50 MB\n')
+    // The lists are cut where the caller says, and the cut is said.
+    expect(reposText([p], '2026-11-14T00:00:00+00:00', 2)).toContain('- A doc docs/big.pptx · not copied: ใหญ่เกิน 20 MB\n- and 2 more, not listed\n')
   })
   test('a commit the round before read that this repository no longer has (history rewritten) is said, and read as a first read', async () => {
     remote('acme/game')

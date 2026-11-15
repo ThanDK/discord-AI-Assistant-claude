@@ -23,14 +23,6 @@
       "to": "  const proc = Bun.spawn(['git', ...args.slice(0, 1), ...quiet(), ...args.slice(1)], {"
     },
     {
-      "from": "        r = await git('pull', ['pull', '--ff-only', '--no-rebase'], s.dir, Math.max(60, settings().system.scriptTimeoutSec) * 1000)",
-      "to": "        r = { code: 0, out: '', err: '' }"
-    },
-    {
-      "from": "      const error = r.code === 0 ? null : hint(reason(r))",
-      "to": "      const error = null"
-    },
-    {
       "from": "  if (odd) return { ...base, state: 'other', error:",
       "to": "  if (false) return { ...base, state: 'other', error:"
     },
@@ -75,8 +67,68 @@
       "to": ""
     },
     {
-      "from": "      remember(s.folder, { at: Date.now(), error, note: r.code === 0 ? noteOf(s.dir) : null })",
-      "to": "      remember(s.folder, { at: Date.now(), error, note: null })"
+      "from": "        r = await git('pull', ['pull', '--ff-only', '--no-rebase'], s.dir, PULL_LIMIT_MS)",
+      "to": "        r = { code: 0, out: '', err: '' }"
+    },
+    {
+      "from": "      const error = failed?.text ?? null",
+      "to": "      const error = null"
+    },
+    {
+      "from": "      remember(s.folder, { at: Date.now(), error, cause: failed?.cause ?? null, note: r.code === 0 ? noteOf(s.dir) : null })",
+      "to": "      remember(s.folder, { at: Date.now(), error, cause: failed?.cause ?? null, note: null })"
+    },
+    {
+      "from": "export const PULL_LIMIT_MS = CLONE_LIMIT_MS",
+      "to": "export const PULL_LIMIT_MS = 60_000"
+    },
+    {
+      "from": "  if (process.platform === 'win32') {\n    try { Bun.spawnSync(",
+      "to": "  if (false) {\n    try { Bun.spawnSync("
+    },
+    {
+      "from": "  const timer = setTimeout(() => { timedOut = true; endTree(proc) }, limitMs)",
+      "to": "  const timer = setTimeout(() => { timedOut = true }, limitMs)"
+    },
+    {
+      "from": "  if (timedOut) return { code: 124, out: '', err: `git ${what} ใช้เวลานานเกินไป`, timedOut: true }\n",
+      "to": ""
+    },
+    {
+      "from": "      remember(s.folder, { at: Date.now(), error, cause: failed?.cause ?? null, note: r.code === 0 ? noteOf(s.dir) : null })",
+      "to": "      remember(s.folder, { at: Date.now(), error, note: r.code === 0 ? noteOf(s.dir) : null })"
+    },
+    {
+      "from": "  const cause = gitCause(full)\n",
+      "to": "  const cause = gitCause(short(full))\n"
+    },
+    {
+      "from": "  if (cause === 'auth') return { cause, text:",
+      "to": "  if (false) return { cause, text:"
+    },
+    {
+      "from": "  if (cause === 'history') return { cause, text:",
+      "to": "  if (false) return { cause, text:"
+    },
+    {
+      "from": "  if (cause === 'locked') return { cause, text:",
+      "to": "  if (false) return { cause, text:"
+    },
+    {
+      "from": "  return { cause, text: short(point(full)) }",
+      "to": "  return { cause, text: point(full) }"
+    },
+    {
+      "from": "  return { cause, text: short(point(full)) }",
+      "to": "  return { cause, text: short(full) }"
+    },
+    {
+      "from": "  const full = scrub(r)\n",
+      "to": "  const full = r.err || r.out\n"
+    },
+    {
+      "from": "  if (r.timedOut) return { cause: 'timeout',",
+      "to": "  if (false) return { cause: 'timeout',"
     }
   ]
 }

@@ -232,6 +232,10 @@ describe('what the steps promise', () => {
       ['an answer names its message', '`qa[].source` the answering message, as `answer:<message id>`'],
       // 30: lib/progress-rooms.ts writes a long message on several lines; only the first is counted.
       ['the rest of a long message', 'is the rest of that same message, not another message'],
+      // 11, 12: lib/game-prepare.ts reposText names what was left out, and a changed file that is not in the copy.
+      ['a file that was not copied has nothing to open', 'A changed file marked `not copied:` has no `read:` name'],
+      ['a document the round was not given is said', 'was not read this round, whatever the reason: say so in the round log and under `risks`'],
+      ['and it does not stop the round', 'It is no reason to stop the round'],
     ] as [string, string][]) expect(`${what}: ${STEPS.includes(words)}`).toBe(`${what}: true`)
     // The rule commit 57ab421 wrote in, that the order and the answers count, is gone.
     expect(STEPS.includes('the order and the answers are messages of the room and count')).toBe(false)

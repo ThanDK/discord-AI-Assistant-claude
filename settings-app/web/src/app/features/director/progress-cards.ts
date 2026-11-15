@@ -9,7 +9,7 @@ import { GROUP_TEXT } from '../../core/i18n/roles';
 import { SettingsGroup } from '../../core/settings/settings-group';
 import { Notify } from '../../core/ui/notify';
 import { Empty, Help } from '../../core/ui/pieces';
-import { blocking, type ReadyLine } from './director-ready';
+import { blocking, countSkipped, type Left, type ReadyLine, type Skip } from './director-ready';
 import { DirectorStore } from './director.store';
 import { toggled } from './progress-rooms-draft';
 
@@ -66,7 +66,7 @@ export class ProgressReadyCard {
       case 'preparing': return r.preparing;
       case 'repos-missing': return r.reposMissing(l.repos.join(', '));
       case 'repos-failing': return r.reposFailing(l.repos.join(', '));
-      case 'token': return r.token;
+      case 'token': return l.refused ? r.tokenRefused : r.token;
       case 'rooms-untold': return r.roomsUntold(l.n);
       case 'who': return r.who(l.role, groupNames(l.groups));
       case 'waiting': return l.expired ? r.expired(l.round) : r.waiting(l.round);
@@ -159,8 +159,9 @@ export class MemoryCard {
                 <div class="hint mono">{{ r.folder }}@if (p.commit) { · {{ p.commit }} } · {{ t.pulledAt(when(p.at)) }}</div>
                 <div class="hint">{{ t.copied(p.counts) }}</div>
                 @if (p.skipped.length) {
-                  <details><summary class="hint">{{ t.skipped(p.skipped.length) }}</summary>
+                  <details><summary class="hint">{{ t.skipped(p.left ?? counted(p.skipped)) }}</summary>
                     @for (s of p.skipped; track s.path) { <div class="hint"><span class="mono">{{ s.path }}</span> · {{ s.why }}</div> }
+                    @if (total(p) > p.skipped.length) { <div class="hint">{{ t.skippedMore(total(p) - p.skipped.length) }}</div> }
                   </details>
                 }
               } @else if (r.commit) { <div class="hint mono">{{ r.folder }} · {{ r.commit }}</div> }
@@ -191,6 +192,9 @@ export class GameReposCard {
   protected readonly when = when;
   protected readonly busy = signal(false);
   protected readonly needsWork = computed(() => (this.store.repos()?.repos ?? []).some(r => r.state !== 'ready' || !!r.error));
+  // How many files the copy left out: the app's own count, by kind. The list beside it is only the first of them.
+  protected counted(list: Skip[]): Left { return countSkipped(list); }
+  protected total(p: { left?: Left; skipped: Skip[] }): number { const n = p.left ?? countSkipped(p.skipped); return n.doc + n.data + n.asset; }
 
   protected async setup(): Promise<void> {
     this.busy.set(true);
