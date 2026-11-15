@@ -15,8 +15,8 @@
       "to": ""
     },
     {
-      "from": "  const add = (t: any) => { if (t && String(t.parent_id) === forum && ",
-      "to": "  const add = (t: any) => { if (t && "
+      "from": "    if (!t || String(t.parent_id) !== forum || !SNOW.test(String(t.id))) return",
+      "to": "    if (!t || !SNOW.test(String(t.id))) return"
     },
     {
       "from": "      if (out.length > budget) return done(out.slice(0, budget), true)\n      if (page.length < PAGE) return done(out, false)",
@@ -235,8 +235,8 @@
       "to": "reading: after.reading, pending"
     },
     {
-      "from": "      delete state.notice[id]\n",
-      "to": ""
+      "from": "      state.rooms[id] = now\n      delete state.notice[id]\n",
+      "to": "      state.rooms[id] = now\n"
     },
     {
       "from": "      state.notice[id] = { at: now, ...why }\n",

@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { LOCAL, ROOT, TMP, seed, settled, tracked } from './setup'
 import { keptFolders } from './temp'
 import { HttpError, guardPolicyFile, memoryRecordFile, writeJson } from '../../settings-app/lib/store'
-import { CREDENTIAL_HELPER, memoryDir, memoryRemote, memoryStatus, reconcileMemory, remoteOf, setupMemory } from '../../settings-app/lib/memory'
+import { CREDENTIAL_HELPER, PREVIOUS_DIR, memoryDir, memoryRemote, memoryStatus, reconcileMemory, remoteOf, setupMemory } from '../../settings-app/lib/memory'
 import { heavy } from '../pool'
 
 // This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
@@ -129,19 +129,35 @@ describe('memory clone', () => {
     expect(sha256(join(memoryDir(HOME()), '.git', 'config'))).toBe(hash)
   })
 
-  test('a folder that is not a clone, or a clone of another repository, is left alone (409)', async () => {
+  test('a folder that is not a clone is left alone (409)', async () => {
     bareRepo('ThanDK/memory')
     const dir = memoryDir(HOME())
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'notes.md'), 'mine\n')
     expect(await status(setup())).toBe(409)
     expect(readFileSync(join(dir, 'notes.md'), 'utf8')).toBe('mine\n')
+  })
 
-    seed({ config: config() })
+  // ADR-018 D6: the owner named another memory repository, and the app told them to move or delete the old clone
+  // by hand. It moves it out of the bot's folder itself now, never deletes it, and only when nothing would be lost.
+  test('a clone of another repository with nothing left to push is moved out of the bot\'s folder, and the new one cloned', async () => {
     const other = bareRepo('ThanDK/other')
     git(['clone', '-q', other, memoryDir(HOME())], ROOT)
     bareRepo('ThanDK/memory')
+    const r = await setupMemory()
+    expect(r).toMatchObject({ ready: true })
+    expect(r.moved!.startsWith(PREVIOUS_DIR)).toBe(true)
+    expect(existsSync(join(r.moved!, '.git'))).toBe(true)
+    expect(git(['config', '--get', 'remote.origin.url'], memoryDir(HOME())).trim()).toBe(memoryRemote('ThanDK/memory'))
+  })
+  test('a clone of another repository with a round not on GitHub stays where it is (409), untouched', async () => {
+    const other = bareRepo('ThanDK/other')
+    git(['clone', '-q', other, memoryDir(HOME())], ROOT)
+    mkdirSync(join(memoryDir(HOME()), 'notes', 'progress'), { recursive: true })
+    writeFileSync(join(memoryDir(HOME()), 'notes', 'progress', 'status.json'), '{}')
+    bareRepo('ThanDK/memory')
     expect(await status(setup())).toBe(409)
+    expect(existsSync(join(memoryDir(HOME()), 'notes', 'progress', 'status.json'))).toBe(true)
     expect(existsSync(memoryRecordFile('coordinator'))).toBe(false)
   })
 

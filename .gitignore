@@ -51,3 +51,5 @@ bot/.claude/*.tmp
 bot/.claude/agents/*.tmp
 # The settings app's own clones of the game repositories (docs/ADR-015), kept outside the bot's folder.
 game-clones/
+# The clone of a memory repository the owner no longer names, moved out of the bot's folder (docs/ADR-018 D6).
+memory-previous/

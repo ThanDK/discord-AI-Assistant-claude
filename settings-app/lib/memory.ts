@@ -5,7 +5,7 @@
 // file is unchanged (hooks/guard.ts). In safe mode owner/name is a bare repository in the data
 // folder (<ROOT>/test-remotes), never GitHub.
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { HttpError, LOCAL_DIR, ROOT, SAFE, memoryRecordFile, readJson, workspaceHomePath, workspaceProfiles, writeGuardPolicy, writeJson } from './store'
 import { settings } from './settings/service'
@@ -13,6 +13,7 @@ import { childEnv } from './script'
 import { devlog } from './devlog'
 import { MAX_FILE_BYTES, QUESTIONS_FILE, REPORT_FILE, STATUS_FILE, viewOf, type StatusView } from './progress'
 import { gitCause, point, scrub, short } from './git-explain'
+import { cloneState } from './memory-git'
 
 export const memoryDir = (home: string) => join(home, 'repos', 'memory')
 export function memoryRemote(repo: string): string {
@@ -62,7 +63,7 @@ export type RemoteAnswer = { state: RemoteState; at: number; error: string | nul
 export type MemoryRecord = { v: 1; repo: string; remote: string; config: string; at: number; asked?: RemoteAnswer }
 // tokenAt: when the token file was last written. The bot gets the token when it starts, so one saved after
 // the bot's start is not the one the bot holds (the page compares it with the bot's start time).
-export type MemoryStatus = { repo: string; workspace: string; dir: string; cloned: boolean; ready: boolean; token: boolean | null; safe: boolean; remote: { state: RemoteState | 'recheck'; at: number; error: string | null } | null; tokenAt: number | null }
+export type MemoryStatus = { moved?: string | null; repo: string; workspace: string; dir: string; cloned: boolean; ready: boolean; token: boolean | null; safe: boolean; remote: { state: RemoteState | 'recheck'; at: number; error: string | null } | null; tokenAt: number | null }
 
 const sha256 = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
 // A local test remote may come back with other slashes or case; a GitHub URL must match exactly.
@@ -176,9 +177,29 @@ function remoteNow(asked: unknown, tokenAt: number | null): MemoryStatus['remote
 // is that repository; then writes the clone's credential helper and identity, records the hash of
 // its .git/config and rewrites the guard policy with it. Never removes or overwrites a folder.
 let busy = false
+// Where the clone of a memory repository the owner no longer names is put, outside every bot folder.
+export const PREVIOUS_DIR = join(ROOT, 'memory-previous')
+// ADR-018 D6: the owner named another memory repository. The clone of the old one was left for the owner to move
+// or delete by hand; now the app moves it out of the bot's folder, never deletes it, and only when nothing of it
+// would be lost: no round written and not on GitHub, nothing committed and not pushed (lib/memory-git.ts).
+export function setAside(dir: string, origin: string, now = Date.now()): string {
+  const st = cloneState(dir)
+  if (!st || st.dirty.length || st.unpushed === null || st.unpushed.length) {
+    const left = st ? st.dirty.length + (st.unpushed?.length ?? 0) : 0
+    throw new HttpError(409, `clone ของ ${origin} ยังมีงานที่ไม่ได้ขึ้น GitHub${left ? ` (${left} รายการ)` : ''} หรืออ่านสถานะไม่ได้: สั่ง /progress-record ให้รอบที่ค้างจบก่อน หรือย้ายโฟลเดอร์ ${dir} เอง แล้วกดเตรียมอีกครั้ง`)
+  }
+  const name = (origin.split(/[/\\:]/).filter(Boolean).at(-1) ?? 'memory').replace(/\.git$/, '').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 60) || 'memory'
+  const to = join(PREVIOUS_DIR, `${name}-${now}`)
+  mkdirSync(PREVIOUS_DIR, { recursive: true })
+  renameSync(dir, to)
+  devlog.info('memory.setAside', { result: 'moved' })
+  return to
+}
+
 export async function setupMemory(): Promise<MemoryStatus> {
   if (busy) throw new HttpError(409, 'กำลังเตรียม repo memory อยู่ รอให้เสร็จก่อน')
   busy = true
+  let moved: string | null = null
   try {
     const repo = settings().director.memoryRepo
     const { id, home } = inUse()
@@ -186,14 +207,15 @@ export async function setupMemory(): Promise<MemoryStatus> {
     if (!SAFE && !tokenEnv().GH_TOKEN) throw new HttpError(409, 'ยังไม่มี token ของ repo memory: ดับเบิลคลิก setup-memory-token.cmd บนคอมที่รันบอต')
     const dir = memoryDir(home)
     const remote = memoryRemote(repo)
-    if (!existsSync(dir)) {
-      await git('clone', ['-c', 'credential.helper=', '-c', `credential.helper=${CREDENTIAL_HELPER}`, ...NO_LFS.flatMap(([k, v]) => ['-c', `${k}=${v}`]), 'clone', '--no-hardlinks', '--', remote, dir])
-    } else {
+    if (existsSync(dir)) {
       const g = join(dir, '.git')
       const st = existsSync(g) ? lstatSync(g) : null
       if (!st || st.isSymbolicLink() || !st.isDirectory()) throw new HttpError(409, `${dir} มีอยู่แล้วแต่ไม่ใช่ clone ของ repo: ย้ายหรือลบเองก่อน`)
       const origin = (await git('config', ['config', '--local', '--get', 'remote.origin.url'], dir)).trim()
-      if (!sameRemote(origin, remote)) throw new HttpError(409, `${dir} เป็น clone ของ ${origin} ไม่ใช่ ${repo}: ย้ายหรือลบเองก่อน`)
+      if (!sameRemote(origin, remote)) moved = setAside(dir, origin)
+    }
+    if (!existsSync(dir)) {
+      await git('clone', ['-c', 'credential.helper=', '-c', `credential.helper=${CREDENTIAL_HELPER}`, ...NO_LFS.flatMap(([k, v]) => ['-c', `${k}=${v}`]), 'clone', '--no-hardlinks', '--', remote, dir])
     }
     await git('config', ['config', '--local', '--replace-all', 'credential.helper', ''], dir)
     await git('config', ['config', '--local', '--add', 'credential.helper', CREDENTIAL_HELPER], dir)
@@ -213,7 +235,8 @@ export async function setupMemory(): Promise<MemoryStatus> {
     writeJson(memoryRecordFile(id), rec)
     writeGuardPolicy(id, home)
     devlog[asked.state === 'ok' ? 'info' : 'warn']('memory.setup', { workspace: id, repo, remote: asked.state })
-    return memoryStatus()
+    // `moved`: where the clone of the repository named before went (ADR-018 D6), for the page to say.
+    return { ...memoryStatus(), moved }
   } finally {
     busy = false
   }

@@ -3,6 +3,7 @@
 import { ROUND_RULE_NAMES } from '../../../../../lib/contract/round-rules';
 
 export const DIRECTOR = {
+  movedOld: (to: string) => `เตรียม repo memory ใหม่แล้ว · clone ของ repo เดิมย้ายไปไว้ที่ ${to} ไม่ได้ลบ · ถ้า repo ใหม่เป็นแบบส่วนตัว ต้องใส่ token ที่อ่านและเขียน repo นี้ได้ (setup-memory-token.cmd)`,
   toPermissions: 'ไปหน้าสิทธิ์', workersGroup: 'รายชื่อ',
   memoryTitle: 'เตรียม repo memory', ready: (d: string) => `พร้อม: บอตใช้ git และ gh ได้ใน ${d} เท่านั้น`,
   // Set up, with a step still owed: the clone is there, and a round cannot commit and push yet.

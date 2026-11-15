@@ -175,6 +175,8 @@ export class MemoryCard {
       // What GitHub answered is the result of the press: a repository that is empty or refuses the token is
       // said here, not "prepared".
       if (r.ready && r.remote && r.remote.state !== 'ok') this.notify.error(new Error(DIRECTOR.remote(r.remote.state, r.remote.error ?? null, when(r.remote.at))));
+      // Another repository was named: the clone of the old one was moved, not deleted (ADR-018 D6).
+      else if (r.moved) this.notify.ok(DIRECTOR.movedOld(r.moved));
       else this.notify.ok(r.ready ? DIRECTOR.done : DIRECTOR.notDone);
     } catch (e) {
       this.notify.error(e);

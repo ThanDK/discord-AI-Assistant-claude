@@ -7,8 +7,8 @@
       "to": "  if (setting === 'inherit') return 'opus'"
     },
     {
-      "from": "  const pick = allowed.includes(setting) ? setting : typeof botModel",
-      "to": "  const pick = true ? setting : typeof botModel"
+      "from": "  const pick = allowed.includes(setting) ? setting : isModel(botModel)",
+      "to": "  const pick = true ? setting : isModel(botModel)"
     },
     {
       "from": "      if (Number.isFinite(t) && localDay(t) === today) rounds++",

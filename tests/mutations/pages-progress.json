@@ -18,8 +18,8 @@
   },
   "changes": [
     {
-      "from": "      const r = await this.api.withConfirm('PUT', API.progressRooms, ProgressRooms, { channels: [...this.picked()] });",
-      "to": "      const r = await this.api.send('PUT', API.progressRooms, ProgressRooms, { channels: [...this.picked()], confirm: ['director.progress.channels'] });"
+      "from": "      const r = await this.api.withConfirm('PUT', API.progressRooms, ProgressRooms, { channels: [...this.picked()], notify: keep(this.notices()), forums: keep(this.forums()) });",
+      "to": "      const r = await this.api.send('PUT', API.progressRooms, ProgressRooms, { channels: [...this.picked()], notify: keep(this.notices()), forums: keep(this.forums()), confirm: ['director.progress.channels'] });"
     },
     {
       "from": "[disabled]=\"busy() || (!dirty() && !untold(list))\" (click)=\"save()\"",
@@ -30,15 +30,15 @@
       "to": "    this.picked.set(this.picked());"
     },
     {
-      "from": "                @if (r.notice; as n) { <div class=\"hint\">{{ t.roomNotice(n.error, when(n.at)) }}</div> }\n",
+      "from": "                @if (r.notice; as n) { <div class=\"hint\" data-reason>{{ t.roomNotice(n.error, when(n.at)) }}</div> }\n",
       "to": ""
     },
     {
-      "from": "                @if (r.reading; as rd) { @if (rd.error; as e) { <div class=\"hint\">{{ t.roomReadFailed(e, when(rd.at)) }}</div> } }\n",
+      "from": "                @if (r.reading; as rd) { @if (rd.error; as e) { <div class=\"hint\" data-reason>{{ t.roomReadFailed(e, when(rd.at)) }}</div> } }\n",
       "to": ""
     },
     {
-      "from": "                @if (!r.reading?.error && r.reading?.cut; as c) { <div class=\"hint\">{{ t.roomReadCut(c) }}</div> }\n",
+      "from": "                @if (!r.reading?.error && r.reading?.cut; as c) { <div class=\"hint\" data-reason>{{ t.roomReadCut(c) }}</div> }\n",
       "to": ""
     },
     {

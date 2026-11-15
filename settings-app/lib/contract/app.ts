@@ -169,6 +169,8 @@ export const ClaudeMd = z.looseObject({ text: z.string(), hash: z.string().optio
 export const ClaudeMdSaved = z.looseObject({ hash: z.string().optional() })
 export const Preflight = z.looseObject({ ready: z.boolean().optional(), checks: z.array(z.looseObject({ ok: z.boolean().nullable().optional(), text: z.string() })) })
 export const Memory = z.looseObject({
+  // After a set-up that found the clone of another repository: where that clone was moved (ADR-018 D6).
+  moved: z.string().nullable().optional(),
   ready: z.boolean().optional(), cloned: z.boolean().optional(), safe: z.boolean().optional(), token: z.boolean().nullable().optional(), repo: text, dir: text, workspace: text,
   // What GitHub answered the last time the owner pressed set up (lib/memory.ts): ok, empty, refused,
   // unreachable, or recheck when that answer is known to be old. tokenAt: when the token was last saved.

@@ -34,7 +34,7 @@
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'guard-check', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'game-token', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check', 'auth-status', 'dm-clean', 'slash-remove')]
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'guard-check', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'game-token', 'claude-login', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check', 'auth-status', 'dm-clean', 'slash-remove')]
   [string]$Command = 'status',
   # stop: no offline notice (the settings app's workspace switch, lib/botctl.ts).
   [switch]$Quiet,
@@ -583,6 +583,32 @@ function Test-HasClaudeAncestor($ById, $Proc) {
     $parentId = [int]$parent.ParentProcessId
   }
   return $false
+}
+
+# ADR-018 case 2: change the Claude account the bot runs on, here at the PC, in a console: signing in opens a
+# browser, so this is never a button of the web pages (a sign-out from a phone would leave the bot signed out with
+# nobody at the PC). Refused while the bot runs. A bot with no Claude Code folder of its own (bot.claudeConfigDir
+# empty) shares this Windows user's own Claude Code login, and changing one changes the other: said and asked first.
+function Set-ClaudeLogin {
+  $procs = Get-BotProcesses
+  if ($procs.Roots.Count) { throw 'The bot is running: stop it first (the stop button of the settings app), then run this again.' }
+  Update-SessionPath
+  $claude = (Get-Command claude -ErrorAction Stop).Source
+  $dir = (Get-LaunchSpec).Dir
+  $botEnv = Get-BotEnv
+  $now = (Invoke-Clean $claude 'auth status' $dir $botEnv) | ConvertFrom-Json
+  Write-Host ("Now: logged in {0}, method {1}, plan {2}" -f [bool]$now.loggedIn, "$($now.authMethod)", "$($now.subscriptionType)")
+  if (-not $botEnv.Count) { Write-Host 'The bot has no Claude Code folder of its own: this also changes the account of Claude Code for this Windows user.' -ForegroundColor Yellow }
+  $answer = Read-Host 'Sign out, then sign in with the account the bot should use? (y/n)'
+  if ($answer -cne 'y') { Write-Host 'Nothing was changed.'; return }
+  foreach ($step in @('auth logout', 'auth login')) {
+    if ($botEnv.Count) { $p = [Diagnostics.Process]::Start((New-CleanStartInfo $claude $step $dir $botEnv)); $p.WaitForExit() } else { & $claude $step.Split(' ') }
+  }
+  $after = (Invoke-Clean $claude 'auth status' $dir $botEnv) | ConvertFrom-Json
+  Write-Host ("After: logged in {0}, method {1}, plan {2}" -f [bool]$after.loggedIn, "$($after.authMethod)", "$($after.subscriptionType)")
+  # Free must stay free: the bot starts only on a claude.ai subscription (Start-BotLocked checks it again).
+  if ("$($after.authMethod)" -cne 'claude.ai') { Write-Host 'This account is not a claude.ai subscription: the bot will not start on it.' -ForegroundColor Red }
+  else { Write-Host 'Done. Start the bot from the settings app.' -ForegroundColor Green }
 }
 
 function Get-BotProcesses {
@@ -1704,6 +1730,7 @@ switch ($Command) {
   'settings-start' { Start-SettingsApp } # app only: never starts the bot, opens no browser
   'oauth-setup'    { Set-OAuthSecret }
   'game-token'     { Set-GameToken } # /progress-record: the app's token for the game's private repositories (setup-game-token.cmd)
+  'claude-login'   { Set-ClaudeLogin } # ADR-018: the Claude account the bot runs on, changed at the PC (setup-claude-login.cmd)
   'memory-token'   { Set-MemoryToken } # ROADMAP 2.2: the director's token for the memory repository (setup-memory-token.cmd)
   'settings-stop' { if (-not (Stop-SettingsApp)) { exit 1 } }
   'deploy'        { Invoke-Deploy }

@@ -15,7 +15,7 @@
       "to": "  if (advisor) { s.advisorModel = advisor }"
     },
     {
-      "from": "(config?.bot?.advisor === 'sonnet' || config?.bot?.advisor === 'opus' ? config.bot.advisor : null)",
+      "from": "(isAdvisor(config?.bot?.advisor) ? config.bot.advisor : null)",
       "to": "(config?.bot?.advisor ? config.bot.advisor : null)"
     },
     {
