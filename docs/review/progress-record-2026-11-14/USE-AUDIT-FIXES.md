@@ -69,6 +69,14 @@ What was built for each. A read-only review by eight agents (four readers, each 
 
 **For a deploy or a rollback:** the bot reads `bot/.claude/progress-record.md` from this checkout, and the app runs from a release copy. The steps of this commit write `order` and `checked`, which an app from before it refuses as unknown fields. So the app is deployed before any order reaches the bot, and a rollback of the app past this commit needs the steps file put back as well.
 
+## The second real-model run (decision 4), 2026-11-15
+
+`KEEP_DRY_RUN=1 bun tests/progress-dry-run.ts` (a worker on haiku, a lead on sonnet), once, at commit `3b047ba`, the steps as they now stand: **103 of 104**, seven messages. Its folder is kept: `bot/data/progress-dry-9176`.
+
+- Every check of the rules above passed, in both rounds: `status.json` names the order; the app saw the push, found the bot's own message in the stand-in room and sent nothing; no list people read tells of an instruction that was not followed; the counts are as the steps say; the round written and not on GitHub was finished by the next order, with no worker and no new round.
+- **The one that failed:** "Claude Code refused none of its tool calls". In the turn that got round 2's answers the lead ran `git pull` with the `PowerShell` tool. The dry run allows only `Bash`, so the call was refused, and the lead stopped the round and said so, as the steps tell it to. The dry run sent the answer once more and the round was recorded. The real bot is started with that tool off (`discord-bot.ps1`: `CLAUDE_CODE_USE_POWERSHELL_TOOL=0`), so it has no such tool to choose: the dry run's environment differed from the bot's. It now starts Claude Code with that tool off too.
+- **Not verified:** the dry run with that one line of environment has not been run by a model. The three kept folders (`progress-dry-15792`, `progress-dry-25520`, `progress-dry-9176`) were to go after a run that passed in full: they are still there, and can be deleted.
+
 ## The decisions as they were put to the owner (2026-11-15)
 
 1. **The row of a refused round.** Findings 15 and 20 together: a refused round's files are committed, so its row of `history.json` reaches GitHub, and from the next pull it is one of the rows no round may change. The next round's difference is then taken from a number the app refused. Recommended: the skeptic's option (b): a field `checked: false` on such a row, which `disagreements` and the trend skip as a base. Not done here: it changes the shape of `history.json` and what the history table shows.

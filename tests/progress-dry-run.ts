@@ -348,7 +348,10 @@ const uses: Use[] = []
 const refusals: string[] = []
 const resultText = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => (typeof x?.text === 'string' ? x.text : '')).join('\n') : '')
 async function run(label: string, prompt: string): Promise<string> {
-  const env: Record<string, string> = { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' }
+  // One shell, as the bot has (discord-bot.ps1 starts it with the PowerShell tool off). The real run of
+  // 2026-11-15 had that tool, ran `git pull` with it once, was refused, and stopped its round as the steps
+  // say: a refusal the real bot cannot meet, because it has no such tool to choose.
+  const env: Record<string, string> = { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1', CLAUDE_CODE_USE_POWERSHELL_TOOL: '0' }
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(ANTHROPIC_|CLAUDE_CODE_USE_|AWS_BEARER_TOKEN_BEDROCK|CLAUDECODE|CLAUDE_CODE_ENTRYPOINT|SETTINGS_|DISCORD_STATE_DIR)/.test(k)) env[k] = v
   const t0 = Date.now()
   const p = Bun.spawn(['claude', '-p', prompt, '--model', LEAD, '--output-format', 'stream-json', '--verbose', '--mcp-config', MCP, '--strict-mcp-config', '--allowedTools', TOOLS], { cwd: HOME, env, stdout: 'pipe', stderr: 'pipe' })
