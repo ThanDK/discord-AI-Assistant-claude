@@ -2,9 +2,10 @@
 // starts, no tunnel opens, and it answers on this PC only. tests/web-preview.ts looks at it with a browser,
 // and tests/settings/web-contract.test.ts holds the shared contract to what it really sends.
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { remove } from './settings/temp'
 
 const REPO = resolve(import.meta.dir, '..')
 const OWNER = '100000000000000001'
@@ -69,11 +70,12 @@ export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inher
     stdout: output,
     stderr: output,
   })
-  const stop = () => {
+  // Ends the app, waits until it is gone, then removes its folder. Removing at once, as this did before, failed
+  // whenever the app still held a file, and no next clean-up ever came: the folder stayed in TEMP.
+  const stop = async (): Promise<void> => {
     server.kill()
-    try {
-      rmSync(tmp, { recursive: true, force: true })
-    } catch { /* the server may still hold a file: the temp folder goes with the next clean-up */ }
+    await server.exited
+    try { remove(tmp) } catch { /* a program the app started is still in the folder after five seconds */ }
   }
   return { key, server, stop, root, base: `http://localhost:${port}` }
 }

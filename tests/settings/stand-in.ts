@@ -3,9 +3,9 @@
 // of that name earlier on the path is what it runs; the real script, the bot and Discord are never reached.
 // What it answers for each command is read from stand-in.json in SETTINGS_ROOT, which the app passes on.
 // tests/settings/slow-script.test.ts does the same against a whole running app.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
+import { tempDir } from './temp'
 import { ROOT } from './setup'
 
 // What one command answers: text on stdout and stderr, the exit code, a wait before answering, and a file
@@ -36,7 +36,7 @@ const pathKey = () => Object.keys(process.env).find(k => k.toLowerCase() === 'pa
 // Builds the stand-in once and puts it first on this process's path. Call restore() in afterAll.
 export function standIn(): { answers(byCommand: Record<string, Answer>): void; calls(): { command: string; flags: string[]; names: string[] }[]; restore(): void } {
   if (!dir) {
-    dir = mkdtempSync(join(tmpdir(), 'stand-in-'))
+    dir = tempDir('stand-in-')
     writeFileSync(join(dir, 'stand-in.ts'), SOURCE)
     const built = Bun.spawnSync(['bun', 'build', '--compile', join(dir, 'stand-in.ts'), '--outfile', join(dir, 'powershell.exe')], { cwd: dir, stdout: 'ignore', stderr: 'pipe' })
     if (built.exitCode !== 0) throw new Error(`the stand-in did not build: ${built.stderr.toString().slice(0, 300)}`)
@@ -51,7 +51,8 @@ export function standIn(): { answers(byCommand: Record<string, Answer>): void; c
     restore() {
       if (!dir) return
       process.env[pathKey()] = pathBefore
-      rmSync(dir, { recursive: true, force: true })
+      // A stand-in a test left answering still holds the folder: the run's own clean-up waits for it (./temp.ts).
+      try { rmSync(dir, { recursive: true, force: true }) } catch { /* removed at the end of the run */ }
       dir = null
     },
   }

@@ -1,53 +1,58 @@
 // The commands that act on Discord from this PC (settings-app/cli, through discord-bot.ps1) refuse in
 // safe mode, at both levels: a test instance and these tests never reach Discord.
 import './setup'
-import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { beforeAll, describe, expect, test } from 'bun:test'
+import { readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { tempDir } from './temp'
 import { stateDirFor } from '../../settings-app/lib/store'
+import { RUN_LIMIT_MS, pool, run } from '../pool'
 
 const REPO = resolve(import.meta.dir, '..', '..')
 const APP = join(REPO, 'settings-app')
 
-function inTemp(run: (root: string) => { code: number | null; text: string }) {
-  const root = mkdtempSync(join(tmpdir(), 'cli-safe-'))
-  try { return run(root) } finally { rmSync(root, { recursive: true, force: true }) }
+// Every program below starts in a folder of its own. The starts are declared while the file loads and run
+// several at a time before the tests (tests/pool.ts), and each test asserts on its own.
+const jobs = pool()
+beforeAll(jobs.run, RUN_LIMIT_MS)
+async function inTemp<T>(go: (root: string) => Promise<T>): Promise<T> {
+  const root = tempDir('cli-safe-')
+  try { return await go(root) } finally { rmSync(root, { recursive: true, force: true }) }
 }
 const env = (root: string) => ({ ...process.env, SETTINGS_SAFE: '1', SETTINGS_ROOT: root, DISCORD_STATE_DIR: root })
 
-function ps1(args: string[]) {
-  return inTemp(root => {
-    const p = Bun.spawnSync(['powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(REPO, 'discord-bot.ps1'), ...args], { env: env(root), stdout: 'pipe', stderr: 'pipe' })
-    return { code: p.exitCode, text: p.stdout.toString() + p.stderr.toString() }
-  })
-}
-function cli(file: string, args: string[] = []) {
-  return inTemp(root => {
-    const p = Bun.spawnSync(['bun', join(APP, 'cli', file), ...args], { cwd: APP, env: env(root), stdout: 'pipe', stderr: 'pipe' })
-    return { code: p.exitCode, text: p.stdout.toString() + p.stderr.toString() }
-  })
-}
+const ps1 = (args: string[]) => jobs.add(() => inTemp(async root => {
+  const p = await run(['powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(REPO, 'discord-bot.ps1'), ...args], { env: env(root) })
+  return { code: p.code, text: p.out + p.err }
+}))
+const cli = (file: string, args: string[] = []) => jobs.add(() => inTemp(async root => {
+  const p = await run(['bun', join(APP, 'cli', file), ...args], { cwd: APP, env: env(root) })
+  return { code: p.code, text: p.out + p.err }
+}))
 
 describe('discord-bot.ps1', () => {
-  test.each([[['dm-clean']], [['dm-clean', '-Apply']], [['slash-remove']]])('%j is refused in safe mode', args => {
-    const r = ps1(args)
+  const ROWS: [string[]][] = [[['dm-clean']], [['dm-clean', '-Apply']], [['slash-remove']]]
+  const refused = new Map(ROWS.map(([args]) => [args.join(' '), ps1(args)]))
+  test.each(ROWS)('%j is refused in safe mode', args => {
+    const r = refused.get(args.join(' '))!()
     expect(r.code).not.toBe(0)
     expect(r.text).toContain('refused in safe mode')
   })
 })
 
 describe('the scripts behind them', () => {
+  const clean = [[], ['--apply']].map(args => cli('dm-clean.ts', args))
   test('dm-clean.ts is refused in safe mode, with or without --apply', () => {
-    for (const args of [[], ['--apply']]) {
-      const r = cli('dm-clean.ts', args)
+    for (const got of clean) {
+      const r = got()
       expect(r.code).toBe(1)
       expect(r.text).toContain('refused in safe mode')
     }
   })
 
+  const remove = cli('slash-remove.ts')
   test('slash-remove.ts is refused in safe mode', () => {
-    const r = cli('slash-remove.ts')
+    const r = remove()
     expect(r.code).toBe(1)
     expect(r.text).toContain('refused in safe mode')
   })
@@ -65,21 +70,22 @@ describe('where safe mode looks for the token', () => {
     expect(stateDirFor({ safe: false, root: 'C:\\data', home })).toBe(real)
   })
 
-  test('the app in safe mode with no folder named stays inside its data copy', () => {
-    inTemp(root => {
-      const { DISCORD_STATE_DIR: _, ...rest } = process.env
-      const store = join(APP, 'lib', 'store.ts').replaceAll('\\', '/')
-      const p = Bun.spawnSync(['bun', '-e', `import { ENV_FILE, STATE_DIR } from '${store}'; console.log(JSON.stringify({ ENV_FILE, STATE_DIR }))`], {
-        cwd: APP, env: { ...rest, SETTINGS_SAFE: '1', SETTINGS_ROOT: root }, stdout: 'pipe', stderr: 'pipe',
-      })
-      const got = JSON.parse(p.stdout.toString())
-      expect(got.STATE_DIR).toBe(join(root, '.local', 'safe-state'))
-      expect(got.ENV_FILE).toBe(join(root, '.local', 'safe-state', '.env'))
-      return { code: p.exitCode, text: '' }
+  const noFolder = jobs.add(() => inTemp(async root => {
+    const { DISCORD_STATE_DIR: _, ...rest } = process.env
+    const store = join(APP, 'lib', 'store.ts').replaceAll('\\', '/')
+    const p = await run(['bun', '-e', `import { ENV_FILE, STATE_DIR } from '${store}'; console.log(JSON.stringify({ ENV_FILE, STATE_DIR }))`], {
+      cwd: APP, env: { ...rest, SETTINGS_SAFE: '1', SETTINGS_ROOT: root },
     })
+    return { root, out: p.out }
+  }))
+  test('the app in safe mode with no folder named stays inside its data copy', () => {
+    const r = noFolder()
+    const got = JSON.parse(r.out)
+    expect(got.STATE_DIR).toBe(join(r.root, '.local', 'safe-state'))
+    expect(got.ENV_FILE).toBe(join(r.root, '.local', 'safe-state', '.env'))
   })
 
-  test('discord-bot.ps1 gives the same answers: its one assignment, lifted out by the parser', () => {
+  const sameAnswers = jobs.add(() => {
     const script = [
       "$ErrorActionPreference = 'Stop'",
       '$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:WS_SCRIPT, [ref]$null, [ref]$null)',
@@ -93,11 +99,14 @@ describe('where safe mode looks for the token', () => {
       '}',
       'ConvertTo-Json -InputObject @($out) -Compress',
     ].join('\n')
-    const p = Bun.spawnSync(['powershell', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], {
-      env: { ...process.env, WS_SCRIPT: join(REPO, 'discord-bot.ps1') }, stdout: 'pipe', stderr: 'pipe',
+    return run(['powershell', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], {
+      env: { ...process.env, WS_SCRIPT: join(REPO, 'discord-bot.ps1') },
     })
-    if (p.exitCode !== 0) throw new Error(`powershell exit ${p.exitCode}: ${p.stderr.toString().slice(0, 500)}`)
-    expect(JSON.parse(p.stdout.toString())).toEqual(['C:\\data\\.local\\safe-state', 'C:\\state', `${real}`, `${real}`])
+  })
+  test('discord-bot.ps1 gives the same answers: its one assignment, lifted out by the parser', () => {
+    const p = sameAnswers()
+    if (p.code !== 0) throw new Error(`powershell exit ${p.code}: ${p.err.slice(0, 500)}`)
+    expect(JSON.parse(p.out)).toEqual(['C:\\data\\.local\\safe-state', 'C:\\state', `${real}`, `${real}`])
   })
 
   test('what the script starts in safe mode is told the same folder, so a hook or the plugin cannot look elsewhere', () => {

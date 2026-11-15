@@ -3,9 +3,9 @@
 // really run (in safe mode, where a DM only prints a line).
 import './setup'
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { tempDir } from './temp'
 import { noticeAllowed } from '../../settings-app/lib/notices'
 import { ACCESS } from '../../settings-app/web/src/app/core/i18n/access'
 
@@ -78,7 +78,7 @@ describe('every path that sends asks it', () => {
 // hooks/notify.ts as the bot runs it, with the app not answering: its fallback is the path that has no
 // server.ts in front of it.
 async function runHook(mode: 'online' | 'offline', notify: Record<string, boolean>): Promise<string> {
-  const tmp = mkdtempSync(join(tmpdir(), 'notify-hook-'))
+  const tmp = tempDir('notify-hook-')
   try {
     const root = join(tmp, 'root')
     mkdirSync(join(root, '.local'), { recursive: true })

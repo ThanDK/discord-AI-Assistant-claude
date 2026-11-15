@@ -2,10 +2,15 @@
 // these tests stop the rules being dropped and cover the script's own decisions.
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { tempDir } from '../settings/temp'
 import { checkoutOf, checkoutOfFile } from '../../.claude/hooks/work-root.mjs'
+import { heavy } from '../pool'
+
+// This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
+// (tests/pool.ts), so a parallel run does not start more programs at once than the PC can.
+heavy()
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const settings = JSON.parse(readFileSync(join(ROOT, '.claude', 'settings.json'), 'utf8'))
@@ -140,7 +145,7 @@ describe('checks.ps1', () => {
 describe('work-root', () => {
   // Real repositories in a temp folder. No GIT_* from the caller: a hook's GIT_DIR would aim these at the real repository.
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')))
-  const temp = () => mkdtempSync(join(realpathSync.native(tmpdir()), 'hook-root-'))
+  const temp = () => tempDir('hook-root-', { real: true })
   function git(cwd: string, ...args: string[]) {
     const r = spawnSync('git', args, { cwd, env, encoding: 'utf8' })
     if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`)
@@ -189,12 +194,12 @@ describe('check-edited-file', () => {
     expect(r.text).toBe('')
   })
   test('ignores a file outside the project', () => {
-    const outside = join(mkdtempSync(join(tmpdir(), 'hook-outside-')), 'a.ts')
+    const outside = join(tempDir('hook-outside-'), 'a.ts')
     writeFileSync(outside, 'export const a = 1\n')
     expect(check({ tool_input: { file_path: outside } }).text).toBe('')
   })
   test('a missing checker asks for a manual check', () => {
-    const project = mkdtempSync(join(tmpdir(), 'hook-project-'))
+    const project = tempDir('hook-project-')
     const file = join(project, 'a.ts')
     writeFileSync(file, 'export const a = 1\n')
     expect(check({ tool_input: { file_path: file } }, project).text).toContain('Verify the edit manually')

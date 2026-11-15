@@ -3,19 +3,24 @@
 // guard-roles.test.ts: the guard refuses a home in a temp folder.
 import './setup'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { tempDir } from './temp'
 import { GROUP_IDS, GUARD_GROUPS, RULE_IDS } from '../../settings-app/hooks/guard-rules'
 import { CHECK_ACTIONS } from '../../settings-app/lib/contract/roles'
 import { callOf, checkRights, groupOfRule, judgeCall } from '../../settings-app/lib/roles/check'
 import { compilePeople, rulesOf } from '../../settings-app/lib/roles/compile'
 import type { RoleDef } from '../../settings-app/lib/settings/schema/roles'
 import { HttpError } from '../../settings-app/lib/store'
+import { heavy } from '../pool'
+
+// This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
+// (tests/pool.ts), so a parallel run does not start more programs at once than the PC can.
+heavy()
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const BOT = join(ROOT, 'bot', 'data', `rights-check-${process.pid}`)
-const TMP = mkdtempSync(join(tmpdir(), 'rights-check-test-'))
+const TMP = tempDir('rights-check-test-')
 const LOGS = join(TMP, 'logs')
 mkdirSync(BOT, { recursive: true })
 mkdirSync(LOGS, { recursive: true })

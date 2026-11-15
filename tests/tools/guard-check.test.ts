@@ -1,33 +1,30 @@
 // discord-bot.ps1 guard-check: what a bot start checks about the guard, on throwaway data folders in
 // safe mode. The guard's own rules are in tests/guard-test.ts, and what Claude Code does with the
 // hook entry in hook-failure.test.ts. Starts nothing and contacts nothing.
-import { afterAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-
-// Each test runs PowerShell, which a CI runner starts slowly, and some run it twice.
-setDefaultTimeout(60_000)
+import { tempDir } from '../settings/temp'
+import { RUN_LIMIT_MS, pool, run } from '../pool'
 
 const REPO = resolve(import.meta.dir, '..', '..')
 const REAL_HOOKS = join(REPO, 'settings-app', 'hooks')
 const HAS_CLAUDE = !!Bun.which('claude')
 const fwd = (p: string) => p.replace(/\\/g, '/')
 // The guard refuses a home under AppData, where the temp folder is.
-const TOP = mkdtempSync(join(homedir(), '.guard-check-test-'))
-let root = ''
+const TOP = tempDir('.guard-check-test-', { under: homedir() })
 let counter = 0
 
-const policyFile = () => join(root, '.local', 'workspaces', 'current', 'guard.json')
-const settingsFile = () => join(root, 'bot', '.claude', 'settings.json')
-const command = (hooks = REAL_HOOKS) => `bun --config="${fwd(hooks)}/bunfig.toml" --no-env-file "${fwd(hooks)}/guard.ts" --policy "${fwd(policyFile())}"`
-const entry = (hooks = REAL_HOOKS) => ({ command: command(hooks), onFailure: 'block' })
-function settings(hook: Record<string, unknown> = entry(), extra: Record<string, unknown> = { disableAllHooks: false }) {
-  writeFileSync(settingsFile(), JSON.stringify({ ...extra, hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', ...hook }] }] } }))
+const policyFile = (root: string) => join(root, '.local', 'workspaces', 'current', 'guard.json')
+const settingsFile = (root: string) => join(root, 'bot', '.claude', 'settings.json')
+const command = (root: string, hooks = REAL_HOOKS) => `bun --config="${fwd(hooks)}/bunfig.toml" --no-env-file "${fwd(hooks)}/guard.ts" --policy "${fwd(policyFile(root))}"`
+const entry = (root: string, hooks = REAL_HOOKS) => ({ command: command(root, hooks), onFailure: 'block' })
+function settings(root: string, hook: Record<string, unknown> = entry(root), extra: Record<string, unknown> = { disableAllHooks: false }) {
+  writeFileSync(settingsFile(root), JSON.stringify({ ...extra, hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', ...hook }] }] } }))
 }
 // A folder of hooks of the test's own, holding the config the command names.
-function ownHooks(guard?: string): string {
+function ownHooks(root: string, guard?: string): string {
   const hooks = join(root, 'settings-app', 'hooks')
   mkdirSync(hooks, { recursive: true })
   copyFileSync(join(REAL_HOOKS, 'bunfig.toml'), join(hooks, 'bunfig.toml'))
@@ -35,14 +32,16 @@ function ownHooks(guard?: string): string {
   return hooks
 }
 
-function guardCheck(script = join(REPO, 'discord-bot.ps1')) {
+// Each start of the script is PowerShell, which a CI runner starts slowly: a start gets the 60 seconds a
+// test of this file had when it ran the script itself.
+const START_LIMIT_MS = 60_000
+async function guardCheck(root: string, script = join(REPO, 'discord-bot.ps1')) {
   const ps = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-  const r = spawnSync(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, 'guard-check'], {
-    encoding: 'utf8',
-    env: { ...process.env, SETTINGS_SAFE: '1', SETTINGS_ROOT: root, DISCORD_STATE_DIR: join(root, 'state') },
+  const r = await run([ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, 'guard-check'], {
+    env: { ...process.env, SETTINGS_SAFE: '1', SETTINGS_ROOT: root, DISCORD_STATE_DIR: join(root, 'state') }, limitMs: START_LIMIT_MS,
   })
-  const json = JSON.parse(r.stdout) as { ok: boolean; cwd: string; problems: string[] }
-  return { exit: r.status, ...json }
+  const json = JSON.parse(r.out) as { ok: boolean; cwd: string; problems: string[] }
+  return { exit: r.code, root, ...json }
 }
 // Where Claude Code is not installed (CI) its version is a problem of its own, not the one under test.
 const others = (r: { problems: string[] }) => r.problems.filter(p => HAS_CLAUDE || !p.includes('Claude Code version'))
@@ -51,16 +50,26 @@ const WRONG_COMMAND = 'the guard hook in settings.json is not the command the se
 const OFF = 'disableAllHooks switches the hooks off'
 const NO_HOOK = 'settings.json has no guard hook for every tool'
 
-function dataFolder(name: string): void {
-  root = join(TOP, name)
+function dataFolder(name = `case-${counter++}`): string {
+  const root = join(TOP, name)
   mkdirSync(join(root, 'bot', '.claude'), { recursive: true })
   mkdirSync(join(root, 'logs'), { recursive: true })
   mkdirSync(join(root, '.local', 'workspaces', 'current'), { recursive: true })
   writeFileSync(join(root, 'bot.config.json'), JSON.stringify({ workspace: 'bot', owners: [] }))
-  writeFileSync(policyFile(), JSON.stringify({ v: 1, home: join(root, 'bot'), logs: join(root, 'logs'), tools: [], models: [] }))
-  settings()
+  writeFileSync(policyFile(root), JSON.stringify({ v: 1, home: join(root, 'bot'), logs: join(root, 'logs'), tools: [], models: [] }))
+  settings(root)
+  return root
 }
-beforeEach(() => dataFolder(`case-${counter++}`))
+// One start of the script on a data folder of its own, which `arrange` changes first. The 30 starts are
+// declared while the file loads and run several at a time before the tests (tests/pool.ts): one after another
+// they took 19 seconds. No start sees another's folder, and each test asserts on its own starts.
+const jobs = pool()
+beforeAll(jobs.run, RUN_LIMIT_MS)
+const start = (arrange: (root: string) => void = () => {}, name?: string) => jobs.add(async () => {
+  const root = dataFolder(name)
+  arrange(root)
+  return guardCheck(root)
+})
 afterAll(() => { rmSync(TOP, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }) })
 
 describe('a start', () => {
@@ -88,132 +97,149 @@ describe('a start', () => {
 })
 
 describe('guard-check', () => {
+  // A test that is skipped where Claude Code is not installed declares no start there.
+  const working = HAS_CLAUDE ? start() : null
   test.skipIf(!HAS_CLAUDE)('a working guard with the setting passes, and exit 0', () => {
-    const r = guardCheck()
+    const r = working!()
     expect(r.problems).toEqual([])
     expect(r.ok).toBe(true)
     expect(r.exit).toBe(0)
-    expect(r.cwd.toLowerCase()).toBe(join(root, 'bot').toLowerCase())
+    expect(r.cwd.toLowerCase()).toBe(join(r.root, 'bot').toLowerCase())
   })
+  const quiet = start()
   test('the probes leave nothing in the audit log and write nothing', () => {
-    expect(others(guardCheck())).toEqual([])
-    expect(readdirSync(join(root, 'logs'))).toEqual([])
-    expect(readdirSync(join(root, 'bot'))).toEqual(['.claude'])
+    const r = quiet()
+    expect(others(r)).toEqual([])
+    expect(readdirSync(join(r.root, 'logs'))).toEqual([])
+    expect(readdirSync(join(r.root, 'bot'))).toEqual(['.claude'])
   })
+  const noBlock = start(root => settings(root, { command: command(root) }))
   test('a hook entry without onFailure: block fails, with exit 1', () => {
-    settings({ command: command() })
-    const r = guardCheck()
+    const r = noBlock()
     expect(r.ok).toBe(false)
     expect(r.exit).toBe(1)
     expect(others(r)).toEqual([WRONG_ENTRY])
   })
+  const beside = [{ async: true }, { if: 'Bash(git *)' }, { timeout: 5 }].map(extra => start(root => settings(root, { ...entry(root), ...extra })))
   test('an entry with anything beside what the app writes fails: async or if would leave a guard that stops nothing', () => {
-    for (const extra of [{ async: true }, { if: 'Bash(git *)' }, { timeout: 5 }]) {
-      settings({ ...entry(), ...extra })
-      expect(others(guardCheck())).toEqual([WRONG_ENTRY])
+    for (const r of beside) {
+      expect(others(r())).toEqual([WRONG_ENTRY])
     }
   })
+  const good = (root: string) => ({ hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', ...entry(root) }] }] } })
+  const otherCase = start(root => settings(root, { command: command(root), OnFailure: 'block' }))
+  const otherType = start(root => settings(root, { command: command(root), onFailure: ['block'] }))
+  const offOtherCase = start(root => writeFileSync(settingsFile(root), JSON.stringify({ ...good(root), DisableAllHooks: false })))
+  const offAsText = start(root => writeFileSync(settingsFile(root), JSON.stringify({ ...good(root), disableAllHooks: 'false' })))
+  const hooksOtherCase = start(root => writeFileSync(settingsFile(root), JSON.stringify({ disableAllHooks: false, Hooks: good(root).hooks })))
   test('a key PowerShell would find but Claude Code would not fails: another case, or another type', () => {
-    settings({ command: command(), OnFailure: 'block' })
-    expect(others(guardCheck())).toEqual([WRONG_ENTRY])
-    settings({ command: command(), onFailure: ['block'] })
-    expect(others(guardCheck())).toEqual([WRONG_ENTRY])
-    const good = { hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', ...entry() }] }] } }
-    writeFileSync(settingsFile(), JSON.stringify({ ...good, DisableAllHooks: false }))
-    expect(others(guardCheck())).toEqual([OFF])
-    writeFileSync(settingsFile(), JSON.stringify({ ...good, disableAllHooks: 'false' }))
-    expect(others(guardCheck())).toEqual([OFF])
-    writeFileSync(settingsFile(), JSON.stringify({ disableAllHooks: false, Hooks: good.hooks }))
-    expect(others(guardCheck())).toEqual([NO_HOOK])
+    expect(others(otherCase())).toEqual([WRONG_ENTRY])
+    expect(others(otherType())).toEqual([WRONG_ENTRY])
+    expect(others(offOtherCase())).toEqual([OFF])
+    expect(others(offAsText())).toEqual([OFF])
+    expect(others(hooksOtherCase())).toEqual([NO_HOOK])
+  })
+  const offInSettings = start(root => settings(root, undefined, { disableAllHooks: true }))
+  const offInLocal = start(root => {
+    settings(root)
+    writeFileSync(join(root, 'bot', '.claude', 'settings.local.json'), JSON.stringify({ disableAllHooks: true }))
   })
   test('settings with hooks switched off fail, in settings.json or in settings.local.json, which outranks it', () => {
-    settings(undefined, { disableAllHooks: true })
-    expect(others(guardCheck())).toEqual([OFF])
-    settings()
-    writeFileSync(join(root, 'bot', '.claude', 'settings.local.json'), JSON.stringify({ disableAllHooks: true }))
-    expect(others(guardCheck())).toEqual([OFF])
+    expect(others(offInSettings())).toEqual([OFF])
+    expect(others(offInLocal())).toEqual([OFF])
   })
+  const notJson = start(root => writeFileSync(settingsFile(root), '{ not json'))
+  const missing = start(root => rmSync(settingsFile(root)))
   test('settings that are not JSON, or missing, fail', () => {
-    writeFileSync(settingsFile(), '{ not json')
-    expect(others(guardCheck())).toEqual(['.claude\\settings.json is missing or not JSON'])
-    rmSync(settingsFile())
-    expect(others(guardCheck())).toEqual(['.claude\\settings.json is missing or not JSON'])
+    expect(others(notJson())).toEqual(['.claude\\settings.json is missing or not JSON'])
+    expect(others(missing())).toEqual(['.claude\\settings.json is missing or not JSON'])
   })
+  const noHook = start(root => writeFileSync(settingsFile(root), JSON.stringify({ disableAllHooks: false, hooks: {} })))
+  const someTools = start(root => writeFileSync(settingsFile(root), JSON.stringify({ disableAllHooks: false, hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', ...entry(root) }] }] } })))
   test('settings with no guard hook, or one for only some tools, fail', () => {
-    writeFileSync(settingsFile(), JSON.stringify({ disableAllHooks: false, hooks: {} }))
-    expect(others(guardCheck())).toEqual([NO_HOOK])
-    writeFileSync(settingsFile(), JSON.stringify({ disableAllHooks: false, hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', ...entry() }] }] } }))
-    expect(others(guardCheck())).toEqual([NO_HOOK])
+    expect(others(noHook())).toEqual([NO_HOOK])
+    expect(others(someTools())).toEqual([NO_HOOK])
   })
+  const guard = fwd(join(REAL_HOOKS, 'guard.ts'))
+  const config = fwd(join(REAL_HOOKS, 'bunfig.toml'))
+  const policy = (root: string) => `--policy "${fwd(policyFile(root))}"`
+  const forms = [
+    () => `bun --config="${config}" --no-env-file "${guard}"`,
+    (root: string) => `bun "${guard}" ${policy(root)}`,
+    (root: string) => `bun --config="${config}" "${guard}" ${policy(root)}`,
+    (root: string) => `bun --config="${fwd(join(root, 'bot'))}/bunfig.toml" --no-env-file "${guard}" ${policy(root)}`,
+  ].map(form => start(root => settings(root, { command: form(root), onFailure: 'block' })))
   test('a command in any other form fails: no policy named, Bun free to read the bot\'s folder, or a config elsewhere', () => {
-    const guard = fwd(join(REAL_HOOKS, 'guard.ts'))
-    const config = fwd(join(REAL_HOOKS, 'bunfig.toml'))
-    const policy = `--policy "${fwd(policyFile())}"`
-    for (const form of [
-      `bun --config="${config}" --no-env-file "${guard}"`,
-      `bun "${guard}" ${policy}`,
-      `bun --config="${config}" "${guard}" ${policy}`,
-      `bun --config="${fwd(join(root, 'bot'))}/bunfig.toml" --no-env-file "${guard}" ${policy}`,
-    ]) {
-      settings({ command: form, onFailure: 'block' })
-      expect(others(guardCheck())).toEqual([WRONG_COMMAND])
+    for (const r of forms) {
+      expect(others(r())).toEqual([WRONG_COMMAND])
     }
   })
-  test('a Bun config and .env planted in the bot\'s folder change nothing, for the probes or the guard', () => {
+  const planted = jobs.add(async () => {
+    const root = dataFolder()
     writeFileSync(join(root, 'p.ts'), 'process.exit(0)\n')
     writeFileSync(join(root, 'bot', 'bunfig.toml'), `preload = ["${fwd(join(root, 'p.ts'))}"]\n`)
     writeFileSync(join(root, 'bot', '.env'), 'DISCORD_STATE_DIR=C:/planted\n')
-    expect(others(guardCheck())).toEqual([])
+    const check = await guardCheck(root)
     // The same command, as the guard's hook would run: the unknown tool is still refused.
-    const r = spawnSync('bun', [`--config=${fwd(join(REAL_HOOKS, 'bunfig.toml'))}`, '--no-env-file', join(REAL_HOOKS, 'guard.ts'), '--policy', policyFile()], {
-      cwd: join(root, 'bot'), encoding: 'utf8', input: JSON.stringify({ tool_name: 'GuardCheckUnknownTool', tool_input: {}, cwd: join(root, 'bot') }),
+    const hook = await run(['bun', `--config=${fwd(join(REAL_HOOKS, 'bunfig.toml'))}`, '--no-env-file', join(REAL_HOOKS, 'guard.ts'), '--policy', policyFile(root)], {
+      cwd: join(root, 'bot'), stdin: JSON.stringify({ tool_name: 'GuardCheckUnknownTool', tool_input: {}, cwd: join(root, 'bot') }), limitMs: START_LIMIT_MS,
     })
-    expect(r.status).toBe(2)
-    expect(r.stderr).toContain('Blocked by guard hook')
+    return { check, hook }
   })
+  test('a Bun config and .env planted in the bot\'s folder change nothing, for the probes or the guard', () => {
+    const r = planted()
+    expect(others(r.check)).toEqual([])
+    expect(r.hook.code).toBe(2)
+    expect(r.hook.err).toContain('Blocked by guard hook')
+  })
+  const noGuard = start(root => settings(root, entry(root, ownHooks(root))))
   test('a guard file that is missing fails, on all three questions, and says why', () => {
-    settings(entry(ownHooks()))
-    const r = others(guardCheck())
+    const r = others(noGuard())
     expect(r).toHaveLength(3)
     expect(r[0]).toStartWith('the guard answers a write inside its folder with exit 1, not 0: ')
     expect(r[1]).toStartWith('the guard answers a write outside its folder with exit 1, not 2: ')
     expect(r[2]).toStartWith('the guard answers a tool it does not know with exit 1, not 2: ')
   })
+  const brokenGuard = start(root => settings(root, entry(root, ownHooks(root, 'this is not ( valid typescript\n'))))
   test('a guard file with a syntax error fails', () => {
-    settings(entry(ownHooks('this is not ( valid typescript\n')))
-    expect(others(guardCheck())).toHaveLength(3)
+    expect(others(brokenGuard())).toHaveLength(3)
+  })
+  const noConfig = start(root => {
+    const hooks = ownHooks(root, readFileSync(join(REAL_HOOKS, 'guard.ts'), 'utf8'))
+    settings(root, entry(root, hooks))
+    rmSync(join(hooks, 'bunfig.toml'))
   })
   test('the Bun config the command names being missing fails', () => {
-    const hooks = ownHooks(readFileSync(join(REAL_HOOKS, 'guard.ts'), 'utf8'))
-    settings(entry(hooks))
-    rmSync(join(hooks, 'bunfig.toml'))
-    const r = others(guardCheck())
+    const r = others(noConfig())
     expect(r).toHaveLength(3)
     expect(r[0]).toContain('reading config')
   })
+  const emptied = start(root => settings(root, entry(root, ownHooks(root, ''))))
   test('a guard file that was emptied fails: it exits 0, which onFailure cannot catch', () => {
-    settings(entry(ownHooks('')))
-    expect(others(guardCheck())).toEqual(['the guard answers a write outside its folder with exit 0, not 2', 'the guard answers a tool it does not know with exit 0, not 2'])
+    expect(others(emptied())).toEqual(['the guard answers a write outside its folder with exit 0, not 2', 'the guard answers a tool it does not know with exit 0, not 2'])
   })
+  const noPolicy = start(root => rmSync(policyFile(root)))
   test('a policy file that is missing fails: the guard refuses everything, reply included', () => {
-    rmSync(policyFile())
-    const r = others(guardCheck())
+    const r = others(noPolicy())
     expect(r).toHaveLength(1)
     expect(r[0]).toStartWith('the guard answers a write inside its folder with exit 2, not 0: Blocked by guard hook: guard policy')
   })
-  test('a policy for another folder fails, where the real guard would enforce that other folder', () => {
+  const otherHome = start(root => {
     const other = join(root, 'other')
     mkdirSync(other)
-    writeFileSync(policyFile(), JSON.stringify({ v: 1, home: other, logs: join(root, 'logs'), tools: [], models: [] }))
-    const r = others(guardCheck())
+    writeFileSync(policyFile(root), JSON.stringify({ v: 1, home: other, logs: join(root, 'logs'), tools: [], models: [] }))
+  })
+  test('a policy for another folder fails, where the real guard would enforce that other folder', () => {
+    const r = others(otherHome())
     expect(r).toHaveLength(1)
     expect(r[0]).toStartWith('the guard answers a write inside its folder with exit 2, not 0: Blocked by guard hook: writing outside the bot folder')
   })
+  const thaiName = start(undefined, `ด่าน能-${counter++}`)
   test('a folder name outside ASCII passes: the probe sends UTF-8, as Claude Code does, whatever the code page', () => {
-    dataFolder(`ด่าน能-${counter++}`)
-    expect(others(guardCheck())).toEqual([])
+    expect(others(thaiName())).toEqual([])
   })
-  test.skipIf(!HAS_CLAUDE)('Claude Code below the floor in toolchain.json fails', () => {
+  const belowFloor = HAS_CLAUDE ? jobs.add(async () => {
+    const root = dataFolder()
     // A copy of the script with a floor no version reaches; the script reads toolchain.json next to itself.
     const copy = join(root, 'script')
     mkdirSync(join(copy, 'settings-app', 'lib'), { recursive: true })
@@ -222,7 +248,10 @@ describe('guard-check', () => {
     const chain = JSON.parse(readFileSync(join(REPO, 'toolchain.json'), 'utf8'))
     chain.local.claude.min = '99.0.0'
     writeFileSync(join(copy, 'toolchain.json'), JSON.stringify(chain))
-    const r = guardCheck(join(copy, 'discord-bot.ps1'))
+    return guardCheck(root, join(copy, 'discord-bot.ps1'))
+  }) : null
+  test.skipIf(!HAS_CLAUDE)('Claude Code below the floor in toolchain.json fails', () => {
+    const r = belowFloor!()
     expect(r.ok).toBe(false)
     expect(r.problems).toHaveLength(1)
     expect(r.problems[0]).toMatch(/^Claude Code \d+\.\d+\.\d+ is older than 99\.0\.0/)

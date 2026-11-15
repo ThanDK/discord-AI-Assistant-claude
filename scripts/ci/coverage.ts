@@ -12,6 +12,7 @@
 //   bun scripts/ci/coverage.ts <dir>/lcov.info
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { readLcov } from './lcov'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const rules: { watched: string[]; defaultFloor: number; floors: Record<string, { floor: number; why: string }>; testedAnotherWay: Record<string, string> } =
@@ -19,14 +20,9 @@ const rules: { watched: string[]; defaultFloor: number; floors: Record<string, {
 const lcov = process.argv[2]
 if (!lcov) throw new Error('usage: bun scripts/ci/coverage.ts <lcov.info>')
 
-// lcov: SF:<file>, then LF:<lines found> and LH:<lines hit>, closed by end_of_record.
-const seen = new Map<string, { lines: number; hit: number }>()
-let file = ''
-for (const row of readFileSync(lcov, 'utf8').split('\n')) {
-  if (row.startsWith('SF:')) file = row.slice(3).trim().replace(/\\/g, '/').replace(/^.*?(settings-app\/)/, '$1')
-  else if (row.startsWith('LF:')) seen.set(file, { lines: Number(row.slice(3)), hit: seen.get(file)?.hit ?? 0 })
-  else if (row.startsWith('LH:')) seen.set(file, { lines: seen.get(file)?.lines ?? 0, hit: Number(row.slice(3)) })
-}
+// Lines found and lines hit for each file, by the repo's own spelling of its path. A file with more than one
+// record in the report (one merged from several test processes may have them) is added up line by line: lcov.ts.
+const seen = readLcov(readFileSync(lcov, 'utf8'), file => file.replace(/\\/g, '/').replace(/^.*?(settings-app\/)/, '$1'))
 
 // A file with nothing to run (types only, or constants a test cannot miss) has no lines to count.
 const isCode = (path: string) => {

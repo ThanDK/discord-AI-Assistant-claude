@@ -1,11 +1,12 @@
 // Feeds tool calls to hooks/guard.ts the way Claude Code does and checks which are blocked.
-// Usage: bun tests/guard-test.ts   (reads the real bot settings; writes only throwaway policy
-// files in a temp folder)
+// Usage: bun tests/guard-test.ts [--all]   (reads the real bot settings; writes only throwaway policy
+// files in a temp folder; prints the cases that fail and the count, and every case with --all)
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { attackVectors } from './guard-attack-vectors'
+import { pool, run } from './pool'
 
 const ROOT = resolve(import.meta.dir, '..')
 const GUARD = join(ROOT, 'settings-app', 'hooks', 'guard.ts')
@@ -480,18 +481,32 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ...attackVectors({ root: ROOT, bot: BOT, home: HOME, inbox: INBOX, policy: P }),
 ]
 
-let pass = 0
-for (const [name, tool, tool_input, want, cwd = BOT, argv = [], envOver = {}] of cases) {
+// Every case is its own start of the real guard. Nothing a case reads is written by another (every policy
+// file and folder above is made before the first start, and GUARD_NO_LOG keeps the guard from writing), so
+// they run several at a time (tests/pool.ts): one after another the 497 starts took 17 seconds.
+const jobs = pool()
+const results = cases.map(([, tool, tool_input, , cwd = BOT, argv = [], envOver = {}]) => jobs.add(() => {
   // The bot's own environment (discord-bot.ps1 Get-CleanEnv): background tasks off. A case may
   // change a variable, or remove it with null.
   const env: Record<string, string | undefined> = { ...process.env, GUARD_NO_LOG: '1', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' }
   for (const [k, v] of Object.entries(envOver)) { if (v === null) delete env[k]; else env[k] = v }
-  const p = Bun.spawnSync(['bun', GUARD, ...argv], { stdin: Buffer.from(JSON.stringify({ tool_name: tool, tool_input, cwd })), cwd: BOT, env })
-  const got = p.exitCode === 2 ? 'block' : p.exitCode === 0 ? 'allow' : `exit ${p.exitCode}`
+  return run(['bun', GUARD, ...argv], { stdin: JSON.stringify({ tool_name: tool, tool_input, cwd }), cwd: BOT, env })
+}))
+await jobs.run()
+
+// One line for each case that fails, in the order of the list, then the count. `--all` (or GUARD_TEST_ALL=1)
+// prints the passing ones too: 497 lines nobody reads on a green run, and an AI assistant pays for each.
+const ALL = process.argv.includes('--all') || process.env.GUARD_TEST_ALL === '1'
+let pass = 0
+cases.forEach(([name, , , want], n) => {
+  // A guard that did not end by itself is no answer: it counts as a failed case, with what went wrong.
+  let p = { code: -1, err: '' }
+  try { p = results[n]() } catch (e) { p.err = String(e) }
+  const got = p.code === 2 ? 'block' : p.code === 0 ? 'allow' : p.code === -1 ? 'no answer' : `exit ${p.code}`
   const ok = got === want
   if (ok) pass++
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(28)} ${got}${ok ? '' : `  (want ${want}) ${p.stderr.toString().trim().slice(0, 160)}`}`)
-}
+  if (!ok || ALL) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(28)} ${got}${ok ? '' : `  (want ${want}) ${p.err.trim().slice(0, 160)}`}`)
+})
 rmSync(TMP, { recursive: true, force: true })
 for (const d of [OTHER, MEMHOME, GITFILE, CAFE]) rmSync(d, { recursive: true, force: true })
 console.log(`pass: ${pass} / ${cases.length}`)

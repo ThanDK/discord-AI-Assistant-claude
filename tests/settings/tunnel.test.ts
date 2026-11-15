@@ -7,12 +7,27 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { standIn, type Answer } from './stand-in'
-import { disableTunnel, enableTunnel, publicHost, publicOrigin, rotateTunnel, tunnelState } from '../../settings-app/lib/tunnel'
+import { disableTunnel, enableTunnel, lookingAtTunnel, publicHost, publicOrigin, rotateTunnel, tunnelState } from '../../settings-app/lib/tunnel'
+import { heavy } from '../pool'
+
+// This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
+// (tests/pool.ts), so a parallel run does not start more programs at once than the PC can.
+heavy()
 
 beforeEach(async () => {
   seed({ config: { $schemaVersion: 6, owners: ['100000000000000001'] } })
   await disableTunnel()
 })
+// The last test leaves the switch on, and its timer then looked at the tunnel during the files after this one.
+afterAll(async () => { await disableTunnel() })
+// Waits for a state, never for a length of time: a fixed wait was too short on a busy PC (the look had not
+// ended when the test read the state: docs/research/test-speed-2026-11-15.md) and too long on an idle one.
+async function until(what: () => boolean) {
+  for (let i = 0; i < 250 && !what(); i++) await Bun.sleep(20)
+  expect(what()).toBe(true)
+}
+// The look enableTunnel() started is over: whatever it was going to do to the state, it has done.
+const looked = () => until(() => !lookingAtTunnel())
 
 test('off: no address, and nothing is accepted as the public host', () => {
   expect(tunnelState()).toMatchObject({ status: 'off', url: null, error: null, since: null })
@@ -24,7 +39,7 @@ test('off: no address, and nothing is accepted as the public host', () => {
 test('switched on, a test instance refuses to open a tunnel and tells nobody an address', async () => {
   let told = 0
   enableTunnel(async () => { told++; return true })
-  await Bun.sleep(20)
+  await looked()
   expect(tunnelState()).toMatchObject({ status: 'error', url: null })
   expect(tunnelState().error).toContain('โหมดทดสอบ')
   expect(publicOrigin()).toBeNull()
@@ -35,7 +50,7 @@ test('switched on, a test instance refuses to open a tunnel and tells nobody an 
 
 test('"new address" on a test instance is refused the same way', async () => {
   enableTunnel(async () => true)
-  await Bun.sleep(20)
+  await looked()
   await rotateTunnel()
   expect(tunnelState()).toMatchObject({ status: 'error', url: null })
   await disableTunnel()
@@ -60,10 +75,6 @@ describe('a tunnel left running by an earlier start of the app', () => {
     // This test process stands for cloudflared: a pid that is alive.
     writeFileSync(join(LOCAL, 'tunnel.json'), JSON.stringify({ pid: process.pid, log, mails: o.mails ?? '' }))
     ps.answers({ 'tunnel-status': o.ours ?? { out: JSON.stringify({ pid: process.pid, alive: true, running: [process.pid] }) } })
-  }
-  async function until(what: () => boolean) {
-    for (let i = 0; i < 250 && !what(); i++) await Bun.sleep(20)
-    expect(what()).toBe(true)
   }
   const asked = () => ps.calls().filter(c => c.command === 'tunnel-status').length
 
@@ -122,7 +133,7 @@ describe('a tunnel left running by an earlier start of the app', () => {
     let told = 0
     enableTunnel(async () => { told++; return true })
     await until(() => asked() === 1)
-    await Bun.sleep(150)
+    await looked()
     expect(tunnelState()).toMatchObject({ status: 'off', url: null, error: null })
     expect(told).toBe(0)
   })
@@ -133,15 +144,17 @@ describe('a tunnel left running by an earlier start of the app', () => {
     enableTunnel(async () => { told++; return true })
     await until(() => asked() === 1)
     await disableTunnel()
-    await Bun.sleep(900)
+    // The script answers half a second later, and the look that asked it then ends.
+    await looked()
     expect(tunnelState()).toMatchObject({ status: 'off', url: null })
     expect(publicOrigin()).toBeNull()
     expect(told).toBe(0)
   })
 
-  // The app looks at its tunnel every 20 seconds; here each look is asked for by hand.
+  // The app looks at its tunnel every 20 seconds; here each look is asked for by hand, and the next one waits
+  // for it to end (a look asked for while one is under way does nothing).
   async function looks(n: number) {
-    for (let i = 0; i < n; i++) { enableTunnel(async () => true); await Bun.sleep(250) }
+    for (let i = 0; i < n; i++) { enableTunnel(async () => true); await looked() }
   }
   function addressAnswers(ok: boolean) {
     const real = globalThis.fetch

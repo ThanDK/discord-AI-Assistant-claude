@@ -3,14 +3,19 @@
 // when a round starts; it never removes or overwrites a folder, and it leaves the clone's .git/config
 // as plain as a clone's own, because the real guard closes a project repository with more in it.
 import './setup'
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { ROOT, TMP, seed } from './setup'
+import { ROOT, TMP, seed, settled, tracked } from './setup'
+import { keptFolders, tempDir } from './temp'
 import { applyChanges } from '../../settings-app/lib/settings/service'
 import { repoFolder } from '../../settings-app/lib/settings/schema/director'
-import { gameRemote, gameRepos, instructionFiles, oddConfig, syncGameRepos } from '../../settings-app/lib/game-repos'
+import { gameRemote, gameRepos, instructionFiles, oddConfig, syncGameRepos as syncNow } from '../../settings-app/lib/game-repos'
+import { heavy } from '../pool'
+
+// This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
+// (tests/pool.ts), so a parallel run does not start more programs at once than the PC can.
+heavy()
 
 const REPO = resolve(import.meta.dir, '..', '..')
 // The app's own clones, outside every bot folder (docs/ADR-015 decision 1).
@@ -27,9 +32,19 @@ function git(args: string[], cwd: string): string {
   return p.stdout.toString().trim()
 }
 const ident = ['-c', 'user.name=test', '-c', 'user.email=test@invalid']
-// A bare repository with one commit where the safe-mode remote of owner/name points, and its work folder.
+// Every sync a test starts is one the next test waits for (tracked and settled, ./setup.ts).
+const syncGameRepos = (why: Parameters<typeof syncNow>[0]) => tracked(syncNow(why))
+// A bare repository with one commit where the safe-mode remote of owner/name points, and its work folder. Built
+// with git once for the file and copied for each test (beforeAll): each build is five starts of git, and the
+// tests asked for twelve.
+const workOf = (repo: string) => join(TMP, `work-${repo.replace('/', '-')}`)
+const kept = keptFolders('game-repos-')
 function remote(repo: string): string {
-  const work = join(TMP, `work-${repo.replace('/', '-')}`)
+  kept.restore(repo)
+  return workOf(repo)
+}
+function build(repo: string): string {
+  const work = workOf(repo)
   mkdirSync(join(work, 'assets'), { recursive: true })
   git(['init', '-q', '-b', 'main'], work)
   writeFileSync(join(work, 'assets', 'slime.png'), 'png')
@@ -42,7 +57,12 @@ function remote(repo: string): string {
   return work
 }
 
+beforeAll(() => {
+  seed({ config: config() })
+  for (const repo of ['acme/game', 'acme/other']) kept.keep(repo, [build(repo), gameRemote(repo)])
+})
 beforeEach(() => { seed({ config: config() }) })
+afterEach(settled)
 
 describe('the setting', () => {
   test('owner/name only, five at most, no two the same and none that would land in the folder memory', () => {
@@ -201,9 +221,9 @@ describe('clone and pull', () => {
 // the temp folder, so the clone's config is copied into a home under bot/data and asked about there.
 describe('what the guard says of the clone\'s config', () => {
   const PROBE = join(REPO, 'bot', 'data', `game-repos-${process.pid}`)
-  const LOGS = mkdtempSync(join(tmpdir(), 'game-repos-'))
+  const LOGS = tempDir('game-repos-')
   mkdirSync(join(LOGS, 'logs'))
-  afterAll(() => { rmSync(PROBE, { recursive: true, force: true }); rmSync(LOGS, { recursive: true, force: true }) })
+  afterAll(() => { rmSync(PROBE, { recursive: true, force: true }) })
   const WHO = '100000000000000021'
   let last = ''
   function guard(command: string, cwd: string): boolean {

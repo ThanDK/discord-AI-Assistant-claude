@@ -1,6 +1,6 @@
 {
   "source": "settings-app/lib/asset-ledger.ts",
-  "test": "./tests/settings/game-prepare.test.ts",
+  "test": "./tests/settings/game-prepare/",
   "changes": [
     {
       "from": "      if (path.length < 1 || path.length > LEDGER_PATH_MAX || !entry.success) { dropped++; continue }",

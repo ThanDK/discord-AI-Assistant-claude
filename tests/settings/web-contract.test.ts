@@ -8,10 +8,16 @@ import type { z } from 'zod'
 import * as C from '../../settings-app/lib/contract/app'
 import { RolesView } from '../../settings-app/lib/contract/roles'
 import { PAGE_OF_GROUP, leavesOf } from '../../settings-app/web/src/app/core/settings/schema'
+import { testPort } from '../port'
 import { startFixture } from '../web-fixture'
+import { heavy } from '../pool'
+
+// This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
+// (tests/pool.ts), so a parallel run does not start more programs at once than the PC can.
+heavy()
 
 const FEATURES = resolve(import.meta.dir, '..', '..', 'settings-app', 'web', 'src', 'app', 'features')
-const PORT = 7000 + (process.pid % 900)
+const PORT = testPort(2)
 const DOOR = 'door.example.ts.net'
 const app = startFixture(PORT, 'ignore', { oauthBaseUrl: `https://${DOOR}` })
 let cookie = ''

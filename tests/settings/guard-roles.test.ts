@@ -1,13 +1,15 @@
 // Roles in hooks/guard.ts (docs/ADR-005-roles-and-angular-web.md): who a turn belongs to, what each
 // group unlocks, and what stays shut. Feeds the guard the way Claude Code does, with session files
 // shaped like the real bot's. Nothing here touches Discord or the real policy.
-import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { tempDir } from './temp'
 import { GROUP_IDS, GUARD_GROUPS, RULE_IDS, SHELL_LIKE_TOOLS, type GroupId } from '../../settings-app/hooks/guard-rules'
 import { compilePeople } from '../../settings-app/lib/roles/compile'
 import { BUILTIN_ROLES } from '../../settings-app/lib/settings/schema/roles'
+import { RUN_LIMIT_MS, pool, run } from '../pool'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const GUARD = join(ROOT, 'settings-app', 'hooks', 'guard.ts')
@@ -44,7 +46,7 @@ writeFileSync(join(BOT, 'repos', 'gitfile', '.git'), 'gitdir: C:/elsewhere/.git\
 writeFileSync(join(BOT, 'repos', 'bare', 'HEAD'), 'ref: refs/heads/main\n')
 writeFileSync(join(BOT, 'repos', 'bare', 'config'), '[core]\n\tfsmonitor = evil.cmd\n')
 const HOME = homedir().replace(/\\/g, '/')
-const TMP = mkdtempSync(join(tmpdir(), 'guard-roles-'))
+const TMP = tempDir('guard-roles-')
 const LOGS = join(TMP, 'logs')
 mkdirSync(LOGS, { recursive: true })
 afterAll(() => {
@@ -102,18 +104,27 @@ const msg = (who: string, prompt = PROMPT, body?: string, name?: string, server 
 const said = () => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } })
 const result = (text = 'x', prompt = PROMPT) => ({ type: 'user', promptId: prompt, toolUseResult: {}, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: text }] } })
 
+// Every case is one real start of the guard with a session file of its own. The starts are declared while the
+// file loads and run several at a time before the tests (tests/pool.ts): one after another they took 17 of the
+// suite's seconds. Each test still asserts on its own start.
+const jobs = pool()
+beforeAll(jobs.run, RUN_LIMIT_MS)
 type Run = { entries?: unknown[]; raw?: string; transcript?: string; prompt?: string | null; cwd?: string; policy?: string; extra?: Record<string, unknown> }
 function guard(tool: string, tool_input: Record<string, unknown>, o: Run) {
-  const transcript = o.transcript ?? fileFor('session.jsonl', o.raw ?? (o.entries ?? []).map(e => JSON.stringify(e)).join('\n') + '\n')
-  const body = { tool_name: tool, tool_input, cwd: o.cwd ?? BOT, transcript_path: transcript, ...(o.prompt === null ? {} : { prompt_id: o.prompt ?? PROMPT }), ...o.extra }
-  const p = Bun.spawnSync(['bun', GUARD, '--policy', o.policy ?? POLICY], {
-    stdin: Buffer.from(JSON.stringify(body)), cwd: BOT, env: { ...process.env, GUARD_NO_LOG: '1', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' },
+  return jobs.add(async () => {
+    const transcript = o.transcript ?? fileFor('session.jsonl', o.raw ?? (o.entries ?? []).map(e => JSON.stringify(e)).join('\n') + '\n')
+    const body = { tool_name: tool, tool_input, cwd: o.cwd ?? BOT, transcript_path: transcript, ...(o.prompt === null ? {} : { prompt_id: o.prompt ?? PROMPT }), ...o.extra }
+    const p = await run(['bun', GUARD, '--policy', o.policy ?? POLICY], {
+      stdin: JSON.stringify(body), cwd: BOT, env: { ...process.env, GUARD_NO_LOG: '1', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' },
+    })
+    return { got: p.code === 2 ? 'block' : p.code === 0 ? 'allow' : `exit ${p.code}`, out: p.out, err: p.err }
   })
-  return { got: p.exitCode === 2 ? 'block' : p.exitCode === 0 ? 'allow' : `exit ${p.exitCode}`, out: p.stdout.toString(), err: p.stderr.toString() }
 }
 const as = (who: string): Run => ({ entries: [msg(id(who))] })
-const check = (name: string, tool: string, input: Record<string, unknown>, run: Run, want: 'allow' | 'block') =>
-  test(name, () => { expect(guard(tool, input, run).got).toBe(want) })
+const check = (name: string, tool: string, input: Record<string, unknown>, o: Run, want: 'allow' | 'block') => {
+  const r = guard(tool, input, o)
+  test(name, () => { expect(r().got).toBe(want) })
+}
 const read = (file_path: string) => ({ file_path })
 const sh = (command: string) => ({ command })
 
@@ -193,7 +204,8 @@ describe('what the settings app writes', () => {
   check('a viewer, as compiled, does not', 'Read', read(OUT), { ...as('viewer'), policy }, 'block')
   check('a custom role, as compiled, passes what it holds', 'Skill', { skill: 'x' }, { ...as('reader'), policy }, 'allow')
   check('and nothing else', 'Bash', sh('rm -rf x'), { ...as('reader'), policy }, 'block')
-  test('and its auto setting arrives', () => expect(guard('Read', read(OUT), { ...as('reader'), policy }).out).toContain('"permissionDecision":"allow"'))
+  const arrives = guard('Read', read(OUT), { ...as('reader'), policy })
+  test('and its auto setting arrives', () => expect(arrives().out).toContain('"permissionDecision":"allow"'))
 })
 
 describe('the policy', () => {
@@ -211,9 +223,9 @@ describe('the policy', () => {
   // is one careless recursive delete away from the whole drive.
   check('the same person with a plain folder passes', 'Read', read(OUT), { ...as('folder'), policy: policyOf({ [id('folder')]: person('folder', { read: [OUT_DIR] }) }) }, 'allow')
   check('a policy file that is missing stops Admin too', 'Read', read(join(BOT, 'roles.json')), { ...as('admin'), policy: join(TMP, 'no-such.json') }, 'block')
+  const newer = guard('Read', read(OUT), { ...as('admin'), policy: policyOf({ [id('admin')]: person('admin', { rules: ['some.future.rule'] }) }) })
   test('a rule this version does not know stays shut', () => {
-    const newer = policyOf({ [id('admin')]: person('admin', { rules: ['some.future.rule'] }) })
-    expect(guard('Read', read(OUT), { ...as('admin'), policy: newer }).got).toBe('block')
+    expect(newer().got).toBe('block')
   })
 })
 
@@ -392,10 +404,11 @@ describe('git in project repos', () => {
       for (const c of [`git -C repos/${r} status`, `git -C repos/${r} log`, `git -C repos/${r} add .`, `git -C repos/${r} fetch`, `git -C repos/${r} commit -m x`, `git -C repos/${r} push origin x`, `git -C repos/${r} switch x`, `git -C repos/${r} pull`, `cd repos/${r}`]) check(`stop: ${c}`, 'Bash', sh(c), git, 'block')
       check(`stop: gh in ${r}`, 'Bash', sh('gh pr list'), { ...as('gh'), cwd: join(BOT, 'repos', r) }, 'block')
     }
+    const why = [guard('Bash', sh('git -C repos/monitor status'), git), guard('Bash', sh('git -C repos/hooked status'), git), guard('Bash', sh('git -C repos/monitor status'), git)]
     test('the refusal says why, and shows names but no values', () => {
-      expect(guard('Bash', sh('git -C repos/monitor status'), git).err).toContain('core.fsmonitor')
-      expect(guard('Bash', sh('git -C repos/hooked status'), git).err).toContain('pre-commit')
-      expect(guard('Bash', sh('git -C repos/monitor status'), git).err).not.toContain('x.cmd')
+      expect(why[0]().err).toContain('core.fsmonitor')
+      expect(why[1]().err).toContain('pre-commit')
+      expect(why[2]().err).not.toContain('x.cmd')
     })
   })
   describe('a folder word bash reads differently is not the folder it looks like', () => {
@@ -440,33 +453,39 @@ describe('gh in project repos', () => {
 
 describe('the Allow button', () => {
   const allow = '"permissionDecision":"allow"'
+  const ask = guard('Read', read(OUT), as('reader'))
   test('a role set to ask stays silent', () => {
-    const r = guard('Read', read(OUT), as('reader'))
+    const r = ask()
     expect(r.got).toBe('allow')
     expect(r.out).toBe('')
   })
+  const auto = guard('Bash', sh('echo hi'), as('auto'))
   test('a role set to auto answers allow', () => {
-    const r = guard('Bash', sh('echo hi'), as('auto'))
+    const r = auto()
     expect(r.got).toBe('allow')
     expect(r.out).toContain(allow)
   })
+  const refusal = guard('mcp__plugin_discord_discord__reply', { text: `github_pat_${'a'.repeat(30)}` }, as('auto'))
   test('auto never turns a refusal into a pass', () => {
-    const r = guard('mcp__plugin_discord_discord__reply', { text: `github_pat_${'a'.repeat(30)}` }, as('auto'))
+    const r = refusal()
     expect(r.got).toBe('block')
     expect(r.out).toBe('')
   })
+  const both = guard('Read', read(OUT), { entries: [msg(id('admin'), 'other'), msg(id('auto'))] })
   test('auto needs every sender', () => {
-    const r = guard('Read', read(OUT), { entries: [msg(id('admin'), 'other'), msg(id('auto'))] })
+    const r = both()
     expect(r.got).toBe('allow')
     expect(r.out).toBe('')
   })
+  const nobody = guard('Read', read(join(BOT, 'roles.json')), as('viewer'))
   test('nobody gets auto from no role', () => {
-    const r = guard('Read', read(join(BOT, 'roles.json')), as('viewer'))
+    const r = nobody()
     expect(r.got).toBe('allow')
     expect(r.out).toBe('')
   })
+  const named = guard('Read', read(OUT), as('viewer'))
   test('a refusal names its rule, so the bot can say what is missing', () => {
-    expect(guard('Read', read(OUT), as('viewer')).err).toContain('[guard rule read.outside]')
+    expect(named().err).toContain('[guard rule read.outside]')
   })
 })
 

@@ -5,10 +5,15 @@ import './setup'
 // tests/workspace-vectors.json. The guard and the ps1 function are run as they are, never
 // reimplemented here.
 import { describe, expect, test } from 'bun:test'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { tempDir } from './temp'
 import { validWorkspaceDir } from '../../settings-app/lib/store'
+import { heavy } from '../pool'
+
+// This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
+// (tests/pool.ts), so a parallel run does not start more programs at once than the PC can.
+heavy()
 
 const REPO = resolve(import.meta.dir, '..', '..')
 const VECTORS = join(REPO, 'tests', 'workspace-vectors.json')
@@ -33,7 +38,7 @@ describe('hooks/guard.ts, a byte-identical copy in a throwaway tree', () => {
   // The guard reads bot.config.json two folders above its own file, so the copy reads this
   // tree's config, never the real one. A text-only reply passes every other check, so the
   // workspace rule alone decides.
-  const tree = mkdtempSync(join(tmpdir(), 'guard-workspace-'))
+  const tree = tempDir('guard-workspace-')
   process.on('exit', () => rmSync(tree, { recursive: true, force: true }))
   const guard = join(tree, 'settings-app', 'hooks', 'guard.ts')
   mkdirSync(join(tree, 'settings-app', 'hooks'), { recursive: true })

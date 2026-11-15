@@ -2,17 +2,21 @@
 // nothing for 10 seconds, also while a handler is still working, and the page then sees a reset in place
 // of the app's answer. GitHub's machine showed it on 2026-11-10: `discord-bot.ps1 state` took over 10
 // seconds there. Here a stand-in for PowerShell that answers after 13 seconds does the same on any PC.
+// The 13 seconds are the test: it must wait past the 10 of Bun's own limit to prove the answer still comes,
+// so this file cannot be made shorter. In a parallel run it costs one worker, and no time of the whole run
+// as long as another file is longer.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
+import { tempDir } from './temp'
 import * as C from '../../settings-app/lib/contract/app'
 import { socketWaitSec } from '../../settings-app/lib/script'
+import { testPort } from '../port'
 import { startFixture } from '../web-fixture'
 
 const SLOW_MS = 13_000
-const PORT = 8100 + (process.pid % 800)
-const dir = mkdtempSync(join(tmpdir(), 'slow-script-'))
+const PORT = testPort(1)
+const dir = tempDir('slow-script-')
 let app: ReturnType<typeof startFixture> | null = null
 let cookie = ''
 
@@ -38,12 +42,9 @@ beforeAll(async () => {
   expect(r.status).toBe(200)
   cookie = r.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
 }, 60_000)
-afterAll(() => {
-  app?.stop()
-  try {
-    rmSync(dir, { recursive: true, force: true })
-  } catch { /* the stand-in may still be running: the temp folder goes with the next clean-up */ }
-})
+// The app is gone before its folders are removed; the stand-in's folder goes with the run's own clean-up
+// (./temp.ts), which waits for a stand-in that is still answering.
+afterAll(async () => { await app?.stop() })
 
 describe('a script slower than 10 seconds', () => {
   test('the page still gets the app\'s answer', async () => {

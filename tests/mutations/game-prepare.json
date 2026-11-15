@@ -1,6 +1,6 @@
 {
   "source": "settings-app/lib/game-prepare.ts",
-  "test": "./tests/settings/game-prepare.test.ts",
+  "test": "./tests/settings/game-prepare/",
   "changes": [
     {
       "from": "      const same = before && before.manifest.files[e.path] === e.sha ? join(",

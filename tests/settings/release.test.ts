@@ -4,12 +4,12 @@
 import './setup'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { tempDir } from './temp'
 import { hooksDir, readRelease } from '../../settings-app/lib/store'
 
 const COMMIT = '0123456789abcdef0123456789abcdef01234567'
-const BASE = mkdtempSync(join(tmpdir(), 'release-unit-'))
+const BASE = tempDir('release-unit-')
 afterAll(() => rmSync(BASE, { recursive: true, force: true }))
 function copyWith(info: unknown, raw?: string): string {
   const dir = mkdtempSync(join(BASE, 'copy-'))

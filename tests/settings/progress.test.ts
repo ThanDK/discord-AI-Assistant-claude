@@ -3,9 +3,9 @@
 // example files are the hand-off's own (section 9), so a shape that drifts from the agreed one fails here.
 import './setup'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from './temp'
 import { withinDiscordLimits } from './setup'
 import { progressFiles } from '../../settings-app/lib/memory'
 import { DEEP_FILE, MAX_FILE_BYTES, assetsText, deepLink, harmless, parseFile, peopleText, stageText, statusCard, viewOf, type Status } from '../../settings-app/lib/progress'
@@ -208,7 +208,7 @@ describe('what /status says', () => {
 })
 
 describe('the two files, read from a folder on this PC', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'progress-clone-'))
+  const dir = tempDir('progress-clone-')
   const file = (name: string) => join(dir, 'notes', 'progress', name)
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
 

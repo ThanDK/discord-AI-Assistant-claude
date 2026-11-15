@@ -24,6 +24,9 @@ tests/look/results/
 tests/flow/results/
 # Written and removed by tests/tools/claude-settings.test.ts; one left by a killed run is deleted by hand
 tests/tools/lint-sample-*.ts
+# How long each test file took on this PC, written by "bun run test" (bun test --update-timings) so the next
+# run starts its slowest files first. Different on every PC and after every run.
+.test-timings.json
 
 node_modules/
 # The Angular pages' build output and cache (built at deploy and in CI).

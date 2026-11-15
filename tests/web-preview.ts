@@ -10,10 +10,8 @@ if (!existsSync(join(resolve(import.meta.dir, '..'), 'settings-app', 'web', 'dis
 
 // PREVIEW_CONFIG: keys of bot.config.json a caller wants on top of the fixture's own (tests/flow adds a room).
 const app = startFixture(Number(process.env.PREVIEW_PORT ?? 7980), 'inherit', JSON.parse(process.env.PREVIEW_CONFIG ?? '{}'), {}, process.env.PREVIEW_KEY)
-const stop = () => {
-  app.stop()
-  process.exit(0)
-}
+// The fixture's stop waits for the app to be gone before it removes the folder.
+const stop = () => { void app.stop().then(() => process.exit(0)) }
 process.on('SIGINT', stop)
 process.on('SIGTERM', stop)
 console.log(`preview on ${app.base}/app/#k=${app.key}`)

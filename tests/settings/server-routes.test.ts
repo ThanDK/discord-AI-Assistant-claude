@@ -8,7 +8,13 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import * as C from '../../settings-app/lib/contract/app'
+import { testPort } from '../port'
 import { startFixture } from '../web-fixture'
+import { heavy } from '../pool'
+
+// This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
+// (tests/pool.ts), so a parallel run does not start more programs at once than the PC can.
+heavy()
 
 // Every file that declares routes: server.ts hands the same `api` to each file of routes/ and to the roles
 // routes (docs/ADR-011). A new file of routes is found here by its folder, not by a list.
@@ -19,7 +25,7 @@ const ROUTES = [...SERVER.matchAll(/^\s*api\('(GET|POST|PUT|PATCH|DELETE)', '([^
 const WRITES = ROUTES.filter(r => r.method !== 'GET')
 const ROUTE_COUNT = 53
 const WRITE_COUNT = 36
-const PORT = 8900 + (process.pid % 900)
+const PORT = testPort(0)
 const app = startFixture(PORT, 'ignore')
 const OWNER = '100000000000000001'
 const NEW = '100000000000000009'

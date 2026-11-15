@@ -17,6 +17,11 @@ import {
 } from '../../settings-app/lib/botctl'
 import { lastTurn, latestTranscript, projectDirOf, projectsDir } from '../../settings-app/lib/transcripts'
 import { standIn } from './stand-in'
+import { heavy } from '../pool'
+
+// This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
+// (tests/pool.ts), so a parallel run does not start more programs at once than the PC can.
+heavy()
 
 const OWNER = '100000000000000001'
 function fresh(extra: Record<string, unknown> = {}) {

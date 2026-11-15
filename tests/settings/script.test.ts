@@ -7,6 +7,11 @@ import { join } from 'node:path'
 import CHILD_ENV from '../../settings-app/lib/child-env.json'
 import { runScript, socketWaitSec } from '../../settings-app/lib/script'
 import { standIn } from './stand-in'
+import { heavy } from '../pool'
+
+// This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
+// (tests/pool.ts), so a parallel run does not start more programs at once than the PC can.
+heavy()
 
 test('a test instance runs only the commands that read', async () => {
   for (const command of ['start', 'stop', 'restart', 'deploy', 'tunnel-start', 'funnel-on', 'settings-stop', 'dm-clean', 'slash-remove', '']) {

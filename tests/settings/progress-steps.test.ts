@@ -7,10 +7,15 @@
 import './setup'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { tempDir } from './temp'
 import { parseFile, type FileKind } from '../../settings-app/lib/progress'
+import { heavy } from '../pool'
+
+// This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
+// (tests/pool.ts), so a parallel run does not start more programs at once than the PC can.
+heavy()
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const GUARD = join(ROOT, 'settings-app', 'hooks', 'guard.ts')
@@ -24,7 +29,7 @@ const BOT_RULES = join(ROOT, 'bot', 'CLAUDE.md')
 // memory clone, a game repository beside it, the steps, and production's rules.
 const HOME = join(ROOT, 'bot', 'data', `progress-steps-${process.pid}`)
 const MEM = join(HOME, 'repos', 'memory')
-const TMP = mkdtempSync(join(tmpdir(), 'progress-steps-'))
+const TMP = tempDir('progress-steps-')
 mkdirSync(join(MEM, '.git'), { recursive: true })
 mkdirSync(join(HOME, 'repos', 'game', '.git'), { recursive: true })
 mkdirSync(join(HOME, '.claude'), { recursive: true })

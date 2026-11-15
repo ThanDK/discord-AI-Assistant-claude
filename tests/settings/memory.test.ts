@@ -3,13 +3,19 @@
 // Set up = cloned into the workspace in use, the clone's credential helper and identity written,
 // the hash of its .git/config recorded and put into the guard policy. Never a folder overwritten.
 import './setup'
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ROOT, TMP, seed } from './setup'
+import { ROOT, TMP, seed, settled, tracked } from './setup'
+import { keptFolders } from './temp'
 import { HttpError, guardPolicyFile, memoryRecordFile, writeJson } from '../../settings-app/lib/store'
 import { CREDENTIAL_HELPER, memoryDir, memoryRemote, memoryStatus, reconcileMemory, setupMemory } from '../../settings-app/lib/memory'
+import { heavy } from '../pool'
+
+// This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
+// (tests/pool.ts), so a parallel run does not start more programs at once than the PC can.
+heavy()
 
 const OWNER = '100000000000000001'
 const HOME = () => join(ROOT, 'bot')
@@ -23,8 +29,14 @@ function git(args: string[], cwd: string): string {
   if (p.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${p.stderr.toString()}`)
   return p.stdout.toString()
 }
-// A bare repository with one commit, where the safe-mode remote of owner/name points.
+// A bare repository with one commit, where the safe-mode remote of owner/name points. Built with git once for
+// the file and copied for each test (beforeAll): each build is four starts of git, and the tests asked for ten.
+const kept = keptFolders('memory-')
 function bareRepo(repo: string): string {
+  kept.restore(repo)
+  return memoryRemote(repo)
+}
+function build(repo: string): string {
   const work = join(TMP, `work-${repo.replace('/', '-')}`)
   mkdirSync(work, { recursive: true })
   git(['init', '-q', '-b', 'main'], work)
@@ -38,17 +50,24 @@ function bareRepo(repo: string): string {
 }
 const sha256 = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
 const status = async (p: Promise<unknown>) => { try { await p } catch (e) { return (e as HttpError).status } return 200 }
+// Every set-up a test starts is one the next test waits for (tracked and settled, ./setup.ts).
+const setup = () => tracked(setupMemory())
 
+beforeAll(() => {
+  seed({ config: config() })
+  for (const repo of ['ThanDK/memory', 'ThanDK/other']) kept.keep(repo, [build(repo)])
+})
 beforeEach(() => {
   seed({ config: config() })
   writeFileSync(join(HOME(), 'CLAUDE.md'), '# Coordinator\n')
 })
+afterEach(settled)
 
 describe('memory clone', () => {
   test('set up: cloned into <home>/repos/memory, helper and identity written, hash recorded in the guard policy', async () => {
     bareRepo('ThanDK/memory')
     expect(memoryStatus()).toMatchObject({ repo: 'ThanDK/memory', workspace: 'coordinator', cloned: false, ready: false, token: null, safe: true })
-    const s = await setupMemory()
+    const s = await setup()
     const dir = memoryDir(HOME())
     expect(s).toMatchObject({ cloned: true, ready: true, dir })
     expect(existsSync(join(dir, 'README.md'))).toBe(true)
@@ -64,7 +83,7 @@ describe('memory clone', () => {
   // .gitattributes the bot writes cannot run git-lfs (which would edit .git/config).
   test('the helper answers for https://github.com only; git-lfs never runs in the clone', async () => {
     bareRepo('ThanDK/memory')
-    await setupMemory()
+    await setup()
     const dir = memoryDir(HOME())
     const fill = (url: string) => {
       const [protocol, host] = url.split('://')
@@ -90,7 +109,7 @@ describe('memory clone', () => {
 
   test('no git hook runs in the clone, not even one left in .git/hooks', async () => {
     bareRepo('ThanDK/memory')
-    await setupMemory()
+    await setup()
     const dir = memoryDir(HOME())
     const marker = join(TMP, 'hook-ran')
     writeFileSync(join(dir, '.git', 'hooks', 'pre-commit'), `#!/bin/sh\necho ran > "${marker.replace(/\\/g, '/')}"\n`)
@@ -104,9 +123,9 @@ describe('memory clone', () => {
 
   test('set up again: the same clone, the same config, still ready', async () => {
     bareRepo('ThanDK/memory')
-    await setupMemory()
+    await setup()
     const hash = sha256(join(memoryDir(HOME()), '.git', 'config'))
-    expect(await setupMemory()).toMatchObject({ ready: true })
+    expect(await setup()).toMatchObject({ ready: true })
     expect(sha256(join(memoryDir(HOME()), '.git', 'config'))).toBe(hash)
   })
 
@@ -115,27 +134,27 @@ describe('memory clone', () => {
     const dir = memoryDir(HOME())
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'notes.md'), 'mine\n')
-    expect(await status(setupMemory())).toBe(409)
+    expect(await status(setup())).toBe(409)
     expect(readFileSync(join(dir, 'notes.md'), 'utf8')).toBe('mine\n')
 
     seed({ config: config() })
     const other = bareRepo('ThanDK/other')
     git(['clone', '-q', other, memoryDir(HOME())], ROOT)
     bareRepo('ThanDK/memory')
-    expect(await status(setupMemory())).toBe(409)
+    expect(await status(setup())).toBe(409)
     expect(existsSync(memoryRecordFile('coordinator'))).toBe(false)
   })
 
   test('a changed .git/config is no longer ready', async () => {
     bareRepo('ThanDK/memory')
-    await setupMemory()
+    await setup()
     git(['config', '--local', 'remote.origin.pushurl', 'https://example.invalid/x.git'], memoryDir(HOME()))
     expect(memoryStatus()).toMatchObject({ cloned: true, ready: false })
   })
 
   test('the setting names another repository: the record and the policy entry go', async () => {
     bareRepo('ThanDK/memory')
-    await setupMemory()
+    await setup()
     writeJson(join(ROOT, 'bot.config.json'), config({ director: { memoryRepo: 'ThanDK/other' } }))
     reconcileMemory()
     expect(existsSync(memoryRecordFile('coordinator'))).toBe(false)

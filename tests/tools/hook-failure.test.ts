@@ -6,9 +6,11 @@
 // it writes exists. Skipped where Claude Code is not installed (CI); pre-push runs it, so an upgrade
 // of Claude Code that changes the behaviour shows up here.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { PLACES, place } from '../pool'
+import { tempDir } from '../settings/temp'
 import { hookCommands } from '../../settings-app/lib/project'
 
 const REPO = resolve(import.meta.dir, '..', '..')
@@ -143,6 +145,13 @@ cases.push({ id: 'window-guard-outside', window: true, inProfile: true, hook: re
 cases.push(midSession('window-mid-session', true))
 
 const byId = new Map(cases.map(c => [c.id, c]))
+// The cases that must wait go first, so the short ones fill the places beside them: a session that holds 8
+// seconds for the file watcher, a window (two starts of PowerShell around it), a hook that hangs to its limit.
+// In the order they are written above, the longest all started last and ran alone at the end.
+const weight = (c: Case) => (c.before ? 3 : 0) + (c.window ? 2 : 0) + (c.id.startsWith('hangs-') ? 1 : 0)
+// Sessions at once. Measured alone on 12 cores, 2026-11-15: 2 at once 49 s, 3: 36 s, 4: 29 s, 6: 25 to 27 s
+// with every core busy, 8: 29 s, 10: 25 s. More than six gains nothing: 42 real sessions are the work.
+const SESSIONS = Math.min(6, PLACES)
 
 // ----- the stand-in for the model API -----
 const sse = (events: Record<string, unknown>[]) => events.map(e => `event: ${String(e.type)}\ndata: ${JSON.stringify(e)}\n\n`).join('')
@@ -224,7 +233,9 @@ async function run(c: Case): Promise<void> {
     while (!c.finished && Date.now() < until) await Bun.sleep(200)
     await Bun.sleep(300)
     const stop = `Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}' | Where-Object { $_.CommandLine -like '*${marker}*' } | ForEach-Object { taskkill /PID $_.ProcessId /T /F | Out-Null }`
-    Bun.spawnSync(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', stop], { stdout: 'ignore', stderr: 'ignore' })
+    // Awaited, not spawnSync: that held this whole process for the second PowerShell takes, and the stand-in
+    // API with it, so every other session waited for its answer meanwhile.
+    await Bun.spawn(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', stop], { stdout: 'ignore', stderr: 'ignore' }).exited
     return
   }
   const proc = Bun.spawn([CLAUDE!, '-p', 'go', '--output-format', 'json', '--permission-mode', 'manual', '--model', 'haiku', '--max-turns', '6', '--no-session-persistence'], {
@@ -241,13 +252,23 @@ const told = (id: string) => byId.get(id)!.told!.join('\n')
 
 describe.skipIf(!CLAUDE)('Claude Code and a guard hook that cannot answer', () => {
   beforeAll(async () => {
-    tmp = mkdtempSync(join(realpathSync.native(tmpdir()), 'hook-failure-'))
-    profileTmp = mkdtempSync(join(homedir(), '.hook-failure-test-'))
+    tmp = tempDir('hook-failure-', { real: true })
+    profileTmp = tempDir('.hook-failure-test-', { under: homedir() })
     mkdirSync(join(tmp, 'scripts'))
     for (const [name, body] of Object.entries(SCRIPTS)) writeFileSync(join(tmp, 'scripts', `${name}.ts`), body)
     startApi()
+    // Every session holds one of the PC's places while it runs (tests/pool.ts), so this file and the others
+    // of a parallel run together start no more programs at once than the PC can.
     let next = 0
-    await Promise.all(Array.from({ length: 6 }, async () => { for (;;) { const c = cases[next++]; if (!c) return; await run(c) } }))
+    const order = [...cases].sort((a, b) => weight(b) - weight(a))
+    await Promise.all(Array.from({ length: SESSIONS }, async () => {
+      for (;;) {
+        const c = order[next++]
+        if (!c) return
+        const giveBack = await place()
+        try { await run(c) } finally { giveBack() }
+      }
+    }))
     server!.stop(true)
   }, 300_000)
   afterAll(() => {

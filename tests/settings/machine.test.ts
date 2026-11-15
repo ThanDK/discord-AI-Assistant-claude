@@ -2,14 +2,19 @@
 // and the real command line run between two made-up PCs in a temp folder. Nothing here reads or
 // writes the real settings: the command line only takes other folders in safe mode.
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { tempDir } from './temp'
 import { accessForBundle, bundleEntry, fitConfig, installCommand, machineRows, namedFolders, plainPath, type Facts, type Place } from '../../settings-app/lib/machine'
+import { heavy } from '../pool'
+
+// This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
+// (tests/pool.ts), so a parallel run does not start more programs at once than the PC can.
+heavy()
 
 const REPO = resolve(import.meta.dir, '..', '..')
 const CLI = join(REPO, 'settings-app', 'cli', 'machine.ts')
-const TMP = mkdtempSync(join(realpathSync.native(tmpdir()), 'machine-test-'))
+const TMP = tempDir('machine-test-', { real: true })
 afterAll(() => rmSync(TMP, { recursive: true, force: true }))
 
 const put = (file: string, body: unknown) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, typeof body === 'string' ? body : JSON.stringify(body, null, 2)) }

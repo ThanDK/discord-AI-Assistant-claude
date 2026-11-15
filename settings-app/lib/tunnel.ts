@@ -51,6 +51,9 @@ export function findCloudflared(): string | null {
 export const tunnelState = () => ({ ...state, installed: !!findCloudflared() })
 export const publicOrigin = () => (state.status === 'on' && state.url ? state.url : null)
 export const publicHost = () => (state.url ? new URL(state.url).host : null)
+// Whether a look at the tunnel is under way, as game-repos.ts has syncing(): a test waits for the look to
+// end before it reads the state, where it used to wait a fixed quarter of a second and sometimes read too early.
+export const lookingAtTunnel = () => busy
 
 const recorded = () => readCache<{ pid?: number; log?: string; mails?: string } | null>(STATE_FILE, null)
 // The email gate is fixed when cloudflared starts, so a tunnel started with another list is replaced.
