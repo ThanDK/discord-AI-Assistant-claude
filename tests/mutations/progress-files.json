@@ -67,16 +67,16 @@
       "to": "    if (!first && built.state === 'built') hooks.onBuilt?.(home, built.round)"
     },
     {
-      "from": "  if (data || first) {\n    const built = buildReport(home)",
-      "to": "  {\n    const built = buildReport(home)"
+      "from": "  if (data || first) {\n    const built = buildReport(home, now)",
+      "to": "  {\n    const built = buildReport(home, now)"
     },
     {
       "from": "  if (minute) hooks.onMinute?.(home, now)",
       "to": "  hooks.onMinute?.(home, now)"
     },
     {
-      "from": "  if (data || questions || first || minute) {",
-      "to": "  if (data || first || minute) {"
+      "from": "  if (data || questions || first || minute || other) {",
+      "to": "  if (data || first || minute || other) {"
     },
     {
       "from": "  try {\n    look(hooks, now)\n    lastFailure = ''\n  } catch (e) {",
@@ -111,16 +111,12 @@
       "to": "    summary: REPOS_SUMMARY, assetViews: 20,"
     },
     {
-      "from": "      reading: readingCounts(textOf(at(home, ROOMS_FILE)), cursor?.roomsRead),",
-      "to": "      reading: null,"
+      "from": "      ...readingOf(textOf(at(home, ROOMS_FILE)), cursor?.roomsRead),\n",
+      "to": ""
     },
     {
-      "from": "      built: builtRound(textOf(at(clone, DEEP)) ?? '') === status.round,",
-      "to": "      built: false,"
-    },
-    {
-      "from": "      built: builtRound(textOf(at(clone, DEEP)) ?? '') === status.round,",
-      "to": "      built: true,"
+      "from": "    const built = builtRound(textOf(at(clone, DEEP)) ?? '') === status.round",
+      "to": "    const built = false"
     },
     {
       "from": "...(o.effort && o.effort !== 'inherit' ? { effort: o.effort } : {}) } : null,",
@@ -144,6 +140,94 @@
     },
     {
       "from": "  if (committed) hooks.onCommit?.(home)\n",
+      "to": ""
+    },
+    {
+      "from": "    const built = builtRound(textOf(at(clone, DEEP)) ?? '') === status.round",
+      "to": "    const built = true"
+    },
+    {
+      "from": "    const built = buildReport(home, now)",
+      "to": "    const built = buildReport(home)"
+    },
+    {
+      "from": "\\n---\\n${refusedNotice(b.round, b.problems.length)}\\n`",
+      "to": "\\n---\\n`"
+    },
+    {
+      "from": "refusedNotice(b.round, b.problems.length)",
+      "to": "refusedNotice(b.round, 0)"
+    },
+    {
+      "from": "`**บันทึกความคืบหน้า${round === null ? '' : ` รอบที่ ${round}`}",
+      "to": "`**บันทึกความคืบหน้า${false ? '' : ` รอบที่ ${round}`}"
+    },
+    {
+      "from": "    if (texts.cursor === null && !built && !tooBig(at(clone, NOTES.cursor))) problems.push(",
+      "to": "    if (false) problems.push("
+    },
+    {
+      "from": "    if (texts.cursor === null && !built && !tooBig(at(clone, NOTES.cursor))) problems.push(",
+      "to": "    if (texts.cursor === null && !tooBig(at(clone, NOTES.cursor))) problems.push("
+    },
+    {
+      "from": "    if (texts.cursor === null && !built && !tooBig(at(clone, NOTES.cursor))) problems.push(",
+      "to": "    if (texts.cursor === null && !built) problems.push("
+    },
+    {
+      "from": "    if (asking) try {",
+      "to": "    if (false) try {"
+    },
+    {
+      "from": "Number(/^round:\\s*(\\d{1,7})\\s*$/m.exec(questions)?.[1]) === status.round",
+      "to": "true"
+    },
+    {
+      "from": "      built, now, asked, pulled: pulledHistory(clone, git),",
+      "to": "      built, asked, pulled: pulledHistory(clone, git),"
+    },
+    {
+      "from": "      built, now, asked, pulled: pulledHistory(clone, git),",
+      "to": "      built, now, asked, pulled: null,"
+    },
+    {
+      "from": "  if (kept && kept.stamp === mark) return kept.rows\n",
+      "to": ""
+    },
+    {
+      "from": "    now: localIso(o.now),",
+      "to": "    now: new Date(o.now).toISOString(),"
+    },
+    {
+      "from": "    unfinished: o.unfinished ?? null,",
+      "to": "    unfinished: null,"
+    },
+    {
+      "from": "questions !== null && questions.trim().length > 0, git.state(clone)),",
+      "to": "false, git.state(clone)),"
+    },
+    {
+      "from": "  if (data || questions || first || minute || other) {",
+      "to": "  if (data || questions || first || minute) {"
+    },
+    {
+      "from": "  other = other || pulled || (pushedWas !== undefined && pushedWas !== pushed)",
+      "to": "  other = other || (pushedWas !== undefined && pushedWas !== pushed)"
+    },
+    {
+      "from": "  other = other || pulled || (pushedWas !== undefined && pushedWas !== pushed)",
+      "to": "  other = other || pulled"
+    },
+    {
+      "from": "['log', at(clone, 'notes/progress/log')], ",
+      "to": ""
+    },
+    {
+      "from": "['index-md', at(clone, 'notes/INDEX.md')], ",
+      "to": ""
+    },
+    {
+      "from": ", ['staged', join(clone, '.git', 'index')]",
       "to": ""
     }
   ]

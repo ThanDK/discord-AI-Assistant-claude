@@ -69,6 +69,34 @@
     {
       "from": "criteria: z.array(Line).min(1, {",
       "to": "criteria: z.array(Line).min(0, {"
+    },
+    {
+      "from": "  if (head && !head.built && head.round === parsed.data.round) return",
+      "to": "  if (false) return"
+    },
+    {
+      "from": "  if (head && !head.built && head.round === parsed.data.round) return",
+      "to": "  if (head && head.round === parsed.data.round) return"
+    },
+    {
+      "from": "  if (head && !head.built && head.round === parsed.data.round) return",
+      "to": "  if (head && !head.built) return"
+    },
+    {
+      "from": "  const head = report.split('\\n---')[0]",
+      "to": "  const head = report"
+    },
+    {
+      "from": "[pendingLine(v.round + 1)]",
+      "to": "[pendingLine(v.round)]"
+    },
+    {
+      "from": "source: z.string().regex(/^answer:\\d{17,20}$/,",
+      "to": "source: z.string().regex(/answer/,"
+    },
+    {
+      "from": "problems: head.problems.length, pending }",
+      "to": "problems: 0, pending }"
     }
   ]
 }

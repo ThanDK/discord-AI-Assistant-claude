@@ -7,8 +7,10 @@ import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync 
 import { join, resolve } from 'node:path'
 import { ROOT, seed } from './setup'
 import { applyChanges } from '../../settings-app/lib/settings/service'
-import { AGENT_FILE, REPORT_FILE, SETTINGS_FILE, agentFileOf, buildReport, resetTick, settingsFileOf, tick, workerModel, writeSettingsFiles, type ProgressSettingsFile } from '../../settings-app/lib/progress-files'
+import { AGENT_FILE, REPORT_FILE, SETTINGS_FILE, agentFileOf, buildReport, refusedNotice, reportFileOf, resetTick, settingsFileOf, tick, workerModel, writeSettingsFiles, type ProgressSettingsFile } from '../../settings-app/lib/progress-files'
 import { builtRound } from '../../settings-app/lib/progress-report'
+import { localIso } from '../../settings-app/lib/progress'
+import type { CloneState } from '../../settings-app/lib/memory-git'
 import { ROOMS_FILE, roomsText } from '../../settings-app/lib/progress-rooms'
 import { writeLedger } from '../../settings-app/lib/asset-ledger'
 
@@ -139,6 +141,24 @@ describe('the settings file in the bot\'s folder', () => {
     writeSettingsFiles(HOME(), NOW)
     expect(JSON.parse(read(SETTINGS_FILE)!)).toMatchObject({ summary: '.claude/progress-repos.md', assetViews: 7, writtenAt: new Date(NOW).toISOString().replace(/\.\d{3}Z$/, '+00:00') })
   })
+  // The use audit of 2026-11-14, findings 17 and 21: the one time a round writes down, and the round the next
+  // order has to finish first. What git says of the clone is handed in (lib/memory-git.ts; its own test runs git).
+  test('it carries the app\'s clock as `now`, and the round that is written and not on GitHub', () => {
+    writeSettingsFiles(HOME(), NOW)
+    const first = JSON.parse(read(SETTINGS_FILE)!) as ProgressSettingsFile
+    expect(first.now).toBe(localIso(NOW))
+    expect(Date.parse(first.now)).toBe(NOW)
+    expect(first.unfinished).toBe(null)
+    round()
+    const state: CloneState = { dirty: ['notes/progress/status.json', 'notes/progress/log/2026-11-10-0012.md', 'notes/assets/ledger.json'], unpushed: [] }
+    const git = { state: (clone: string) => (clone === CLONE() ? state : null), pulled: () => ({ known: false as const }) }
+    writeSettingsFiles(HOME(), NOW, git)
+    expect((JSON.parse(read(SETTINGS_FILE)!) as ProgressSettingsFile).unfinished).toEqual({ round: 12, paths: ['notes/assets/ledger.json', 'notes/progress/log/2026-11-10-0012.md', 'notes/progress/status.json'], committed: false })
+    // A round that waits for an answer is not that: its questions are committed apart, and the answer goes on.
+    put(note('progress/questions.md'), 'round: 13\nasked: 2026-11-10T19:00:00+07:00\n')
+    writeSettingsFiles(HOME(), NOW, git)
+    expect((JSON.parse(read(SETTINGS_FILE)!) as ProgressSettingsFile).unfinished).toBe(null)
+  })
   test('the bot on a cheaper model than the setting: the file names the bot\'s model', () => {
     seed({ config: config({ model: 'haiku' }) })
     mkdirSync(join(HOME(), '.claude'), { recursive: true })
@@ -202,8 +222,99 @@ describe('the report of a round', () => {
     expect(report.startsWith('round: 12\nstate: not built\nproblems:\n')).toBe(true)
     expect(report).toContain('- status.json: stage.index: ต้องไม่เกินจำนวนขั้นทั้งหมด (of)')
     expect(report).toMatch(/- status\.json: next: /)
-    expect(report.trimEnd().endsWith('---')).toBe(true)
     expect(readFileSync(note('progress/STATUS.md'), 'utf8')).toBe('ของรอบก่อน')
+  })
+  // The use audit of 2026-11-14, finding 15: after three tries the refused numbers went to Discord by hand.
+  // What the bot sends for such a round is written by the app, and holds nothing of the refused files.
+  test('a round the app refuses: under the line is the app\'s own notice, with the round and how many points, and no number of the round', () => {
+    round()
+    const s = JSON.parse(example('status'))
+    s.assets[0].done = 14
+    s.assets[0].delta = 3
+    s.read.messages = 977
+    put(note('progress/status.json'), JSON.stringify(s))
+    const b = buildReport(HOME())
+    expect(b.state).toBe('not-built')
+    const [head, notice] = read(REPORT_FILE)!.split('\n---\n')
+    const problems = head.split('\n').filter(l => l.startsWith('- '))
+    expect(problems.length).toBeGreaterThanOrEqual(3)
+    expect(notice.trimEnd()).toBe(refusedNotice(12, problems.length))
+    expect(notice).toStartWith('**บันทึกความคืบหน้า รอบที่ 12: ยังไม่ผ่านการตรวจ**\n')
+    expect(notice).toContain(`พบ ${problems.length} จุดที่ไม่ตรงกัน จึงยังไม่เผยแพร่ตัวเลขของรอบนี้`)
+    expect(notice).toContain('หน้า Director')
+    // The only numbers in it are the round and the count of points: nothing from status.json, no stage, no name.
+    expect(notice.match(/\d+/g)).toEqual(['12', String(problems.length)])
+    for (const leaked of ['Monster', 'ต้นแบบเล่นได้', '977', 'https://']) expect(`${leaked}: ${notice.includes(leaked)}`).toBe(`${leaked}: false`)
+    expect(notice.length).toBeLessThan(1900)
+    // A file that does not even say which round it is of still gets a notice, with no round in it.
+    expect(refusedNotice(null, 2)).toStartWith('**บันทึกความคืบหน้า: ยังไม่ผ่านการตรวจ**\n')
+    expect(reportFileOf({ state: 'not-built', round: null, problems: ['a', 'b'] }, '')).toBe(`round: ?\nstate: not built\nproblems:\n- a\n- b\n---\n${refusedNotice(null, 2)}\n`)
+  })
+  // Every round writes one, after its row of the history: a first round built without it would have its points
+  // judged by no rule, because a rule does not undo a built round.
+  test('a round with no cursor.json is not written to the end: it is not built until the file is there', () => {
+    round()
+    rmSync(note('progress/cursor.json'))
+    expect(buildReport(HOME())).toEqual({ state: 'not-built', round: 12, problems: ['cursor.json: ยังไม่มี: ทุกรอบเขียนไฟล์นี้ หลังแถวของรอบใน history.json'] })
+    put(note('progress/cursor.json'), example('cursor'))
+    expect(buildReport(HOME())).toEqual({ state: 'built', round: 12 })
+    // Built once, it stays built: an old round is not undone because a file went.
+    rmSync(note('progress/cursor.json'))
+    expect(buildReport(HOME())).toEqual({ state: 'built', round: 12 })
+    // One that is there and over the size limit is said to be too big, once, and not also to be missing.
+    rmSync(note('progress/STATUS.md'))
+    put(note('progress/cursor.json'), ' '.repeat(600 * 1024))
+    expect(buildReport(HOME())).toEqual({ state: 'not-built', round: 12, problems: ['cursor.json: ใหญ่เกิน 512 KB แอปจึงไม่อ่าน: ย่อรายการ (เช่นรวม asset ที่เป็นชุดเดียวกันเป็นชิ้นเดียว)'] })
+  })
+  // Findings 17 and 20: what the app knows reaches the checks: its clock, and the version the pull brought.
+  test('the app\'s clock and the pulled version of the history are handed to the checks', () => {
+    round()
+    const none = { state: () => null, pulled: () => ({ known: false as const }) }
+    const early = Date.parse('2026-11-10T14:00:00+07:00')
+    const ahead = buildReport(HOME(), early, none)
+    expect(ahead.state).toBe('not-built')
+    if (ahead.state === 'not-built') expect(ahead.problems).toEqual([`status.json: recordedAt (2026-11-10T14:05:00+07:00) ล้ำหน้านาฬิกาของแอป ซึ่งตอนนี้คือ ${localIso(early)}: ใช้ค่า now ของ .claude/progress-settings.json ตามที่เขียนไว้`])
+    // The pulled version says round 11 had 1 monster, and the file says 0.
+    let asked = 0
+    const git = { state: () => null, pulled: (_clone: string, rel: string) => { asked++; expect(rel).toBe('notes/progress/history.json'); return { known: true as const, text: HISTORY.replace('"assets":{"monster":0}', '"assets":{"monster":1}') } } }
+    put(join(CLONE(), '.git', 'FETCH_HEAD'), 'one')
+    const edited = buildReport(HOME(), NOW, git)
+    if (edited.state === 'not-built') expect(edited.problems).toEqual(['history.json: แถวของรอบที่ 11 assets.monster เป็น 0 แต่รุ่นที่ดึงมาเป็น 1: แก้ที่ status.json อย่าแก้แถวของรอบก่อน'])
+    expect(edited.state).toBe('not-built')
+    // Asked of git once for each pull, not at every build.
+    buildReport(HOME(), NOW, git)
+    expect(asked).toBe(1)
+    const t = new Date(Date.now() + 60_000)
+    put(join(CLONE(), '.git', 'FETCH_HEAD'), 'two!')
+    utimesSync(join(CLONE(), '.git', 'FETCH_HEAD'), t, t)
+    buildReport(HOME(), NOW, git)
+    expect(asked).toBe(2)
+    // A pulled version with no history file, and one that does not read: nothing to compare.
+    resetTick()
+    expect(buildReport(HOME(), NOW, { state: () => null, pulled: () => ({ known: true as const, text: null }) })).toEqual({ state: 'built', round: 12 })
+    resetTick()
+    expect(buildReport(HOME(), NOW, { state: () => null, pulled: () => ({ known: true as const, text: '{' }) })).toEqual({ state: 'built', round: 12 })
+  })
+  // Finding 22, the round that closes with no answer: the questions of this round still wait while its files
+  // are written, and a point later than they were written is a message the round never read.
+  test('the questions of this round still waiting bound the points it leaves', () => {
+    round()
+    const later = String((BigInt(Date.now() + 3_600_000 - 1_420_070_400_000) << 22n))
+    const cursor = JSON.parse(example('cursor'))
+    cursor.rooms['200000000000000001'].lastMessage = later
+    const s = JSON.parse(example('status'))
+    s.qa = []
+    put(note('progress/status.json'), JSON.stringify(s))
+    put(note('progress/cursor.json'), JSON.stringify(cursor))
+    expect(buildReport(HOME())).toEqual({ state: 'built', round: 12 })
+    rmSync(note('progress/STATUS.md'))
+    put(note('progress/questions.md'), 'round: 12\nasked: 2026-11-10T13:00:00+07:00\n\nข้อ 1')
+    const b = buildReport(HOME())
+    expect(b.state).toBe('not-built')
+    if (b.state === 'not-built') expect(b.problems).toEqual([`cursor.json: rooms.200000000000000001.lastMessage (${later}) ถูกเขียนหลังจากที่รอบนี้ถามคำถาม: ใส่ข้อความสุดท้ายที่อ่านได้ก่อนถามคำถาม`])
+    // The questions of another round say nothing of this one.
+    put(note('progress/questions.md'), 'round: 13\nasked: 2026-11-10T13:00:00+07:00\n\nข้อ 1')
+    expect(buildReport(HOME())).toEqual({ state: 'built', round: 12 })
   })
   test('the files of one round must agree: no row in the history, or a cursor of another round, is said', () => {
     round()
@@ -255,9 +366,27 @@ describe('the report of a round', () => {
     const b = buildReport(HOME())
     expect(b).toMatchObject({ state: 'not-built', round: 12 })
     if (b.state === 'not-built') expect(b.problems).toEqual(['status.json: read.byRoom.200000000000000002 เป็น 40 แต่ไฟล์ห้องที่แอปอ่านมี 2 ข้อความ'])
-    // Another reading than the one the round names says nothing about this round.
-    put(note('progress/cursor.json'), JSON.stringify({ ...cursor, roomsRead: 'r-other' }))
+    // A forum's point can only come from the app's file: at that file's `last` with another reading named, or
+    // none, the round has to name the reading (finding 28: the app keeps the posts' points only for the round
+    // that names it).
+    for (const other of [{ roomsRead: 'r-other' }, {}]) {
+      put(note('progress/cursor.json'), JSON.stringify({ ...cursor, ...other }))
+      const unnamed = buildReport(HOME())
+      expect(unnamed.state).toBe('not-built')
+      if (unnamed.state === 'not-built') expect(unnamed.problems).toEqual(['cursor.json: roomsRead ยังไม่มีหรือไม่ตรง: rooms.200000000000000002.lastMessage มาจากไฟล์ห้องที่แอปอ่าน ให้ใส่ "roomsRead": "r-test1"'])
+    }
+    // Another reading than the one the round names, with a point that is not that file's, says nothing about this round.
+    put(note('progress/cursor.json'), JSON.stringify({ ...cursor, rooms: { ...cursor.rooms, '200000000000000002': { ...cursor.rooms['200000000000000002'], lastMessage: '300000000000000017' } }, roomsRead: 'r-other' }))
     expect(buildReport(HOME())).toEqual({ state: 'built', round: 12 })
+  })
+  test('a room the app read keeps the point of the app\'s file: the round cannot move it further', () => {
+    round()
+    const msg = (id: string) => ({ id, at: '2026-11-10T13:00:00+00:00', who: 'C', whoId: '100000000000000003', bot: false, text: 'x', files: [] })
+    put(join(HOME(), ...ROOMS_FILE.split('/')), roomsText([{ id: '200000000000000003', name: 'art', kind: 'text', after: null, last: { id: '300000000000000028', at: '2026-11-09T20:10:00+00:00' }, posts: [], cut: null, error: null, messages: Array.from({ length: 5 }, (_, i) => msg(String(300000000000000024n + BigInt(i)))) }], '2026-11-10T13:50:00+00:00', [], 'r-test2'))
+    put(note('progress/cursor.json'), JSON.stringify({ ...JSON.parse(example('cursor')), roomsRead: 'r-test2' }))
+    const b = buildReport(HOME())
+    expect(b.state).toBe('not-built')
+    if (b.state === 'not-built') expect(b.problems).toEqual(['cursor.json: rooms.200000000000000003.lastMessage เป็น 300000000000000029 แต่บรรทัด last ของห้องนี้ในไฟล์ห้องที่แอปอ่านคือ 300000000000000028'])
   })
   // The use audit of 2026-11-14: "done" was checked against the ledger in the memory, which the bot can write.
   test('an asset is done only by the app\'s own ledger: the copy in the memory, which the bot can write, is not asked', () => {
@@ -335,12 +464,19 @@ describe('the once-a-second look', () => {
     rmSync(join(HOME(), ...REPORT_FILE.split('/')))
     tick({ onBuilt: (_h, r) => built.push(r) }, NOW + 1000)
     expect(read(REPORT_FILE)).toBe(null)
-    // Round 13 has the same monster as round 12, so its difference is 0.
-    touch(note('progress/status.json'), example('status').replace('"round": 12', '"round": 13').replace('-0012.md', '-0013.md').replace('"delta": 1', '"delta": 0'))
+    // Round 13 has the same monster as round 12, so its difference is 0. Its time is the app's `now` of that
+    // evening: later than round 12, and not ahead of the clock the look is handed.
+    touch(note('progress/status.json'), example('status').replace('"round": 12', '"round": 13').replace('-0012.md', '-0013.md').replace('"delta": 1', '"delta": 0').replace('"recordedAt": "2026-11-10T14:05:00+07:00"', '"recordedAt": "2026-11-10T19:59:00+07:00"'))
     tick({ onBuilt: (_h, r) => built.push(r) }, NOW + 2000)
     expect(read(REPORT_FILE)).toContain('state: not built')
     expect(built).toEqual([])
-    touch(note('progress/history.json'), JSON.stringify({ v: 1, rounds: [...JSON.parse(HISTORY).rounds, { round: 13, at: '2026-11-11T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: { monster: 1 } }] }))
+    touch(note('progress/history.json'), JSON.stringify({ v: 1, rounds: [...JSON.parse(HISTORY).rounds, { round: 13, at: '2026-11-10T19:59:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: { monster: 1 } }] }))
+    touch(note('progress/cursor.json'), example('cursor').replace('"round": 12', '"round": 13'))
+    // The clock the round's time is held to is the one the look is handed: an hour before that minute, the
+    // same files are a round from the future.
+    tick({ onBuilt: (_h, r) => built.push(r) }, NOW - 3_600_000)
+    expect(read(REPORT_FILE)).toContain('ล้ำหน้านาฬิกาของแอป')
+    expect(built).toEqual([])
     touch(note('progress/cursor.json'), example('cursor').replace('"round": 12', '"round": 13'))
     tick({ onBuilt: (_h, r) => built.push(r) }, NOW + 3000)
     expect(read(REPORT_FILE)).toContain('round: 13\nstate: built')
@@ -377,6 +513,39 @@ describe('the once-a-second look', () => {
     tick({ onMinute: (_h, n) => minutes.push(n) }, NOW + 25 * 3_600_000)
     expect(minutes).toEqual([NOW + 25 * 3_600_000])
     expect(JSON.parse(read(SETTINGS_FILE)!).question.expired).toBe(true)
+  })
+  // Finding 21: whether a round is written and not on GitHub changes with a commit, a push, a file staged and
+  // the files a round writes after its data (its log, the index), so each writes the settings file again; a
+  // look at which nothing changed writes nothing.
+  test('a commit, a push, a file staged, the round\'s log and its index each write the settings file again', () => {
+    round()
+    const git = (file: string) => join(CLONE(), '.git', ...file.split('/'))
+    put(git('HEAD'), 'ref: refs/heads/main\n')
+    put(git('refs/heads/main'), 'a'.repeat(40) + '\n')
+    put(git('refs/remotes/origin/main'), 'a'.repeat(40) + '\n')
+    const written = () => JSON.parse(read(SETTINGS_FILE)!).writtenAt
+    const at = (t: number) => new Date(t).toISOString().replace(/\.\d{3}Z$/, '+00:00')
+    tick({}, NOW)
+    expect(written()).toBe(at(NOW))
+    tick({}, NOW + 1000)
+    expect(written()).toBe(at(NOW))
+    let t = NOW + 1000
+    for (const [what, change] of [
+      ['a pull', () => touch(git('FETCH_HEAD'), 'x')],
+      ['a commit', () => put(git('refs/heads/main'), 'b'.repeat(40) + '\n')],
+      ['a push', () => put(git('refs/remotes/origin/main'), 'b'.repeat(40) + '\n')],
+      ['a file staged', () => touch(git('index'), 'x')],
+      ['the index of the notes', () => touch(note('INDEX.md'), 'x')],
+      ['the round\'s log', () => put(note('progress/log/2026-11-10-0012.md'), 'x')],
+    ] as [string, () => void][]) {
+      change()
+      t += 1000
+      tick({}, t)
+      expect(`${what}: ${written()}`).toBe(`${what}: ${at(t)}`)
+      t += 1000
+      tick({}, t)
+      expect(`${what}, the look after: ${written()}`).toBe(`${what}, the look after: ${at(t - 1000)}`)
+    }
   })
   // It runs on a timer, and an error out of a timer ends the app (review of 2026-11-11, finding 1).
   test('a bot.config.json that cannot be read for a moment does not throw out of the look, and the next look works again', () => {

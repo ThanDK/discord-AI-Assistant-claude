@@ -1,0 +1,54 @@
+{
+  "source": "settings-app/lib/memory-git.ts",
+  "test": "./tests/settings/progress-git.test.ts",
+  "changes": [
+    {
+      "from": "['git', '--no-optional-locks', ...quiet(), ...args]",
+      "to": "['git', ...quiet(), ...args]"
+    },
+    {
+      "from": "    if (!listed.out.split('\\0').includes(rel)) return { known: true, text: null }\n",
+      "to": ""
+    },
+    {
+      "from": "'--untracked-files=all', ",
+      "to": ""
+    },
+    {
+      "from": "'--', 'notes'])",
+      "to": "])"
+    },
+    {
+      "from": "  if (round === null || waiting || !state) return null",
+      "to": "  if (round === null || !state) return null"
+    },
+    {
+      "from": "some(s => s === name || s === `${name}-page`)",
+      "to": "some(s => s.startsWith(name))"
+    },
+    {
+      "from": "some(s => s === name || s === `${name}-page`)",
+      "to": "some(s => s === name)"
+    },
+    {
+      "from": "  if (!written && !waits) return null",
+      "to": "  if (!written) return null"
+    },
+    {
+      "from": "committed: !written }",
+      "to": "committed: false }"
+    },
+    {
+      "from": "state.dirty.filter(p => ADDABLE.test(p) && !p.split('/').includes('..')).sort()",
+      "to": "state.dirty.filter(p => ADDABLE.test(p)).sort()"
+    },
+    {
+      "from": "state.dirty.filter(p => ADDABLE.test(p) && !p.split('/').includes('..')).sort()",
+      "to": "state.dirty.filter(p => !p.split('/').includes('..')).sort()"
+    },
+    {
+      "from": "  const written = state.dirty.includes(STATUS)",
+      "to": "  const written = state.dirty.length > 0"
+    }
+  ]
+}

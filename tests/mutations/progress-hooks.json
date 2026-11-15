@@ -3,12 +3,12 @@
   "test": "./tests/settings/progress-hooks.test.ts",
   "changes": [
     {
-      "from": "      d.commitRead(home)\n",
-      "to": ""
+      "from": "      d.commitRead(home)\n      d.dropRoomsFile(home)\n    },",
+      "to": "      d.dropRoomsFile(home)\n    },"
     },
     {
-      "from": "      d.dropRoomsFile(home)\n",
-      "to": ""
+      "from": "      d.commitRead(home)\n      d.dropRoomsFile(home)\n    },",
+      "to": "      d.commitRead(home)\n    },"
     },
     {
       "from": "      void d.readRooms(home)\n",
@@ -51,14 +51,6 @@
       "to": "        } else if (!r.retrySeen && now - r.builtAt < RETRY_MS) {"
     },
     {
-      "from": "      if (r && r.wrote && r.builtAt === null && !d.waiting(home)) rounds.delete(home)",
-      "to": "      if (r && r.wrote && r.builtAt === null) rounds.delete(home)"
-    },
-    {
-      "from": "      if (r && r.wrote && r.builtAt === null && !d.waiting(home)) rounds.delete(home)",
-      "to": ""
-    },
-    {
       "from": "      if (r && r.builtAt === null) r.wrote = true",
       "to": ""
     },
@@ -73,6 +65,30 @@
     {
       "from": "return !!r && r.builtAt === null && now - r.startedAt < ROUND_MS }",
       "to": "return false }"
+    },
+    {
+      "from": "      if (r && r.wrote && r.builtAt === null && !d.waiting(home)) {",
+      "to": "      if (r && r.wrote && r.builtAt === null) {"
+    },
+    {
+      "from": "      if (r && r.wrote && r.builtAt === null && !d.waiting(home)) {",
+      "to": "      if (r && r.builtAt === null && !d.waiting(home)) {"
+    },
+    {
+      "from": "      if (r && r.wrote && r.builtAt === null && !d.waiting(home)) {",
+      "to": "      if (r && r.wrote && !d.waiting(home)) {"
+    },
+    {
+      "from": "        rounds.delete(home)\n",
+      "to": ""
+    },
+    {
+      "from": "        d.commitRead(home)\n        d.dropRoomsFile(home)\n",
+      "to": "        d.dropRoomsFile(home)\n"
+    },
+    {
+      "from": "        d.commitRead(home)\n        d.dropRoomsFile(home)\n",
+      "to": "        d.commitRead(home)\n"
     }
   ]
 }

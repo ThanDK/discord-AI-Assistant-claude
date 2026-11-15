@@ -202,6 +202,53 @@ describe('what the steps promise', () => {
     expect(page.indexOf('After the push')).toBeGreaterThan(0)
   })
 
+  // The use audit of 2026-11-14 (docs/review/progress-record-2026-11-14/USE-AUDIT.md): what the app checks is
+  // in lib/progress-report.ts and its tests; these are the words that tell the bot the same contract. A rule
+  // that is only here is a wish: each line below names the check or the file that holds it.
+  test('the use audit\'s contract is in the steps: one clock, an unfinished round first, a refused round not published, answers not read', () => {
+    for (const [what, words] of [
+      // 17: lib/progress-files.ts settingsFileOf writes `now`; disagreements() refuses another time.
+      ['the time of a round is the app\'s', '`recordedAt` in `status.json` and `at` in this round\'s row of `history.json` are its `now`, copied exactly as it stands'],
+      ['never a time of its own', 'you never write a time of your own'],
+      ['with no app, the message\'s time', 'The time of the round is then the `ts` of the message that started this turn'],
+      // 21: lib/memory-git.ts unfinishedOf; the settings file carries it.
+      ['an unfinished round is finished first', 'Finish that round first, in this turn, and start no round'],
+      ['with the paths the app names', 'one `git add` with every path in it, exactly as listed'],
+      ['and it is no round', 'This turn is not a round: it counts toward no limit, reads nothing, writes no file and publishes no page'],
+      // 15: lib/progress-files.ts refusedNotice; /status shows such a round as not checked.
+      ['a refused round is recorded', 'The files are committed as they are, so that what was read is kept'],
+      ['and not published', 'You never write a summary of such a round yourself, and you give none of its numbers in any other message'],
+      ['the notice is the app\'s text', 'that text is the settings app\'s notice that the round did not pass its check'],
+      ['no page for it', 'the report says `state: built` for this round and `repos/memory/notes/progress/page.html` is there'],
+      // 20: disagreements() compares earlier rows with the pulled version (lib/memory-git.ts pulledFile).
+      ['the past is not rewritten', 'never in the row of an earlier round'],
+      ['the app holds the old rows', 'the settings app compares every earlier row with the version your pull brought'],
+      // 22: disagreements() refuses a point at or after the first answer, and an answer with no source.
+      ['the point a round leaves', 'is the newest message that fetch returned'],
+      ['an answer is not chat', 'An answer to your questions is not chat you read: it is never the point and is never counted'],
+      ['chat while a question waits', 'what people write in a room while a question waits is read by the next round'],
+      ['the answer turn reads nothing again', 'you read no room again'],
+      ['it copies the notes', 'which the turn that gets the answers copies into `cursor.json` and `read` as they stand'],
+      ['an answer names its message', '`qa[].source` the answering message, as `answer:<message id>`'],
+    ] as [string, string][]) expect(`${what}: ${STEPS.includes(words)}`).toBe(`${what}: true`)
+    // The rule commit 57ab421 wrote in, that the order and the answers count, is gone.
+    expect(STEPS.includes('the order and the answers are messages of the room and count')).toBe(false)
+    // The unfinished branch comes before the day's limit: finishing costs no round.
+    const one = STEPS.split('**1. Start.**')[1].split('**2. Pull the memory.**')[0]
+    expect(one.indexOf('unfinished')).toBeGreaterThan(0)
+    expect(one.indexOf('unfinished')).toBeLessThan(one.indexOf('today.left'))
+    // The notes of a waiting round have a fixed shape for what the answer turn copies.
+    for (const line of ['`room: <room id> · last: <message id> <time> · messages: <count>`', '`roomsRead: <readId>`', '`repo: <folder> · commit: <commit>`']) expect(`${line}: ${STEPS.includes(line)}`).toBe(`${line}: true`)
+  })
+  // The examples are one round: its answer comes after every point its cursor leaves, as the app requires.
+  test('the examples agree with each other: the answer of the round is later than every point of its cursor', () => {
+    const ex = (kind: string) => JSON.parse(new RegExp('```json ' + kind + '\\n([\\s\\S]*?)\\n```').exec(STEPS)![1])
+    const answers = (ex('status').qa as { source: string }[]).map(q => BigInt(q.source.replace('answer:', '')))
+    expect(answers.length).toBeGreaterThan(0)
+    for (const r of Object.values(ex('cursor').rooms) as { lastMessage: string }[]) for (const a of answers) expect(BigInt(r.lastMessage) < a).toBe(true)
+    expect(ex('history').rounds.at(-1).at).toBe(ex('status').recordedAt)
+  })
+
   test('no step tells the bot to write outside notes/, and the web search words stay general', () => {
     expect(commands.filter(c => c.startsWith('git add')).every(c => c.startsWith('git add notes/'))).toBe(true)
     expect(STEPS.includes('never the project\'s name, a person\'s name')).toBe(true)

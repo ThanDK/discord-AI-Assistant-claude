@@ -18,7 +18,8 @@
 //   a round that wrote and is not built, within 45 min the same round at work; nothing is read
 //   a built round, a moment ago, its commit not on GitHub, the first such pull     the retry of its push
 //   anything else                                      a new order: read
-// A commit of a round that wrote and was not built (it gave up after three tries) ends it.
+// A commit of a round that wrote and was not built (it gave up after three tries) ends it, and keeps the
+// reading its cursor names.
 //
 // Kept out of server.ts so that a test can drive it (audit of 2026-11-14: the wiring had no test).
 import { join } from 'node:path'
@@ -99,8 +100,15 @@ export function progressHooks(over: Partial<HookDeps> = {}): TickHooks {
     onCommit: home => {
       // A round that wrote, never got its report built, and committed all the same has gone on without it
       // (the steps, step 7, after three tries). The commit of a question is not that: the round waits.
+      // Its files are recorded, the cursor among them, though the app refused them: so the reading that
+      // cursor names counts as read, as for a built round, and the rooms file goes (finding 15: recorded,
+      // not published). A reading it does not name is dropped and read again.
       const r = rounds.get(home)
-      if (r && r.wrote && r.builtAt === null && !d.waiting(home)) rounds.delete(home)
+      if (r && r.wrote && r.builtAt === null && !d.waiting(home)) {
+        rounds.delete(home)
+        d.commitRead(home)
+        d.dropRoomsFile(home)
+      }
     },
     onMinute: (home, now) => {
       d.dropRoomsFile(home, now)

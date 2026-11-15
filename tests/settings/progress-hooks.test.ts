@@ -122,6 +122,38 @@ describe('a round', () => {
     await settle()
     expect(count('prepare round')).toBe(2)
   })
+  // The use audit of 2026-11-14, finding 15: the files of a refused round are committed all the same (what
+  // it read must not be lost), its cursor among them. So the reading that cursor names is kept as read, as
+  // for a built round: left waiting, the forum's own point would have moved while its posts kept none.
+  test('a refused round that committed keeps the reading its cursor names, and the rooms file goes', async () => {
+    const h = progressHooks(deps())
+    h.onPull!(HOME)
+    await settle()
+    h.onData!(HOME)
+    calls = []
+    h.onCommit!(HOME)
+    expect(calls).toEqual(['commit', 'drop'])
+  })
+  test('the commit of a question, of a round that wrote nothing, and of a built round keep no reading by themselves', async () => {
+    const h = progressHooks(deps())
+    h.onPull!(HOME)
+    await settle()
+    calls = []
+    // A commit while the round has written nothing: not this round's.
+    h.onCommit!(HOME)
+    expect(calls).toEqual([])
+    // The commit of its question: the round waits.
+    h.onData!(HOME)
+    waiting = true
+    h.onCommit!(HOME)
+    expect(calls).toEqual([])
+    waiting = false
+    // The commit of a built round: its reading was kept when the report was built.
+    h.onBuilt!(HOME, 1)
+    calls = []
+    h.onCommit!(HOME)
+    expect(calls).toEqual([])
+  })
   test('the commit of a question does not end the round: it goes on when the answer comes', async () => {
     const h = progressHooks(deps())
     h.onPull!(HOME)

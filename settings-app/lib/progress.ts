@@ -17,6 +17,16 @@ const Id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/, { error: 'ใช้ไ�
 // Where a statement comes from: "discord:<room>/<message>", "repo:<name>:<path>", "notes/<path>", an answer.
 const Sources = z.array(z.string().trim().min(1).max(300)).max(20)
 const When = z.iso.datetime({ offset: true, error: 'ต้องเป็นวันเวลาแบบ 2026-11-10T14:05:00+07:00' })
+// A time as this PC's clock has it, with its offset and to the second: the text the settings file gives a
+// round as `now`, and the shape `When` takes. The deep version prints a time from its text, so the offset is
+// the PC's own and not +00:00.
+export function localIso(t: number): string {
+  const off = -new Date(t).getTimezoneOffset()
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${new Date(t + off * 60_000).toISOString().slice(0, 19)}${off < 0 ? '-' : '+'}${two(Math.floor(Math.abs(off) / 60))}:${two(Math.abs(off) % 60)}`
+}
+// When Discord made a message, from its id (the first 42 bits are milliseconds since 2015).
+export const snowflakeTime = (id: string): number => Number(BigInt(id) >> 22n) + 1_420_070_400_000
 const Count = z.number().int().min(0).max(1_000_000)
 const Round = z.number().int().min(1).max(1_000_000)
 const Snowflake = z.string().regex(/^\d{17,20}$/)
@@ -45,7 +55,10 @@ export const Status = z.strictObject({
   audit: list(z.strictObject({ kind: z.enum(['doc-behind-code', 'code-without-doc', 'duplicate-work', 'graph', 'other']), text: Line, sources: Sources })),
   risks: list(z.strictObject({ text: Line, sources: Sources })),
   advice: list(z.strictObject({ problem: Line, text: Line, why: Line, alternatives: list(Line, 10), url: z.url({ protocol: /^https?$/ }).max(500) }), 3),
-  qa: list(z.strictObject({ q: Line, a: Line, by: Snowflake }), 50),
+  // source: the message that answered, as "answer:<message id>". An answer is not chat the round read: the
+  // point a round leaves in a room lies before its first answer (lib/progress-report.ts disagreements; the use
+  // audit of 2026-11-14, finding 22). Left out only by rounds before this rule, like `read.byRoom`.
+  qa: list(z.strictObject({ q: Line, a: Line, by: Snowflake, source: z.string().regex(/^answer:\d{17,20}$/, { error: 'ต้องเป็น answer:<id ของข้อความที่ตอบ>' }).optional() }), 50),
   unread: list(z.strictObject({ room: Name, why: Line }), 50),
   unclear: list(z.strictObject({ text: Line, sources: Sources })),
   next: list(z.strictObject({ who: Who, text: Line }), 50),
@@ -134,6 +147,8 @@ export function parseFile<K extends FileKind>(kind: K, text: string): Parsed<z.o
 export const STATUS_FILE = 'notes/progress/status.json'
 export const QUESTIONS_FILE = 'notes/progress/questions.md'
 export const DEEP_FILE = 'notes/progress/STATUS.md'
+// The app's report of a round, in the bot's folder (lib/progress-files.ts writes it).
+export const REPORT_FILE = '.claude/progress-report.md'
 // Over this the file is not read at all: a round's status is a few kilobytes.
 export const MAX_FILE_BYTES = 512 * 1024
 
@@ -141,6 +156,8 @@ export type StatusView =
   | { state: 'no-memory' }
   | { state: 'never'; pending: boolean }
   | { state: 'broken'; problems: string[]; pending: boolean }
+  // The app refused this round's data files (they disagree): its numbers are shown to nobody.
+  | { state: 'unchecked'; round: number; problems: number; pending: boolean }
   | { state: 'ok'; status: Status; pending: boolean }
 
 const FIELD_MAX = 1024
@@ -205,6 +222,14 @@ export function statusCard(v: StatusView, o: { repo: string; now: number }): Car
       fields: [{ name: 'ที่ผิด', value: clamp(v.problems.map(p => `• ${harmless(p, 190)}`).join('\n') || 'ไม่ทราบ', FIELD_MAX) }, { name: 'ไฟล์', value: STATUS_FILE }, deep],
     })
   }
+  if (v.state === 'unchecked') {
+    // No stage, no count and no name from the refused files: only that the round is there and was not accepted.
+    return card({
+      ...base, color: 'warn', content: `📊 รอบที่ ${v.round} ยังไม่ผ่านการตรวจ`, title: `📊 รอบที่ ${v.round} ยังไม่ผ่านการตรวจ`,
+      description: [`บอตจดข้อมูลของรอบนี้แล้ว แต่แอปตั้งค่าตรวจพบ ${v.problems} จุดที่ไฟล์ข้อมูลไม่ตรงกัน จึงยังไม่แสดงตัวเลขของรอบนี้`, 'ต้องทำ: owner ดูรายการที่ไม่ตรงในการ์ด "รอบล่าสุด" ที่หน้า Director ของแอปตั้งค่า แล้วสั่ง /progress-record อีกรอบ', ...(v.pending ? [pendingLine(v.round + 1)] : [])].join('\n'),
+      fields: [{ name: 'ฉบับลึก (ยังเป็นของรอบก่อนหน้า)', value: deepLink(o.repo) }],
+    })
+  }
   const s = v.status
   const at = Math.floor(Date.parse(s.recordedAt) / 1000)
   return card({
@@ -219,13 +244,29 @@ export function statusCard(v: StatusView, o: { repo: string; now: number }): Car
   })
 }
 
-// What the two files in the clone come to. `status` and `questions` are their text, null when the
-// file is not there, 'too-big' when it was not read.
-export function viewOf(status: string | null | 'too-big', questions: string | null | 'too-big'): StatusView {
+// What the app's report file (.claude/progress-report.md, lib/progress-files.ts reportFileOf) says of a round:
+// its head only, never the text under `---`.
+export function reportHead(report: string | null): { round: number | null; built: boolean; problems: string[] } | null {
+  if (report === null) return null
+  const head = report.split('\n---')[0]
+  const round = /^round: (\d{1,7})$/m.exec(head)
+  const state = /^state: (built|not built)$/m.exec(head)
+  if (!state) return null
+  return { round: round ? Number(round[1]) : null, built: state[1] === 'built', problems: head.split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2)) }
+}
+
+// What the files come to. `status` and `questions` are the text of the two files in the clone, null when the
+// file is not there, 'too-big' when it was not read. `report` is the app's own report file: the one authority
+// for "the app accepted this round" (the use audit of 2026-11-14, finding 15). A status.json of the right
+// shape whose round the app refused is shown as not checked, with none of its numbers.
+export function viewOf(status: string | null | 'too-big', questions: string | null | 'too-big', report: string | null = null): StatusView {
   // A questions file that is there with anything in it means a round is waiting (hand-off section 7, step 1).
   const pending = questions === 'too-big' || (questions !== null && questions.trim().length > 0)
   if (status === null) return { state: 'never', pending }
   if (status === 'too-big') return { state: 'broken', problems: [`ไฟล์ใหญ่เกิน ${MAX_FILE_BYTES / 1024} KB`], pending }
   const parsed = parseFile('status', status)
-  return 'problems' in parsed ? { state: 'broken', problems: parsed.problems, pending } : { state: 'ok', status: parsed.data, pending }
+  if ('problems' in parsed) return { state: 'broken', problems: parsed.problems, pending }
+  const head = reportHead(report)
+  if (head && !head.built && head.round === parsed.data.round) return { state: 'unchecked', round: parsed.data.round, problems: head.problems.length, pending }
+  return { state: 'ok', status: parsed.data, pending }
 }

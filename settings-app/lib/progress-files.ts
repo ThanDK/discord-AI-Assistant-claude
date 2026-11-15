@@ -17,20 +17,21 @@ import { subagentModels } from './project'
 import { settings } from './settings/service'
 import { repoFolder } from './settings/schema/director'
 import { devlog } from './devlog'
-import { MAX_FILE_BYTES, deepLink } from './progress'
-import { builtRound, deepText, disagreements, pageHtml, readData, readingCounts, summaryText, type Texts } from './progress-report'
+import { MAX_FILE_BYTES, REPORT_FILE, deepLink, localIso, parseFile } from './progress'
+import { builtRound, deepText, disagreements, pageHtml, readData, readingOf, summaryText, type HistoryRows, type Texts } from './progress-report'
 import { ROOMS_FILE } from './progress-rooms'
 import type { Ledger } from './progress'
 import { readLedger } from './asset-ledger'
-import { headFull, headOf } from './git-head'
+import { headFull, headOf, pushedOf } from './git-head'
 import { cloneDirOf } from './game-repos'
+import { memoryGit, unfinishedOf, type MemoryGit, type Unfinished } from './memory-git'
 
 // Where lib/game-prepare.ts writes the summary of the game repositories (named here too, because the
 // settings file tells the bot where to find it, and game-prepare imports this file).
 export const REPOS_SUMMARY = '.claude/progress-repos.md'
 
 export const SETTINGS_FILE = '.claude/progress-settings.json'
-export const REPORT_FILE = '.claude/progress-report.md'
+export { REPORT_FILE }
 export const AGENT_FILE = '.claude/agents/progress-recorder.md'
 export const AGENT_NAME = 'progress-recorder'
 const NOTES = { status: 'notes/progress/status.json', history: 'notes/progress/history.json', cursor: 'notes/progress/cursor.json', stages: 'notes/progress/stages.json', assets: 'notes/assets/assets.json' } as const
@@ -98,6 +99,13 @@ export type ProgressSettingsFile = {
   // When the app wrote this file. It is rewritten every minute while the app runs: an older one is the
   // file of an app that stopped, and the steps then do without the app (audit M1).
   writtenAt: string
+  // The same moment as this PC's clock has it, with its offset: the one time a round writes down. The bot
+  // copies it as `recordedAt` and as the `at` of the round's row, and the app refuses a round whose times are
+  // another's (the use audit of 2026-11-14, finding 17: the model's own minute, three minutes ahead).
+  now: string
+  // A round whose files are written and that is not on GitHub (lib/memory-git.ts), for the bot to finish
+  // before it starts another (finding 21); null when there is none.
+  unfinished: Unfinished | null
 }
 
 const localDay = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -112,7 +120,7 @@ export function workerModel(setting: string, botModel: unknown): 'haiku' | 'sonn
 }
 
 // Pure but for the two texts handed in: history.json and questions.md of the clone, null when missing.
-export function settingsFileOf(o: { model: string; tools: string[]; waitHours: number; roundsPerDay: number; channels: string[]; repos: { folder: string; commit: string | null }[]; assetViews?: number; effort?: string; botModel: unknown; history: string | null; questions: string | null; now: number }): ProgressSettingsFile {
+export function settingsFileOf(o: { model: string; tools: string[]; waitHours: number; roundsPerDay: number; channels: string[]; repos: { folder: string; commit: string | null }[]; assetViews?: number; effort?: string; botModel: unknown; history: string | null; questions: string | null; now: number; unfinished?: Unfinished | null }): ProgressSettingsFile {
   const model = workerModel(o.model, o.botModel)
   const today = localDay(o.now)
   let rounds = 0
@@ -139,6 +147,8 @@ export function settingsFileOf(o: { model: string; tools: string[]; waitHours: n
     question, report: true, rooms: o.channels.length, repos: o.repos,
     summary: REPOS_SUMMARY, assetViews: o.assetViews ?? 20,
     writtenAt: new Date(o.now).toISOString().replace(/\.\d{3}Z$/, '+00:00'),
+    now: localIso(o.now),
+    unfinished: o.unfinished ?? null,
   }
 }
 
@@ -176,13 +186,15 @@ export function activeHome(): string | null {
 
 // The settings file and the subagent file of one workspace. Returns true when the subagent file
 // changed: Claude Code reads those when the bot starts, so that asks for a restart.
-export function writeSettingsFiles(home: string, now = Date.now()): boolean {
+export function writeSettingsFiles(home: string, now = Date.now(), git: MemoryGit = memoryGit): boolean {
   const p = settings().director.progress
   const clone = cloneOf(home)
   const botModel = readConfig().model
+  const questions = textOf(at(clone, QUESTIONS))
   const file = settingsFileOf({
     model: p.model, tools: p.tools, waitHours: p.waitHours, roundsPerDay: p.roundsPerDay, channels: p.channels, repos: settings().director.gameRepos.map(r => ({ folder: repoFolder(r), commit: headOf(cloneDirOf(repoFolder(r))) })),
-    assetViews: p.assetViews, effort: p.effort, botModel, history: textOf(at(clone, NOTES.history)), questions: textOf(at(clone, QUESTIONS)), now,
+    assetViews: p.assetViews, effort: p.effort, botModel, history: textOf(at(clone, NOTES.history)), questions, now,
+    unfinished: unfinishedOf(roundOf(textOf(at(clone, NOTES.status))), questions !== null && questions.trim().length > 0, git.state(clone)),
   })
   put(home, SETTINGS_FILE, JSON.stringify(file, null, 2) + '\n')
   const agent = at(home, AGENT_FILE)
@@ -204,10 +216,42 @@ export function writeAllSettingsFiles(): boolean {
 
 export type Built = { state: 'no-data' } | { state: 'built'; round: number } | { state: 'not-built'; round: number | null; problems: string[] }
 
+// What goes to Discord for a round the app refused: written here, with the round's number and how many
+// points are wrong, and no stage, count or name from the refused files. The bot sends it as it stands, the
+// way it sends a built summary; it never writes a summary of such a round by hand (the use audit of
+// 2026-11-14, finding 15: the refused numbers went out, and the app's check was no gate).
+export function refusedNotice(round: number | null, problems: number): string {
+  return [
+    `**บันทึกความคืบหน้า${round === null ? '' : ` รอบที่ ${round}`}: ยังไม่ผ่านการตรวจ**`,
+    `บอตอ่านและจดข้อมูลของรอบนี้แล้ว แต่แอปตั้งค่าตรวจไฟล์ข้อมูลแล้วพบ ${problems} จุดที่ไม่ตรงกัน จึงยังไม่เผยแพร่ตัวเลขของรอบนี้ และยังไม่ได้สร้างฉบับลึกของรอบนี้`,
+    'สิ่งที่อ่านไปถูกบันทึกไว้แล้ว รอบถัดไปจะอ่านต่อจากนั้น',
+    'ต้องทำ: owner เปิดหน้า Director ของแอปตั้งค่า ดูรายการที่ไม่ตรงในการ์ด "รอบล่าสุด" แล้วสั่ง /progress-record อีกรอบ',
+  ].join('\n')
+}
+
 export function reportFileOf(b: Exclude<Built, { state: 'no-data' }>, summary: string): string {
   return b.state === 'built'
     ? `round: ${b.round}\nstate: built\n---\n${summary}\n`
-    : `round: ${b.round ?? '?'}\nstate: not built\nproblems:\n${b.problems.map(p => `- ${p.replace(/\s+/g, ' ').slice(0, 300)}`).join('\n')}\n---\n`
+    : `round: ${b.round ?? '?'}\nstate: not built\nproblems:\n${b.problems.map(p => `- ${p.replace(/\s+/g, ' ').slice(0, 300)}`).join('\n')}\n---\n${refusedNotice(b.round, b.problems.length)}\n`
+}
+
+// The round a status.json names, read loosely: a file that is not the shape still says which round it is of.
+function roundOf(status: string | null): number | null {
+  try { const r = (JSON.parse(status ?? '') as { round?: unknown }).round; return typeof r === 'number' && Number.isInteger(r) && r > 0 ? r : null } catch { return null }
+}
+// The rows of history.json as the round's pull brought them, asked of git once for each pull. Null: it cannot
+// be told, or that version does not read, and then nothing is compared with it.
+const pulledRows = new Map<string, { stamp: string; rows: HistoryRows | null }>()
+function pulledHistory(clone: string, git: MemoryGit): HistoryRows | null {
+  const mark = stamp(join(clone, '.git', 'FETCH_HEAD'))
+  const kept = pulledRows.get(clone)
+  if (kept && kept.stamp === mark) return kept.rows
+  const p = git.pulled(clone, NOTES.history)
+  const parsed = p.known && p.text !== null ? parseFile('history', p.text) : null
+  // A pulled version with no history.json has no earlier round: nothing to compare, and that is known.
+  const rows = !p.known ? null : p.text === null ? [] : parsed && 'data' in parsed ? parsed.data.rounds : null
+  pulledRows.set(clone, { stamp: mark, rows })
+  return rows
 }
 
 const tooBig = (file: string) => { try { const st = lstatSync(file); return st.isFile() && st.size > MAX_FILE_BYTES } catch { return false } }
@@ -222,15 +266,14 @@ function ledgerOf(): Ledger | null {
 // Reads the round's data files from the clone and writes what is built from them. A file that is
 // not the shape makes nothing but the report file, which names the fields: the bot reads it right
 // after it wrote the data, so it can put them right in the same round.
-export function buildReport(home: string): Built {
+export function buildReport(home: string, now = Date.now(), git: MemoryGit = memoryGit): Built {
   const clone = cloneOf(home)
   const texts: Texts = { status: textOf(at(clone, NOTES.status)), history: textOf(at(clone, NOTES.history)), assets: textOf(at(clone, NOTES.assets)), stages: textOf(at(clone, NOTES.stages)), cursor: textOf(at(clone, NOTES.cursor)) }
   // A status.json over the limit is the round's own file all the same: said, not taken for no round at all.
   const statusTooBig = texts.status === null && tooBig(at(clone, NOTES.status))
   if (texts.status === null && !statusTooBig) return { state: 'no-data' }
   const read = readData(texts)
-  let round: number | null = null
-  try { const r = (JSON.parse(texts.status) as { round?: unknown }).round; if (typeof r === 'number' && Number.isInteger(r)) round = r } catch { /* said below */ }
+  const round = roundOf(texts.status)
   const problems = !statusTooBig && 'problems' in read ? [...read.problems] : []
   // A data file over the limit is not read, and would count as missing without a word (audit D6): it is a problem.
   for (const [name, rel] of Object.entries(NOTES)) if (texts[name as keyof Texts] === null && tooBig(at(clone, rel))) problems.push(`${rel.split('/').pop()}: ใหญ่เกิน ${MAX_FILE_BYTES / 1024} KB แอปจึงไม่อ่าน: ย่อรายการ (เช่นรวม asset ที่เป็นชุดเดียวกันเป็นชิ้นเดียว)`)
@@ -240,11 +283,20 @@ export function buildReport(home: string): Built {
     if (!history?.rounds.some(r => r.round === status.round)) problems.push(`history.json: ยังไม่มีแถวของรอบที่ ${status.round}`)
     if (history && history.rounds.some(r => r.round > status.round)) problems.push(`history.json: มีแถวของรอบที่มากกว่า ${status.round}`)
     if (cursor && cursor.round !== status.round) problems.push(`cursor.json: round เป็น ${cursor.round} แต่ status.json เป็นรอบที่ ${status.round}`)
+    // STATUS.md of this very round: the app accepted these files before, under the rules of that day.
+    const built = builtRound(textOf(at(clone, DEEP)) ?? '') === status.round
+    // Every round writes a cursor.json, after its row of the history. Without one the round is not written to
+    // the end: built now, its points would be judged by nothing, since a rule does not undo a built round.
+    if (texts.cursor === null && !built && !tooBig(at(clone, NOTES.cursor))) problems.push('cursor.json: ยังไม่มี: ทุกรอบเขียนไฟล์นี้ หลังแถวของรอบใน history.json')
+    // The questions of this very round, still waiting while its files are written: when they were written.
+    const questions = textOf(at(clone, QUESTIONS)) ?? ''
+    const asking = questions.trim().length > 0 && Number(/^round:\s*(\d{1,7})\s*$/m.exec(questions)?.[1]) === status.round
+    let asked: number | null = null
+    if (asking) try { asked = statSync(at(clone, QUESTIONS)).mtimeMs } catch { /* not there any more */ }
     problems.push(...disagreements(read.data, ledgerOf(), {
       // The rooms file is still there while the round records (it goes once the report is built).
-      reading: readingCounts(textOf(at(home, ROOMS_FILE)), cursor?.roomsRead),
-      // STATUS.md of this very round: the app accepted these files before, under the rules of that day.
-      built: builtRound(textOf(at(clone, DEEP)) ?? '') === status.round,
+      ...readingOf(textOf(at(home, ROOMS_FILE)), cursor?.roomsRead),
+      built, now, asked, pulled: pulledHistory(clone, git),
     }))
   }
   if (!read.ok || problems.length) {
@@ -311,9 +363,19 @@ function look(hooks: TickHooks, now: number): void {
   const headWas = seen.get(key('head'))
   seen.set(key('head'), head)
   const committed = headWas !== undefined && headWas !== head && !pulled
+  // What else changes whether a round is written and not on GitHub (`unfinished` in the settings file): the
+  // round's log and index, which are written after its data files, the files staged (a commit writes that
+  // file too), and a push. A pull writes the settings file again as well, so that the `now` a round copies
+  // is never older than the round's own pull.
+  let other = false
+  for (const [name, file] of [['log', at(clone, 'notes/progress/log')], ['index-md', at(clone, 'notes/INDEX.md')], ['staged', join(clone, '.git', 'index')]] as const) other = changed(name, file) || other
+  const pushed = String(pushedOf(clone))
+  const pushedWas = seen.get(key('pushed'))
+  seen.set(key('pushed'), pushed)
+  other = other || pulled || (pushedWas !== undefined && pushedWas !== pushed)
   if (data || questions) hooks.onData?.(home)
   if (data || first) {
-    const built = buildReport(home)
+    const built = buildReport(home, now)
     // A round was just recorded when the report is built for a round above the last one built. Not the
     // app's first look at an old round, and not the first file of a new round: the bot writes
     // assets.json before status.json, and for that moment the files still agree on the round before.
@@ -324,7 +386,7 @@ function look(hooks: TickHooks, now: number): void {
   if (committed) hooks.onCommit?.(home)
   // The day turns over without any file changing, so the settings file is looked at every minute too.
   const minute = Math.floor(now / 60_000) !== Math.floor((lastSettings.get(home) ?? 0) / 60_000)
-  if (data || questions || first || minute) {
+  if (data || questions || first || minute || other) {
     lastSettings.set(home, now)
     writeSettingsFiles(home, now)
   }
@@ -334,4 +396,4 @@ function look(hooks: TickHooks, now: number): void {
 const lastSettings = new Map<string, number>()
 // The highest round the app has built a report for, by workspace.
 const lastBuilt = new Map<string, number>()
-export const resetTick = () => { seen.clear(); lastSettings.clear(); lastBuilt.clear() }
+export const resetTick = () => { seen.clear(); lastSettings.clear(); lastBuilt.clear(); pulledRows.clear() }

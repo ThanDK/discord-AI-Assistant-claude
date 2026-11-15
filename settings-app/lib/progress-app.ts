@@ -7,6 +7,7 @@ import { settings } from './settings/service'
 import { guildRooms, type RoomInfo } from './discord'
 import { isNotified } from './progress-rooms'
 import { REPORT_FILE, SETTINGS_FILE, activeHome, type ProgressSettingsFile } from './progress-files'
+import { reportHead } from './progress'
 import type { RoleDef } from './settings/schema/roles'
 
 // Who can run a round, from the same role settings the guard reads (bot/roles.json through the app): the
@@ -55,6 +56,8 @@ export type ProgressSetup = {
   toolsIgnored: boolean
   // The commit of each game repository the last round recorded (its cursor.json).
   commits: Record<string, string>
+  // A round that is written and not on GitHub (lib/memory-git.ts): the next order finishes it first.
+  unfinished: { round: number; committed: boolean } | null
 }
 export type ProgressStateAnswer = { state: 'no-memory' | 'no-data' | 'built' | 'not-built'; round: number | null; problems: string[]; worker: string | null; today: { rounds: number; left: number } | null; page: string | null; setup: ProgressSetup }
 export function progressState(): ProgressStateAnswer {
@@ -67,6 +70,7 @@ export function progressState(): ProgressStateAnswer {
     advisor: settings().bot.advisor,
     toolsIgnored: p.tools.length > 0 && p.model === 'inherit',
     commits: {},
+    unfinished: null,
   }
   const none = { round: null, problems: [], worker: null, today: null, page: null, setup }
   if (!home || !existsSync(join(home, 'repos', 'memory', '.git'))) return { state: 'no-memory', ...none }
@@ -75,16 +79,14 @@ export function progressState(): ProgressStateAnswer {
   const worker = file.subagent === null ? 'inherit' : file.subagent?.type === 'general-purpose' ? file.subagent.model : file.subagent?.type ?? null
   const today = file.today ? { rounds: file.today.rounds, left: file.today.left } : null
   if (file.question && Number.isInteger(file.question.round)) setup.question = { round: file.question.round, expired: file.question.expired === true }
+  if (file.unfinished && Number.isInteger(file.unfinished.round)) setup.unfinished = { round: file.unfinished.round, committed: file.unfinished.committed === true }
   // The bot writes cursor.json: only folder names and hex commits are taken.
   try {
     const repos = (JSON.parse(small(join(home, 'repos', 'memory', 'notes', 'progress', 'cursor.json')) ?? '{}') as { repos?: Record<string, { commit?: unknown }> }).repos ?? {}
     for (const [folder, r] of Object.entries(repos)) if (/^[a-z0-9][a-z0-9-]{0,39}$/.test(folder) && typeof r?.commit === 'string' && /^[0-9a-f]{7,64}$/.test(r.commit)) setup.commits[folder] = r.commit.slice(0, 7)
   } catch { /* none recorded */ }
   const page = pageAddress(small(join(home, 'repos', 'memory', 'notes', 'INDEX.md')))
-  const report = small(join(home, ...REPORT_FILE.split('/')))
+  const report = reportHead(small(join(home, ...REPORT_FILE.split('/'))))
   if (report === null) return { state: 'no-data', ...none, worker, today, page }
-  const round = /^round: (\d+)$/m.exec(report)
-  const built = /^state: built$/m.test(report)
-  const problems = built ? [] : report.split('\n---')[0].split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2))
-  return { state: built ? 'built' : 'not-built', round: round ? Number(round[1]) : null, problems, worker, today, page, setup }
+  return { state: report.built ? 'built' : 'not-built', round: report.round, problems: report.built ? [] : report.problems, worker, today, page, setup }
 }

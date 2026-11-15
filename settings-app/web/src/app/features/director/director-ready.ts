@@ -13,6 +13,7 @@ export type ReadyLine =
   | { id: 'rooms-untold'; n: number }
   | { id: 'who'; role: string; groups: string[] }
   | { id: 'waiting'; round: number; expired: boolean }
+  | { id: 'unfinished'; round: number; committed: boolean }
   | { id: 'none-left' }
   | { id: 'tools-ignored' };
 
@@ -35,6 +36,7 @@ export function readyLines(m: Memory | null, g: GameRepos | null, s: ProgressSta
     if (setup.rooms.untold) out.push({ id: 'rooms-untold', n: setup.rooms.untold });
     for (const w of setup.who.missing) out.push({ id: 'who', role: w.role, groups: w.groups });
     if (setup.question) out.push({ id: 'waiting', round: setup.question.round, expired: setup.question.expired });
+    if (setup.unfinished) out.push({ id: 'unfinished', round: setup.unfinished.round, committed: setup.unfinished.committed });
     if (setup.toolsIgnored) out.push({ id: 'tools-ignored' });
   }
   if (s?.today && s.today.left <= 0) out.push({ id: 'none-left' });
@@ -42,4 +44,5 @@ export function readyLines(m: Memory | null, g: GameRepos | null, s: ProgressSta
 }
 
 // Lines that stop a round, as against those that only say something works less well than it could.
-export const blocking = (l: ReadyLine): boolean => l.id === 'memory' || l.id === 'none-left' || l.id === 'waiting';
+// A round that is written and not on GitHub stops a new one: the next order only finishes it.
+export const blocking = (l: ReadyLine): boolean => l.id === 'memory' || l.id === 'none-left' || l.id === 'waiting' || l.id === 'unfinished';

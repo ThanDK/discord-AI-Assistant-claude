@@ -7,7 +7,7 @@
 // the bot, so each is made harmless for where it goes: Discord, a markdown file on GitHub, a page
 // that may be shared with anyone.
 import * as z from 'zod'
-import { Assets, Cursor, History, Ledger, Stages, Status, harmless, parseFile } from './progress'
+import { Assets, Cursor, History, Ledger, Stages, Status, harmless, localIso, parseFile, snowflakeTime } from './progress'
 
 export type Data = {
   status: Status
@@ -44,19 +44,34 @@ export function readData(t: Texts): { ok: true; data: Data } | { ok: false; prob
 // that is done must be a file of the game repository as the app's own ledger has it (ADR-015 decision 4),
 // so that "done" means a file exists, not that the model said so. Pure: the ledger is handed in.
 //
-// `reading`: how many messages each room has in the rooms file the app wrote, when this round's cursor
-// names that reading. `built`: the app already built this round's report, before a rule that came later;
-// such a rule does not undo a round that was accepted.
-export type Told = { reading?: Record<string, number> | null; built?: boolean }
+// What the app knows that the files do not say, handed in so that this stays pure:
+//   reading   how many messages each room has in the rooms file the app wrote, when this round's cursor
+//             names that reading; `last` is the id on each such room's `last:` line
+//   unnamed   the rooms file is there and the cursor names another reading, or none: its readId, and the
+//             `last:` id of each forum in it (only that file can give a forum's point)
+//   built     the app already built this round's report, before a rule that came later; such a rule does not
+//             undo a round that was accepted
+//   now       the app's clock
+//   pulled    the rows of history.json in the version the round's pull brought (lib/memory-git.ts)
+//   asked     when this round's questions were written, while they still wait at the build
+// The use audit of 2026-11-14: a time was the model's own (finding 17), an old row of the history could be
+// rewritten to make a difference pass (20), and the point a round left in a room moved onto its answer, past
+// chat nobody read (22).
+export type HistoryRows = z.output<typeof History>['rounds']
+export type Told = { reading?: Record<string, number> | null; last?: Record<string, string> | null; unnamed?: { readId: string; forums: Record<string, string> } | null; built?: boolean; now?: number; pulled?: HistoryRows | null; asked?: number | null }
+// A recordedAt this far ahead of the app's clock is still taken: the bot copies the app's own `now`.
+export const CLOCK_SLACK_MS = 2 * 60_000
+const NOW_HINT = 'ใช้ค่า now ของ .claude/progress-settings.json ตามที่เขียนไว้'
 export function disagreements(d: Data, ledger: z.output<typeof Ledger> | null = null, told: Told = {}): string[] {
   const s = d.status
   const out: string[] = []
+  const fresh = !told.built
   // The count in the summary's head is the model's own. A real round wrote 19 where 7 were new: what the
   // tool gave back, not what came after the point the round before left (the dry run of 2026-11-14). So it
   // is counted room by room, the head is their sum, and a room the app read itself is the app's count.
   const by = s.read.byRoom
   if (!by) {
-    if (!told.built) out.push('status.json: read.byRoom ยังไม่มี: ใส่จำนวนข้อความของรอบนี้แยกตามห้อง (id ของห้อง: จำนวน) นับเฉพาะข้อความหลังจุดที่ cursor.json ของรอบก่อนจดไว้')
+    if (fresh) out.push('status.json: read.byRoom ยังไม่มี: ใส่จำนวนข้อความของรอบนี้แยกตามห้อง (id ของห้อง: จำนวน) นับเฉพาะข้อความหลังจุดที่ cursor.json ของรอบก่อนจดไว้')
   } else {
     const rooms = Object.keys(by)
     const sum = rooms.reduce((n, id) => n + by[id], 0)
@@ -67,6 +82,30 @@ export function disagreements(d: Data, ledger: z.output<typeof Ledger> | null = 
     for (const [id, n] of Object.entries(told.reading ?? {})) {
       if (!Object.hasOwn(by, id)) out.push(`status.json: read.byRoom ไม่มีห้อง ${id} ซึ่งไฟล์ห้องที่แอปอ่านมี ${n} ข้อความ`)
       else if (by[id] !== n) out.push(`status.json: read.byRoom.${id} เป็น ${by[id]} แต่ไฟล์ห้องที่แอปอ่านมี ${n} ข้อความ`)
+    }
+  }
+  // The point a round leaves in a room is the last message it read there, and an answer is not chat it read:
+  // a point on the answer, or after it, skips whatever was written between the question and the answer.
+  if (fresh) {
+    s.qa.forEach((q, i) => { if (!q.source) out.push(`status.json: qa.${i}.source ยังไม่มี: ใส่ "answer:<id ของข้อความที่ตอบ>"`) })
+    if (d.cursor) {
+      const answers = s.qa.flatMap(q => (q.source ? [BigInt(q.source.slice('answer:'.length))] : []))
+      const first = answers.length ? answers.reduce((a, b) => (b < a ? b : a)) : null
+      for (const [id, r] of Object.entries(d.cursor.rooms)) {
+        if (first !== null && BigInt(r.lastMessage) >= first) out.push(`cursor.json: rooms.${id}.lastMessage (${r.lastMessage}) เป็นข้อความคำตอบหรือหลังจากนั้น: ใส่ข้อความสุดท้ายที่อ่านได้ก่อนถามคำถาม คำตอบไม่นับเป็นแชตที่อ่าน`)
+        // A round that closes with no answer (the questions waited too long) has no answer id: the time the
+        // questions were written bounds it instead.
+        else if (told.asked != null && snowflakeTime(r.lastMessage) > told.asked) out.push(`cursor.json: rooms.${id}.lastMessage (${r.lastMessage}) ถูกเขียนหลังจากที่รอบนี้ถามคำถาม: ใส่ข้อความสุดท้ายที่อ่านได้ก่อนถามคำถาม`)
+      }
+      // A room the app read keeps the point the app's own file gave it, and a forum's point comes from that
+      // file alone, so a forum that moved to it without naming the reading would lose its posts' points.
+      for (const [id, last] of Object.entries(told.last ?? {})) {
+        const at = Object.hasOwn(d.cursor.rooms, id) ? d.cursor.rooms[id].lastMessage : null
+        if (at !== last) out.push(`cursor.json: rooms.${id}.lastMessage เป็น ${at ?? 'ไม่มี'} แต่บรรทัด last ของห้องนี้ในไฟล์ห้องที่แอปอ่านคือ ${last}`)
+      }
+      for (const [id, last] of Object.entries(told.unnamed?.forums ?? {})) {
+        if (Object.hasOwn(d.cursor.rooms, id) && d.cursor.rooms[id].lastMessage === last) out.push(`cursor.json: roomsRead ยังไม่มีหรือไม่ตรง: rooms.${id}.lastMessage มาจากไฟล์ห้องที่แอปอ่าน ให้ใส่ "roomsRead": "${told.unnamed!.readId}"`)
+      }
     }
   }
   if (d.assets) {
@@ -80,7 +119,36 @@ export function disagreements(d: Data, ledger: z.output<typeof Ledger> | null = 
   }
   const rows = d.history?.rounds ?? []
   const row = rows.find(r => r.round === s.round)
+  // The rows of earlier rounds are the ones the round's pull brought, every field: the difference of this
+  // round is taken from them, and "put those fields right" must never be done by rewriting the past. A row
+  // after the newest one pulled is of a round recorded here and not on GitHub yet, and is taken as it stands.
+  if (told.pulled) {
+    const newest = told.pulled.reduce((n, r) => Math.max(n, r.round), 0)
+    const mine = rows.filter(r => r.round < s.round && r.round <= newest)
+    const theirs = told.pulled.filter(r => r.round < s.round)
+    for (const p of theirs) {
+      const r = mine.find(x => x.round === p.round)
+      if (!r) { out.push(`history.json: แถวของรอบที่ ${p.round} หายไป แต่รุ่นที่ดึงมามี: ใส่กลับตามเดิม อย่าลบหรือแก้แถวของรอบก่อน`); continue }
+      const kinds = [...new Set([...Object.keys(p.assets), ...Object.keys(r.assets)])]
+      const differs = r.at !== p.at ? ['at', r.at, p.at]
+        : (r.stage.index ?? null) !== (p.stage.index ?? null) ? ['stage.index', r.stage.index, p.stage.index]
+          : r.criteriaDone !== p.criteriaDone ? ['criteriaDone', r.criteriaDone, p.criteriaDone]
+            : kinds.flatMap(k => (Object.hasOwn(r.assets, k) && Object.hasOwn(p.assets, k) && r.assets[k] === p.assets[k] ? [] : [[`assets.${k}`, Object.hasOwn(r.assets, k) ? r.assets[k] : 'ไม่มี', Object.hasOwn(p.assets, k) ? p.assets[k] : 'ไม่มี']]))[0]
+      if (differs) out.push(`history.json: แถวของรอบที่ ${p.round} ${differs[0]} เป็น ${differs[1]} แต่รุ่นที่ดึงมาเป็น ${differs[2]}: แก้ที่ status.json อย่าแก้แถวของรอบก่อน`)
+    }
+    for (const r of mine) if (!theirs.some(p => p.round === r.round)) out.push(`history.json: แถวของรอบที่ ${r.round} ไม่มีในรุ่นที่ดึงมา: อย่าเพิ่มแถวของรอบก่อน`)
+    if (mine.length === theirs.length && mine.some((r, i) => r.round !== theirs[i].round) && mine.every(r => theirs.some(p => p.round === r.round))) out.push('history.json: ลำดับแถวของรอบก่อนไม่ตรงกับรุ่นที่ดึงมา: เรียงตามเดิม')
+  }
+  if (fresh) for (const n of new Set(rows.map(r => r.round))) if (rows.filter(r => r.round === n).length > 1) out.push(`history.json: มีแถวของรอบที่ ${n} มากกว่าหนึ่งแถว`)
   if (row) {
+    // The time of a round is the app's clock, copied from the settings file: the day's limit is counted from
+    // these rows, and a real round wrote one made-up minute for two rounds, three minutes ahead of the clock.
+    if (fresh) {
+      const earlier = rows.filter(r => r.round < s.round).sort((a, b) => b.round - a.round)[0]
+      if (row.at !== s.recordedAt) out.push(`history.json: แถวของรอบที่ ${s.round} at เป็น ${row.at} แต่ status.json recordedAt เป็น ${s.recordedAt}: ทั้งสองต้องเป็นค่าเดียวกัน ${NOW_HINT}`)
+      if (earlier && Date.parse(row.at) <= Date.parse(earlier.at)) out.push(`history.json: แถวของรอบที่ ${s.round} at (${row.at}) ไม่หลังแถวของรอบที่ ${earlier.round} (${earlier.at}): ${NOW_HINT}`)
+      if (told.now !== undefined && Date.parse(s.recordedAt) > told.now + CLOCK_SLACK_MS) out.push(`status.json: recordedAt (${s.recordedAt}) ล้ำหน้านาฬิกาของแอป ซึ่งตอนนี้คือ ${localIso(told.now)}: ${NOW_HINT}`)
+    }
     const reached = s.stage ? s.stage.criteria.filter(c => c.done).length : 0
     if (row.criteriaDone !== reached) out.push(`history.json: แถวของรอบที่ ${s.round} criteriaDone เป็น ${row.criteriaDone} แต่ status.json ผ่านเกณฑ์ ${reached} ข้อ`)
     if ((row.stage.index ?? null) !== (s.stage?.index ?? null)) out.push(`history.json: แถวของรอบที่ ${s.round} stage.index เป็น ${row.stage.index} แต่ status.json เป็น ${s.stage?.index ?? null}`)
@@ -118,17 +186,29 @@ export function disagreements(d: Data, ledger: z.output<typeof Ledger> | null = 
   return out.map(p => p.slice(0, 300))
 }
 
-// How many messages each room has in the rooms file the app wrote (lib/progress-rooms.ts roomsText), when
-// it is the reading the round's cursor names; null otherwise. Pure: the file's text is handed in.
-export function readingCounts(roomsFile: string | null, readId: string | undefined): Record<string, number> | null {
-  if (!roomsFile || !readId || !new RegExp(`^readId: ${readId.replace(/[^a-z0-9-]/g, '')}$`, 'm').test(roomsFile)) return null
-  const out: Record<string, number> = {}
-  let room: string | null = null
-  for (const line of roomsFile.split('\n')) {
-    const head = /^## room (\d{17,20}) · /.exec(line)
-    if (head) { room = head[1]; out[room] = 0 } else if (room && line.startsWith('- discord:')) out[room]++
+// What the rooms file the app wrote says of each room (lib/progress-rooms.ts roomsText): how many messages,
+// and the id on its `last:` line. A message is one line that begins `- discord:`; the rest of a long one
+// follows on lines that begin otherwise, and is not counted again. Pure: the file's text is handed in.
+export type RoomsFile = { readId: string | null; rooms: { id: string; kind: 'text' | 'forum'; last: string | null; messages: number }[] }
+export function roomsFileOf(text: string | null): RoomsFile | null {
+  if (!text) return null
+  const rooms: RoomsFile['rooms'] = []
+  for (const line of text.split('\n')) {
+    const head = /^## room (\d{17,20}) · .* · (text|forum)$/.exec(line)
+    const room = rooms.at(-1)
+    if (head) rooms.push({ id: head[1], kind: head[2] as 'text' | 'forum', last: null, messages: 0 })
+    else if (room && line.startsWith('- discord:')) room.messages++
+    else if (room) { const last = /^last: (\d{17,20}) /.exec(line); if (last) room.last = last[1] }
   }
-  return out
+  return { readId: /^readId: (r-[a-z0-9]{1,20})$/m.exec(text)?.[1] ?? null, rooms }
+}
+// The same, as `disagreements` takes it: the counts and points of the reading the round's cursor names, or,
+// when the cursor names another reading or none, the points of the forums in the file that is there.
+export function readingOf(roomsFile: string | null, readId: string | undefined): Pick<Told, 'reading' | 'last' | 'unnamed'> {
+  const file = roomsFileOf(roomsFile)
+  if (!file?.readId) return { reading: null, last: null, unnamed: null }
+  if (file.readId !== readId) return { reading: null, last: null, unnamed: { readId: file.readId, forums: Object.fromEntries(file.rooms.flatMap(r => (r.kind === 'forum' && r.last ? [[r.id, r.last]] : []))) } }
+  return { reading: Object.fromEntries(file.rooms.map(r => [r.id, r.messages])), last: Object.fromEntries(file.rooms.flatMap(r => (r.last ? [[r.id, r.last]] : []))), unnamed: null }
 }
 
 // ---------- shared ----------

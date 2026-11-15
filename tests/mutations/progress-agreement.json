@@ -51,7 +51,7 @@
       "to": "      else if (false) out.push("
     },
     {
-      "from": "    if (!told.built) out.push('status.json: read.byRoom ยังไม่มี",
+      "from": "    if (fresh) out.push('status.json: read.byRoom ยังไม่มี",
       "to": "    if (false) out.push('status.json: read.byRoom ยังไม่มี"
     },
     {
@@ -81,6 +81,118 @@
     {
       "from": "if (c.text !== named.criteria[i]) out.push(",
       "to": "if (false) out.push("
+    },
+    {
+      "from": "    s.qa.forEach((q, i) => { if (!q.source) out.push(",
+      "to": "    s.qa.forEach((q, i) => { if (false) out.push("
+    },
+    {
+      "from": "  if (fresh) {\n    s.qa.forEach",
+      "to": "  {\n    s.qa.forEach"
+    },
+    {
+      "from": "        if (first !== null && BigInt(r.lastMessage) >= first) out.push(",
+      "to": "        if (first !== null && BigInt(r.lastMessage) > first) out.push("
+    },
+    {
+      "from": "        if (first !== null && BigInt(r.lastMessage) >= first) out.push(",
+      "to": "        if (false) out.push("
+    },
+    {
+      "from": "answers.reduce((a, b) => (b < a ? b : a))",
+      "to": "answers.reduce((a, b) => (b > a ? b : a))"
+    },
+    {
+      "from": "        else if (told.asked != null && snowflakeTime(r.lastMessage) > told.asked) out.push(",
+      "to": "        else if (false) out.push("
+    },
+    {
+      "from": "        if (at !== last) out.push(",
+      "to": "        if (false) out.push("
+    },
+    {
+      "from": "        if (Object.hasOwn(d.cursor.rooms, id) && d.cursor.rooms[id].lastMessage === last) out.push(",
+      "to": "        if (false) out.push("
+    },
+    {
+      "from": "      if (!r) { out.push(",
+      "to": "      if (!r) { void ("
+    },
+    {
+      "from": "      if (differs) out.push(",
+      "to": "      if (false) out.push("
+    },
+    {
+      "from": "const differs = r.at !== p.at ? ['at', r.at, p.at]",
+      "to": "const differs = false ? ['at', r.at, p.at]"
+    },
+    {
+      "from": ": (r.stage.index ?? null) !== (p.stage.index ?? null) ? ['stage.index'",
+      "to": ": false ? ['stage.index'"
+    },
+    {
+      "from": ": r.criteriaDone !== p.criteriaDone ? ['criteriaDone'",
+      "to": ": false ? ['criteriaDone'"
+    },
+    {
+      "from": "Object.hasOwn(r.assets, k) && Object.hasOwn(p.assets, k) && r.assets[k] === p.assets[k] ? [] :",
+      "to": "true ? [] :"
+    },
+    {
+      "from": "    for (const r of mine) if (!theirs.some(p => p.round === r.round)) out.push(",
+      "to": "    for (const r of mine) if (false) out.push("
+    },
+    {
+      "from": "    const mine = rows.filter(r => r.round < s.round && r.round <= newest)",
+      "to": "    const mine = rows.filter(r => r.round < s.round)"
+    },
+    {
+      "from": "    const theirs = told.pulled.filter(r => r.round < s.round)",
+      "to": "    const theirs = told.pulled"
+    },
+    {
+      "from": "    if (mine.length === theirs.length && mine.some((r, i) => r.round !== theirs[i].round)",
+      "to": "    if (false && mine.some((r, i) => r.round !== theirs[i].round)"
+    },
+    {
+      "from": "if (rows.filter(r => r.round === n).length > 1) out.push(",
+      "to": "if (rows.filter(r => r.round === n).length > 2) out.push("
+    },
+    {
+      "from": "      if (row.at !== s.recordedAt) out.push(",
+      "to": "      if (false) out.push("
+    },
+    {
+      "from": "      if (earlier && Date.parse(row.at) <= Date.parse(earlier.at)) out.push(",
+      "to": "      if (earlier && Date.parse(row.at) < Date.parse(earlier.at)) out.push("
+    },
+    {
+      "from": "      if (told.now !== undefined && Date.parse(s.recordedAt) > told.now + CLOCK_SLACK_MS) out.push(",
+      "to": "      if (false) out.push("
+    },
+    {
+      "from": "export const CLOCK_SLACK_MS = 2 * 60_000",
+      "to": "export const CLOCK_SLACK_MS = 0"
+    },
+    {
+      "from": "    if (fresh) {\n      const earlier =",
+      "to": "    {\n      const earlier ="
+    },
+    {
+      "from": "    else if (room && line.startsWith('- discord:')) room.messages++",
+      "to": "    else if (room && !/^(after|last|cut|error): /.test(line) && line.trim()) room.messages++"
+    },
+    {
+      "from": "  if (file.readId !== readId) return",
+      "to": "  if (false) return"
+    },
+    {
+      "from": "(r.kind === 'forum' && r.last ? [[r.id, r.last]] : [])",
+      "to": "(r.last ? [[r.id, r.last]] : [])"
+    },
+    {
+      "from": "  if (!file?.readId) return { reading: null, last: null, unnamed: null }",
+      "to": "  if (!file) return { reading: null, last: null, unnamed: null }"
     }
   ]
 }

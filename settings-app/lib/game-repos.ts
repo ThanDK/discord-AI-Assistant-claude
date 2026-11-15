@@ -42,8 +42,9 @@ const sameRemote = (a: string, b: string) => (SAFE ? a.replace(/\\/g, '/').toLow
 
 // An empty folder outside every clone, as the hooks path of the app's own git runs: a hook the
 // repository carries is never run by the app.
-const NO_HOOKS = join(LOCAL_DIR, 'no-hooks')
-const quiet = () => [
+export const NO_HOOKS = join(LOCAL_DIR, 'no-hooks')
+// Exported for the app's read-only look at the memory clone (lib/memory-git.ts): the same options there.
+export const quiet = () => [
   '-c', 'credential.helper=', '-c', `credential.helper=${CREDENTIAL_HELPER}`,
   '-c', `core.hooksPath=${NO_HOOKS.replace(/\\/g, '/')}`, '-c', 'core.fsmonitor=false',
   '-c', 'filter.lfs.process=', '-c', 'filter.lfs.clean=', '-c', 'filter.lfs.smudge=', '-c', 'filter.lfs.required=false',

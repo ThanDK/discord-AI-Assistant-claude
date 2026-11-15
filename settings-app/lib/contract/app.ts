@@ -200,6 +200,8 @@ export const ProgressState = z.looseObject({
     rooms: z.looseObject({ listed: z.number(), untold: z.number() }),
     who: z.looseObject({ order: z.array(z.string()), missing: z.array(z.looseObject({ role: z.string(), groups: z.array(z.string()) })) }),
     advisor: z.string(), toolsIgnored: z.boolean(), commits: z.record(z.string(), z.string()),
+    // A round that is written and not on GitHub yet: the next order finishes it before any new round.
+    unfinished: z.looseObject({ round: z.number(), committed: z.boolean() }).nullable().optional(),
   }).optional(),
 })
 export type ProgressState = z.output<typeof ProgressState>

@@ -11,7 +11,7 @@ import { HttpError, LOCAL_DIR, ROOT, SAFE, memoryRecordFile, readJson, workspace
 import { settings } from './settings/service'
 import { childEnv } from './script'
 import { devlog } from './devlog'
-import { MAX_FILE_BYTES, QUESTIONS_FILE, STATUS_FILE, viewOf, type StatusView } from './progress'
+import { MAX_FILE_BYTES, QUESTIONS_FILE, REPORT_FILE, STATUS_FILE, viewOf, type StatusView } from './progress'
 
 export const memoryDir = (home: string) => join(home, 'repos', 'memory')
 export function memoryRemote(repo: string): string {
@@ -81,10 +81,17 @@ function textOf(file: string): string | null | 'too-big' {
     return readFileSync(file, 'utf8')
   } catch { return null }
 }
-export const progressFiles = (dir: string): StatusView => viewOf(textOf(join(dir, ...STATUS_FILE.split('/'))), textOf(join(dir, ...QUESTIONS_FILE.split('/'))))
+// `home`: the bot's folder the clone is in, where the app's report of the round is (.claude/progress-report.md).
+// Only an Admin can write there (the guard), so what it says of a round is the app's own word.
+export function progressFiles(dir: string, home?: string): StatusView {
+  // A report over the size limit comes back as the words 'too-big', which is no report: the round is then shown as before.
+  const report = home ? textOf(join(home, ...REPORT_FILE.split('/'))) : null
+  return viewOf(textOf(join(dir, ...STATUS_FILE.split('/'))), textOf(join(dir, ...QUESTIONS_FILE.split('/'))), report)
+}
 export function progressView(): StatusView {
   const m = memoryStatus()
-  return m.cloned ? progressFiles(m.dir) : { state: 'no-memory' }
+  const { home } = inUse()
+  return m.cloned ? progressFiles(m.dir, home ?? undefined) : { state: 'no-memory' }
 }
 
 export function memoryStatus(): MemoryStatus {

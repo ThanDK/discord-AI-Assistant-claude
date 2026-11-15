@@ -70,6 +70,7 @@ export class ProgressReadyCard {
       case 'rooms-untold': return r.roomsUntold(l.n);
       case 'who': return r.who(l.role, groupNames(l.groups));
       case 'waiting': return l.expired ? r.expired(l.round) : r.waiting(l.round);
+      case 'unfinished': return r.unfinished(l.round, l.committed);
       case 'none-left': return r.noneLeft;
       case 'tools-ignored': return r.toolsIgnored;
     }

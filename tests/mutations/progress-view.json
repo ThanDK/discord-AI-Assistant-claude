@@ -1,0 +1,10 @@
+{
+  "source": "settings-app/lib/memory.ts",
+  "test": "./tests/settings/progress.test.ts",
+  "changes": [
+    {
+      "from": "  const report = home ? textOf(join(home, ...REPORT_FILE.split('/'))) : null",
+      "to": "  const report = null"
+    }
+  ]
+}

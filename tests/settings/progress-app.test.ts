@@ -101,6 +101,7 @@ describe('where the last round stands', () => {
     mkdirSync(join(CLONE(), '.git'), { recursive: true })
     put(join(CLONE(), 'notes', 'progress', 'status.json'), example('status'))
     put(join(CLONE(), 'notes', 'progress', 'history.json'), JSON.stringify({ v: 1, rounds: [{ round: 11, at: '2026-11-08T09:00:00+07:00', stage: { index: 2 }, criteriaDone: 0, assets: { monster: 0 } }, { round: 12, at: '2026-11-10T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: { monster: 1 } }] }))
+    put(join(CLONE(), 'notes', 'progress', 'cursor.json'), example('cursor'))
     put(join(CLONE(), 'notes', 'INDEX.md'), '- `notes/progress/page.html`: the page, published at https://claude.ai/artifact/B2DEKP1Yr48cq2rR7FByUp · round 12\n')
     buildReport(HOME())
     expect(progressState()).toMatchObject({ state: 'built', round: 12, problems: [], page: 'https://claude.ai/artifact/B2DEKP1Yr48cq2rR7FByUp' })
@@ -155,7 +156,19 @@ describe('whether a round will work now', () => {
     mkdirSync(join(CLONE(), '.git'), { recursive: true })
     put(join(HOME(), '.claude', 'progress-settings.json'), JSON.stringify({ question: { round: 3, asked: '2026-11-14T10:00:00+07:00', expired: true } }))
     put(join(CLONE(), 'notes', 'progress', 'cursor.json'), JSON.stringify({ v: 1, round: 2, rooms: {}, repos: { 'game-test': { commit: '8f609dbabc' }, '../x': { commit: 'abcdef1' }, odd: { commit: 'not hex' } } }))
-    expect(progressState().setup).toMatchObject({ question: { round: 3, expired: true }, commits: { 'game-test': '8f609db' } })
+    expect(progressState().setup).toMatchObject({ question: { round: 3, expired: true }, commits: { 'game-test': '8f609db' }, unfinished: null })
+  })
+  // The use audit of 2026-11-14, finding 21: the page says in one line that a round is written and not on GitHub.
+  test('a round that is written and not on GitHub, as the settings file names it; the paths stay with the bot', () => {
+    mkdirSync(join(CLONE(), '.git'), { recursive: true })
+    put(join(HOME(), '.claude', 'progress-settings.json'), JSON.stringify({ unfinished: { round: 7, paths: ['notes/progress/status.json'], committed: false } }))
+    expect(progressState().setup.unfinished).toEqual({ round: 7, committed: false })
+    put(join(HOME(), '.claude', 'progress-settings.json'), JSON.stringify({ unfinished: { round: 7, paths: [], committed: true } }))
+    expect(progressState().setup.unfinished).toEqual({ round: 7, committed: true })
+    for (const none of [{ unfinished: null }, {}, { unfinished: { round: 'seven' } }]) {
+      put(join(HOME(), '.claude', 'progress-settings.json'), JSON.stringify(none))
+      expect(progressState().setup.unfinished).toBe(null)
+    }
   })
 })
 

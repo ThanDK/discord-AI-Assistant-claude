@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { tempDir } from './temp'
 import { withinDiscordLimits } from './setup'
 import { progressFiles } from '../../settings-app/lib/memory'
-import { DEEP_FILE, MAX_FILE_BYTES, assetsText, deepLink, harmless, parseFile, peopleText, stageText, statusCard, viewOf, type Status } from '../../settings-app/lib/progress'
+import { DEEP_FILE, MAX_FILE_BYTES, assetsText, deepLink, harmless, parseFile, peopleText, reportHead, stageText, statusCard, viewOf, type Status } from '../../settings-app/lib/progress'
 import { COLOR, FOOTER } from '../../settings-app/lib/notices'
 
 const BY = '100000000000000001'
@@ -245,6 +245,56 @@ describe('the two files of the clone, as text', () => {
   })
 })
 
+// The use audit of 2026-11-14, finding 15: /status read status.json by its shape alone, so a round the app
+// had refused (its files disagree) showed as a normal card with the refused numbers. The app's report file is
+// the one authority for "the app accepted this round".
+describe('a round the app refused is shown to nobody', () => {
+  const refused = (round: number | string, n = 2) => `round: ${round}\nstate: not built\nproblems:\n${Array.from({ length: n }, (_, i) => `- status.json: ข้อ ${i + 1}`).join('\n')}\n---\nข้อความแจ้งของแอป รอบที่ 12\n`
+  const built = (round: number) => `round: ${round}\nstate: built\n---\n**บันทึกความคืบหน้า รอบที่ ${round}**\n- ไม่ใช่ปัญหา\n`
+  test('the report says not built for this very round: not checked, with how many points and none of the numbers', () => {
+    expect(viewOf(text(status()), '', refused(12, 3))).toEqual({ state: 'unchecked', round: 12, problems: 3, pending: false })
+    expect(viewOf(text(status()), 'x', refused(12))).toEqual({ state: 'unchecked', round: 12, problems: 2, pending: true })
+  })
+  test('a report that is built, of another round, of no round, or not there: the round is shown as before', () => {
+    for (const report of [built(12), refused(11), refused('?'), null, '', 'not a report']) expect(viewOf(text(status()), '', report).state).toBe('ok')
+    // A list under the line of a built summary is the summary's own, not problems.
+    expect(reportHead(built(12))).toEqual({ round: 12, built: true, problems: [] })
+    expect(reportHead(refused(12, 2))).toEqual({ round: 12, built: false, problems: ['status.json: ข้อ 1', 'status.json: ข้อ 2'] })
+    expect(reportHead(refused('?', 1))).toEqual({ round: null, built: false, problems: ['status.json: ข้อ 1'] })
+    expect(reportHead('x')).toBe(null)
+  })
+  test('a file that is not the shape stays "cannot be read": the two are different things to do', () => {
+    expect(viewOf('{', '', refused(12)).state).toBe('broken')
+  })
+  test('the card: a warning with the round, the count and what to do; no stage, no count of things, no name from the file', () => {
+    const m = statusCard({ state: 'unchecked', round: 12, problems: 3, pending: false }, { repo: 'ThanDK/memory', now: Date.parse('2026-11-11T10:00:00+07:00') })
+    expect(m.embeds[0].title).toBe('📊 รอบที่ 12 ยังไม่ผ่านการตรวจ')
+    expect(m.embeds[0].color).toBe(COLOR.warn)
+    expect(m.embeds[0].description).toContain('พบ 3 จุดที่ไฟล์ข้อมูลไม่ตรงกัน จึงยังไม่แสดงตัวเลขของรอบนี้')
+    expect(m.embeds[0].description).toContain('หน้า Director')
+    expect(m.embeds[0].fields).toEqual([{ name: 'ฉบับลึก (ยังเป็นของรอบก่อนหน้า)', value: deepLink('ThanDK/memory') }])
+    expect(JSON.stringify(m)).not.toMatch(/Monster|ต้นแบบเล่นได้|ใครทำอะไรอยู่|ของที่มีแล้ว/)
+    withinDiscordLimits(m)
+    // A round after it that waits for an answer is still said.
+    expect(statusCard({ state: 'unchecked', round: 12, problems: 1, pending: true }, { repo: 'ThanDK/memory', now: 0 }).embeds[0].description).toContain('รอบที่ 13 รอคำตอบอยู่')
+  })
+  test('read from the folders: the report in the bot\'s folder decides, and one over the size limit is not taken', () => {
+    const home = tempDir('progress-home-')
+    const clone = join(home, 'repos', 'memory')
+    mkdirSync(join(clone, 'notes', 'progress'), { recursive: true })
+    mkdirSync(join(home, '.claude'), { recursive: true })
+    writeFileSync(join(clone, 'notes', 'progress', 'status.json'), text(status()))
+    expect(progressFiles(clone, home).state).toBe('ok')
+    writeFileSync(join(home, '.claude', 'progress-report.md'), refused(12))
+    expect(progressFiles(clone, home)).toEqual({ state: 'unchecked', round: 12, problems: 2, pending: false })
+    // Asked without the bot's folder, as before the report was read: the two files alone.
+    expect(progressFiles(clone).state).toBe('ok')
+    writeFileSync(join(home, '.claude', 'progress-report.md'), refused(12) + ' '.repeat(MAX_FILE_BYTES))
+    expect(progressFiles(clone, home).state).toBe('ok')
+    rmSync(home, { recursive: true, force: true })
+  })
+})
+
 // The dry run of 2026-11-14 with a real model (Fable's audit of its result): what the shapes let through.
 describe('what a real round got past the shapes', () => {
   test('who is a name people in the room know, never a bare Discord id (the summary printed "(100000000000000001)")', () => {
@@ -256,6 +306,13 @@ describe('what a real round got past the shapes', () => {
     expect(problems('status', status({ next: [{ who: '100000000000000002', text: 'x' }] }))[0]).toStartWith('next.0.who:')
     // Who answered a question stays an id: the app prints the answer, not the id.
     expect(problems('status', status())).toEqual([])
+  })
+  // The use audit, finding 22: an answer names its message, so the app can hold a room's point before it.
+  test('an answer names the message that gave it, as answer:<message id>; a round before this rule has none and is still the shape', () => {
+    const qa = (source?: unknown) => status({ qa: [{ q: 'x', a: 'y', by: BY, ...(source === undefined ? {} : { source }) }] })
+    expect(problems('status', qa('answer:300000000000000131'))).toEqual([])
+    expect(problems('status', qa())).toEqual([])
+    for (const bad of ['300000000000000131', 'discord:1/300000000000000131', 'answer:12', 'answer:', 5]) expect(`${bad}: ${problems('status', qa(bad))[0]?.startsWith('qa.0.source:')}`).toBe(`${bad}: true`)
   })
   test('every stage a person agreed has at least one thing it needs: a stage with none can never be measured', () => {
     const stages = { v: 1, agreed: { by: BY, at: '2026-11-10T14:00:00+07:00', source: 'answer:300000000000000111' }, stages: [{ id: 'idea', name: 'วางแนวคิด', criteria: ['มีเอกสารออกแบบ'] }, { id: 'complete', name: 'เล่นได้ครบเกม', criteria: [] }] }

@@ -17,6 +17,18 @@
     {
       "from": "rooms: { listed: p.channels.length, untold: p.channels.filter(id => !isNotified(id)).length },",
       "to": "rooms: { listed: p.channels.length, untold: 0 },"
+    },
+    {
+      "from": "  if (file.unfinished && Number.isInteger(file.unfinished.round)) setup.unfinished =",
+      "to": "  if (false) setup.unfinished ="
+    },
+    {
+      "from": "  if (file.unfinished && Number.isInteger(file.unfinished.round)) setup.unfinished =",
+      "to": "  if (file.unfinished) setup.unfinished ="
+    },
+    {
+      "from": "committed: file.unfinished.committed === true }",
+      "to": "committed: true }"
     }
   ]
 }

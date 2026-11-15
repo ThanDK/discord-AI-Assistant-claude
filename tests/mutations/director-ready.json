@@ -1,0 +1,34 @@
+{
+  "source": "settings-app/web/src/app/features/director/director-ready.ts",
+  "test": "./tests/settings/director-ready.test.ts",
+  "changes": [
+    {
+      "from": "    if (setup.unfinished) out.push({ id: 'unfinished', round: setup.unfinished.round, committed: setup.unfinished.committed });\n",
+      "to": ""
+    },
+    {
+      "from": " || l.id === 'unfinished';",
+      "to": ";"
+    },
+    {
+      "from": "  if (m && !m.ready) out.push({ id: 'memory' });\n",
+      "to": ""
+    },
+    {
+      "from": "    if (setup.rooms.untold) out.push({ id: 'rooms-untold', n: setup.rooms.untold });\n",
+      "to": ""
+    },
+    {
+      "from": "    if (setup.question) out.push({ id: 'waiting', round: setup.question.round, expired: setup.question.expired });\n",
+      "to": ""
+    },
+    {
+      "from": "  if (s?.today && s.today.left <= 0) out.push({ id: 'none-left' });\n",
+      "to": ""
+    },
+    {
+      "from": "      if (g.token === false && (missing.length || failing.length)) out.push({ id: 'token' });",
+      "to": "      if (g.token === false) out.push({ id: 'token' });"
+    }
+  ]
+}
