@@ -1,0 +1,14 @@
+{
+  "source": "settings-app/lib/rooms.ts",
+  "test": "./tests/settings/rooms.test.ts",
+  "changes": [
+    {
+      "from": "if (r.until <= now || !Object.hasOwn(rooms, id) || !inChosenServer(rooms[id], servers)) continue",
+      "to": "if (r.until <= now || !Object.hasOwn(rooms, id)) continue"
+    },
+    {
+      "from": "!!r?.guild && servers.includes(r.guild)",
+      "to": "!r?.guild || servers.includes(r.guild)"
+    }
+  ]
+}

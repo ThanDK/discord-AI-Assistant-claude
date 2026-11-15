@@ -1,10 +1,18 @@
-// ADR-003 #5: the Claude account the bot runs on, read-only, for the overview's warning (the page
-// of its own is gone: ADR-002, owner ANKIDUN 2026-11-05). `discord-bot.ps1 auth-status` runs
-// `claude auth status` the way the bot's start check does (the bot's clean environment, the folder
-// in use) and prints only the fields below, never the e-mail or the organization. Switching
-// accounts waits until it is checked against the official docs and a real bot restart.
-import { runScript } from './script'
-import { HttpError, botConfigDir } from './store'
+// The Claude account the bot runs on, for the bot page's card and the overview's warning (ADR-003 #5,
+// ADR-018 cases 1 to 3, ADR-019 A1 and A2). `discord-bot.ps1 auth-status` runs `claude auth status` the
+// way the bot's start check does (the bot's clean environment, the folder in use) and prints only the
+// fields below. The e-mail and the organization leave the script masked (k***h@gmail.com): ADR-019 A1
+// reversed the earlier "never the e-mail", because two accounts on the same plan could not be told apart.
+// The full address never reaches this app; what is not in the masked shape is dropped here as well.
+// Switching opens setup-claude-login.cmd in a window on this PC (switchAccount below): signing in needs that
+// PC's browser, so it is never done from anywhere else.
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { runScript, childEnv } from './script'
+import { CODE_ROOT, HttpError, botConfigDir } from './store'
+import { LOGIN_CMD } from './contract/app'
+
+export { LOGIN_CMD }
 
 export type ClaudeAccount = {
   installed: boolean // the claude command was found
@@ -14,6 +22,8 @@ export type ClaudeAccount = {
   apiProvider: string
   subscriptionType: string
   subscription: boolean // what discord-bot.ps1 requires before it starts the bot
+  account: string // the e-mail as the script masked it, or ''
+  org: string // the organization's name, any address in it masked, or ''
   checkedAt: number
   // 'shared': the bot has no Claude Code folder of its own (bot.claudeConfigDir is empty), so it is signed in
   // as this Windows user's own Claude Code, and changing its account changes that one too (ADR-018 case 2).
@@ -22,6 +32,16 @@ export type ClaudeAccount = {
 
 // One short word or nothing: these values are shown as they are.
 const word = (v: unknown) => (typeof v === 'string' && /^[A-Za-z0-9._-]{1,40}$/.test(v) ? v : '')
+// The script's masked shape only (Get-MaskedEmail): one character, ***, at most one more, then the domain.
+// Anything else, a full address included, is dropped rather than shown.
+export const MASKED = /^[^\s@*]\*{3}[^\s@*]?@[A-Za-z0-9.-]{1,80}$/
+const masked = (v: unknown) => (typeof v === 'string' && MASKED.test(v) ? v : '')
+// 60: the most the script passes on (Get-MaskedOrg). One plain line: no control or line-breaking character.
+const ORG_MAX = 60
+// eslint-disable-next-line no-control-regex
+const line = (v: unknown) => (typeof v === 'string' && v.length <= ORG_MAX && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(v) ? v.trim() : '')
+// Belt and braces: an org that still holds an address the script did not mask is dropped.
+const orgOf = (v: unknown) => { const o = line(v); return /[^\s@*]{2,}@/.test(o) ? '' : o }
 
 export function accountFrom(raw: any, now = Date.now()): ClaudeAccount {
   const installed = raw?.installed === true
@@ -33,6 +53,8 @@ export function accountFrom(raw: any, now = Date.now()): ClaudeAccount {
     apiProvider: readable ? word(raw?.apiProvider) : '',
     subscriptionType: readable ? word(raw?.subscriptionType) : '',
     subscription: loggedIn && authMethod === 'claude.ai',
+    account: loggedIn ? masked(raw?.account) : '',
+    org: loggedIn ? orgOf(raw?.org) : '',
     checkedAt: now,
   }
 }
@@ -40,21 +62,61 @@ export function accountFrom(raw: any, now = Date.now()): ClaudeAccount {
 // Each check starts PowerShell and the CLI (about 0.8 s), so an answer is reused for 30 s; a failure is not.
 // After that the last good answer is given at once while a fresh one is fetched, so the overview does not
 // wait on the CLI (docs/ADR-006). A failed check forgets it, so the next visit waits and the failure is shown.
-// The first check after the app starts still waits.
+// The first check after the app starts still waits. `fresh` (the card's "check again", and after a switch)
+// skips both, and waits for the new answer.
 const TTL_MS = 30_000
 let cached: { at: number; p: Promise<ClaudeAccount> } | null = null
 let lastGood: ClaudeAccount | null = null
 
 // `run` is the script runner; a test passes its own, so this rule can be tested without PowerShell.
-export function claudeAccount(now = Date.now(), run: (command: string) => Promise<string> = runScript): Promise<ClaudeAccount> {
-  if (cached && now - cached.at < TTL_MS) return cached.p
+export function claudeAccount(now = Date.now(), run: (command: string) => Promise<string> = runScript, fresh = false): Promise<ClaudeAccount> {
+  if (!fresh && cached && now - cached.at < TTL_MS) return cached.p
   const p = run('auth-status').then(out => {
     let raw: unknown
     try { raw = JSON.parse(out) } catch { throw new HttpError(502, 'อ่านสถานะบัญชี Claude ไม่ได้') }
-    return { ...accountFrom(raw), folder: botConfigDir() ? 'own' as const : 'shared' as const }
+    return { ...accountFrom(raw, now), folder: botConfigDir() ? 'own' as const : 'shared' as const }
   })
   const entry = { at: now, p }
   cached = entry
-  p.then(a => { lastGood = a }, () => { lastGood = null; if (cached === entry) cached = null })
-  return lastGood ? Promise.resolve(lastGood) : p
+  // Only the newest check may set or clear what is remembered: one started before a switch (forgetAccount)
+  // and answering after it would otherwise bring the old account back (audit B3).
+  p.then(a => { if (cached === entry) lastGood = a }, () => { if (cached === entry) { lastGood = null; cached = null } })
+  return lastGood && !fresh ? Promise.resolve(lastGood) : p
+}
+
+// After a switch nothing from before it is served again (audit B-M3): the next ask waits for a new check.
+export function forgetAccount(): void {
+  cached = null
+  lastGood = null
+}
+
+// ADR-019 A2: the "change account" button. Refused unless the request comes from this PC (signing in needs
+// its browser, and a sign-out from a phone would leave the bot signed out with nobody there) and while the bot
+// runs (the script refuses that too). A test instance (safe mode) opens nothing. `open` starts the window;
+// a test passes its own, so these rules are tested without starting anything.
+export type SwitchDeps = { local: boolean; safe: boolean; running: () => Promise<boolean>; open: () => void }
+export async function switchAccount(d: SwitchDeps): Promise<{ ok: true; opened: boolean }> {
+  if (!d.local) throw new HttpError(403, 'เปลี่ยนบัญชีได้เฉพาะที่คอมที่รันบอต: การ login ของ Claude ต้องเปิดเบราว์เซอร์ของคอมนั้น')
+  if (await d.running()) throw new HttpError(409, 'ปิดบอตก่อน แล้วค่อยเปลี่ยนบัญชี')
+  if (d.safe) return { ok: true, opened: false }
+  d.open()
+  forgetAccount()
+  return { ok: true, opened: true }
+}
+
+// A visible console window on this PC's desktop, not waited for. `start` gives it a window of its own: the
+// app's own console is hidden, and a child would share it. The command line is written out whole
+// (windowsVerbatimArguments) because `start` reads its first quoted word as the window's title. The window
+// runs the file through `cmd /c`, so it closes after the file's own pause (`start` alone would keep a prompt
+// open). `file` is for a test's stand-in; the app always opens the real one.
+export function openLoginWindow(file = join(CODE_ROOT, LOGIN_CMD)): void {
+  if (!existsSync(file)) throw new HttpError(500, `ไม่พบ ${LOGIN_CMD} ในโฟลเดอร์ของบอต`)
+  // ComSpec is Windows' own path to cmd.exe (found on Path without it); /d skips any AutoRun command of the user.
+  const cmd = process.env.ComSpec || 'cmd.exe'
+  // A quote or % in a path would end the quoted path early or be expanded by cmd.
+  if (/["%]/.test(file + cmd)) throw new HttpError(500, `เปิด ${LOGIN_CMD} จากโฟลเดอร์นี้ไม่ได้: ชื่อโฟลเดอร์มี " หรือ %`)
+  const proc = Bun.spawn([cmd, `/d /c start "Claude login" "${cmd}" /d /c "${file}"`], {
+    cwd: dirname(file), stdin: 'ignore', stdout: 'ignore', stderr: 'ignore', env: childEnv(), windowsVerbatimArguments: true,
+  })
+  proc.unref()
 }

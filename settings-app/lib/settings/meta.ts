@@ -25,7 +25,9 @@ export type Store = (typeof STORES)[number]
 
 // rank (or cost when rank is not given) orders values by how much quota they use: an option's own
 // risk asks for confirmation only when the rank goes up, never on a downgrade (audit D-14).
-export type OptionMeta = { label: string; help?: string; cost?: number; rank?: number; risk?: Risk; confirm?: string }
+// costFrom: this option costs what the value of that other setting costs now (the round's "as the bot": the
+// bot's own model). The page looks it up; a fixed number here stood at 3x whatever the bot's model was.
+export type OptionMeta = { label: string; help?: string; cost?: number; costFrom?: string; rank?: number; risk?: Risk; confirm?: string }
 
 export type Meta = {
   title: string // Thai

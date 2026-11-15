@@ -21,3 +21,16 @@ export function readCount(c: ForumChoice | undefined, posts: readonly { id: stri
   if (c.mode === 'tags') return posts.filter(p => p.tags.some(t => c.tags.includes(t))).length;
   return posts.filter(p => c.posts.includes(p.id)).length;
 }
+
+// The rooms by their server (docs/ADR-019). `title` is the server's name only when more than one server is
+// chosen: with one, a heading says nothing. A listed room that no chosen server shows has no server of its own
+// and goes into a last group named `elsewhere`. A server with no room to show and no error is left out.
+export type RoomGroup<R> = { id: string; title: string; error: string | null; rooms: R[] };
+export function roomGroups<R extends { guild?: string }>(rooms: readonly R[], servers: readonly { id: string; name: string; error?: string | null }[], elsewhere: string): RoomGroup<R>[] {
+  const out: RoomGroup<R>[] = servers
+    .map(s => ({ id: s.id, title: servers.length > 1 ? s.name : '', error: s.error ?? null, rooms: rooms.filter(r => r.guild === s.id) }))
+    .filter(g => g.rooms.length || g.error);
+  const rest = rooms.filter(r => !servers.some(s => s.id === r.guild));
+  if (rest.length) out.push({ id: '', title: out.length ? elsewhere : '', error: null, rooms: rest });
+  return out;
+}

@@ -35,7 +35,7 @@ export default defineConfig({
     command: 'bun tests/web-preview.ts',
     cwd: resolve(__dirname, '..', '..'),
     // A room kept for one person, which the made-up Discord does not have: the rooms page lists it as gone.
-    env: { PREVIEW_PORT: String(PORT), PREVIEW_KEY: process.env.LOOK_KEY, PREVIEW_CONFIG: JSON.stringify({ roomAccess: { '300000000000000001': { allowFrom: ['100000000000000002'] } } }) },
+    env: { PREVIEW_PORT: String(PORT), PREVIEW_KEY: process.env.LOOK_KEY, PREVIEW_CONFIG: JSON.stringify({ roomAccess: { '300000000000000001': { allowFrom: ['100000000000000002'], guild: '900000000000000001' } } }) },
     url: `http://localhost:${PORT}/health`,
     reuseExistingServer: false,
     timeout: 60_000,

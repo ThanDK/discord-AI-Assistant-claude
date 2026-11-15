@@ -1,0 +1,54 @@
+{
+  "source": "settings-app/lib/servers.ts",
+  "test": "./tests/settings/servers.test.ts",
+  "changes": [
+    {
+      "from": "    const stray = added.filter(id => !names.some(s => s.id === id))",
+      "to": "    const stray: string[] = []"
+    },
+    {
+      "from": "  if (!confirmed) {",
+      "to": "  if (false) {"
+    },
+    {
+      "from": "  if (!added.length && !removed.length) return { added, removed }",
+      "to": "  if (!added.length) return { added, removed }"
+    },
+    {
+      "from": "  writeConfig({ ...cfg, guildIds: next })\n  syncRooms()",
+      "to": "  writeConfig({ ...cfg, guildIds: next })"
+    },
+    {
+      "from": "  if (next.length > MAX_SERVERS) throw",
+      "to": "  if (false) throw"
+    },
+    {
+      "from": "  if (!guild || !s?.selected) return 'unselected'",
+      "to": "  if (!guild) return 'unselected'"
+    },
+    {
+      "from": "  if (s.present === false) return 'left'",
+      "to": "  if (false) return 'left'"
+    },
+    {
+      "from": "  if (s.present === null || Object.hasOwn(failed, guild)) return 'unknown'",
+      "to": "  if (s.present === null) return 'unknown'"
+    },
+    {
+      "from": "present: live ? false : null })",
+      "to": "present: false })"
+    },
+    {
+      "from": "    else out.failed[ids[i]] = (g.reason as Error)?.message ?? 'อ่านไม่ได้'",
+      "to": "    else throw g.reason"
+    },
+    {
+      "from": "  if (known[id]?.guild) return known[id].guild!\n",
+      "to": ""
+    },
+    {
+      "from": "    if (/^https:\\/\\/discord\\.com\\/oauth2\\/authorize\\?[\\w=&%.+-]+$/.test(out)) invite = out",
+      "to": "    invite = out"
+    }
+  ]
+}

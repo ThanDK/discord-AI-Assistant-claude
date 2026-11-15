@@ -16,6 +16,8 @@ export const API = {
   devlog: (limit: number, level: string, q = '') => `/api/devlog?limit=${limit}&level=${id(level)}${q ? `&q=${id(q)}` : ''}`,
   usage: (days: number) => `/api/usage?days=${days}`,
   claudeAccount: '/api/claude-account',
+  // ADR-019 A2: asked afresh (the card's "check again"), and the window that switches the account on this PC.
+  claudeAccountFresh: '/api/claude-account?fresh=1', claudeAccountSwitch: '/api/claude-account/switch',
   bot: (cmd: 'start' | 'stop' | 'restart') => `/api/bot/${cmd}`,
   user: (u: string) => `/api/users/${id(u)}`,
   notifyFor: (u: string) => `/api/notify/${id(u)}`,
@@ -130,8 +132,14 @@ export const Issues = z.looseObject({ issues: z.array(z.looseObject({ path: z.st
 export const AuthMethods = z.looseObject({ discord: z.boolean().optional(), dm: z.boolean().optional() })
 export const ClaudeAccount = z.looseObject({ installed: z.boolean().optional(), readable: z.boolean().optional(), loggedIn: z.boolean().optional(), subscription: z.boolean().optional(), authMethod: text,
   // The plan as `claude auth status` names it, and whether the bot has a Claude Code folder of its own (ADR-018 case 1).
-  subscriptionType: z.string().optional(), folder: z.enum(['own', 'shared']).optional() })
+  subscriptionType: z.string().optional(), folder: z.enum(['own', 'shared']).optional(),
+  // ADR-019 A1: the e-mail as discord-bot.ps1 masked it, the organization with any address in it masked, and when it was asked.
+  account: z.string().optional(), org: z.string().optional(), checkedAt: z.number().optional() })
 export type ClaudeAccount = z.output<typeof ClaudeAccount>
+// The file beside discord-bot.ps1 that signs the bot's Claude Code out and in again: the app opens it, the pages name it.
+export const LOGIN_CMD = 'setup-claude-login.cmd'
+// POST claude-account/switch: opened is false in a test instance (safe mode), which starts nothing.
+export const AccountSwitch = z.looseObject({ ok: z.boolean(), opened: z.boolean() })
 
 export const AdminRows = z.array(z.looseObject({ ts: z.union([z.number(), z.string()]), actorName: text, action: z.string(), detail: text }))
 export const AuditRows = z.array(z.looseObject({ ts: z.union([z.number(), z.string()]), tool: z.unknown(), input: z.unknown().optional(), resultChars: z.number().nullable().optional() }))
@@ -148,7 +156,7 @@ const Counts = z.looseObject({ input: z.number(), output: z.number(), cacheRead:
 export const Usage = z.looseObject({
   days: z.number(), from: z.string(), to: z.string(), priceSource: text,
   parser: z.looseObject({ ok: z.boolean(), unreadable: z.number().optional() }),
-  totals: z.looseObject({ ...Counts.shape, sessions: z.number(), unpriced: z.number().optional() }),
+  totals: z.looseObject({ ...Counts.shape, sessions: z.number(), unpriced: z.number().optional(), estimated: z.number().optional() }),
   perDay: z.array(z.looseObject({ ...Counts.shape, day: z.string(), tools: z.number(), blocked: z.number() })),
   byWorkspace: z.array(z.looseObject({ ...Counts.shape, label: z.string() })),
   byModel: z.array(z.looseObject({ ...Counts.shape, model: z.string(), priced: z.boolean().optional() })),

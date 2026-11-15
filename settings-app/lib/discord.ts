@@ -4,7 +4,8 @@
 // intents and so no messages, because a slash command can reach an app in no other way that leaves
 // the plugin's Allow and Deny buttons working (docs/ADR-004).
 import { readFileSync } from 'node:fs'
-import { ENV_FILE, HttpError, SAFE, readConfig } from './store'
+import { join } from 'node:path'
+import { ENV_FILE, HttpError, LOCAL_DIR, SAFE, readConfig } from './store'
 import { settings } from './settings/service'
 import { devlog, restPath } from './devlog'
 import type { CardMessage } from './notices'
@@ -15,6 +16,20 @@ const API = 'https://discord.com/api/v10'
 // What Discord answered, for callers that treat 403 and 404 differently. To the page it is a 502.
 export class DiscordError extends HttpError {
   constructor(public discordStatus: number, message: string) { super(502, message) }
+}
+
+// A safe-mode instance can be given made-up answers in place of Discord's reads (tests/web-fixture.ts writes
+// the file), so the preview shows servers and rooms: until 2026-11-15 the rooms page was only ever looked at
+// with rooms a test painted over the app's answer. Safe mode only: the real app never opens this file. A key is
+// the path asked; `{ "error": 503 }` answers that status; a path the file does not name answers 404.
+const STAND_IN = join(LOCAL_DIR, 'discord-stand-in.json')
+function standIn(path: string): { body: unknown } | null {
+  let map: Record<string, any>
+  try { map = JSON.parse(readFileSync(STAND_IN, 'utf8')) } catch { return null }
+  const a = map[path]
+  if (a === undefined) throw new DiscordError(404, 'Discord ตอบกลับ 404 (ข้อมูลจำลอง)')
+  if (a && typeof a === 'object' && !Array.isArray(a) && typeof a.error === 'number') throw new DiscordError(a.error, `Discord ตอบกลับ ${a.error} (ข้อมูลจำลอง)`)
+  return { body: a }
 }
 
 export function botToken(): string | null {
@@ -30,6 +45,7 @@ export async function discord(path: string, init: RequestInit = {}, retry = true
   // One gate for every caller: a safe-mode instance never changes anything on Discord, even
   // if it was pointed at a state folder that still holds a token.
   if (SAFE && (init.method ?? 'GET') !== 'GET') throw new HttpError(409, 'โหมดทดสอบ: ไม่ส่งอะไรเข้า Discord')
+  if (SAFE) { const made = standIn(path); if (made) return made.body }
   const token = botToken()
   if (!token) throw new HttpError(409, 'ยังไม่ได้ตั้ง Bot Token (ดับเบิลคลิก setup-token.cmd)')
   // devlog: method, path pattern (no ids, no query), status and time; never headers or bodies.

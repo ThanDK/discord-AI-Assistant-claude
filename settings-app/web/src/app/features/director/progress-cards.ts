@@ -11,7 +11,7 @@ import { Notify } from '../../core/ui/notify';
 import { Empty, Help } from '../../core/ui/pieces';
 import { blocking, countSkipped, type Left, type ReadyLine, type Skip } from './director-ready';
 import { DirectorStore } from './director.store';
-import { toggled, type ForumChoice } from './progress-rooms-draft';
+import { roomGroups, toggled, type ForumChoice } from './progress-rooms-draft';
 import { ForumPicker } from './forum-picker';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -273,16 +273,22 @@ export class GameReposCard {
       <div class="card-head"><h2>{{ t.roomsTitle }}</h2><app-help #h /></div>
       @if (h.open()) { <p class="help-text">{{ t.roomsHelp }}</p> }
       @if (rooms(); as list) {
+        <!-- Discord could not be asked: said above the list, so listed rooms are not left as bare numbers with no reason (audit A2). -->
+        @if (list.length && error(); as e) { <div class="notice warn">{{ t.roomsError(e) }}</div> }
         @if (list.length) {
+          @for (g of groups(); track g.id) {
+          @if (g.title) { <h3>{{ g.title }}</h3> }
+          @if (g.error; as e) { <div class="notice warn">{{ t.serverUnread(e) }}</div> }
           <div class="pick-rows">
-            @for (r of list; track r.id) {
+            @for (r of g.rooms; track r.id) {
               <div>
                 <mat-checkbox [checked]="picked().has(r.id)" (change)="toggle(r.id)">
-                  {{ r.category ? r.category + ' / ' : '' }}{{ r.name }}@if (r.kind === 'forum') { · {{ t.forum }} }@if (r.listed) { · {{ r.silent ? t.silent : r.told ? t.told : t.untold }} }@if (r.reading; as rd) { @if (!rd.error) { · {{ t.roomRead(when(rd.at), rd.messages) }} } }
+                  @if (lost(r)) { {{ t.roomLost(r.id) }} } @else { {{ r.category ? r.category + ' / ' : '' }}{{ r.name }}@if (r.kind === 'forum') { · {{ t.forum }} }@if (r.listed) { · {{ r.silent ? t.silent : r.told ? t.told : t.untold }} }@if (r.reading; as rd) { @if (!rd.error) { · {{ t.roomRead(when(rd.at), rd.messages) }} } } }
                 </mat-checkbox>
                 <!-- Only what is wrong with a room has a line of its own: why it could not be told, or read. -->
+                @if (lost(r)) { <div class="hint" data-reason>{{ r.state === 'unknown' ? t.roomStateUnknown : t.roomStateGone }}</div> }
                 @if (r.readable === false) { <div class="hint" data-reason>{{ t.roomUnreadable }}</div> }
-                @if (picked().has(r.id)) {
+                @if (picked().has(r.id) && !lost(r)) {
                   <div class="hint">
                     <mat-checkbox [checked]="tells(r)" (change)="setNotice(r.id, $event.checked)">{{ r.kind === 'forum' ? t.noticeHereForum : t.noticeHere }}</mat-checkbox>
                     @if (r.kind === 'forum') {
@@ -300,6 +306,7 @@ export class GameReposCard {
               </div>
             }
           </div>
+          }
           <div class="card-foot"><span class="grow"></span><button matButton="filled" type="button" [disabled]="busy() || (!dirty() && !untold(list))" (click)="save()">{{ t.roomsSave }}</button></div>
         } @else {
           <app-empty [title]="t.roomsNone" [hint]="error() || t.roomsNoneHint" />
@@ -315,6 +322,10 @@ export class ProgressRoomsCard implements OnInit {
   protected readonly t = PROGRESS;
   protected readonly when = when;
   protected readonly rooms = signal<ProgressRooms['rooms'] | null>(null);
+  private readonly servers = signal<NonNullable<ProgressRooms['servers']>>([]);
+  // The rooms by their server (docs/ADR-019): a heading only with more than one server, and a line when a
+  // server's rooms could not be read. Listed rooms no chosen server shows come last.
+  protected readonly groups = computed(() => roomGroups(this.rooms() ?? [], this.servers(), PROGRESS.roomsElsewhere));
   protected readonly error = signal<string | null>(null);
   protected readonly picked = signal<ReadonlySet<string>>(new Set());
   // The owner's choices as edited here, saved with the list: a notice or not, and which posts of each forum.
@@ -329,8 +340,14 @@ export class ProgressRoomsCard implements OnInit {
     void this.load();
   }
 
+  // A listed room that no chosen server shows: its name is not known, and nothing can be chosen for it.
+  protected lost(r: ProgressRooms['rooms'][number]): boolean {
+    return r.state === 'unknown' || r.state === 'gone';
+  }
+
   private take(r: ProgressRooms): void {
     this.rooms.set(r.rooms);
+    this.servers.set(r.servers ?? []);
     this.error.set(r.error ?? null);
     this.picked.set(new Set(r.rooms.filter(x => x.listed).map(x => x.id)));
     this.notices.set({ ...(r.notify ?? {}) });

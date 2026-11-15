@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { m } from '../meta'
 import { DEFAULT_RULES, RULE_PATTERN } from '../../game-files'
 import { MODELS, MODEL_COST, costWords } from '../../contract/models'
+import { EFFORTS } from './bot'
 
 // An owner or user name as GitHub allows it: up to 39 letters, digits and single hyphens, not
 // starting or ending with a hyphen.
@@ -44,7 +45,7 @@ export const Progress = z.object({
     title: 'โมเดลที่ใช้บันทึก', description: 'โมเดลของรอบ /progress-record เท่านั้น ไม่เปลี่ยนโมเดลของบอตตอนคุยปกติ · ถ้าตั้งสูงกว่าโมเดลของบอต แอปจะใช้โมเดลของบอตแทน',
     group: 'progress', scope: 'app', restart: 'live', risk: 'medium', store: 'config', since: '0.7.0',
     options: {
-      inherit: { label: 'ตามบอต', help: 'บอตทำรอบเองด้วยโมเดลของบอต (แบบเดิม) · ใช้เมื่อรอบที่ส่งให้ผู้ช่วยย่อยมีปัญหา', cost: 3 },
+      inherit: { label: 'ตามบอต', help: 'บอตทำรอบเองด้วยโมเดลของบอต (แบบเดิม) · ใช้เมื่อรอบที่ส่งให้ผู้ช่วยย่อยมีปัญหา · กินโควตาตามโมเดลของบอต', costFrom: 'bot.model' },
       haiku: { label: 'Haiku', help: `ประหยัดที่สุด · ${costWords('haiku')} · เหมาะกับโปรเจกต์เล็ก อาจถามมากขึ้น`, cost: MODEL_COST.haiku },
       sonnet: { label: 'Sonnet', help: 'สมดุล (แนะนำ)', cost: MODEL_COST.sonnet },
       opus: { label: 'Opus', help: `ละเอียดกว่า · กินโควตา${costWords('opus')}`, cost: MODEL_COST.opus, risk: 'high', confirm: `ทุกรอบของ /progress-record จะใช้โมเดลนี้ ซึ่งกินโควตา${costWords('opus')} ยืนยันหรือไม่` },
@@ -53,7 +54,7 @@ export const Progress = z.object({
   })),
   // Claude Code gives a subagent the session's effort only when it runs on the session's own model
   // (docs, sub-agents "Choose an effort level", read 2026-11-14), so a worker on another model needs its own.
-  effort: z.enum(['inherit', 'low', 'medium', 'high', 'xhigh', 'max']).default('inherit').meta(m({
+  effort: z.enum(['inherit', ...EFFORTS]).default('inherit').meta(m({
     title: 'ระดับความคิดของรอบ', description: 'ให้ผู้ช่วยย่อยของรอบคิดละเอียดแค่ไหน · "ตามปกติ" = ถ้าใช้โมเดลเดียวกับบอตจะได้ระดับของบอต ถ้าคนละโมเดลจะได้ค่าตั้งต้นของโมเดลนั้น · ไม่มีผลเมื่อโมเดลที่ใช้บันทึกเป็น "ตามบอต"',
     group: 'progress', scope: 'app', restart: 'live', risk: 'medium', store: 'config', since: '0.7.0',
     options: {

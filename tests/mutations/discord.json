@@ -31,20 +31,20 @@
       "to": "settings().system.userCacheMin * 60_000"
     },
     {
-      "from": ".filter(c => c.type === 0 || c.type === 5)",
-      "to": ".filter(c => c.type === 0)"
+      "from": "const ROOM_KIND: Record<number, RoomKind> = { 0: 'text', 5: 'text', 15: 'forum', 16: 'forum', 2: 'voice', 13: 'voice' }",
+      "to": "const ROOM_KIND: Record<number, RoomKind> = { 0: 'text', 5: 'text', 2: 'voice', 13: 'voice' }"
     },
     {
-      "from": "|| a.position - b.position)\n    .map(c => ({ id: c.id, name: c.name,",
-      "to": ")\n    .map(c => ({ id: c.id, name: c.name,"
+      "from": "|| a.position - b.position)\n    .map(c => ({ id: String(c.id), name: String(c.name),",
+      "to": ")\n    .map(c => ({ id: String(c.id), name: String(c.name),"
     },
     {
       "from": "|| a.position - b.position)\n    .map(c => ({ id: String(c.id),",
       "to": ")\n    .map(c => ({ id: String(c.id),"
     },
     {
-      "from": "channelCache.guild === guildId && ",
-      "to": ""
+      "from": "  const hit = roomCache.get(guildId)\n",
+      "to": "  const hit = [...roomCache.values()][0]\n"
     },
     {
       "from": "if (m?.nick) name = m.nick",
@@ -57,6 +57,18 @@
     {
       "from": "[...new Set(ids)]",
       "to": "ids"
+    },
+    {
+      "from": "  if (!fresh && hit && Date.now() - hit.at < settings().system.channelCacheSec * 1000) return hit.value",
+      "to": "  if (hit && Date.now() - hit.at < settings().system.channelCacheSec * 1000) return hit.value"
+    },
+    {
+      "from": "kind: roomKind(c.type)!, type: Number(c.type), guild: guildId,",
+      "to": "kind: roomKind(c.type)!, type: Number(c.type), guild: '',"
+    },
+    {
+      "from": "icon: g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=64` : null",
+      "to": "icon: null"
     }
   ]
 }

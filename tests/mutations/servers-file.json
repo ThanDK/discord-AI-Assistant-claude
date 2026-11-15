@@ -1,0 +1,22 @@
+{
+  "source": "settings-app/lib/store.ts",
+  "test": "./tests/settings/servers.test.ts",
+  "changes": [
+    {
+      "from": "const list: unknown[] = Array.isArray(raw?.guildIds) ? raw.guildIds : typeof raw?.guildId === 'string' ? [raw.guildId] : []",
+      "to": "const list: unknown[] = Array.isArray(raw?.guildIds) ? raw.guildIds : []"
+    },
+    {
+      "from": "  const { ownerId: _legacy, guildId: _oneServer, ...rest } = raw",
+      "to": "  const { ownerId: _legacy, ...rest } = raw"
+    },
+    {
+      "from": "roomAccessOf(raw.roomAccess, guildIds.length === 1 ? guildIds[0] : undefined)",
+      "to": "roomAccessOf(raw.roomAccess, guildIds[0])"
+    },
+    {
+      "from": "    const guild = typeof r?.guild === 'string' && SNOWFLAKE.test(r.guild) ? r.guild : home",
+      "to": "    const guild = home"
+    }
+  ]
+}

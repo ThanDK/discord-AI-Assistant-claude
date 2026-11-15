@@ -44,7 +44,7 @@ export class SettingField {
     const items = Array.isArray(value) ? (value as string[]) : [];
     const min = n.minimum ?? (n.exclusiveMinimum !== undefined ? n.exclusiveMinimum + 1 : undefined);
     const max = n.maximum ?? (n.exclusiveMaximum !== undefined ? n.exclusiveMaximum - 1 : undefined);
-    const options = optionsOf(leaf);
+    const options = optionsOf(leaf, path => { const l = d.leaf(path); return l ? { leaf: l, value: d.value(path) } : undefined; });
     return {
       leaf, kind, value, n, m: leaf.meta, id: `f-${path.replace(/[^A-Za-z0-9_-]/g, '-')}`,
       text: kind === 'json' ? JSON.stringify(value ?? null, null, 2) : value === undefined || value === null ? '' : String(value),

@@ -1,0 +1,14 @@
+{
+  "source": "settings-app/lib/slash.ts",
+  "test": "./tests/settings/slash.test.ts",
+  "changes": [
+    {
+      "from": "  if (!v.guildIds.includes(i.guild_id)) return refuse(WRONG_SERVER)",
+      "to": "  if (!v.guildIds.length) return refuse(WRONG_SERVER)"
+    },
+    {
+      "from": "  if (!v.guildIds.includes(i.guild_id)) return refuse(WRONG_SERVER)",
+      "to": "  if (v.guildIds[0] !== i.guild_id) return refuse(WRONG_SERVER)"
+    }
+  ]
+}

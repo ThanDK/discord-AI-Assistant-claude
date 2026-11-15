@@ -13,6 +13,40 @@ const FRIEND = '100000000000000002'
 const NEWBIE = '100000000000000003'
 const STRANGER = '100000000000000004'
 
+// Made-up Discord (lib/discord.ts reads this in safe mode in place of Discord): the bot is in three servers.
+// HOME is chosen and readable. ART is chosen and cannot be read just now. ELSE is a server someone else added the
+// public bot to, which nobody chose. Without this the pages were only looked at with one server, or none
+// (docs/ADR-019).
+export const BOT = '900000000000000042'
+export const HOME = '900000000000000001'
+export const ART = '900000000000000002'
+export const ELSE = '900000000000000003'
+export const ROOM = { general: '320000000000000001', dev: '320000000000000002', secret: '320000000000000003', forum: '320000000000000004', voice: '320000000000000005', news: '320000000000000006', deleted: '320000000000000007', inArt: '320000000000000008', inElse: '320000000000000009' }
+const READ = String((1n << 10n) | (1n << 16n))
+const HIDE = String(1n << 10n)
+export const DISCORD: Record<string, unknown> = {
+  '/users/@me': { id: BOT, username: 'preview-bot', global_name: 'บอตตัวอย่าง', avatar: null },
+  // The people of the preview have names, as real people do: a page was only ever looked at with bare ids.
+  [`/users/${OWNER}`]: { id: OWNER, username: 'owner.one', global_name: 'เจ้าของ', avatar: null },
+  [`/users/${FRIEND}`]: { id: FRIEND, username: 'friend.dev', global_name: 'เพื่อนนักพัฒนา', avatar: null },
+  [`/users/${NEWBIE}`]: { id: NEWBIE, username: 'newbie', global_name: null, avatar: null },
+  '/users/@me/guilds?limit=200': [
+    { id: HOME, name: 'IT LEARNING (ตัวอย่าง)', icon: null }, { id: ART, name: 'Art Team', icon: null }, { id: ELSE, name: 'เซิร์ฟเวอร์ของคนอื่น', icon: null },
+  ],
+  [`/guilds/${HOME}/roles`]: [{ id: HOME, permissions: READ }],
+  [`/guilds/${HOME}/members/${BOT}`]: { roles: [] },
+  [`/guilds/${HOME}/channels`]: [
+    { id: '310000000000000001', type: 4, name: 'งาน', position: 1 }, { id: '310000000000000002', type: 4, name: 'ศิลป์', position: 2 },
+    { id: ROOM.general, type: 0, name: 'general', position: 0, permission_overwrites: [] },
+    { id: ROOM.news, type: 5, name: 'ประกาศ', position: 1, permission_overwrites: [] },
+    { id: ROOM.dev, type: 0, name: 'dev-room', parent_id: '310000000000000001', position: 0, permission_overwrites: [] },
+    { id: ROOM.voice, type: 2, name: 'ห้องประชุม', parent_id: '310000000000000001', position: 1, permission_overwrites: [] },
+    { id: ROOM.forum, type: 15, name: 'share-zone', parent_id: '310000000000000002', position: 0, permission_overwrites: [] },
+    { id: ROOM.secret, type: 0, name: 'private-art', parent_id: '310000000000000002', position: 1, permission_overwrites: [{ id: HOME, type: 0, allow: '0', deny: HIDE }] },
+  ],
+  [`/guilds/${ART}/channels`]: { error: 503 },
+}
+
 // A preview that is ended from outside cannot remove its folder: Playwright ends the one it started for the
 // look and flow checks without a signal on Windows, so each run left one (182 had piled up in TEMP by
 // 2026-11-15). Each folder names the process that made it, and every start removes the folders of processes
@@ -50,9 +84,17 @@ export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inher
 
   writeFileSync(join(root, 'bot.config.json'), JSON.stringify({
     $schemaVersion: 6, owners: [OWNER], model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'preview', settingsPort: port,
-    remoteAccess: false, autoStartBot: false, workspace: 'bot', clientId: '42', roomAccess: {}, notify: { online: true, offline: true, url: true },
+    remoteAccess: false, autoStartBot: false, workspace: 'bot', clientId: '42', notify: { online: true, offline: true, url: true },
+    // Two chosen servers, and a listed room of each kind the page must tell apart: one that is there, one that
+    // was deleted, one whose server cannot be read just now, and one in a server that is not chosen.
+    guildIds: [HOME, ART],
+    roomAccess: {
+      [ROOM.dev]: { allowFrom: [OWNER, FRIEND], guild: HOME }, [ROOM.deleted]: { allowFrom: [OWNER], guild: HOME },
+      [ROOM.inArt]: { allowFrom: [OWNER], guild: ART }, [ROOM.inElse]: { allowFrom: [OWNER], guild: ELSE },
+    },
     workspaces: { coordinator: { label: 'Coordinator', home: 'bot' } }, activeWorkspace: 'coordinator', ...config,
   }))
+  writeFileSync(join(root, '.local', 'discord-stand-in.json'), JSON.stringify(DISCORD))
   writeFileSync(join(root, 'bot', 'roles.json'), JSON.stringify({ users: { [OWNER]: { role: 'owner', commands: null, topics: [] }, [FRIEND]: { role: 'dev', commands: null, topics: ['art'] } } }))
   writeFileSync(join(root, 'bot', 'CLAUDE.md'), '# Made-up instructions for the preview\n')
   writeFileSync(join(state, 'access.json'), JSON.stringify({

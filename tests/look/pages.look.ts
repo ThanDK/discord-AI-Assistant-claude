@@ -14,8 +14,9 @@ const SHOTS = join(__dirname, 'shots')
 // LOOK_PRINT=<folder>: also write what lookPrint() measures, to compare two builds (compare.ts).
 const PRINT = process.env.LOOK_PRINT
 
-// The preview has no Discord behind it, so it knows no rooms. These stand in for them: one open with a time
-// limit, one closed and open to everyone, one not in the list yet.
+// The preview's made-up Discord (tests/web-fixture.ts) gives the rooms page two servers and rooms in every
+// state. These are added to them for what a file cannot make: one open with a time limit, one closed and open
+// to everyone, one not in the list yet.
 const ROOMS = [
   { id: '200000000000000001', name: 'general', category: 'Text', enabled: true, allowFrom: ['100000000000000002'], openUntil: Date.now() + 42 * 60_000, openBy: '100000000000000001' },
   { id: '200000000000000002', name: 'dev-room', category: 'Text', enabled: true, allowFrom: [], openUntil: null },
@@ -35,19 +36,29 @@ test.beforeAll(async ({ browser }, info) => {
   })
   await page.route('**/api/state', async route => {
     const answer = await route.fetch()
-    await route.fulfill({ response: answer, json: { ...(await answer.json()), channels: ROOMS, channelError: null } })
+    const state = await answer.json()
+    await route.fulfill({ response: answer, json: { ...state, channels: [...state.channels, ...ROOMS], channelError: null } })
   })
+  // The Claude account of the bot: the preview would ask this PC's own Claude Code, so a made-up one stands in
+  // (the masked form the script gives, and an organization so both lines show).
+  await page.route('**/api/claude-account**', route => (route.request().method() !== 'GET' ? route.continue() : route.fulfill({ json: {
+    installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max', subscription: true,
+    checkedAt: Date.now(), folder: 'shared', account: 'k***h@example.com', org: 'Studio Team',
+  } })))
   // The director page's cards of /progress-record: the preview has no Discord, no game repository and no
   // round, so each card would be empty. These stand in: a forum and a room listed, one repository ready and
   // one that failed, and a round whose data file was wrong (the longest the state card gets).
   // The longest each row gets: a room that was read, one that could not be told (with the app's reason for it),
   // one that is told and whose last reading failed, and one whose reading was cut.
-  await page.route('**/api/progress/rooms', route => route.fulfill({ json: { error: null, rooms: [
-    { id: '200000000000000001', name: 'general', category: 'Text', kind: 'text', listed: true, told: true, notice: null, reading: { at: Date.now() - 3_600_000, messages: 142, posts: 0, error: null, cut: null } },
-    { id: '200000000000000004', name: 'share-zone', category: 'งานศิลป์และเอกสารของทีมทั้งหมด', kind: 'forum', listed: true, told: false, reading: null, notice: { at: Date.now(), status: 400, error: 'ฟอรัมนี้บังคับให้ทุกโพสต์มี tag และมีแต่ tag ที่ผู้ดูแลเท่านั้นใช้ได้: เพิ่ม tag ที่ทุกคนใช้ได้ หรือเลิกบังคับ tag แล้วกดบันทึกอีกครั้ง' } },
-    { id: '200000000000000005', name: 'art-review', category: 'Text', kind: 'text', listed: true, told: true, readable: false, notice: null, reading: { at: Date.now() - 3_600_000, messages: 0, posts: 0, error: 'บอตไม่มีสิทธิ์เห็นห้องนี้หรืออ่านประวัติข้อความ', cut: null } },
-    { id: '200000000000000006', name: 'character-design', category: 'งานศิลป์และเอกสารของทีมทั้งหมด', kind: 'forum', listed: true, told: true, silent: true, notice: null, reading: { at: Date.now() - 3_600_000, messages: 400, posts: 37, error: null, cut: 'ถึงเพดาน 400 ข้อความของห้อง โพสต์ "ตัวละครหลักและชุดเกราะทั้งหมดของภาคแรก" และโพสต์ที่เก่ากว่ายังไม่ได้อ่าน รอบถัดไปจะอ่านต่อ' } },
-    { id: '200000000000000002', name: 'dev-room-with-a-rather-long-name-for-a-phone', category: 'Text', kind: 'text', listed: false, told: false, notice: null, reading: null },
+  await page.route('**/api/progress/rooms', route => route.fulfill({ json: { error: null,
+  servers: [{ id: '900000000000000001', name: 'IT LEARNING', error: null }, { id: '900000000000000002', name: 'Art Team ที่ชื่อยาวกว่าปกติสำหรับหน้าจอมือถือ', error: 'Discord ตอบกลับ 503' }],
+  rooms: [
+    { id: '200000000000000009', name: '200000000000000009', category: '', kind: 'text', guild: '', state: 'unknown', listed: true, told: true, notice: null, reading: null },
+    { id: '200000000000000001', name: 'general', category: 'Text', kind: 'text', guild: '900000000000000001', listed: true, told: true, notice: null, reading: { at: Date.now() - 3_600_000, messages: 142, posts: 0, error: null, cut: null } },
+    { id: '200000000000000004', name: 'share-zone', category: 'งานศิลป์และเอกสารของทีมทั้งหมด', kind: 'forum', guild: '900000000000000001', listed: true, told: false, reading: null, notice: { at: Date.now(), status: 400, error: 'ฟอรัมนี้บังคับให้ทุกโพสต์มี tag และมีแต่ tag ที่ผู้ดูแลเท่านั้นใช้ได้: เพิ่ม tag ที่ทุกคนใช้ได้ หรือเลิกบังคับ tag แล้วกดบันทึกอีกครั้ง' } },
+    { id: '200000000000000005', name: 'art-review', category: 'Text', kind: 'text', guild: '900000000000000001', listed: true, told: true, readable: false, notice: null, reading: { at: Date.now() - 3_600_000, messages: 0, posts: 0, error: 'บอตไม่มีสิทธิ์เห็นห้องนี้หรืออ่านประวัติข้อความ', cut: null } },
+    { id: '200000000000000006', name: 'character-design', category: 'งานศิลป์และเอกสารของทีมทั้งหมด', kind: 'forum', guild: '900000000000000001', listed: true, told: true, silent: true, notice: null, reading: { at: Date.now() - 3_600_000, messages: 400, posts: 37, error: null, cut: 'ถึงเพดาน 400 ข้อความของห้อง โพสต์ "ตัวละครหลักและชุดเกราะทั้งหมดของภาคแรก" และโพสต์ที่เก่ากว่ายังไม่ได้อ่าน รอบถัดไปจะอ่านต่อ' } },
+    { id: '200000000000000002', name: 'dev-room-with-a-rather-long-name-for-a-phone', category: 'Text', kind: 'text', guild: '900000000000000001', listed: false, told: false, notice: null, reading: null },
   ],
   // ADR-018 D4, D5: one forum read by the posts picked, one by a tag and kept quiet.
   notify: { '200000000000000006': false },
@@ -180,7 +191,7 @@ test('the director page while the bot runs since before the token was saved', as
   await page.route('**/api/state', async route => {
     const answer = await route.fetch()
     const s = await answer.json()
-    await route.fulfill({ response: answer, json: { ...s, channels: ROOMS, channelError: null, status: { ...s.status, running: true, since: Date.now() - 2 * 86_400_000 } } })
+    await route.fulfill({ response: answer, json: { ...s, channels: [...s.channels, ...ROOMS], channelError: null, status: { ...s.status, running: true, since: Date.now() - 2 * 86_400_000 } } })
   })
   // The frame asks for the bot's status again as soon as it opens, and takes that answer over the state's.
   await page.route('**/api/status', async route => {
@@ -211,12 +222,15 @@ test('the director page while the bot runs since before the token was saved', as
   // Only the lines that say what is wrong with a room carry data-reason; the notice choice under each picked
   // room is a line of its own (ADR-018 D5). A room the bot cannot read says so before any reading (D7).
   const reasons = page.locator('app-progress-rooms-card .pick-rows .hint[data-reason]')
-  await expect(reasons).toHaveCount(4)
+  await expect(reasons).toHaveCount(5)
+  // A listed room no chosen server shows comes last, with why nothing is known of it (docs/ADR-019).
+  await expect(reasons.nth(4)).toContainText(PROGRESS.roomStateUnknown)
+  await expect(page.locator('app-progress-rooms-card .notice.warn')).toContainText('503')
   await expect(reasons.nth(0)).toContainText('tag ที่ผู้ดูแลเท่านั้นใช้ได้')
   await expect(reasons.nth(1)).toContainText(PROGRESS.roomUnreadable)
   await expect(reasons.nth(2)).toContainText('บอตไม่มีสิทธิ์เห็นห้องนี้หรืออ่านประวัติข้อความ')
   await expect(reasons.nth(3)).toContainText('ถึงเพดาน 400 ข้อความของห้อง')
-  await expect(page.locator('app-progress-rooms-card .pick-rows')).toContainText(PROGRESS.silent)
+  await expect(page.locator('app-progress-rooms-card')).toContainText(PROGRESS.silent)
   await expect(page.locator('app-progress-rooms-card mat-checkbox').first()).toContainText('142')
   await check('director-bot-running', info)
 })

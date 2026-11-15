@@ -38,8 +38,9 @@ try {
   # Claude account: allowlisted fields only, reused for 30 s.
   $r = Send GET '/api/claude-account'
   $keys = @($r.Json.PSObject.Properties.Name | Sort-Object) -join ','
-  Check 'account: only the allowlisted fields' ($r.Status -eq 200 -and $keys -eq 'apiProvider,authMethod,checkedAt,installed,loggedIn,readable,subscription,subscriptionType') "$($r.Status) $keys"
-  Check 'account: no e-mail in the answer' (-not $r.Text.Contains('@')) '-'
+  Check 'account: only the allowlisted fields' ($r.Status -eq 200 -and $keys -eq 'account,apiProvider,authMethod,checkedAt,folder,installed,loggedIn,org,readable,subscription,subscriptionType') "$($r.Status) $keys"
+  # ADR-019 A1: the e-mail only masked (k***h@domain), never in full: no two plain characters right before an @.
+  Check 'account: no full e-mail in the answer' ($r.Text -cnotmatch '[^\s@*"]{2,}@' -and ("$($r.Json.account)" -eq '' -or "$($r.Json.account)" -cmatch '^[^\s@*]\*{3}[^\s@*]?@')) '-'
   $again = Send GET '/api/claude-account'
   Check 'account: the answer is reused within 30 s' ($again.Status -eq 200 -and $again.Json.checkedAt -eq $r.Json.checkedAt) "$($r.Json.checkedAt) $($again.Json.checkedAt)"
 

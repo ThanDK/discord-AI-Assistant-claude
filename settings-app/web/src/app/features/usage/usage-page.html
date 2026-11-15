@@ -14,6 +14,7 @@
     @if (h.open()) { <p class="help-text">{{ t.note(u.priceSource ?? '') }}</p> }
     @if (!u.parser.ok) { <div class="notice warn">{{ t.parser(u.parser.unreadable ?? 0) }}</div> }
     @if (u.totals.unpriced) { <div class="notice">{{ t.unpriced(n0(u.totals.unpriced)) }}</div> }
+    @if (u.totals.estimated) { <div class="notice">{{ t.estimated(n0(u.totals.estimated)) }}</div> }
     @if (hasAny()) {
       <div class="grid cols-4">
         <div class="card tile"><span class="tile-text"><span class="label">{{ t.replies }}</span><span class="value">{{ n0(u.totals.turns) }}</span>@if (u.totals.subagentTurns) { <span class="hint">{{ t.plusSub(n0(u.totals.subagentTurns)) }}</span> }</span></div>

@@ -1,9 +1,11 @@
 // How long an answer about the Claude account is reused (lib/account.ts). The fields themselves are tested
-// in admin-pages.test.ts; this is the rule around the slow call: one check per 30 seconds, the last good
-// answer at once while a fresh one is fetched, and a failure never kept.
+// in admin-pages.test.ts, the masking in account-script.test.ts; this is the rule around the slow call: one
+// check per 30 seconds, the last good answer at once while a fresh one is fetched, a failure never kept, a
+// fresh ask when wanted, and the switch button's rules (ADR-019 A2).
 import './setup'
-import { expect, test } from 'bun:test'
-import { claudeAccount } from '../../settings-app/lib/account'
+import { describe, expect, test } from 'bun:test'
+import { claudeAccount, forgetAccount, switchAccount, type SwitchDeps } from '../../settings-app/lib/account'
+import { HttpError } from '../../settings-app/lib/store'
 
 const good = JSON.stringify({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' })
 // The module remembers across calls, as it does in the app, so each test works in a time of its own.
@@ -57,4 +59,87 @@ test('an answer that is not JSON is an error the page can show', async () => {
   await claudeAccount(now, notJson)
   await Bun.sleep(1)
   await expect(claudeAccount(now + 1000, notJson)).rejects.toMatchObject({ status: 502 })
+})
+
+// ADR-019: the card's "check again", and after a switch (audit B3, B-M3).
+const before = JSON.stringify({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'max', account: 'a***z@example.com' })
+const after = JSON.stringify({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'pro', account: 'b***y@example.com' })
+
+test('fresh skips the 30 seconds and the last good answer, and waits for the new check', async () => {
+  const now = later(10 * 60_000)
+  await claudeAccount(now, async () => before)
+  let calls = 0
+  const a = await claudeAccount(now + 1000, async () => { calls++; return after }, true)
+  expect(calls).toBe(1)
+  expect(a.account).toBe('b***y@example.com')
+  // The fresh answer is the one reused afterwards.
+  expect((await claudeAccount(now + 2000, async () => before)).account).toBe('b***y@example.com')
+})
+
+test('forgetAccount: the next ask waits for a new check, never the account from before', async () => {
+  const now = later(10 * 60_000)
+  await claudeAccount(now, async () => before)
+  forgetAccount()
+  let calls = 0
+  const a = await claudeAccount(now + 1000, async () => { calls++; return after })
+  expect(calls).toBe(1)
+  expect(a.account).toBe('b***y@example.com')
+})
+
+test('a check started before a switch and answering after it does not bring the old account back', async () => {
+  const now = later(10 * 60_000)
+  let release!: (out: string) => void
+  const slow = claudeAccount(now, () => new Promise<string>(resolve => { release = resolve }))
+  forgetAccount()
+  const fresh = await claudeAccount(now + 10, async () => after, true)
+  release(before)
+  await slow
+  await Bun.sleep(1)
+  expect(fresh.account).toBe('b***y@example.com')
+  expect((await claudeAccount(now + 20, async () => before)).account).toBe('b***y@example.com')
+})
+
+// ADR-019 A2: the switch button's rules. The opener is a stand-in: nothing real is ever started here.
+describe('switchAccount', () => {
+  const deps = (o: Partial<SwitchDeps> = {}) => {
+    const seen = { opened: 0, asked: 0 }
+    const d: SwitchDeps = { local: true, safe: false, running: async () => { seen.asked++; return false }, open: () => { seen.opened++ }, ...o }
+    return { d, seen }
+  }
+
+  test('not from this PC: 403, nothing opened, the bot not even asked', async () => {
+    const { d, seen } = deps({ local: false })
+    await expect(switchAccount(d)).rejects.toMatchObject({ status: 403 })
+    expect(seen).toEqual({ opened: 0, asked: 0 })
+  })
+
+  test('the bot running: 409, nothing opened', async () => {
+    let opened = 0
+    await expect(switchAccount({ local: true, safe: false, running: async () => true, open: () => { opened++ } })).rejects.toMatchObject({ status: 409 })
+    expect(opened).toBe(0)
+  })
+
+  test('the bot\'s state unreadable: refused, nothing opened', async () => {
+    const { d, seen } = deps({ running: async () => { throw new HttpError(502, 'no state') } })
+    await expect(switchAccount(d)).rejects.toMatchObject({ status: 502 })
+    expect(seen.opened).toBe(0)
+  })
+
+  test('safe mode: ok, but nothing opened and nothing forgotten', async () => {
+    const now = later(10 * 60_000)
+    await claudeAccount(now, async () => before)
+    const { d, seen } = deps({ safe: true })
+    expect(await switchAccount(d)).toEqual({ ok: true, opened: false })
+    expect(seen.opened).toBe(0)
+    expect((await claudeAccount(now + 1000, async () => after)).account).toBe('a***z@example.com')
+  })
+
+  test('on this PC with the bot stopped: the window opens and the account is asked afresh next time', async () => {
+    const now = later(10 * 60_000)
+    await claudeAccount(now, async () => before)
+    const { d, seen } = deps()
+    expect(await switchAccount(d)).toEqual({ ok: true, opened: true })
+    expect(seen.opened).toBe(1)
+    expect((await claudeAccount(now + 1000, async () => after)).account).toBe('b***y@example.com')
+  })
 })

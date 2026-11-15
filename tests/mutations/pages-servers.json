@@ -1,0 +1,29 @@
+{
+  "source": "settings-app/web/src/app/features/channels/servers-card.ts",
+  "test": "./tests/flow/pages.flow.ts",
+  "build": {
+    "cmd": [
+      "node",
+      "node_modules/@angular/cli/bin/ng.js",
+      "build"
+    ],
+    "cwd": "settings-app/web"
+  },
+  "run": {
+    "cmd": [
+      "bun",
+      "run",
+      "flow"
+    ]
+  },
+  "changes": [
+    {
+      "from": "const r = await this.api.withConfirm('PUT', API.servers, Servers, { servers: [...this.picked()] });",
+      "to": "const r = await this.api.send('PUT', API.servers, Servers, { servers: [...this.picked()], confirm: ['servers'] });"
+    },
+    {
+      "from": "    if (!next.delete(id)) next.add(id);",
+      "to": "    next.add(id);"
+    }
+  ]
+}

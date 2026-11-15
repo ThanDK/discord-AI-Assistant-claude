@@ -9,10 +9,11 @@ import { memoryStatus, setupMemory } from '../lib/memory'
 import { gameRepos, syncing } from '../lib/game-repos'
 import { prepareGame, preparedOf, preparingNow } from '../lib/game-prepare'
 import { activeHome, writeSettingsFiles } from '../lib/progress-files'
-import { HttpError } from '../lib/store'
+import { HttpError, SAFE } from '../lib/store'
+import { runScript } from '../lib/script'
 import { progressRooms, progressState } from '../lib/progress-app'
 import { forumPosts, notifyRooms } from '../lib/progress-rooms'
-import { claudeAccount } from '../lib/account'
+import { LOGIN_CMD, claudeAccount, openLoginWindow, switchAccount } from '../lib/account'
 import { confirmOf, need } from '../lib/requests'
 import type { Api, Json, SaveLegacy } from './types'
 
@@ -109,8 +110,25 @@ export function registerWorkspaceRoutes(api: Api, json: Json, saveLegacy: SaveLe
   })
   api('GET', 'progress', () => json(progressState()))
 
-  // ---- the Claude account the bot runs on, read-only: the overview warns when it stands in the way ----
-  api('GET', 'claude-account', async () => json(await claudeAccount()))
+  // ---- the Claude account the bot runs on: the overview warns when it stands in the way, the bot page switches it ----
+  // ?fresh=1: the card's "check again", which skips the 30-second reuse (lib/account.ts).
+  api('GET', 'claude-account', async ({ ctx }) => json(await claudeAccount(Date.now(), runScript, ctx.url.searchParams.get('fresh') === '1')))
+  // ADR-019 A2: a window of setup-claude-login.cmd on this PC. The bot's state is asked afresh, as a start or
+  // stop does; an answer that cannot be read refuses, since the script would act on a running bot otherwise.
+  api('POST', 'claude-account/switch', async ({ ctx, log }) => {
+    const r = await switchAccount({
+      local: ctx.local, safe: SAFE, open: openLoginWindow,
+      running: async () => {
+        const out = await runScript('state')
+        let s: { running?: unknown } | null = null
+        try { s = JSON.parse(out) } catch { /* said below */ }
+        if (typeof s?.running !== 'boolean') throw new HttpError(502, 'อ่านสถานะบอตไม่ได้ จึงยังไม่เปลี่ยนบัญชี')
+        return s.running
+      },
+    })
+    log('เปลี่ยนบัญชี Claude ของบอต', r.opened ? `เปิดหน้าต่าง ${LOGIN_CMD} บนคอม` : 'โหมดทดสอบ: ไม่ได้เปิดหน้าต่าง')
+    return json(r)
+  })
   api('POST', 'botctl/resolve', async ({ body, actor, log }) => {
     need(body, { action: z.enum(['continue', 'rollback', 'dismiss']) })
     const op = await resolveInterrupted(body.action, actor)

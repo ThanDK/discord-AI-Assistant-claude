@@ -24,6 +24,14 @@ export const CODE_ROOT = resolve(import.meta.dir, '..', '..')
 export const RELEASE = readRelease(CODE_ROOT)
 export const ROOT = process.env.SETTINGS_ROOT ?? RELEASE?.dataRoot ?? CODE_ROOT
 export const SAFE = process.env.SETTINGS_SAFE === '1'
+// Under `bun test` (which sets NODE_ENV to test) the folders must be a test's own, and the instance a safe one:
+// tests/settings/setup.ts sets both before any app module loads. On 2026-11-15 a new test file imported the
+// app's code before that setup, and its run wrote a made-up worker into the real bot.config.json and rewrote the
+// real guard policy while the bot was running. That mistake now stops here, at the import, before anything is
+// read or written.
+if (process.env.NODE_ENV === 'test' && (!process.env.SETTINGS_ROOT || !SAFE)) {
+  throw new Error("a test loaded the app's code before tests/settings/setup: import './setup' first, or the real bot.config.json is read and written")
+}
 export const APP_DIR = resolve(import.meta.dir, '..')
 export const CONFIG_FILE = join(ROOT, 'bot.config.json')
 export const LOCAL_DIR = join(ROOT, '.local')

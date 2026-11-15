@@ -2,10 +2,12 @@
 // it: the check discord-bot.ps1 makes before it starts the bot, and the guard's own pattern (parked, so it is read
 // here and never changed). A model added to the list and not to them would stop the bot at its start, or make the
 // guard refuse the policy the app writes.
+// First: the app's code reads its folders when it is first loaded, and they must be a test's own (lib/store.ts).
+import './setup'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { ADVISOR_MODELS, EXPENSIVE, MODELS, MODEL_COST, costWords, isAdvisor, isModel, notDearer } from '../../settings-app/lib/contract/models'
+import { ADVISOR_MODELS, EXPENSIVE, MODELS, MODEL_COST, NEWEST, PRICES, costWords, isAdvisor, isModel, notDearer } from '../../settings-app/lib/contract/models'
 import { ADVISORS, Bot } from '../../settings-app/lib/settings/schema/bot'
 import { PROGRESS_MODELS } from '../../settings-app/lib/settings/schema/director'
 import { workerModel } from '../../settings-app/lib/progress-files'
@@ -65,6 +67,11 @@ describe('the one list of models', () => {
     expect(costWords('opus')).toBe('ประมาณ 2× ของ Sonnet')
     expect(costWords('haiku')).toBe('ประมาณ 1/20 ของ Sonnet')
     expect(EXPENSIVE).toEqual(['opus', 'fable'])
+    // docs/ADR-019 H1: what a model costs next to Sonnet comes from the one price table, for the model its
+    // alias means now. Fable stood at a hand-written 5x, the price of 5.1, after 5.2 came out cheaper.
+    expect(MODELS.every(m => Object.hasOwn(PRICES, NEWEST[m]))).toBe(true)
+    expect(MODELS.map(m => MODEL_COST[m])).toEqual(MODELS.map(m => PRICES[NEWEST[m]].input / PRICES[NEWEST.sonnet].input))
+    expect(costWords('fable')).toBe(`ประมาณ ${PRICES[NEWEST.fable].input / PRICES[NEWEST.sonnet].input}× ของ Sonnet`)
   })
 })
 

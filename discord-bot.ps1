@@ -341,9 +341,33 @@ function Test-CleanEnv {
   if ($unexpected.Count -or $missing.Count) { exit 1 }
 }
 
+# ADR-019 A1: the account is shown masked, so two accounts on one plan can be told apart, and the
+# full address never leaves this script. First and last character of the part before the last @
+# (only the first when that part is shorter than 3), then *** between them, and the domain in full.
+function Get-MaskedEmail([string]$Email) {
+  $at = $Email.LastIndexOf('@')
+  if ($at -lt 1 -or $at -ge $Email.Length - 1) { return '' }
+  $name = $Email.Substring(0, $at)
+  $tail = $(if ($name.Length -lt 3) { '' } else { $name.Substring($name.Length - 1) })
+  $name.Substring(0, 1) + '***' + $tail + '@' + $Email.Substring($at + 1)
+}
+# The organization's name as `claude auth status` gives it, which Claude names after the e-mail
+# ("x@y's Organization"): every address in it masked first, then cut to 60 characters (the most the
+# settings app shows), so a cut can never leave part of an address.
+function Get-MaskedOrg([string]$Org, [string]$Email) {
+  if ($Email) {
+    # Doubled $: in a replacement text $ starts a group reference.
+    $Org = [regex]::Replace($Org, [regex]::Escape($Email), (Get-MaskedEmail $Email).Replace('$', '$$'), 'IgnoreCase')
+  }
+  # Any other address, in any case, the same way.
+  $Org = [regex]::Replace($Org, '[^\s@]+@[^\s@]+', { param($m) Get-MaskedEmail $m.Value })
+  $Org = $Org.Trim()
+  $(if ($Org.Length -gt 60) { $Org.Substring(0, 60) } else { $Org })
+}
+
 # The Claude account the bot would use, for the settings app's overview check (JSON only).
 # Checked like Start-BotLocked does: the bot's clean environment, in the folder in use. Only these
-# fields leave this script, never the e-mail or the organization.
+# fields leave this script; the e-mail and the organization only masked (Get-MaskedEmail).
 function Get-AuthStatus {
   $claude = Get-Command claude -ErrorAction SilentlyContinue
   if (-not $claude) { ConvertTo-Json -Compress -InputObject @{ installed = $false }; return }
@@ -352,7 +376,10 @@ function Get-AuthStatus {
   $auth = $null
   try { $auth = (Invoke-Clean $claude.Source 'auth status' $dir (Get-BotEnv)) | ConvertFrom-Json } catch { $auth = $null }
   if (-not $auth) { ConvertTo-Json -Compress -InputObject @{ installed = $true; readable = $false }; return }
-  ConvertTo-Json -Compress -InputObject @{ installed = $true; readable = $true; loggedIn = [bool]$auth.loggedIn; authMethod = "$($auth.authMethod)"; apiProvider = "$($auth.apiProvider)"; subscriptionType = "$($auth.subscriptionType)" }
+  # Masked here, inside a try: a failure gives empty fields, never an error that could carry the address.
+  $account = ''; $org = ''
+  try { $account = Get-MaskedEmail "$($auth.email)"; $org = Get-MaskedOrg "$($auth.orgName)" "$($auth.email)" } catch { $account = ''; $org = '' }
+  ConvertTo-Json -Compress -InputObject @{ installed = $true; readable = $true; loggedIn = [bool]$auth.loggedIn; authMethod = "$($auth.authMethod)"; apiProvider = "$($auth.apiProvider)"; subscriptionType = "$($auth.subscriptionType)"; account = $account; org = $org }
 }
 
 # The commands that act on Discord through the app's own code (settings-app/cli): in this console,
@@ -523,13 +550,22 @@ function Invoke-Check {
   $me     = Invoke-Discord '/users/@me' $token
   $app    = Invoke-Discord '/oauth2/applications/@me' $token
   $guilds = @(Invoke-Discord '/users/@me/guilds' $token)
-  $guild  = $guilds | Where-Object { $_.id -eq $Config.guildId } | Select-Object -First 1
+  # ADR-019: the app keeps a list of servers (guildIds); a file from before it has the one guildId.
+  $ids = @(Get-GuildIds)
+  $servers = @($ids | ForEach-Object {
+      $id = $_
+      $g = $guilds | Where-Object { $_.id -eq $id } | Select-Object -First 1
+      [pscustomobject]@{ id = $id; inGuild = [bool]$g; name = $(if ($g) { $g.name } else { $null }) }
+    })
+  # The fields from before the list are kept, for the first server, for whoever still reads them.
+  $firstId = $(if ($ids.Count) { $ids[0] } else { $null })
+  $guild  = $guilds | Where-Object { $firstId -and $_.id -eq $firstId } | Select-Object -First 1
 
   if (-not (Get-ClientId)) { Save-ClientId $app.id }
 
   $channels = @()
   if ($guild) {
-    $channels = @(Invoke-Discord "/guilds/$($Config.guildId)/channels" $token |
+    $channels = @(Invoke-Discord "/guilds/$firstId/channels" $token |
       Where-Object { $_.type -eq 0 -or $_.type -eq 5 } | Sort-Object position |
       ForEach-Object { [pscustomobject]@{ id = $_.id; name = $_.name } })
   }
@@ -542,7 +578,8 @@ function Invoke-Check {
     clientIdMatches      = ($app.id -eq (Get-ClientId))
     messageContentIntent = (([int64]$app.flags -band $MessageContentFlags) -ne 0)
     publicBot            = $app.bot_public
-    guildId              = $Config.guildId
+    guilds               = $servers
+    guildId              = $firstId
     inGuild              = [bool]$guild
     guildName            = $(if ($guild) { $guild.name } else { $null })
     textChannels         = $channels
@@ -560,7 +597,16 @@ function Get-InviteUrl {
     $clientId = (Invoke-Discord '/oauth2/applications/@me' $token).id
     Save-ClientId $clientId
   }
-  "https://discord.com/oauth2/authorize?client_id=$clientId&scope=bot&permissions=$Permissions&integration_type=0&guild_id=$($Config.guildId)&disable_guild_select=true"
+  # No guild_id: Discord shows its own list of servers, and the bot may be added to any number (ADR-019).
+  "https://discord.com/oauth2/authorize?client_id=$clientId&scope=bot&permissions=$Permissions&integration_type=0"
+}
+
+# The servers bot.config.json lists: guildIds when the key is there (even empty), else the one guildId of
+# an older file. Only Discord ids, as text.
+function Get-GuildIds {
+  $list = @($Config.PSObject.Properties | Where-Object { $_.Name -ceq 'guildIds' })
+  $raw = $(if ($list.Count) { @($list[0].Value) } else { @($Config.guildId) })
+  @($raw | ForEach-Object { "$_" } | Where-Object { $_ -cmatch '^\d{17,20}\z' })
 }
 
 function Get-ProcessTree($All, [int]$ParentId, $Seen = @{}) {
@@ -596,18 +642,28 @@ function Set-ClaudeLogin {
   $claude = (Get-Command claude -ErrorAction Stop).Source
   $dir = (Get-LaunchSpec).Dir
   $botEnv = Get-BotEnv
-  $now = (Invoke-Clean $claude 'auth status' $dir $botEnv) | ConvertFrom-Json
-  Write-Host ("Now: logged in {0}, method {1}, plan {2}" -f [bool]$now.loggedIn, "$($now.authMethod)", "$($now.subscriptionType)")
+  # Only masked values are printed (ADR-019 A1), never the status object itself.
+  $read = { try { (Invoke-Clean $claude 'auth status' $dir $botEnv) | ConvertFrom-Json } catch { $null } }
+  $say = { param($When, $A) "{0}: signed in {1}, account {2}, method {3}, plan {4}" -f $When, [bool]$A.loggedIn, (Get-MaskedEmail "$($A.email)"), "$($A.authMethod)", "$($A.subscriptionType)" }
+  $now = & $read
+  Write-Host (& $say 'Now' $now)
   if (-not $botEnv.Count) { Write-Host 'The bot has no Claude Code folder of its own: this also changes the account of Claude Code for this Windows user.' -ForegroundColor Yellow }
   $answer = Read-Host 'Sign out, then sign in with the account the bot should use? (y/n)'
   if ($answer -cne 'y') { Write-Host 'Nothing was changed.'; return }
-  foreach ($step in @('auth logout', 'auth login')) {
-    if ($botEnv.Count) { $p = [Diagnostics.Process]::Start((New-CleanStartInfo $claude $step $dir $botEnv)); $p.WaitForExit() } else { & $claude $step.Split(' ') }
-  }
-  $after = (Invoke-Clean $claude 'auth status' $dir $botEnv) | ConvertFrom-Json
-  Write-Host ("After: logged in {0}, method {1}, plan {2}" -f [bool]$after.loggedIn, "$($after.authMethod)", "$($after.subscriptionType)")
+  # Both steps with the bot's clean environment, its own folder or not (audit F8): run in this shell, a
+  # CLAUDE_CONFIG_DIR or ANTHROPIC_API_KEY of the Windows user would act on another account than the bot's.
+  $out = [Diagnostics.Process]::Start((New-CleanStartInfo $claude 'auth logout' $dir $botEnv)); $out.WaitForExit()
+  # A failed sign-out that left the account signed in changes nothing: say so and stop (audit F7). One that
+  # failed because nobody was signed in goes on to the sign-in.
+  if ($out.ExitCode -ne 0 -and [bool](& $read).loggedIn) { throw "Signing out failed (exit code $($out.ExitCode)): the account was not changed." }
+  $in = [Diagnostics.Process]::Start((New-CleanStartInfo $claude 'auth login' $dir $botEnv)); $in.WaitForExit()
+  if ($in.ExitCode -ne 0) { Write-Host "Signing in did not finish (exit code $($in.ExitCode))." -ForegroundColor Red }
+  $after = & $read
+  Write-Host (& $say 'After' $after)
+  # Signed in first, then the kind: an account that is not signed in is no subscription either, but that is not what to fix.
   # Free must stay free: the bot starts only on a claude.ai subscription (Start-BotLocked checks it again).
-  if ("$($after.authMethod)" -cne 'claude.ai') { Write-Host 'This account is not a claude.ai subscription: the bot will not start on it.' -ForegroundColor Red }
+  if (-not $after -or -not $after.loggedIn) { Write-Host 'Not signed in: run setup-claude-login.cmd again.' -ForegroundColor Red }
+  elseif ("$($after.authMethod)" -cne 'claude.ai') { Write-Host 'This account is not a claude.ai subscription: the bot will not start on it.' -ForegroundColor Red }
   else { Write-Host 'Done. Start the bot from the settings app.' -ForegroundColor Green }
 }
 
@@ -771,7 +827,7 @@ function Start-BotLocked([switch]$Foreground) {
   $auth = (Invoke-Clean $claude 'auth status' $dir $botEnv) | ConvertFrom-Json
   if (-not $auth.loggedIn) {
     # The settings app runs this hidden, where an interactive login would hang.
-    if ($env:DISCORD_BOT_NONINTERACTIVE) { throw 'Claude Code CLI is not logged in. Run start-bot.cmd once to log in.' }
+    if ($env:DISCORD_BOT_NONINTERACTIVE) { throw 'Claude Code CLI is not logged in. Run setup-claude-login.cmd on this PC to sign in.' }
     Write-Host 'Claude Code CLI is not logged in; starting login (a browser window will open).' -ForegroundColor Yellow
     # A bot with a folder of its own logs in there, in this console. Otherwise as it always was.
     if ($botEnv.Count) { $login = [Diagnostics.Process]::Start((New-CleanStartInfo $claude 'auth login' $dir $botEnv)); $login.WaitForExit() } else { & $claude auth login }

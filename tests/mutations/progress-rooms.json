@@ -7,11 +7,11 @@
       "to": "    for (const id of listed) sections.push("
     },
     {
-      "from": "    if (Object.hasOwn(state.rooms, id)) continue\n",
+      "from": "    if (Object.hasOwn(state.rooms, id) && !later) continue\n",
       "to": ""
     },
     {
-      "from": "    if (String(ch?.guild_id) !== guild) { s.error = 'ห้องนี้ไม่อยู่ในเซิร์ฟเวอร์ของบอต'; return s }",
+      "from": "    if (!servers.includes(guild)) { s.error = WRONG_SERVER; return s }\n",
       "to": ""
     },
     {
@@ -235,8 +235,8 @@
       "to": "reading: after.reading, pending"
     },
     {
-      "from": "      state.rooms[id] = now\n      delete state.notice[id]\n",
-      "to": "      state.rooms[id] = now\n"
+      "from": "      delete state.silent[id]\n      delete state.notice[id]\n",
+      "to": "      delete state.silent[id]\n"
     },
     {
       "from": "      state.notice[id] = { at: now, ...why }\n",
@@ -317,6 +317,30 @@
     {
       "from": "messages: count(s), posts: s.posts.length, error",
       "to": "messages: 0, posts: s.posts.length, error"
+    },
+    {
+      "from": "    const later = Object.hasOwn(state.silent, id) && choice[id] === true\n",
+      "to": "    const later = false\n"
+    },
+    {
+      "from": "      state.rooms[id] = state.rooms[id] ?? now\n      delete state.silent[id]\n",
+      "to": "      state.rooms[id] = state.rooms[id] ?? now\n"
+    },
+    {
+      "from": "const ch = choice[id] !== false && (!SAFE || deps.post) ? await get(`/channels/${id}`) : null",
+      "to": "const ch = !SAFE || deps.post ? await get(`/channels/${id}`) : null"
+    },
+    {
+      "from": "if (!Object.hasOwn(state.rooms, id)) delete state.silent[id]",
+      "to": "if (!listed.includes(id)) delete state.silent[id]"
+    },
+    {
+      "from": "      if (ch && !servers.includes(String(ch.guild_id))) throw new WrongServer()\n",
+      "to": ""
+    },
+    {
+      "from": "  if (!servers.includes(guild) || !(ch?.type === 15 || ch?.type === 16)) return null",
+      "to": "  if (!(ch?.type === 15 || ch?.type === 16)) return null"
     }
   ]
 }

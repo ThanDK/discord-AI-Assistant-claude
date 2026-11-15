@@ -73,6 +73,18 @@ describe('reading the schema', () => {
     expect(optionsOf({ node: { enum: ['z'] }, meta: { title: '', description: '' } })[0].label).toBe('z')
     expect(optionsOf({ node: { enum: ['z'] }, meta: { title: '', description: '', options: { z: { risk: 'high' } } } })[0].risky).toBe(true)
   })
+  // docs/ADR-019: the round's "as the bot" showed a fixed 3x whatever the bot's model was. An option can take
+  // its cost from the value another setting holds now.
+  test('a choice can cost what another setting costs now', () => {
+    const round = { node: { enum: ['inherit', 'sonnet'] }, meta: { title: '', description: '', options: { inherit: { costFrom: 'bot.model' }, sonnet: { cost: 1 } } } }
+    const bot = { meta: { title: '', description: '', options: { haiku: { cost: 0.05 }, fable: { cost: 4 } } } }
+    const when = (value: unknown) => optionsOf(round, path => (path === 'bot.model' ? { leaf: bot, value } : undefined)).map(o => o.cost)
+    expect(when('fable')).toEqual([4, 1])
+    expect(when('haiku')).toEqual([0.05, 1])
+    // A value with no cost of its own, or no other setting to ask: no number is shown, never a made-up one.
+    expect(when('unknown')).toEqual([undefined, 1])
+    expect(optionsOf(round).map(o => o.cost)).toEqual([undefined, 1])
+  })
   test('a number states its limits', () => {
     expect(rangeText(1, 9, leaf('plain').meta)).toBe('1–9 นาที')
     expect(rangeText(undefined, undefined, leaf('plain').meta)).toBe('')

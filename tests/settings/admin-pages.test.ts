@@ -23,11 +23,24 @@ beforeEach(() => {
 })
 
 describe('Claude account (read-only, ADR-003 #5)', () => {
-  test('only the allowlisted fields leave, never the e-mail or the organization', () => {
+  test('only the allowlisted fields leave, never the e-mail or the organization as Claude Code gives them', () => {
     const a = accountFrom({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max', email: 'owner@example.com', orgName: SECRET, orgId: SECRET }, 1)
-    expect(a).toEqual({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max', subscription: true, checkedAt: 1 })
+    expect(a).toEqual({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max', subscription: true, account: '', org: '', checkedAt: 1 })
     expect(JSON.stringify(a)).not.toContain('example.com')
     expect(JSON.stringify(a)).not.toContain(SECRET)
+  })
+  // ADR-019 A1: the script masks them; the app keeps only that shape.
+  test('the masked account and organization pass; a full address in either is dropped', () => {
+    const base = { installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai' }
+    expect(accountFrom({ ...base, account: 'k***h@example.com', org: "k***h@example.com's Organization" })).toMatchObject({ account: 'k***h@example.com', org: "k***h@example.com's Organization" })
+    expect(accountFrom({ ...base, account: 'a***@example.com', org: 'Team A' })).toMatchObject({ account: 'a***@example.com', org: 'Team A' })
+    const leaked = accountFrom({ ...base, account: 'kenneth@example.com', org: "kenneth@example.com's Organization" })
+    expect(leaked).toMatchObject({ account: '', org: '' })
+    expect(JSON.stringify(leaked)).not.toContain('kenneth')
+    // Not one plain line of at most 60 characters, or not signed in: nothing.
+    expect(accountFrom({ ...base, org: 'a\nb' }).org).toBe('')
+    expect(accountFrom({ ...base, org: 'x'.repeat(61) }).org).toBe('')
+    expect(accountFrom({ ...base, loggedIn: false, account: 'k***h@example.com', org: 'Team' })).toMatchObject({ account: '', org: '' })
   })
   test('the subscription is claude.ai only: an API key is not', () => {
     expect(accountFrom({ installed: true, readable: true, loggedIn: true, authMethod: 'api_key' }).subscription).toBe(false)

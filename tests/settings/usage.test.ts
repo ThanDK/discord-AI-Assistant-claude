@@ -12,6 +12,7 @@ import { WORKSPACES_ROOT } from '../../settings-app/lib/store'
 import { createWorkspace } from '../../settings-app/lib/workspaces'
 import { projectDirOf } from '../../settings-app/lib/transcripts'
 import { MAX_DAYS, costOf, dayOf, resetUsageCache, usageReport, type Turn } from '../../settings-app/lib/usage'
+import { priceOf } from '../../settings-app/lib/contract/models'
 
 const OWNER = '100000000000000001'
 const SECRET = 'TOP-SECRET-DISCORD-TEXT'
@@ -49,17 +50,31 @@ beforeEach(() => {
 describe('cost (API-equivalent estimate)', () => {
   const turn = (o: Partial<Turn>): Turn => ({ day: '2026-11-04', model: 'claude-sonnet-5-5', subagent: false, session: 's', input: 0, output: 0, cacheRead: 0, write5m: 0, write1h: 0, ...o })
   test('list prices with the cache write multipliers', () => {
-    // Sonnet: 1000 in x $2 + 2000 5-minute writes x $2.50 + 3000 1-hour writes x $4 + 10000 reads x $0.20 + 500 out x $10
-    expect(costOf(turn({ input: 1000, write5m: 2000, write1h: 3000, cacheRead: 10_000, output: 500 }))).toBeCloseTo((2000 + 5000 + 12_000 + 2000 + 5000) / 1e6, 10)
+    // Sonnet: 1000 in x $2 + 2000 5-minute writes x $2.50 + 3000 1-hour writes x $4 + 10000 reads x $0.10 + 500 out x $10
+    expect(costOf(turn({ input: 1000, write5m: 2000, write1h: 3000, cacheRead: 10_000, output: 500 }))).toBeCloseTo((2000 + 5000 + 12_000 + 1000 + 5000) / 1e6, 10)
+    // Fable 5.2 has a price of its own, lower than 5.1's: until 2026-11-15 every one of its answers showed as $0.
+    expect(costOf(turn({ model: 'claude-fable-5-2', input: 1_000_000 }))).toBeCloseTo(8, 10)
     expect(costOf(turn({ model: 'claude-fable-5-1', input: 1_000_000 }))).toBeCloseTo(10, 10)
     expect(costOf(turn({ model: 'claude-opus-5-5', output: 1_000_000 }))).toBeCloseTo(20, 10)
   })
   test('Haiku: a prompt over 100K tokens is billed at the higher pair', () => {
     expect(costOf(turn({ model: 'claude-haiku-5-5', input: 100_000, output: 1000 }))).toBeCloseTo((100_000 * 0.1 + 1000 * 0.5) / 1e6, 10)
     expect(costOf(turn({ model: 'claude-haiku-5-5', input: 100_001, output: 1000 }))).toBeCloseTo((100_001 * 0.5 + 1000 * 2.5) / 1e6, 10)
+    // Its cache reads too: the prompt counts what was read from the cache.
+    expect(costOf(turn({ model: 'claude-haiku-5-5', cacheRead: 200_000 }))).toBeCloseTo(200_000 * 0.05 / 1e6, 10)
+    expect(costOf(turn({ model: 'claude-haiku-5-5', cacheRead: 50_000 }))).toBeCloseTo(50_000 * 0.01 / 1e6, 10)
   })
-  test('a model without a price is not priced', () => {
-    expect(costOf(turn({ model: 'claude-sonnet-4-6', input: 5 }))).toBeNull()
+  // docs/ADR-019 H1: a new version of a family the table knows is priced as the newest known one, and said to
+  // be an estimate; only a model of no known family has no price.
+  test('a version the table does not name is priced as the newest of its family, as an estimate', () => {
+    expect(costOf(turn({ model: 'claude-fable-5-3', input: 1_000_000 }))).toBeCloseTo(8, 10)
+    expect(costOf(turn({ model: 'claude-sonnet-4-6', input: 1_000_000 }))).toBeCloseTo(2, 10)
+    expect(priceOf('claude-fable-5-3')).toMatchObject({ estimated: true })
+    expect(priceOf('claude-fable-5-2')).toMatchObject({ estimated: false })
+  })
+  test('a model of no known family is not priced', () => {
+    expect(priceOf('gpt-9')).toBeNull()
+    expect(costOf(turn({ model: 'some-other-model', input: 5 }))).toBeNull()
   })
   test('days are local calendar days', () => {
     expect(dayOf(new Date(2026, 10, 4, 0, 30).toISOString())).toBe('2026-11-04')
@@ -111,11 +126,19 @@ describe('the report', () => {
     expect(r.byWorkspace.map(w => [w.id, w.label, w.turns])).toEqual([['art', 'Art room', 2], ['coordinator', 'Coordinator', 1]])
   })
 
-  test('models without a price are counted and flagged', async () => {
-    sessionFile(join(ROOT, 'bot'), 'aaaaaaaa-0000-4000-8000-000000000004.jsonl', [answer('m1', at(0), { model: 'claude-sonnet-4-6' })])
+  test('a model of no known family is counted and flagged, with no money', async () => {
+    sessionFile(join(ROOT, 'bot'), 'aaaaaaaa-0000-4000-8000-000000000004.jsonl', [answer('m1', at(0), { model: 'some-other-model' })])
     const r = await usageReport(7, NOW)
-    expect(r.totals).toMatchObject({ turns: 1, unpriced: 1, usd: 0 })
-    expect(r.byModel[0]).toMatchObject({ model: 'claude-sonnet-4-6', priced: false })
+    expect(r.totals).toMatchObject({ turns: 1, unpriced: 1, estimated: 0, usd: 0 })
+    expect(r.byModel[0]).toMatchObject({ model: 'some-other-model', priced: false })
+  })
+  // docs/ADR-019 H1: Fable 5.2 answers showed as $0 while the table knew only 5.1 (the audit of 2026-11-15, B1).
+  test('a version the table does not name yet counts money, and is said to be an estimate', async () => {
+    sessionFile(join(ROOT, 'bot'), 'aaaaaaaa-0000-4000-8000-000000000014.jsonl', [answer('m1', at(0), { model: 'claude-fable-5-3' }), answer('m2', at(0), { model: 'claude-fable-5-2' })])
+    const r = await usageReport(7, NOW)
+    expect(r.totals).toMatchObject({ turns: 2, unpriced: 0, estimated: 1 })
+    expect(r.totals.usd).toBeGreaterThan(0)
+    expect(r.byModel.map(m => [m.model, m.priced]).sort()).toEqual([['claude-fable-5-2', true], ['claude-fable-5-3', true]])
   })
 
   test('reads only what was added since the last report; a rewritten file is read again', async () => {

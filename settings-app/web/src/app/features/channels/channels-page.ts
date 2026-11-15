@@ -14,14 +14,16 @@ import { Notify } from '../../core/ui/notify';
 import { Empty, Help, Icon } from '../../core/ui/pieces';
 import { RoomDialog, removeRoom } from './room-dialog';
 import { listedRooms, otherRooms } from './room-view';
+import { ServersCard } from './servers-card';
 
 @Component({
   selector: 'app-channels-page',
   styleUrl: './channels-page.scss',
-  imports: [Empty, Help, Icon, MatButtonModule],
+  imports: [Empty, Help, Icon, MatButtonModule, ServersCard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (s().channelError; as e) { <div class="notice danger">{{ t.readFailed(e) }}</div> }
+    <app-servers-card />
     @for (c of slash(); track c.text) {
       <div class="notice" [class]="c.kind">
         <div class="grow">
@@ -37,20 +39,19 @@ import { listedRooms, otherRooms } from './room-view';
       @for (r of listed(); track r.c.id) {
         <div class="row">
           <div class="main-text">
-            <div class="title" [title]="r.c.id">{{ r.c.missing ? t.goneTitle : '#' + r.c.name }}</div>
-            <div class="sub">{{ t.who(r.who) }} · {{ r.state }}</div>
+            <div class="title" [title]="r.c.id">{{ r.title }}</div>
+            <div class="sub">@if (r.server) { {{ r.server }} · }{{ t.who(r.who) }} · {{ r.state }}</div>
           </div>
           <div class="tags">
+            @if (r.kind) { <span class="badge">{{ r.kind }}</span> }
+            @if (r.unreadable) { <span class="badge warn" [title]="t.unreadableHelp">{{ t.unreadable }}</span> }
             @if (r.open) { <span class="badge dev">{{ r.left }}</span> } @else { <span class="badge">{{ r.c.draining ? t.closing : t.closed }}</span> }
             @if (!r.c.allowFrom.length) { <span class="badge warn">{{ t.all }}</span> }
           </div>
           <div class="btn-row">
             @if (r.open) { <button matButton="filled" type="button" (click)="close(r.c.id)">{{ t.closeNow }}</button> }
-            @if (r.c.missing) {
-              <button matButton class="danger" type="button" (click)="remove(r.c.id)">{{ t.remove }}</button>
-            } @else {
-              <button type="button" class="icon-action" [title]="t.edit" [attr.aria-label]="t.edit + ' ' + r.c.name" (click)="open(r.c)"><app-icon name="edit" /></button>
-            }
+            @if (r.removable) { <button matButton class="danger" type="button" (click)="remove(r.c.id)">{{ t.remove }}</button> }
+            @if (r.editable) { <button type="button" class="icon-action" [title]="t.edit" [attr.aria-label]="t.edit + ' ' + r.c.name" (click)="open(r.c)"><app-icon name="edit" /></button> }
           </div>
         </div>
       } @empty {
@@ -66,6 +67,11 @@ import { listedRooms, otherRooms } from './room-view';
           @for (c of g.rooms; track c.id) {
             <div class="row">
               <div class="main-text"><div class="title">#{{ c.name }}</div></div>
+              <div class="tags">
+                @if (c.kind === 'forum') { <span class="badge">{{ t.kindForum }}</span> }
+                @if (c.kind === 'voice') { <span class="badge">{{ t.kindVoice }}</span> }
+                @if (c.readable === false) { <span class="badge warn" [title]="t.unreadableHelp">{{ t.unreadable }}</span> }
+              </div>
               <button matButton="outlined" type="button" (click)="open(c)">{{ t.addRoom }}</button>
             </div>
           }
@@ -104,9 +110,9 @@ export class ChannelsPage {
     this.settings.rev();
     return ROOMS.commands(this.settings.draft.value('listen.defaultMinutes'));
   });
-  protected readonly listed = computed(() => listedRooms(this.s().channels, this.app.now(), id => this.app.nameOf(id)));
+  protected readonly listed = computed(() => listedRooms(this.s().channels, this.app.now(), id => this.app.nameOf(id), this.s().servers));
   protected readonly otherCount = computed(() => this.s().channels.filter(c => !c.enabled).length);
-  protected readonly others = computed(() => otherRooms(this.s().channels));
+  protected readonly others = computed(() => otherRooms(this.s().channels, this.s().servers));
 
   constructor() {
     effect(() => {

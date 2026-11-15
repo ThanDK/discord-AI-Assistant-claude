@@ -2,7 +2,7 @@
 // node and metadata, and picks the widget for each. No Angular: tests/settings/web-settings.test.ts runs it.
 import { FIELD_TEXT } from '../i18n/text';
 
-export type Option = { label?: string; help?: string; cost?: number; rank?: number; risk?: string; confirm?: string };
+export type Option = { label?: string; help?: string; cost?: number; costFrom?: string; rank?: number; risk?: string; confirm?: string };
 export type LeafMeta = {
   title: string; description: string; group?: string; restart?: string; risk?: string; store?: string; at?: string; unit?: string;
   widget?: string; options?: Record<string, Option>; locked?: string; internal?: boolean; tightenOnly?: boolean;
@@ -97,9 +97,14 @@ export function changeNotes(meta: LeafMeta, local: boolean): { text: string; kin
 }
 
 // The choices of a setting, as the page shows them.
-export const optionsOf = (leaf: Pick<Leaf, 'node' | 'meta'>) => (leaf.node.enum ?? []).map(id => {
+// "other": another setting and its value now, for an option whose cost is that of the value another setting
+// holds (costFrom: the round's "as the bot" costs what the bot's model costs).
+export type OtherSetting = (path: string) => { leaf: Pick<Leaf, 'meta'>; value: unknown } | undefined;
+export const optionsOf = (leaf: Pick<Leaf, 'node' | 'meta'>, other?: OtherSetting) => (leaf.node.enum ?? []).map(id => {
   const o = leaf.meta.options?.[id] ?? {};
-  return { id, label: o.label ?? id, help: o.help, cost: o.cost, risky: o.risk === 'high' || o.risk === 'critical' };
+  const from = o.costFrom ? other?.(o.costFrom) : undefined;
+  const cost = from ? from.leaf.meta.options?.[String(from.value)]?.cost : o.cost;
+  return { id, label: o.label ?? id, help: o.help, cost, risky: o.risk === 'high' || o.risk === 'critical' };
 });
 
 // A number's limits with its unit, or nothing when it has none.

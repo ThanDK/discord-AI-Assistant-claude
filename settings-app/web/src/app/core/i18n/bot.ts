@@ -1,5 +1,7 @@
 // The Thai words of the bot page. A page's own words live in their own file, so changing one does not
 // change the file every page loads (docs/ADR-006).
+import { LOGIN_CMD } from '../../../../../lib/contract/app';
+import { CLAUDE_LOGIN } from './claude-login';
 
 export const BOT = {
   autostartFirst: 'เปิด "เปิดแอปตั้งค่าเมื่อล็อกอิน Windows" ที่หน้าการเข้าถึงก่อน',
@@ -21,13 +23,16 @@ export const BOT = {
   mineFor: (name: string) => `ตั้งค่าของ: ${name}`,
   mineHint: 'ตอนนี้มีเฉพาะ owner ที่ login ได้ · คนบทบาท dev และ viewer ต้องมีวิธีอื่น ซึ่งยังไม่ได้ออกแบบ',
   rulesHint: 'กฎความปลอดภัยและการตรวจของระบบชนะการตั้งค่าด้านบนเสมอ',
-  // The Claude account the bot runs on (ADR-018 cases 1 to 3). There is no button that signs out: a sign-in needs a
-  // browser on the PC that runs the bot, and a sign-out from a phone would leave the bot signed out with nobody there.
+  // The Claude account the bot runs on (ADR-018 cases 1 to 3, ADR-019 A1 and A2). The switch button is there only
+  // on the PC that runs the bot: signing in needs that PC's browser, and a sign-out from a phone would leave the
+  // bot signed out with nobody there.
   accountTitle: 'บัญชี Claude ของบอต',
+  accountWho: 'บัญชี', accountNone: 'Claude Code ไม่บอก',
   accountLogin: 'วิธี login', accountPlan: 'แพ็กเกจ', accountFolder: 'โฟลเดอร์ Claude Code',
+  checkedAt: (time: string) => `ตรวจเมื่อ ${time}`, recheck: 'ตรวจใหม่',
   loginSubscription: 'subscription (claude.ai)',
   loginOther: (m: string) => `${m || '?'}: ไม่ใช่ subscription บอตจะไม่เริ่ม`,
-  notLoggedIn: 'ยังไม่ได้ login',
+  notLoggedIn: CLAUDE_LOGIN.notLoggedIn,
   notInstalled: 'ไม่พบ Claude Code บนคอมที่รันบอต', unreadable: 'อ่านผลจาก Claude Code ไม่ออก',
   // The label `claude auth status` prints. The plan page of the Claude app may name the same plan differently (on
   // 2026-11-15 this one said max where the app said Ultra), so it is shown as Claude Code's label, not as the plan.
@@ -35,8 +40,22 @@ export const BOT = {
   folderShared: 'ใช้ login เดียวกับ Claude Code ของผู้ใช้ Windows บนคอมนี้',
   folderOwn: 'โฟลเดอร์ของบอตเอง',
   accountError: (e: string) => `ตรวจบัญชีไม่ได้: ${e}`,
-  switchTitle: 'เปลี่ยนบัญชี',
-  switchSteps: ['ปิดบอต (ปุ่มปิดบอตด้านบน)', 'ที่คอมที่รันบอต ดับเบิลคลิก setup-claude-login.cmd แล้ว login ด้วยบัญชีใหม่ในเบราว์เซอร์ที่เปิดขึ้น', 'เปิดบอต แล้วดูว่าการ์ดนี้แสดงบัญชีใหม่'],
-  switchShared: 'บอตใช้ login เดียวกับ Claude Code บนคอมนี้ เปลี่ยนบัญชีของบอตแล้ว Claude Code ที่คุณใช้บนคอมนี้ก็เปลี่ยนตามด้วย',
-  switchPhone: 'เปลี่ยนจากมือถือไม่ได้: การ login ต้องเปิดเบราว์เซอร์บนคอมที่รันบอต',
+  switchButton: 'เปลี่ยนบัญชี',
+  stopFirst: 'ปิดบอตก่อน',
+  // Seen away from the PC: one line, with the file to use there.
+  switchAtPc: `เปลี่ยนบัญชีได้เฉพาะที่คอมที่รันบอต (Claude login ผ่านเบราว์เซอร์ของคอมนั้น) · ใช้ ${LOGIN_CMD}`,
+  switchAsk: 'เปลี่ยนบัญชี Claude ของบอต?',
+  switchText: (account: string) => `บัญชีที่ใช้อยู่${account ? ` (${account})` : ''} จะถูก logout แล้วหน้าต่างหนึ่งจะเปิดขึ้นบนคอมนี้ ให้ทำตามในหน้าต่างนั้นและ login ด้วยบัญชีใหม่ในเบราว์เซอร์`,
+  switchShared: 'บอตใช้ login เดียวกับ Claude Code ของผู้ใช้ Windows บนคอมนี้ Claude Code ที่คุณใช้บนคอมนี้จะถูก logout และเปลี่ยนบัญชีตามด้วย',
+  switchOk: 'logout แล้วเปิดหน้าต่าง',
+  switchOpened: 'เปิดหน้าต่างแล้ว ทำตามในหน้าต่างนั้น แล้วกด "ตรวจใหม่"',
+  switchFollow: 'ทำตามในหน้าต่างบนคอม เสร็จแล้วกด "ตรวจใหม่"',
+  switchSafe: 'โหมดทดสอบ: ไม่ได้เปิดหน้าต่าง และไม่มีอะไรถูก logout',
+  // Behind the ?: what the button does, step by step.
+  switchHelp: [
+    `ปุ่มเปลี่ยนบัญชีเปิด ${LOGIN_CMD} บนคอมที่รันบอต: logout บัญชีเดิม แล้ว login ใหม่ในเบราว์เซอร์ของคอมนั้น`,
+    'ต้องปิดบอตก่อน และกดได้เฉพาะเมื่อเปิดหน้านี้บนคอมที่รันบอต',
+    `ทำเองบนคอมก็ได้: ดับเบิลคลิก ${LOGIN_CMD}`,
+    'เสร็จแล้วกด "ตรวจใหม่" ดูว่าบัญชีเปลี่ยนแล้ว แล้วจึงเปิดบอต',
+  ],
 } as const;

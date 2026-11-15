@@ -85,7 +85,11 @@ export const PROGRESS = {
   roomsTitle: 'ห้องที่อ่านทุกรอบ',
   roomsHelp: 'ห้องที่ติ๊กจะถูกอ่านทุกรอบโดยไม่ต้องมีใครสั่ง /on · ห้องข้อความที่เพิ่มใหม่ได้ข้อความแจ้งหนึ่งครั้ง ฟอรัมไม่มีโพสต์แจ้ง เว้นแต่ติ๊กไว้ · ฟอรัมเลือกได้ว่าอ่านทุกโพสต์ ตามแท็ก หรือเฉพาะโพสต์ที่เลือก · รูปในโพสต์ บอตได้แค่ชื่อไฟล์ ยังไม่ได้ดูรูปจริง · ห้องที่ไม่ติ๊กยังอ่านได้แบบเดิม คือสั่ง /progress-record จากห้องนั้น',
   forum: 'ฟอรัม', told: 'แจ้งแล้ว', untold: 'ยังไม่ได้แจ้ง', roomsSave: 'บันทึกรายการห้อง', roomsSaved: 'บันทึกรายการห้องแล้ว',
-  roomsNone: 'ไม่พบห้อง', roomsNoneHint: 'ต้องตั้ง Bot Token และเซิร์ฟเวอร์ก่อน แอปจึงจะเห็นรายชื่อห้อง',
+  roomsError: (e: string) => `ถาม Discord ไม่ได้ตอนนี้: ${e}`, serverUnread: (e: string) => `อ่านห้องของเซิร์ฟเวอร์นี้ไม่ได้ตอนนี้: ${e}`,
+  roomsElsewhere: 'ห้องในรายการที่ไม่พบ', roomLost: (id: string) => `ห้อง ${id}`,
+  roomStateUnknown: 'อ่านห้องนี้จาก Discord ไม่ได้ตอนนี้ จึงยังไม่รู้ว่าห้องยังอยู่ไหม',
+  roomStateGone: 'ไม่พบห้องนี้ในเซิร์ฟเวอร์ที่เลือกไว้: ห้องถูกลบ หรือเซิร์ฟเวอร์ของห้องไม่ได้เลือกแล้ว เอาติ๊กออกแล้วกดบันทึก',
+  roomsNone: 'ไม่พบห้อง', roomsNoneHint: 'ต้องตั้ง Bot Token และเลือกเซิร์ฟเวอร์ที่หน้า "ห้อง" ก่อน แอปจึงจะเห็นรายชื่อห้อง',
   noticeFailed: (n: number) => `แจ้งไม่ได้ ${n} ห้อง: เหตุอยู่ใต้ชื่อห้องนั้นในรายการ ห้องนั้นจะยังไม่ถูกอ่าน`,
   // Under a room's name, only when something is wrong with it; `why` is the app's own sentence for the cause.
   // ADR-018 D4, D5, D7: the notice of a room, which posts of a forum, and a room the bot cannot read.

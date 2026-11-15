@@ -8,21 +8,12 @@ import { closeSync, fstatSync, openSync, readSync, readdirSync, statSync } from 
 import { join } from 'node:path'
 import { LOG_DIR, workspaceHomePath, workspaceProfiles } from './store'
 import { SESSION_FILE, projectDirOf } from './transcripts'
+import { LONG_PROMPT, PRICES, PRICES_READ, priceOf } from './contract/models'
 
-// Claude API list prices, USD per million tokens: Anthropic's claude-api skill bundled with Claude
-// Code 2.1.317, table cached 2026-10-06 (docs/research/claude-usage-data.md). Cache writes cost 1.25x
-// the input price for the 5-minute cache and 2x for the 1-hour cache. Haiku 5.5's cache read price
-// is not listed there, so 0.1x input (the general rule) is used. Other models are counted, not priced.
-export const PRICE_SOURCE = 'ราคา Claude API ตามตารางของ Anthropic ณ 2026-10-06'
-type Price = { input: number; output: number; cacheRead: number; longInput?: number; longOutput?: number }
-export const PRICES: Record<string, Price> = {
-  'claude-fable-5-1': { input: 10, output: 50, cacheRead: 0.25 },
-  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2 },
-  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.2 },
-  // A prompt over 100K tokens is billed at the higher pair.
-  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, longInput: 0.5, longOutput: 2.5 },
-}
-const LONG_PROMPT = 100_000
+// The prices are the app's one table (lib/contract/models.ts, docs/ADR-019 H1): Claude API list prices from
+// Anthropic's pricing page. A version of a known family that the table does not name yet is priced as the
+// newest known one of that family and counted in "estimated"; a model of no known family is counted, not priced.
+export const PRICE_SOURCE = `ราคา Claude API จากหน้า pricing ของ Anthropic ณ ${PRICES_READ}`
 export const MAX_DAYS = 90
 
 // One API response of the bot (Claude Code writes one line per content block of a response, each
@@ -32,13 +23,14 @@ export type Turn = {
   input: number; output: number; cacheRead: number; write5m: number; write1h: number
 }
 export function costOf(t: Turn): number | null {
-  const p = PRICES[t.model]
+  const p = priceOf(t.model)?.price
   if (!p) return null
   const prompt = t.input + t.cacheRead + t.write5m + t.write1h
   const long = p.longInput !== undefined && prompt > LONG_PROMPT
   const inP = long ? p.longInput! : p.input
   const outP = long ? p.longOutput! : p.output
-  return (t.input * inP + t.write5m * inP * 1.25 + t.write1h * inP * 2 + t.cacheRead * p.cacheRead + t.output * outP) / 1e6
+  const readP = long ? p.longCacheRead ?? p.cacheRead : p.cacheRead
+  return (t.input * inP + t.write5m * inP * 1.25 + t.write1h * inP * 2 + t.cacheRead * readP + t.output * outP) / 1e6
 }
 
 // The local calendar day of an ISO time (the owners read days in their own time zone).
@@ -194,9 +186,11 @@ function scanOnce<T>(run: () => Promise<T>): Promise<T> {
 
 export type Bucket = {
   turns: number; subagentTurns: number; input: number; output: number; cacheRead: number; cacheWrite: number
-  usd: number; unpriced: number
+  // unpriced: answers of a model of no known family (no money counted). estimated: answers priced as the
+  // newest known model of their family, because the table does not name their version yet.
+  usd: number; unpriced: number; estimated: number
 }
-const emptyBucket = (): Bucket => ({ turns: 0, subagentTurns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, usd: 0, unpriced: 0 })
+const emptyBucket = (): Bucket => ({ turns: 0, subagentTurns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, usd: 0, unpriced: 0, estimated: 0 })
 function add(b: Bucket, t: Turn): void {
   if (t.subagent) b.subagentTurns++
   else b.turns++
@@ -207,6 +201,7 @@ function add(b: Bucket, t: Turn): void {
   const usd = costOf(t)
   if (usd === null) b.unpriced++
   else b.usd += usd
+  if (priceOf(t.model)?.estimated) b.estimated++
 }
 
 export async function usageReport(daysWanted: unknown, now = new Date()) {
@@ -263,7 +258,7 @@ export async function usageReport(daysWanted: unknown, now = new Date()) {
     totals: { ...round(totals), sessions: sessions.size },
     perDay: dayList.map(day => ({ day, ...round(perDay.get(day)!) })),
     byWorkspace: [...byWorkspace].map(([id, b]) => ({ id, label: profiles[id]?.label ?? id, ...round(b) })).sort((a, b) => b.turns - a.turns),
-    byModel: [...byModel].map(([model, b]) => ({ model, priced: model in PRICES, ...round(b) })).sort((a, b) => b.turns - a.turns),
+    byModel: [...byModel].map(([model, b]) => ({ model, priced: priceOf(model) !== null, ...round(b) })).sort((a, b) => b.turns - a.turns),
     topTools: [...tools].map(([tool, calls]) => ({ tool, calls })).sort((a, b) => b.calls - a.calls).slice(0, 10),
     parser: { ok: unreadable === 0, files: files.length, lines, turns: files.reduce((s, f) => s + f.turns.length, 0), bad, unreadable },
   }

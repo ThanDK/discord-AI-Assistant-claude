@@ -1,10 +1,11 @@
 // What the overview's "สิ่งที่ควรตรวจ" says: one short line for each, and the rest behind the ?. Pure:
 // tests/settings/web-settings.test.ts runs it. It lives with the words because it is mostly words; each
 // check says what its button does, and the page does it.
-import type { AppChannel, AppState, ClaudeAccount } from '../../../../../lib/contract/app';
+import type { AppChannel, AppState, ClaudeAccount, ServerRow } from '../../../../../lib/contract/app';
 import { EXPENSIVE } from '../../../../../lib/contract/models';
 import type { SettingsDraft } from '../settings/draft';
 import { PAGE_OF_GROUP } from '../settings/schema';
+import { CLAUDE_LOGIN } from './claude-login';
 import { clock, timeLeft } from './text';
 
 export type CheckAction =
@@ -34,6 +35,21 @@ export function slashChecks(slash: AppState['slash'], now = Date.now()): Check[]
 }
 
 // What is open now and who it reads, and what a /on would open to everyone.
+// docs/ADR-019: the servers the bot works in. Nothing is said of the ordinary setup (the servers chosen, the bot
+// in each). What is said: no server chosen (no command and no room works anywhere), a chosen server the bot is no
+// longer in, and a server the bot was added to that nobody chose (the bot is public: anyone can add it).
+export function serverChecks(servers: ServerRow[] | undefined): Check[] {
+  const w: Check[] = [];
+  if (!servers) return w;
+  const go: CheckAction = { type: 'route', to: 'channels', label: 'ไปหน้าห้อง' };
+  const chosen = servers.filter(s => s.selected);
+  if (!chosen.length) w.push({ kind: 'warn', text: 'ยังไม่ได้เลือกเซิร์ฟเวอร์ที่บอตทำงาน', more: 'บอตไม่รับคำสั่งและเปิดห้องไม่ได้ในเซิร์ฟเวอร์ใดเลย จนกว่าจะเลือกที่หน้าห้อง', action: go });
+  for (const s of chosen) if (s.present === false) w.push({ kind: 'warn', text: `บอตไม่อยู่ในเซิร์ฟเวอร์ ${s.name} แล้ว`, more: 'ห้องของเซิร์ฟเวอร์นี้ใช้ไม่ได้: เชิญบอตกลับเข้าไป หรือเอาเซิร์ฟเวอร์ออกที่หน้าห้อง', action: go });
+  const others = servers.filter(s => !s.selected && s.present === true);
+  if (chosen.length && others.length) w.push({ kind: 'info', text: `บอตอยู่ในอีก ${others.length} เซิร์ฟเวอร์ที่ไม่ได้เลือก`, more: `${others.map(s => s.name).join(', ')} · บอตไม่ทำอะไรที่นั่น ถ้าต้องการใช้ ให้เลือกที่หน้าห้อง`, action: go });
+  return w;
+}
+
 export function roomChecks(channels: AppChannel[], now = Date.now()): Check[] {
   const w: Check[] = [];
   for (const c of channels) {
@@ -55,7 +71,7 @@ export function accountWarning(a: ClaudeAccount | null, error?: string): Check |
   if (!a) return { kind: 'warn', text: 'ตรวจบัญชี Claude ของบอตไม่ได้', more: `${error || 'ไม่ทราบสาเหตุ'} · ${unknown}` };
   if (!a.installed) return { kind: 'warn', text: 'ไม่พบ Claude Code บนเครื่องนี้', more: 'บอตเริ่มไม่ได้จนกว่าจะติดตั้ง' };
   if (!a.readable) return { kind: 'warn', text: 'อ่านผลจาก claude auth status ไม่ออก', more: `Claude Code อาจเก่าหรือใหม่กว่าที่แอปรู้จัก · ${unknown}` };
-  if (!a.loggedIn) return { kind: 'warn', text: 'Claude Code ยังไม่ได้ login', more: 'เปิด start-bot.cmd บนเครื่องนี้หนึ่งครั้งเพื่อ login' };
+  if (!a.loggedIn) return { kind: 'warn', text: `Claude Code ${CLAUDE_LOGIN.notLoggedIn}`, more: CLAUDE_LOGIN.howToLogin };
   if (!a.subscription) return { kind: 'danger', text: `บัญชี Claude ใช้วิธี ${a.authMethod || '?'} ไม่ใช่ subscription`, more: 'บอตจะไม่เริ่ม เพราะแบบอื่นคิดเงินต่อ token' };
   return null;
 }
@@ -97,7 +113,7 @@ export function allChecks(S: AppState, botClass: 'on' | 'mid' | 'off', draft: Se
   if (S.pending.length) w.push({ kind: 'warn', text: `มีคำขอจับคู่รออนุมัติ ${S.pending.length} รายการ`, action: { type: 'route', to: 'people', label: 'ไปดู' } });
   if (S.dmPolicy === 'pairing') w.push({ kind: 'warn', text: 'นโยบาย DM ยังเปิดรับคำขอจับคู่', more: 'ใครในเซิร์ฟเวอร์ก็ขอรหัสได้ ควรเปลี่ยนเป็น "เฉพาะรายชื่อ" เมื่อเพิ่มคนครบ', action: { type: 'dm-policy', value: 'allowlist', label: 'เปลี่ยนเลย' } });
   if (S.dmPolicy === 'disabled') w.push({ kind: 'danger', text: 'นโยบาย DM ปิดรับข้อความอยู่', more: 'บอตไม่รับข้อความใหม่ แต่ปุ่มอนุมัติสิทธิ์ยังใช้ได้ · ถ้าต้องการหยุดจริงให้ปิดบอต', action: { type: 'dm-policy', value: 'allowlist', label: 'เปิดกลับ' } });
-  w.push(...slashChecks(S.slash, now), ...roomChecks(S.channels, now));
+  w.push(...slashChecks(S.slash, now), ...serverChecks(S.servers), ...roomChecks(S.channels, now));
   if (account) w.push(account);
   if (!Object.values(S.lockdown).every(Boolean)) w.push({ kind: 'danger', text: 'การล็อกความปลอดภัยของบอตไม่ครบ', more: 'ให้ปิดแล้วเปิดแอปตั้งค่าใหม่บนคอม (แอปใส่ค่าล็อกให้ตอนเริ่ม) แล้วรีสตาร์ตบอต' });
   if (S.config.permissionMode === 'auto') w.push({ kind: 'warn', text: 'โหมดอนุมัติเป็น "ให้ AI ตัดสินเอง"', more: 'แนะนำ "ถามก่อนทุกครั้ง" สำหรับบอตที่รับคำสั่งจาก Discord', action: { type: 'route', to: 'bot', label: 'เปลี่ยน' } });

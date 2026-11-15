@@ -334,6 +334,33 @@ test.describe('rooms', () => {
   type Rooms = { channels: { id: string; enabled: boolean; missing: boolean }[] }
   const kept = async (page: Page) => (await api<Rooms>(page, '/api/state')).channels.filter(c => c.enabled).map(c => c.id)
 
+  // docs/ADR-019: the servers come from Discord (the preview's made-up one: tests/web-fixture.ts). A server is
+  // chosen, or taken off, only after a yes.
+  test('a server is chosen and taken off again only after a yes', async ({ page }) => {
+    const HOME = '900000000000000001', ART = '900000000000000002', ELSE = '900000000000000003'
+    type Servers = { servers: { id: string; selected: boolean }[] }
+    const chosen = async () => (await api<Servers>(page, '/api/state')).servers.filter(x => x.selected).map(x => x.id).sort()
+    await signIn(page, 'channels')
+    const card = page.locator('app-servers-card')
+    const save = card.getByRole('button', { name: ROOMS.serversSave, exact: true })
+    const other = card.getByRole('checkbox', { name: /เซิร์ฟเวอร์ของคนอื่น/ })
+    await expect(save).toBeDisabled()
+    expect(await chosen()).toEqual([HOME, ART])
+    await other.check()
+    await save.click()
+    await popup(page).getByRole('button', { name: TH.confirm.cancel }).click()
+    expect(await chosen()).toEqual([HOME, ART])
+    await save.click()
+    await popup(page).getByRole('button', { name: TH.confirm.ok }).click()
+    await expect(save).toBeDisabled()
+    expect(await chosen()).toEqual([HOME, ART, ELSE])
+    await other.uncheck()
+    await save.click()
+    await popup(page).getByRole('button', { name: TH.confirm.ok }).click()
+    await expect(save).toBeDisabled()
+    expect(await chosen()).toEqual([HOME, ART])
+  })
+
   test('a room that is gone from Discord is taken off the list only after a yes', async ({ page }) => {
     await signIn(page, 'channels')
     expect(await kept(page)).toEqual([ROOM])
@@ -422,23 +449,20 @@ test.describe('roles', () => {
   })
 })
 
-// The rooms /progress-record reads every round. The preview has no Discord to list rooms from, so the list the
-// page asks for is stood in for here; the save goes to the real app, and the result is read back from it.
+// The rooms /progress-record reads every round. The list comes from the app itself, from the preview's made-up
+// Discord (tests/web-fixture.ts): the forum of its first server. The save goes to the real app too, and the
+// result is read back from it.
 test.describe('/progress-record on the director page', () => {
-  const FORUM = '200000000000000004'
+  const FORUM = '320000000000000004'
   const listed = async (page: Page) => ((await api<Settings>(page, '/api/settings')).values as { director: { progress: { channels: string[] } } }).director.progress.channels
 
   test('a room is listed for every round only after a yes, and the bot\'s settings file follows', async ({ page }) => {
-    await page.route('**/api/progress/rooms', async route => {
-      if (route.request().method() !== 'GET') return route.continue()
-      await route.fulfill({ json: { error: null, rooms: [{ id: FORUM, name: 'share-zone', category: 'Art', kind: 'forum', listed: false, told: false }] } })
-    })
     await signIn(page, 'director')
     const card = page.locator('app-progress-rooms-card')
     const save = card.getByRole('button', { name: PROGRESS.roomsSave, exact: true })
     // Nothing ticked yet: there is nothing to save.
     await expect(save).toBeDisabled()
-    await card.getByRole('checkbox').first().check()
+    await card.getByRole('checkbox', { name: /share-zone/ }).check()
     await save.click()
     await expect(popup(page)).toBeVisible()
     await popup(page).getByRole('button', { name: TH.confirm.cancel }).click()

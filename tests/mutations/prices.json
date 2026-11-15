@@ -1,0 +1,26 @@
+{
+  "source": "settings-app/lib/contract/models.ts",
+  "test": "./tests/settings/usage.test.ts",
+  "changes": [
+    {
+      "from": "  return family ? { price: PRICES[NEWEST[family]], estimated: true } : null",
+      "to": "  return null"
+    },
+    {
+      "from": "  if (Object.hasOwn(PRICES, model)) return { price: PRICES[model], estimated: false }",
+      "to": "  if (Object.hasOwn(PRICES, model)) return { price: PRICES[model], estimated: true }"
+    },
+    {
+      "from": "  'claude-fable-5-2': { input: 8, output: 40, cacheRead: 0.2 },",
+      "to": "  'claude-fable-5-2': { input: 10, output: 50, cacheRead: 0.25 },"
+    },
+    {
+      "from": "'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1 }",
+      "to": "'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.2 }"
+    },
+    {
+      "from": "longCacheRead: 0.05 }",
+      "to": "longCacheRead: 0.01 }"
+    }
+  ]
+}

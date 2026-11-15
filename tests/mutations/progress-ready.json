@@ -51,12 +51,12 @@
       "to": "[...(Array.isArray(perms.ask) ? perms.ask : [])]"
     },
     {
-      "from": "notice: on && !notes.told(r.id) ? notes.notice(r.id) : null",
+      "from": "notice: on && (!notes.told(r.id) || notes.silent(r.id)) ? notes.notice(r.id) : null",
       "to": "notice: on ? notes.notice(r.id) : null"
     },
     {
-      "from": "notice: on && !notes.told(r.id) ? notes.notice(r.id) : null",
-      "to": "notice: !notes.told(r.id) ? notes.notice(r.id) : null"
+      "from": "notice: on && (!notes.told(r.id) || notes.silent(r.id)) ? notes.notice(r.id) : null",
+      "to": "notice: !notes.told(r.id) || notes.silent(r.id) ? notes.notice(r.id) : null"
     },
     {
       "from": "reading: on && notes.told(r.id) ? notes.reading(r.id) : null",

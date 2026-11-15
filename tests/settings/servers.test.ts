@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { ACCESS, CONFIG, seed } from './setup'
 import { guildIdsOf, readConfig, roomAccessOf } from '../../settings-app/lib/store'
 import { loadRooms, openRoom, openRooms, roomsTick } from '../../settings-app/lib/rooms'
-import { chosenRooms, inviteUrl, roomState, rowsOf, saveServers, serverOfRoom, type ServerRow } from '../../settings-app/lib/servers'
+import { MAX_SERVERS, chosenRooms, inviteUrl, roomState, rowsOf, saveServers, serverOfRoom, type ServerRow } from '../../settings-app/lib/servers'
 import type { RoomInfo, ServerInfo } from '../../settings-app/lib/discord'
 
 const OWNER = '100000000000000001'
@@ -66,6 +66,9 @@ describe('choosing servers', () => {
     await expect(saveServers([HOME, SECOND], true, async () => { throw new Error('timeout') })).rejects.toMatchObject({ status: 502 })
     await expect(saveServers([HOME, 'not-an-id'], true, live)).rejects.toMatchObject({ status: 400 })
     await expect(saveServers('x', true, live)).rejects.toMatchObject({ status: 400 })
+    // More servers than the list may hold: refused before anything is asked of Discord.
+    const many = Array.from({ length: MAX_SERVERS + 1 }, (_, n) => String(300000000000000100n + BigInt(n)))
+    await expect(saveServers(many, true, async () => many.map(id => ({ id, name: id, icon: null })))).rejects.toMatchObject({ status: 400 })
     expect(readConfig().guildIds).toEqual([HOME])
   })
   test('taking a server off needs no answer from Discord, asks first with the rooms it closes, and closes them at once', async () => {

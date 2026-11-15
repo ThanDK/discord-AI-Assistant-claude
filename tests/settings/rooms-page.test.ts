@@ -4,10 +4,11 @@ import './setup'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { roomChecks, slashChecks, type Check } from '../../settings-app/web/src/app/core/i18n/checks'
+import { roomChecks, serverChecks, slashChecks, type Check } from '../../settings-app/web/src/app/core/i18n/checks'
 import { NAV, timeLeft } from '../../settings-app/web/src/app/core/i18n/text'
 import { ROOMS } from '../../settings-app/web/src/app/core/i18n/rooms'
-import { listedRooms, otherRooms, roomRow } from '../../settings-app/web/src/app/features/channels/room-view'
+import { listedRooms, otherRooms, roomRow, sameSet, serverNote, serversNeedLook } from '../../settings-app/web/src/app/features/channels/room-view'
+import { roomGroups } from '../../settings-app/web/src/app/features/director/progress-rooms-draft'
 
 const MIN = 60_000
 const NOW = 1_800_000_000_000
@@ -193,7 +194,10 @@ describe('the page closes rooms and never opens one', () => {
   })
 
   test('a room gone from Discord can only be taken off', () => {
-    expect(pageSrc).toMatch(/@if \(r\.c\.missing\) \{\s*<button[^>]*\(click\)="remove\(r\.c\.id\)"/)
+    // Which rows may be removed and which edited is decided in room-view.ts (roomRow), tested below: a room
+    // that is deleted, or whose server is no longer the bot's, is removed; one nothing is known of is left alone.
+    expect(pageSrc).toMatch(/@if \(r\.removable\) \{\s*<button[^>]*\(click\)="remove\(r\.c\.id\)"/)
+    expect(pageSrc).toMatch(/@if \(r\.editable\) \{\s*<button[^>]*\(click\)="open\(r\.c\)"/)
   })
 
   test('the connection for commands being down shows here too', () => {
@@ -235,5 +239,89 @@ describe('old commands in what people read', () => {
         if (text.includes(gone)) throw new Error(`${file} still says ${gone}`)
       }
     }
+  })
+})
+
+// docs/ADR-019: several servers, and what is said of a listed room that the lists from Discord do not show.
+describe('servers on the rooms page', () => {
+  const A = '900000000000000001'
+  const B = '900000000000000002'
+  const C = '900000000000000003'
+  const server = (id: string, name: string, o: Record<string, unknown> = {}) => ({ id, name, icon: null, selected: true, present: true, error: null, ...o })
+  const one = [server(A, 'IT LEARNING')]
+  const two = [server(A, 'IT LEARNING'), server(B, 'Art Team')]
+
+  test('a room says its server only when more than one is chosen', () => {
+    const r = room('1', { enabled: true, guild: A, state: 'ok' })
+    expect(roomRow(r, NOW, nameOf, one).server).toBe('')
+    expect(roomRow(r, NOW, nameOf, two).server).toBe('IT LEARNING')
+    expect(roomRow(r, NOW, nameOf, [server(A, 'IT LEARNING'), server(B, 'Art Team', { selected: false })]).server).toBe('')
+  })
+
+  test('deleted is said only of a room whose server was read; an unread one can be neither removed nor edited', () => {
+    const at = (state: string, guild = A) => roomRow(room('1', { enabled: true, guild, state, name: '1' }), NOW, nameOf, [...two, server(C, 'ของคนอื่น', { selected: false })])
+    expect(at('gone')).toMatchObject({ title: ROOMS.goneTitle, state: ROOMS.gone, removable: true, editable: false })
+    expect(at('unknown')).toMatchObject({ title: ROOMS.lostTitle, state: ROOMS.unknown, removable: false, editable: false })
+    expect(at('left')).toMatchObject({ state: ROOMS.left('IT LEARNING'), removable: true, editable: false })
+    expect(at('unselected', C)).toMatchObject({ state: ROOMS.unselected('ของคนอื่น'), removable: true, editable: false })
+    expect(at('ok')).toMatchObject({ title: '#1', removable: false, editable: true })
+    // An answer from before the state was sent: "missing" alone still means deleted.
+    expect(roomRow(room('1', { enabled: true, missing: true }), NOW, nameOf).title).toBe(ROOMS.goneTitle)
+  })
+
+  test('a forum, the chat of a voice room, and a room the bot cannot read are each marked', () => {
+    expect(roomRow(room('1', { kind: 'forum' }), NOW, nameOf).kind).toBe(ROOMS.kindForum)
+    expect(roomRow(room('1', { kind: 'voice' }), NOW, nameOf).kind).toBe(ROOMS.kindVoice)
+    expect(roomRow(room('1', { kind: 'text' }), NOW, nameOf).kind).toBe('')
+    expect(roomRow(room('1', { readable: false, state: 'ok' }), NOW, nameOf).unreadable).toBe(true)
+    expect(roomRow(room('1', { readable: null, state: 'ok' }), NOW, nameOf).unreadable).toBe(false)
+  })
+
+  test('the rooms that can be added are grouped by server too, with more than one chosen', () => {
+    const rooms = [room('1', { guild: A }), room('2', { guild: B, category: '' })]
+    expect(otherRooms(rooms, one).map(g => g.category)).toEqual(['งาน', ROOMS.noCategory])
+    expect(otherRooms(rooms, two).map(g => g.category)).toEqual(['IT LEARNING · งาน', 'Art Team · ' + ROOMS.noCategory])
+  })
+
+  test('what is wrong with a server is said in one line, and the card opens by itself when there is something to do', () => {
+    expect(serverNote(server(A, 'a'), true)).toBe('')
+    expect(serverNote(server(A, 'a', { selected: false }), false)).toBe(ROOMS.serverNotChosen)
+    expect(serverNote(server(A, 'a', { present: false }), true)).toBe(ROOMS.serverLeft)
+    expect(serverNote(server(A, 'a', { error: '503' }), true)).toBe(ROOMS.serverUnread('503'))
+    expect(serversNeedLook(one)).toBe(false)
+    expect(serversNeedLook(two)).toBe(true)
+    expect(serversNeedLook([])).toBe(true)
+    expect(serversNeedLook([server(A, 'a', { selected: false })])).toBe(true)
+    expect(serversNeedLook([server(A, 'a', { error: 'x' })])).toBe(true)
+    expect(sameSet(new Set(['a', 'b']), new Set(['b', 'a']))).toBe(true)
+    expect(sameSet(new Set(['a']), new Set(['b']))).toBe(false)
+  })
+
+  test('the rooms of a round by server: a heading only with several, an unread server still shown, and lost rooms last', () => {
+    const rows = [{ id: '1', guild: A }, { id: '2', guild: B }, { id: '9', guild: '' }]
+    expect(roomGroups(rows.slice(0, 1), [{ id: A, name: 'IT', error: null }], 'อื่น')).toEqual([{ id: A, title: '', error: null, rooms: [rows[0]] }])
+    expect(roomGroups(rows, [{ id: A, name: 'IT', error: null }, { id: B, name: 'Art', error: null }], 'อื่น').map(g => [g.title, g.rooms.length])).toEqual([['IT', 1], ['Art', 1], ['อื่น', 1]])
+    expect(roomGroups([rows[0]], [{ id: A, name: 'IT', error: null }, { id: B, name: 'Art', error: '503' }], 'อื่น').map(g => [g.title, g.error])).toEqual([['IT', null], ['Art', '503']])
+    // No server known (an answer from before, or Discord not asked): one group with no heading.
+    expect(roomGroups(rows, [], 'อื่น')).toEqual([{ id: '', title: '', error: null, rooms: rows }])
+  })
+})
+
+// docs/ADR-019: what the overview says about servers. The ordinary setup says nothing.
+describe('servers on the overview', () => {
+  const server = (id: string, name: string, o: Record<string, unknown> = {}) => ({ id, name, icon: null, selected: true, present: true, error: null, ...o })
+  test('nothing for the chosen servers the bot is in; a warning with none chosen or one left; a note for a server nobody chose', () => {
+    expect(serverChecks(undefined)).toEqual([])
+    expect(serverChecks([server('1', 'A')])).toEqual([])
+    expect(serverChecks([server('1', 'A', { selected: false })]).map(c => c.kind)).toEqual(['warn'])
+    expect(serverChecks([]).map(c => c.kind)).toEqual(['warn'])
+    const left = serverChecks([server('1', 'A', { present: false })])
+    expect(left.map(c => c.kind)).toEqual(['warn'])
+    expect(left[0].text).toContain('A')
+    const extra = serverChecks([server('1', 'A'), server('2', 'Someone', { selected: false })])
+    expect(extra.map(c => c.kind)).toEqual(['info'])
+    expect(extra[0].more).toContain('Someone')
+    // Whether the bot is in a server is not known (Discord not asked): nothing is claimed.
+    expect(serverChecks([server('1', 'A', { present: null })])).toEqual([])
   })
 })
