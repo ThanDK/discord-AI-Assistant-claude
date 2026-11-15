@@ -67,6 +67,9 @@ a.tile:hover { border-color: var(--mat-sys-primary); background: var(--mat-sys-s
 .row { display: flex; align-items: center; gap: var(--app-gap-small) var(--app-gap); padding: 14px 0; border-bottom: 1px solid var(--app-line); flex-wrap: wrap; }
 .row:first-child { padding-top: 4px; }
 .row:last-child { border-bottom: 0; padding-bottom: 4px; }
+// A card's foot under a list of rows: the last row's own line is the line between them. With the foot's line
+// too, two lines stood a few pixels apart (the owner, 2026-11-15, on the game repository card).
+.row + .card-foot { border-top: 0; margin-top: 0; }
 .row .main-text { flex: 1 1 200px; min-width: 0; }
 .row .title { font-weight: 600; }
 .row .sub { color: var(--app-muted); font-size: 13px; overflow-wrap: anywhere; }
