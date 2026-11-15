@@ -326,20 +326,30 @@ describe('a pairing request', () => {
 })
 
 describe('a room', () => {
-  test('is kept for the people named, each once, or for everyone in it', () => {
-    saveChannel(ROOM, { allowFrom: [DEV, OWNER, DEV] })
-    expect(readConfig().roomAccess[ROOM]).toEqual({ allowFrom: [DEV, OWNER] })
-    saveChannel(ROOM, { everyone: true, allowFrom: [DEV] })
-    expect(readConfig().roomAccess[ROOM]).toEqual({ allowFrom: [] })
+  // The room's server comes from Discord's own lists (lib/servers.ts, docs/ADR-019): here a stand-in names it.
+  const SERVER = '300000000000000001'
+  const inServer = async () => SERVER
+  const refused = async (id: string, body: unknown) => saveChannel(id, body, inServer).then(() => 200, e => (e as { status?: number }).status)
+  test('is kept for the people named, each once, or for everyone in it, with the server it is in', async () => {
+    await saveChannel(ROOM, { allowFrom: [DEV, OWNER, DEV] }, inServer)
+    expect(readConfig().roomAccess[ROOM]).toEqual({ allowFrom: [DEV, OWNER], guild: SERVER })
+    // A room already listed keeps its server, whatever is said now.
+    await saveChannel(ROOM, { everyone: true, allowFrom: [DEV] }, async () => '300000000000000002')
+    expect(readConfig().roomAccess[ROOM]).toEqual({ allowFrom: [], guild: SERVER })
+  })
+  test('a room that is in no chosen server cannot be added', async () => {
+    const no = async (): Promise<string> => { throw Object.assign(new Error('not there'), { status: 400 }) }
+    expect(await saveChannel(ROOM, { everyone: true }, no).then(() => 200, e => e.status)).toBe(400)
+    expect(readConfig().roomAccess).toEqual({})
   })
 
-  test('nobody named is not "everyone": it is refused, as is anything that is not a list of Discord ids', () => {
-    expect(status(() => saveChannel(ROOM, { allowFrom: [] }))).toBe(400)
-    expect(status(() => saveChannel(ROOM, {}))).toBe(400)
-    expect(status(() => saveChannel(ROOM, { everyone: 'yes' }))).toBe(400)
-    expect(status(() => saveChannel(ROOM, { allowFrom: [DEV, 'x'] }))).toBe(400)
-    expect(status(() => saveChannel(ROOM, { allowFrom: DEV }))).toBe(400)
-    expect(status(() => saveChannel('room', { everyone: true }))).toBe(400)
+  test('nobody named is not "everyone": it is refused, as is anything that is not a list of Discord ids', async () => {
+    expect(await refused(ROOM, { allowFrom: [] })).toBe(400)
+    expect(await refused(ROOM, {})).toBe(400)
+    expect(await refused(ROOM, { everyone: 'yes' })).toBe(400)
+    expect(await refused(ROOM, { allowFrom: [DEV, 'x'] })).toBe(400)
+    expect(await refused(ROOM, { allowFrom: DEV })).toBe(400)
+    expect(await refused('room', { everyone: true })).toBe(400)
     expect(readConfig().roomAccess).toEqual({})
   })
 

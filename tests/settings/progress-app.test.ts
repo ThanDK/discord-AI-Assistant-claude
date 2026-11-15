@@ -56,27 +56,32 @@ describe('the rooms the page can list', () => {
   test('every room of the server, with which are listed and told; a listed room that is gone is still shown, so it can be unticked', async () => {
     put(join(STATE, '.env'), 'DISCORD_BOT_TOKEN=made-up-token-for-tests\n')
     // The server's rooms; the bot's roles are not answered, so whether it can read a room is not known (null).
+    // And the servers the bot is in: the one the file names (docs/ADR-019).
     globalThis.fetch = (async (url: unknown) => (String(url).endsWith('/channels') ? new Response(JSON.stringify([
-      { id: ROOM, type: 0, name: 'general', position: 0 }, { id: '200000000000000002', type: 15, name: 'share-zone', position: 1 },
-    ])) : new Response('{}', { status: 404 }))) as unknown as typeof fetch
+      { id: ROOM, type: 0, name: 'general', position: 0 }, { id: '200000000000000002', type: 15, name: 'share-zone', position: 1 }, { id: '200000000000000003', type: 2, name: 'voice', position: 2 },
+    ])) : String(url).includes('/users/@me/guilds') ? new Response(JSON.stringify([{ id: GUILD, name: 'IT LEARNING', icon: null }])) : new Response('{}', { status: 404 }))) as unknown as typeof fetch
     try {
       set('director.progress.channels', [ROOM, GONE])
       await notifyRooms()
       set('director.progress.channels', [ROOM, GONE])
       const r = await progressRooms()
       expect(r.error).toBe(null)
+      expect(r.servers).toEqual([{ id: GUILD, name: 'IT LEARNING', error: null }])
+      // The chat of a voice room is not offered here: a round reads text rooms and forums.
       expect(r.rooms).toEqual([
-        { id: ROOM, name: 'general', category: '', kind: 'text', readable: null, listed: true, told: true, silent: false, notice: null, reading: null },
-        { id: '200000000000000002', name: 'share-zone', category: '', kind: 'forum', readable: null, listed: false, told: false, silent: false, notice: null, reading: null },
-        { id: GONE, name: GONE, category: '', kind: 'text', listed: true, told: true, silent: false, notice: null, reading: null },
+        { id: ROOM, name: 'general', category: '', kind: 'text', type: 0, guild: GUILD, readable: null, state: 'ok', listed: true, told: true, silent: false, notice: null, reading: null },
+        { id: '200000000000000002', name: 'share-zone', category: '', kind: 'forum', type: 15, guild: GUILD, readable: null, state: 'ok', listed: false, told: false, silent: false, notice: null, reading: null },
+        { id: GONE, name: GONE, category: '', kind: 'text', type: 0, guild: '', readable: null, state: 'gone', listed: true, told: true, silent: false, notice: null, reading: null },
       ])
     } finally { globalThis.fetch = realFetch }
   })
   test('Discord cannot be asked (no token): the reason is said, and what is listed is still shown', async () => {
     set('director.progress.channels', [ROOM])
     const r = await progressRooms()
-    expect(r.error).toContain('Bot Token')
-    expect(r.rooms).toEqual([{ id: ROOM, name: ROOM, category: '', kind: 'text', listed: true, told: false, silent: false, notice: null, reading: null }])
+    // Said for the list of servers, or for the server whose rooms could not be read.
+    expect([r.error, ...r.servers.map(s => s.error)].join(' ')).toContain('Bot Token')
+    // Nothing could be read, so the listed room is not called deleted (the audit of 2026-11-15, A2).
+    expect(r.rooms).toEqual([{ id: ROOM, name: ROOM, category: '', kind: 'text', type: 0, guild: '', readable: null, state: 'unknown', listed: true, told: false, silent: false, notice: null, reading: null }])
   })
   // The use audit of 2026-11-14, finding 34: the app knew why a notice failed and what each reading came to,
   // and kept neither where the page could ask. Both are in the app's own state file now (lib/progress-rooms.ts).

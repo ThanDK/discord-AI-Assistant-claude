@@ -5,7 +5,7 @@ import { CONFIG, STATE, seed } from './setup'
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DiscordError, botToken, botUser, discord, dmBody, guildChannels, guildRooms, postToChannel, sendDM, sendToChannel, userInfo, usersInfo } from '../../settings-app/lib/discord'
+import { DiscordError, botToken, botUser, discord, botServers, dmBody, postToChannel, sendDM, sendToChannel, serverRooms, userInfo, usersInfo } from '../../settings-app/lib/discord'
 
 const ENV = join(STATE, '.env')
 const realFetch = globalThis.fetch
@@ -121,34 +121,45 @@ describe('people', () => {
 })
 
 describe('rooms and the bot itself', () => {
-  test('text and announcement rooms only, in the order the server shows them, with their category', async () => {
-    answers['/guilds/300000000000000001/channels'] = json([
-      { id: 'c2', type: 4, name: 'Second', position: 2 }, { id: 'c1', type: 4, name: 'First', position: 1 },
-      { id: 'r3', type: 0, name: 'b-room', parent_id: 'c2', position: 0 }, { id: 'r2', type: 5, name: 'news', parent_id: 'c1', position: 9 },
-      { id: 'r1', type: 0, name: 'z-room', parent_id: 'c1', position: 5 }, { id: 'v1', type: 2, name: 'voice', parent_id: 'c1', position: 0 },
-      { id: 'r0', type: 0, name: 'top', position: 3 },
-    ])
-    expect(await guildChannels('300000000000000001')).toEqual([
-      { id: 'r0', name: 'top', category: '', type: 0 },
-      { id: 'r1', name: 'z-room', category: 'First', type: 0 }, { id: 'r2', name: 'news', category: 'First', type: 5 },
-      { id: 'r3', name: 'b-room', category: 'Second', type: 0 },
-    ])
-    await guildChannels('300000000000000001')
-    expect(calls.length).toBe(1) // remembered for a short while
-    answers['/guilds/300000000000000002/channels'] = json([])
-    expect(await guildChannels('300000000000000002')).toEqual([]) // another server is asked for
-    expect(calls.length).toBe(2)
-  })
-  test('the rooms /progress-record can be told to read: text, announcement, forum and media rooms, in the server\'s order, and no other kind', async () => {
-    answers['/guilds/300000000000000001/channels'] = json([
-      { id: 'c1', type: 4, name: 'Art', position: 1 },
+  // ADR-019 S3: one lister for the rooms page and the director page. Two listers once disagreed: a forum could be
+  // read by a round and could not be opened with /on.
+  test('every room that holds messages: text, announcement, forum, media, and the chat of a voice or stage room, in the server\'s order, with its server', async () => {
+    const G = '300000000000000001'
+    answers[`/guilds/${G}/channels`] = json([
+      { id: 'c2', type: 4, name: 'Second', position: 2 }, { id: 'c1', type: 4, name: 'Art', position: 1 },
       { id: 'f1', type: 15, name: 'share-zone', parent_id: 'c1', position: 2 }, { id: 'm1', type: 16, name: 'gallery', parent_id: 'c1', position: 3 },
       { id: 'r1', type: 0, name: 'general', position: 0 }, { id: 'n1', type: 5, name: 'news', parent_id: 'c1', position: 1 },
-      { id: 'v1', type: 2, name: 'voice', position: 0 }, { id: 's1', type: 13, name: 'stage', position: 0 }, { id: 't1', type: 11, name: 'a-thread', parent_id: 'r1' },
+      { id: 'v1', type: 2, name: 'voice', parent_id: 'c2', position: 0 }, { id: 's1', type: 13, name: 'stage', parent_id: 'c2', position: 1 },
+      { id: 't1', type: 11, name: 'a-thread', parent_id: 'r1' }, { id: 'd1', type: 14, name: 'directory', position: 9 },
     ])
-    expect(await guildRooms('300000000000000001')).toEqual([
-      { id: 'r1', name: 'general', category: '', kind: 'text', readable: null },
-      { id: 'n1', name: 'news', category: 'Art', kind: 'text', readable: null }, { id: 'f1', name: 'share-zone', category: 'Art', kind: 'forum', readable: null }, { id: 'm1', name: 'gallery', category: 'Art', kind: 'forum', readable: null },
+    const row = (id: string, name: string, category: string, kind: 'text' | 'forum' | 'voice', type: number) => ({ id, name, category, kind, type, guild: G, readable: null })
+    expect(await serverRooms(G)).toEqual([
+      row('r1', 'general', '', 'text', 0),
+      row('n1', 'news', 'Art', 'text', 5), row('f1', 'share-zone', 'Art', 'forum', 15), row('m1', 'gallery', 'Art', 'forum', 16),
+      row('v1', 'voice', 'Second', 'voice', 2), row('s1', 'stage', 'Second', 'voice', 13),
+    ])
+  })
+  test('a server\'s rooms are remembered for a short while, each server on its own, and asked again when told to', async () => {
+    const rooms = () => json([{ id: 'r1', type: 0, name: 'general', position: 0 }])
+    answers['/guilds/300000000000000001/channels'] = [rooms(), rooms()]
+    answers['/guilds/300000000000000002/channels'] = json([])
+    const asked = () => calls.filter(c => c.url.endsWith('/channels')).length
+    await serverRooms('300000000000000001')
+    await serverRooms('300000000000000001')
+    expect(asked()).toBe(1)
+    expect(await serverRooms('300000000000000002')).toEqual([]) // another server is asked for
+    expect(asked()).toBe(2)
+    expect((await serverRooms('300000000000000001')).length).toBe(1) // and does not replace the first
+    expect(asked()).toBe(2)
+    await serverRooms('300000000000000001', true)
+    expect(asked()).toBe(3)
+  })
+  // ADR-019 S1: the servers come from Discord, never from a typed id.
+  test('the servers the bot is in, as Discord lists them, a page of 200 at a time', async () => {
+    answers['/users/@me/guilds?limit=200'] = json([{ id: '300000000000000001', name: 'IT LEARNING', icon: 'abc' }, { id: '300000000000000002', name: 'Studio', icon: null }])
+    expect(await botServers(true)).toEqual([
+      { id: '300000000000000001', name: 'IT LEARNING', icon: 'https://cdn.discordapp.com/icons/300000000000000001/abc.png?size=64' },
+      { id: '300000000000000002', name: 'Studio', icon: null },
     ])
   })
   // ADR-018 D7: a room the bot cannot read came back as "0 messages" with no word of why.
@@ -164,7 +175,7 @@ describe('rooms and the bot itself', () => {
       { id: 'staff', type: 0, name: 'staff-only', position: 1, permission_overwrites: [{ id: GUILD, type: 0, allow: '0', deny: String(1n << 10n) }] },
       { id: 'mine', type: 15, name: 'bot-forum', position: 2, permission_overwrites: [{ id: GUILD, type: 0, allow: '0', deny: String(1n << 10n) }, { id: '400000000000000001', type: 0, allow: READ, deny: '0' }] },
     ])
-    expect((await guildRooms(GUILD)).map(r => [r.name, r.readable])).toEqual([['general', true], ['staff-only', false], ['bot-forum', true]])
+    expect((await serverRooms(GUILD, true)).map(r => [r.name, r.readable])).toEqual([['general', true], ['staff-only', false], ['bot-forum', true]])
   })
   test('the bot shows the name and picture people in the server see, else its own', async () => {
     answers['/users/@me'] = { id: '900000000000000001', username: 'bot', global_name: 'Global Bot', avatar: 'g1' }

@@ -21,7 +21,7 @@ const THREAD = '200000000000000003'
 const DM = '200000000000000004'
 
 const view = (over: Partial<View> = {}): View => ({
-  owners: [OWNER], guildId: GUILD, rooms: { [ROOM]: { allowFrom: [DEV] }, [OPEN_ROOM]: { allowFrom: [] } }, dmAllow: [OWNER], dmPolicy: 'allowlist', open: {}, defaultMinutes: 60, ...over,
+  owners: [OWNER], guildIds: [GUILD], rooms: { [ROOM]: { allowFrom: [DEV] }, [OPEN_ROOM]: { allowFrom: [] } }, dmAllow: [OWNER], dmPolicy: 'allowlist', open: {}, defaultMinutes: 60, ...over,
 })
 const command = (name: string, user = OWNER, over: any = {}, options?: unknown[]) => ({
   id: '500000000000000001', application_id: CLIENT, token: 'interaction-token', type: 2, guild_id: GUILD, member: { user: { id: user } },
@@ -68,7 +68,14 @@ describe('what a command means', () => {
 
   test('another server, or none set up: refused even for an owner of this one', () => {
     expect(decide(command('on', OWNER, { guild_id: '300000000000000002' }), view())!.kind).toBe('refuse')
-    expect(decide(command('on'), view({ guildId: '' }))!.kind).toBe('refuse')
+    expect(decide(command('on'), view({ guildIds: [] }))!.kind).toBe('refuse')
+  })
+  // ADR-019 S1: the bot is public, so it can sit in servers nobody chose. Every chosen server counts, and only those.
+  test('a second chosen server counts like the first, and a server nobody chose is refused', () => {
+    const two = view({ guildIds: [GUILD, '300000000000000002'] })
+    expect(decide(command('help', OWNER, { guild_id: '300000000000000002' }), two)!.kind).toBe('help')
+    expect(decide(command('on', OWNER, { guild_id: '300000000000000002' }), two)!.kind).toBe('on')
+    expect(decide(command('help', OWNER, { guild_id: '300000000000000003' }), two)!.kind).toBe('refuse')
   })
 
   test('the emergency switch stops every command', () => {
@@ -144,7 +151,7 @@ describe('/help', () => {
 
   test('another server is refused, and who asks still comes from the payload', () => {
     expect(decide(command('help', OWNER, { guild_id: '300000000000000002' }), view())!.kind).toBe('refuse')
-    expect(decide(command('help'), view({ guildId: '' }))!.kind).toBe('refuse')
+    expect(decide(command('help'), view({ guildIds: [] }))!.kind).toBe('refuse')
     expect(decide(command('help', 'not-an-id'), view())!.kind).toBe('refuse')
   })
 

@@ -2,9 +2,10 @@
 // round stands. Read-only answers put together from lib/progress-files.ts and lib/progress-rooms.ts.
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readBotSettings, readConfig, roleDefs } from './store'
+import { readBotSettings, roleDefs } from './store'
 import { settings } from './settings/service'
-import { guildRooms, type RoomInfo } from './discord'
+import type { RoomInfo } from './discord'
+import { chosenRooms, serverRows, type RoomState } from './servers'
 import { roomNotes, type ForumChoice, type NoticeFailure, type RoomReading } from './progress-rooms'
 import { missingRoundRules } from './contract/round-rules'
 import { REPORT_FILE, SETTINGS_FILE, activeHome, workerModel, type ProgressSettingsFile } from './progress-files'
@@ -30,19 +31,28 @@ export function whoCanRecord(defs: Record<string, RoleDef>, toolsLimited: boolea
 // notice: why the app could not say its notice there, the last time it tried. reading: what the last reading
 // of the room came to. Both only for a listed room; null when there is nothing to say.
 // silent: read without a notice, by the owner's choice (ADR-018 D5).
-export type ProgressRoomRow = RoomInfo & { listed: boolean; told: boolean; silent: boolean; notice: NoticeFailure | null; reading: RoomReading | null }
+// state: 'ok', or what is known of a listed room that no chosen server shows: 'unknown' while a server could not
+// be read (nothing is called deleted then: the audit of 2026-11-15, A2), otherwise 'gone': deleted, or in a server
+// that is no longer chosen.
+export type ProgressRoomRow = RoomInfo & { state: RoomState; listed: boolean; told: boolean; silent: boolean; notice: NoticeFailure | null; reading: RoomReading | null }
+export type ProgressServer = { id: string; name: string; error: string | null }
 // Every room of the server that can be listed, and the listed ones that are no longer there (so they can be unticked),
 // with the owner's choices of notice and of forum posts, which the page edits with the list.
-export async function progressRooms(): Promise<{ rooms: ProgressRoomRow[]; error: string | null; notify: Record<string, boolean>; forums: Record<string, ForumChoice> }> {
+// The rooms come from every chosen server (ADR-019 S3), each named in `servers` so the page can group them.
+export async function progressRooms(): Promise<{ rooms: ProgressRoomRow[]; servers: ProgressServer[]; error: string | null; notify: Record<string, boolean>; forums: Record<string, ForumChoice> }> {
   const { channels: listed, notify, forums } = settings().director.progress
-  let all: RoomInfo[] = []
-  let error: string | null = null
-  try { all = await guildRooms(readConfig().guildId) } catch (e) { error = (e as Error).message }
+  // Asked afresh: the page asks once when it opens, and a room made a minute ago must show.
+  const [sv, found] = await Promise.all([serverRows(), chosenRooms(true)])
+  const servers: ProgressServer[] = sv.servers.filter(s => s.selected).map(s => ({ id: s.id, name: s.name, error: found.failed[s.id] ?? null }))
+  const unread = sv.error !== null || servers.some(s => s.error !== null)
   const notes = roomNotes()
-  const row = (r: RoomInfo, on: boolean): ProgressRoomRow => ({ ...r, listed: on, told: notes.told(r.id), silent: notes.silent(r.id), notice: on && !notes.told(r.id) ? notes.notice(r.id) : null, reading: on && notes.told(r.id) ? notes.reading(r.id) : null })
-  const rows: ProgressRoomRow[] = all.map(r => row(r, listed.includes(r.id)))
-  for (const id of listed) if (!all.some(r => r.id === id)) rows.push(row({ id, name: id, category: '', kind: 'text' }, true))
-  return { rooms: rows, error, notify, forums }
+  // The failure of a notice is shown for a room not told yet, and for one read without a notice whose notice
+  // was asked for and could not be said.
+  const row = (r: RoomInfo, on: boolean, state: RoomState): ProgressRoomRow => ({ ...r, state, listed: on, told: notes.told(r.id), silent: notes.silent(r.id), notice: on && (!notes.told(r.id) || notes.silent(r.id)) ? notes.notice(r.id) : null, reading: on && notes.told(r.id) ? notes.reading(r.id) : null })
+  // The chat of a voice room is not offered: a round reads text rooms and forums (lib/progress-rooms.ts readRoom).
+  const rows: ProgressRoomRow[] = found.rooms.filter(r => r.kind !== 'voice' || listed.includes(r.id)).map(r => row(r, listed.includes(r.id), 'ok'))
+  for (const id of listed) if (!found.rooms.some(r => r.id === id)) rows.push(row({ id, name: id, category: '', kind: 'text', type: 0, guild: '', readable: null }, true, unread ? 'unknown' : 'gone'))
+  return { rooms: rows, servers, error: sv.error, notify, forums }
 }
 
 const small = (file: string): string | null => {

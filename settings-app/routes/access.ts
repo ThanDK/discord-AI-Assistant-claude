@@ -8,6 +8,7 @@ import { clearRemovedDm } from '../lib/system-dm'
 import { tellApproved } from '../lib/pairing'
 import { closeRoom } from '../lib/rooms'
 import { postToChannel } from '../lib/discord'
+import { inviteUrl, saveServers, serverRows } from '../lib/servers'
 import { offCard } from '../lib/slash'
 import { broadRules } from '../lib/rules'
 import { ROUTE_FIELDS, confirmOf, deliveryChanges, need, oneOf, savePermissionsBody } from '../lib/requests'
@@ -56,12 +57,22 @@ export function registerAccessRoutes(api: Api, json: Json, deps: Deps): void {
   })
   api('POST', 'pairing/:id/deny', ({ id, log }) => { denyPairing(id); log('ปฏิเสธการจับคู่', id); return json({ ok: true }) })
 
-  api('PUT', 'channels/:id', ({ id, body, log }) => {
-    saveChannel(id, body)
+  api('PUT', 'channels/:id', async ({ id, body, log }) => {
+    await saveChannel(id, body)
     log('บันทึกห้อง', `${id} · ${body.everyone ? 'ทุกคน' : `${(body.allowFrom ?? []).length} คน`}`)
     return json({ ok: true })
   })
   api('DELETE', 'channels/:id', ({ id, log }) => { deleteChannel(id); log('เอาห้องออกจากรายการ', id); return json({ ok: true }) })
+  // The servers the bot works in (ADR-019 S1): the ones Discord says it is in, asked afresh, and the link that
+  // adds it to another. Saving asks first: adding a server makes its rooms and commands count, taking one off
+  // closes its rooms at once.
+  api('GET', 'servers', async () => json({ ...(await serverRows(true)), invite: await inviteUrl() }))
+  api('PUT', 'servers', async ({ body, log }) => {
+    const r = await saveServers(body?.servers, confirmOf(body).includes('servers'))
+    if ('confirm' in r) return json({ error: 'ต้องยืนยันก่อนเปลี่ยนเซิร์ฟเวอร์', confirm: r.confirm }, 428)
+    if (r.added.length || r.removed.length) log('เปลี่ยนเซิร์ฟเวอร์ที่บอตทำงาน', `เพิ่ม ${r.added.length} · เอาออก ${r.removed.length}`)
+    return json({ ok: true, ...r, ...(await serverRows()) })
+  })
   // "ปิดตอนนี้" on the page: when the connection for commands is down, /off cannot arrive.
   api('DELETE', 'channels/:id/open', async ({ id, log }) => {
     if (!closeRoom(snowflake(id, 'Channel ID'), 'page')) throw new HttpError(404, 'ห้องนี้ปิดอยู่แล้ว')

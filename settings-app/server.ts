@@ -34,7 +34,8 @@ import { refreshAfterRoles } from './lib/roles/service'
 import { ROOMS_FILE, drainingRooms, openRooms, startRooms, suspendRooms } from './lib/rooms'
 import { slashStatus, startSlash } from './lib/slash'
 import * as auth from './lib/auth'
-import { botUser, guildChannels, sendDM, usersInfo } from './lib/discord'
+import { botUser, sendDM, usersInfo } from './lib/discord'
+import { chosenRooms, roomState, serverRows } from './lib/servers'
 import { disableTunnel, enableTunnel, publicHost, publicOrigin, rotateTunnel, tunnelState } from './lib/tunnel'
 import { runScript, socketWaitSec } from './lib/script'
 import { CALLBACK_PATH, TX_COOKIE, finishLogin, oauthReady, oauthStatus, startLogin } from './lib/oauth'
@@ -372,11 +373,14 @@ async function fullState(ctx: Ctx) {
   const sessions = auth.listSessions()
   const me = ctx.session!.userId
   // Asked at the same time: each may wait on Discord, and the bot's state on PowerShell (docs/ADR-006).
-  const [infos, { channels, channelError }, [status, bot]] = await Promise.all([
+  // The rooms of every chosen server, each server asked on its own (ADR-019 S3).
+  const [infos, sv, found, [status, bot]] = await Promise.all([
     usersInfo([...userIds, ...pending.map(([, p]) => p.senderId), ...sessions.map(s => s.userId).filter(id => id !== auth.LOCAL_USER), ...(me !== auth.LOCAL_USER ? [me] : [])]),
-    guildChannels(cfg.guildId).then(list => ({ channels: list, channelError: null as string | null }), e => ({ channels: [] as Awaited<ReturnType<typeof guildChannels>>, channelError: (e as Error).message as string | null })),
+    serverRows(),
+    chosenRooms(),
     Promise.all([botStateNow(), botUser()]),
   ])
+  const channels = found.rooms
   const known = new Set(channels.map(c => c.id))
   const open = openRooms()
   const draining = drainingRooms()
@@ -395,7 +399,7 @@ async function fullState(ctx: Ctx) {
     bot,
     status,
     needsRestart: needsRestart(status),
-    config: { model: cfg.model, effort: cfg.effort, permissionMode: cfg.permissionMode, sessionName: cfg.sessionName, autoStartBot: cfg.autoStartBot, remoteAccess: cfg.remoteAccess, guildId: cfg.guildId },
+    config: { model: cfg.model, effort: cfg.effort, permissionMode: cfg.permissionMode, sessionName: cfg.sessionName, autoStartBot: cfg.autoStartBot, remoteAccess: cfg.remoteAccess, guildIds: cfg.guildIds },
     owners: cfg.owners,
     notifyFor: cfg.notifyFor,
     dmPolicy: a.dmPolicy,
@@ -419,10 +423,17 @@ async function fullState(ctx: Ctx) {
     }),
     pending: pending.map(([code, p]) => ({ code, senderId: p.senderId, name: infos[p.senderId]?.name ?? null, avatar: infos[p.senderId]?.avatar ?? null, ageMin: Math.round((Date.now() - p.createdAt) / 60000), confirm: pairingConfirm({ senderId: p.senderId, name: infos[p.senderId]?.name ?? null, username: infos[p.senderId]?.username ?? null }, cfg.permissionMode) })),
     channels: [
-      ...channels.map(c => ({ ...c, missing: false, ...groupRow(c.id) })),
-      ...Object.keys(rooms).filter(id => !known.has(id)).map(id => ({ id, name: id, category: '', type: 0, missing: true, ...groupRow(id) })),
+      ...channels.map(c => ({ ...c, state: 'ok' as const, missing: false, ...groupRow(c.id) })),
+      // A listed room no chosen server shows. `missing` (deleted) is said only when its server was read and the
+      // room is not there: with Discord unreachable every room once showed as deleted, with a delete button
+      // (the audit of 2026-11-15, D1).
+      ...Object.keys(rooms).filter(id => !known.has(id)).map(id => {
+        const state = roomState(false, rooms[id].guild, sv.servers, found.failed)
+        return { id, name: id, category: '', type: 0, kind: 'text' as const, guild: rooms[id].guild ?? '', readable: null, state, missing: state === 'gone', ...groupRow(id) }
+      }),
     ],
-    channelError,
+    channelError: sv.error,
+    servers: sv.servers.map(s => ({ ...s, error: found.failed[s.id] ?? null })),
     slash: slashStatus(),
     delivery: {
       ackReaction: a.ackReaction ?? '',

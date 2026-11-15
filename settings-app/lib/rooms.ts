@@ -49,13 +49,16 @@ export function parseRoomsState(raw: any): RoomsState {
 // owner who ran /on and then went unheard would have no way to tell why. An empty list means everyone
 // in the room, as in the plugin. Without an application id there is nothing to put in a draining
 // entry, and an empty list there would let everyone in: such a room closes at once.
-export function groupsFor(st: RoomsState, rooms: Record<string, RoomAccess>, owners: string[], clientId: string, now: number): Record<string, GroupPolicy> {
+// A room of a server that is not chosen (ADR-019 S2) is closed, whatever its time says: taking a server off the
+// list stops its rooms at the next projection, and so does a room that names no server.
+export const inChosenServer = (r: RoomAccess | undefined, servers: string[]): boolean => !!r?.guild && servers.includes(r.guild)
+export function groupsFor(st: RoomsState, rooms: Record<string, RoomAccess>, owners: string[], clientId: string, now: number, servers: string[]): Record<string, GroupPolicy> {
   const out: Record<string, GroupPolicy> = {}
   if (SNOWFLAKE.test(clientId)) {
     for (const [id, until] of Object.entries(st.draining)) if (until > now) out[id] = { requireMention: true, allowFrom: [clientId] }
   }
   for (const [id, r] of Object.entries(st.open)) {
-    if (r.until <= now || !Object.hasOwn(rooms, id)) continue
+    if (r.until <= now || !Object.hasOwn(rooms, id) || !inChosenServer(rooms[id], servers)) continue
     const list = rooms[id].allowFrom
     out[id] = { requireMention: false, allowFrom: list.length ? [...new Set([...list, ...owners])] : [] }
   }
@@ -86,7 +89,7 @@ export const drainingRooms = (): Record<string, number> => ({ ...state.draining 
 function project(st: RoomsState, now = Date.now()): void {
   if (stopping) return
   const cfg = readConfig()
-  const want = groupsFor(st, cfg.roomAccess, cfg.owners, discordClientId(), now)
+  const want = groupsFor(st, cfg.roomAccess, cfg.owners, discordClientId(), now, cfg.guildIds)
   const a = readAccess()
   if (sameGroups(a.groups, want) && a.mentionPatterns === undefined) return
   a.groups = want
@@ -134,9 +137,11 @@ function forget(id: string): void {
   commit(next)
 }
 
-export function saveRoomAccess(id: string, allowFrom: string[]): void {
+// `guild`: the server of a room added now; a room already listed keeps the one it has.
+export function saveRoomAccess(id: string, allowFrom: string[], guild?: string): void {
   const cfg = readConfig()
-  cfg.roomAccess[id] = { allowFrom }
+  const server = cfg.roomAccess[id]?.guild ?? guild
+  cfg.roomAccess[id] = server ? { allowFrom, guild: server } : { allowFrom }
   writeConfig(cfg)
   syncRooms()
 }
@@ -199,7 +204,7 @@ export async function roomsTick(now = Date.now()): Promise<void> {
   let changed = false
   for (const [id, r] of Object.entries(next.open)) {
     if (r.until <= now) { delete next.open[id]; next.draining[id] = now + DRAIN_MS; expired.push(id); changed = true }
-    else if (!Object.hasOwn(cfg.roomAccess, id)) { delete next.open[id]; changed = true }
+    else if (!Object.hasOwn(cfg.roomAccess, id) || !inChosenServer(cfg.roomAccess[id], cfg.guildIds)) { delete next.open[id]; changed = true }
   }
   for (const [id, until] of Object.entries(next.draining)) {
     if (until <= now) { delete next.draining[id]; changed = true }

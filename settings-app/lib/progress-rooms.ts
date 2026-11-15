@@ -41,7 +41,10 @@ export const MAX_FAILED = 3
 export const KEEP_MS = 20 * 60_000
 
 type Get = (path: string) => Promise<any>
-export type RoomsDeps = { get?: Get; post?: (path: string, body: unknown) => Promise<unknown>; now?: () => number; guildId?: string }
+// `guildIds`: the chosen servers, for a test; otherwise the ones of bot.config.json (ADR-019 S1).
+export type RoomsDeps = { get?: Get; post?: (path: string, body: unknown) => Promise<unknown>; now?: () => number; guildIds?: string[] }
+const WRONG_SERVER = 'ห้องนี้ไม่อยู่ในเซิร์ฟเวอร์ที่เลือกไว้ในแอป'
+class WrongServer extends Error {}
 
 // ---------- what the app remembers: which rooms have been told, and how far each post was read ----------
 
@@ -140,6 +143,7 @@ class NoTag extends Error {}
 function noticeWhy(e: unknown): { status: number | null; error: string } {
   // Discord would answer this one with a 400, so it is said as one, with the reason the app can already see.
   if (e instanceof NoTag) return { status: 400, error: NO_TAG }
+  if (e instanceof WrongServer) return { status: 400, error: `${WRONG_SERVER}: เลือกเซิร์ฟเวอร์ของห้องนี้ที่หน้าห้อง หรือเอาติ๊กออกแล้วกดบันทึก` }
   const status = e instanceof DiscordError ? e.discordStatus : null
   const said = line((e as Error).message, 160)
   if (status === 403) return { status, error: 'บอตไม่มีสิทธิ์โพสต์ในห้องนี้: ให้สิทธิ์เห็นห้องและส่งข้อความ (ฟอรัม: สิทธิ์สร้างโพสต์) แล้วกดบันทึกอีกครั้ง' }
@@ -158,15 +162,20 @@ export async function notifyRooms(deps: RoomsDeps = {}): Promise<NoticeResult[]>
   const state = notified()
   const { channels: listed, notify: choice } = settings().director.progress
   const out: NoticeResult[] = []
-  // A room read without a notice whose notice the owner has now asked for: told on this pass.
-  for (const id of Object.keys(state.silent)) if (choice[id] === true) { delete state.silent[id]; delete state.rooms[id] }
+  const servers = deps.guildIds ?? readConfig().guildIds
   for (const id of listed) {
-    if (Object.hasOwn(state.rooms, id)) continue
+    // A room read without a notice whose notice the owner has now asked for is told on this pass. It stays
+    // read while that is tried: a notice that cannot be said must not stop a reading that worked (the audit
+    // of 2026-11-15, F2).
+    const later = Object.hasOwn(state.silent, id) && choice[id] === true
+    if (Object.hasOwn(state.rooms, id) && !later) continue
     try {
-      // Whether to tell a room needs its kind when the owner did not choose. In safe mode nothing is asked of
-      // Discord and nothing is sent, as before (a test passes `post` to run the real sending): a room there
-      // counts as a text room.
-      const ch = !SAFE || deps.post ? await get(`/channels/${id}`) : null
+      // A room the owner chose not to tell is asked nothing: a failed question there showed as a failed notice
+      // nobody had asked for (F3). Otherwise whether to tell it needs its kind. In safe mode nothing is asked
+      // of Discord and nothing is sent (a test passes `post` to run the real sending): a room there counts as
+      // a text room.
+      const ch = choice[id] !== false && (!SAFE || deps.post) ? await get(`/channels/${id}`) : null
+      if (ch && !servers.includes(String(ch.guild_id))) throw new WrongServer()
       const forum = ch?.type === 15 || ch?.type === 16
       if (!wantsNotice(choice[id], forum)) {
         state.rooms[id] = now
@@ -184,7 +193,8 @@ export async function notifyRooms(deps: RoomsDeps = {}): Promise<NoticeResult[]>
           await post(`/channels/${id}/threads`, { name: 'บอตอ่านห้องนี้ตอนบันทึกความคืบหน้า', message: body, ...(tag ? { applied_tags: [String(tag)] } : {}) })
         } else await post(`/channels/${id}/messages`, body)
       } else console.log(`[safe mode] notice to room ${id} not sent`)
-      state.rooms[id] = now
+      state.rooms[id] = state.rooms[id] ?? now
+      delete state.silent[id]
       delete state.notice[id]
       out.push({ id, ok: true, error: null })
     } catch (e) {
@@ -196,7 +206,9 @@ export async function notifyRooms(deps: RoomsDeps = {}): Promise<NoticeResult[]>
   }
   for (const id of Object.keys(state.notice)) if (!listed.includes(id)) delete state.notice[id]
   for (const id of Object.keys(state.reading)) if (!listed.includes(id)) delete state.reading[id]
-  for (const id of Object.keys(state.silent)) if (!listed.includes(id)) delete state.silent[id]
+  // "Read without a notice" is kept as long as the room counts as told: forgotten earlier, a room taken off the
+  // list and put back showed as told, and its notice could never be turned on (F1).
+  for (const id of Object.keys(state.silent)) if (!Object.hasOwn(state.rooms, id)) delete state.silent[id]
   writeJson(NOTIFIED_FILE, state)
   return out
 }
@@ -308,9 +320,10 @@ export function chosenPosts<P extends { id: string; tags: string[] }>(list: P[],
 export type ForumPosts = { posts: { id: string; name: string; tags: string[]; archived: boolean }[]; tags: { id: string; name: string }[]; deep: boolean }
 export async function forumPosts(id: string, deps: RoomsDeps = {}): Promise<ForumPosts | null> {
   const get = deps.get ?? discord
-  const guild = deps.guildId ?? readConfig().guildId
+  const servers = deps.guildIds ?? readConfig().guildIds
   const ch = await get(`/channels/${id}`)
-  if (String(ch?.guild_id) !== guild || !(ch?.type === 15 || ch?.type === 16)) return null
+  const guild = String(ch?.guild_id)
+  if (!servers.includes(guild) || !(ch?.type === 15 || ch?.type === 16)) return null
   const tags = (Array.isArray(ch.available_tags) ? ch.available_tags : []).filter((t: any) => SNOW.test(String(t?.id))).map((t: any) => ({ id: String(t.id), name: line(t.name, 50) }))
   const { list, deep } = await postsOf(get, guild, id)
   return { posts: list.map(p => ({ id: p.id, name: p.name, tags: p.tags, archived: p.archived })), tags, deep }
@@ -326,12 +339,14 @@ type Starts = Record<string, string | null>
 // `after`: the point the bot's cursor.json holds for this room. `read`: the points the app keeps itself (see
 // Notified). `next` is filled with the points of this reading for every post that was not fetched; the ones
 // that were get theirs from what the file ends up holding (fit).
-async function readRoom(get: Get, guild: string, id: string, after: string | null, read: Record<string, string> = {}, next: Record<string, string> = {}, starts: Starts = {}): Promise<Section> {
+async function readRoom(get: Get, servers: string[], id: string, after: string | null, read: Record<string, string> = {}, next: Record<string, string> = {}, starts: Starts = {}): Promise<Section> {
   const s: Section = { id, name: id, kind: 'text', after, last: null, posts: [], messages: [], cut: null, error: null }
   try {
     const ch = await get(`/channels/${id}`)
     s.name = line(ch?.name ?? id, 100)
-    if (String(ch?.guild_id) !== guild) { s.error = 'ห้องนี้ไม่อยู่ในเซิร์ฟเวอร์ของบอต'; return s }
+    // The room's own server, as Discord names it: a forum's open posts are asked of that server.
+    const guild = String(ch?.guild_id)
+    if (!servers.includes(guild)) { s.error = WRONG_SERVER; return s }
     if (ch?.type === 15 || ch?.type === 16) {
       s.kind = 'forum'
       const all = await postsOf(get, guild, id)
@@ -495,14 +510,14 @@ export async function readRooms(home: string, deps: RoomsDeps = {}): Promise<Rea
     // marked as read by a round that never saw them.
     if (waiting(home)) return { rooms: 0, messages: 0, errors: 0, untold: 0, file: existsSync(file) }
     const get = deps.get ?? discord
-    const guild = deps.guildId ?? readConfig().guildId
+    const servers = deps.guildIds ?? readConfig().guildIds
     const state = notified()
     const told = state.rooms
     const cursor = cursorOf(home)
     const sections: Section[] = []
     const next: Record<string, string> = {}
     const starts: Starts = {}
-    for (const id of listed.filter(id => Object.hasOwn(told, id))) sections.push(await readRoom(get, guild, id, cursor[id] ?? null, state.posts, next, starts))
+    for (const id of listed.filter(id => Object.hasOwn(told, id))) sections.push(await readRoom(get, servers, id, cursor[id] ?? null, state.posts, next, starts))
     const untold = listed.filter(id => !Object.hasOwn(told, id))
     const now = new Date((deps.now ?? Date.now)())
     const readId = `r-${now.getTime().toString(36)}`

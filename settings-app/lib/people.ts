@@ -5,6 +5,7 @@
 import { COMMANDS, HttpError, readAccess, readConfig, readRoles, snowflake, snowflakes, syncOwners, writeAccess, writeConfig, writeRoles } from './store'
 import * as auth from './auth'
 import { removeFromRooms, removeRoom, saveRoomAccess } from './rooms'
+import { serverOfRoom } from './servers'
 import { noteDenied } from './pairing'
 import { oneOf } from './requests'
 import { gateRoleGain, type RoleOptions } from './roles/service'
@@ -114,12 +115,14 @@ export function denyPairing(code: string): void {
 }
 
 // The page keeps who may use a room. It never opens one: that is /on in the room, where people see it.
-export function saveChannel(id: string, body: any): void {
+// A room added now takes its server from Discord's own lists of the chosen servers (lib/servers.ts): a room of
+// any other server cannot be added.
+export async function saveChannel(id: string, body: any, serverOf: (id: string) => Promise<string> = serverOfRoom): Promise<void> {
   snowflake(id, 'Channel ID')
   const everyone = body.everyone === true
   const allowFrom = everyone ? [] : snowflakes(body.allowFrom ?? [])
   if (!everyone && !allowFrom.length) throw new HttpError(400, 'เลือกคนที่ใช้ห้องนี้ได้อย่างน้อย 1 คน หรือเลือก "ทุกคนในห้อง"')
-  saveRoomAccess(id, allowFrom)
+  saveRoomAccess(id, allowFrom, await serverOf(id))
 }
 
 export function deleteChannel(id: string): void {

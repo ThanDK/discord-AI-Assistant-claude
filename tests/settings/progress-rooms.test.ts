@@ -78,7 +78,7 @@ const cursor = (rooms: Record<string, string>, used: string | null = readIdOf())
 }
 const readIdOf = () => (existsSync(FILE()) ? /^readId: (\S+)$/m.exec(readFileSync(FILE(), 'utf8'))?.[1] ?? null : null)
 const NOW = Date.UTC(2026, 10, 11, 13, 0, 0)
-const deps = { get, now: () => NOW, guildId: GUILD }
+const deps = { get, now: () => NOW, guildIds: [GUILD] }
 const text = () => readFileSync(FILE(), 'utf8')
 const tell = async (...ids: string[]) => { set('director.progress.channels', ids); await notifyRooms(deps) }
 
@@ -444,7 +444,7 @@ describe('rooms that cannot be read', () => {
     const t = text()
     expect(t).toContain(`## room ${HIDDEN} · ${HIDDEN} · text\nafter: start\nlast: nothing new\nerror: บอตไม่มีสิทธิ์เห็นห้องนี้หรืออ่านประวัติข้อความ`)
     expect(t).toContain('error: ไม่พบห้องนี้แล้ว')
-    expect(t).toContain('error: ห้องนี้ไม่อยู่ในเซิร์ฟเวอร์ของบอต')
+    expect(t).toContain('error: ห้องนี้ไม่อยู่ในเซิร์ฟเวอร์ที่เลือกไว้ในแอป')
     expect(t).toContain('error: ห้องชนิดนี้อ่านไม่ได้')
     expect(t).not.toContain('other-server · text\nafter: start\nlast: 3')
     expect(t).toContain('ข้อความ 1')
@@ -926,5 +926,82 @@ describe('the owner chooses what is read and who is told', () => {
     expect(r!.deep).toBe(false)
     expect(await forumPosts(TEXT, deps)).toBe(null)
     expect(await forumPosts(ELSEWHERE, deps)).toBe(null)
+  })
+})
+
+// docs/ADR-019: the rooms of a round come from every chosen server, and from no other. And the three faults the
+// audit of 2026-11-15 found in the notices (F1, F2, F3).
+describe('several servers, and notices that are asked for later', () => {
+  const OTHER_SERVER = '900000000000000009'
+  let sent: string[]
+  const send = async (path: string) => { sent.push(path) }
+  beforeEach(() => { sent = [] })
+
+  test('a room of a second chosen server is told and read; with that server not chosen it is neither', async () => {
+    set('director.progress.channels', [ELSEWHERE])
+    expect(await notifyRooms({ ...deps, post: send })).toEqual([expect.objectContaining({ id: ELSEWHERE, ok: false, status: 400 })])
+    expect(sent).toEqual([])
+    expect(roomNotes().notice(ELSEWHERE)?.error).toContain('ไม่อยู่ในเซิร์ฟเวอร์ที่เลือกไว้')
+    const two = { ...deps, guildIds: [GUILD, OTHER_SERVER] }
+    await notifyRooms({ ...two, post: send })
+    expect(sent).toEqual([`/channels/${ELSEWHERE}/messages`])
+    expect(await readRooms(HOME(), two)).toMatchObject({ rooms: 1, messages: 1, errors: 0 })
+    // The server is taken off the list again: the room was told, and is still not read.
+    expect(await readRooms(HOME(), deps)).toMatchObject({ messages: 0, errors: 1 })
+    expect(await readRooms(HOME(), { ...deps, guildIds: [] })).toMatchObject({ messages: 0, errors: 1 })
+  })
+
+  test('the open posts of a forum are asked of the server the forum is in', async () => {
+    channels[FORUM].guild_id = OTHER_SERVER
+    post(1, 'งาน', [msg(11)])
+    await tell(FORUM)
+    asked = []
+    await readRooms(HOME(), { ...deps, guildIds: [GUILD, OTHER_SERVER] })
+    expect(asked.filter(p => p.includes('/threads/active'))).toEqual([`/guilds/${OTHER_SERVER}/threads/active`])
+    expect(await forumPosts(FORUM, deps)).toBeNull()
+    expect((await forumPosts(FORUM, { ...deps, guildIds: [OTHER_SERVER] }))!.posts.length).toBe(1)
+  })
+
+  test('F2: a notice asked for later that cannot be said leaves the room read, says why, and is said once it can be', async () => {
+    post(1, 'งาน', [msg(11)])
+    set('director.progress.channels', [FORUM])
+    await notifyRooms({ ...deps, post: send })
+    expect(roomNotes().silent(FORUM)).toBe(true)
+    set('director.progress.notify', { [FORUM]: true })
+    const refused = async () => { throw new DiscordError(403, 'Discord ตอบกลับ 403') }
+    expect(await notifyRooms({ ...deps, post: refused })).toEqual([expect.objectContaining({ id: FORUM, ok: false, status: 403 })])
+    expect(roomNotes().told(FORUM)).toBe(true)
+    expect(roomNotes().notice(FORUM)?.status).toBe(403)
+    expect(await readRooms(HOME(), deps)).toMatchObject({ rooms: 1, messages: 1, errors: 0, untold: 0 })
+    await notifyRooms({ ...deps, post: send })
+    expect(sent).toEqual([`/channels/${FORUM}/threads`])
+    expect(roomNotes().silent(FORUM)).toBe(false)
+    expect(roomNotes().notice(FORUM)).toBeNull()
+    await notifyRooms({ ...deps, post: send })
+    expect(sent.length).toBe(1)
+  })
+
+  test('F1: a quiet room taken off the list and put back is still quiet, and its notice can still be turned on', async () => {
+    set('director.progress.channels', [FORUM])
+    await notifyRooms({ ...deps, post: send })
+    set('director.progress.channels', [])
+    await notifyRooms({ ...deps, post: send })
+    set('director.progress.channels', [FORUM])
+    await notifyRooms({ ...deps, post: send })
+    expect(sent).toEqual([])
+    expect(roomNotes().silent(FORUM)).toBe(true)
+    set('director.progress.notify', { [FORUM]: true })
+    await notifyRooms({ ...deps, post: send })
+    expect(sent).toEqual([`/channels/${FORUM}/threads`])
+    expect(roomNotes().silent(FORUM)).toBe(false)
+  })
+
+  test('F3: a room the owner keeps quiet is asked nothing of Discord, so a failed question is not shown as a failed notice', async () => {
+    set('director.progress.notify', { [HIDDEN]: false })
+    set('director.progress.channels', [HIDDEN])
+    asked = []
+    expect(await notifyRooms({ ...deps, post: send })).toEqual([{ id: HIDDEN, ok: true, error: null }])
+    expect(asked).toEqual([])
+    expect(roomNotes().notice(HIDDEN)).toBeNull()
   })
 })

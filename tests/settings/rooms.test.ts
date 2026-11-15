@@ -37,9 +37,11 @@ function pluginHears(groups: Record<string, any>, room: string, sender: string, 
 // The plugin's outbound check (fetchAllowedChannel): is the bot's reply tool allowed in this room?
 const pluginCanReply = (groups: Record<string, any>, room: string) => room in groups
 
-function fresh(rooms: Record<string, { allowFrom: string[] }> = { [ROOM]: { allowFrom: [DEV] } }, clientId = CLIENT) {
+const GUILD = '300000000000000001'
+// The file names its one server the old way (guildId) and its rooms name none: each room is read as that server's.
+function fresh(rooms: Record<string, { allowFrom: string[]; guild?: string }> = { [ROOM]: { allowFrom: [DEV] } }, clientId = CLIENT) {
   seed({
-    config: { $schemaVersion: 6, owners: [OWNER], guildId: '300000000000000001', clientId, roomAccess: rooms },
+    config: { $schemaVersion: 6, owners: [OWNER], guildId: GUILD, clientId, roomAccess: rooms },
     access: { dmPolicy: 'allowlist', allowFrom: [OWNER], groups: {}, pending: {} },
   })
   loadRooms()
@@ -49,14 +51,14 @@ beforeEach(() => fresh())
 
 describe('what a room looks like to the plugin', () => {
   test('closed: no entry, so an @mention cannot wake the bot and its tools are refused', () => {
-    const g = groupsFor({ open: {}, draining: {} }, { [ROOM]: { allowFrom: [DEV] } }, [OWNER], CLIENT, NOW)
+    const g = groupsFor({ open: {}, draining: {} }, { [ROOM]: { allowFrom: [DEV], guild: GUILD } }, [OWNER], CLIENT, NOW, [GUILD])
     expect(g).toEqual({})
     expect(pluginHears(g, ROOM, OWNER, true)).toBe(false)
     expect(pluginCanReply(g, ROOM)).toBe(false)
   })
 
   test('open: every message of the people allowed, with no @mention, and an owner is always heard', () => {
-    const g = groupsFor({ open: { [ROOM]: { until: NOW + 1000, by: DEV } }, draining: {} }, { [ROOM]: { allowFrom: [DEV] } }, [OWNER], CLIENT, NOW)
+    const g = groupsFor({ open: { [ROOM]: { until: NOW + 1000, by: DEV } }, draining: {} }, { [ROOM]: { allowFrom: [DEV], guild: GUILD } }, [OWNER], CLIENT, NOW, [GUILD])
     expect(g[ROOM].requireMention).toBe(false)
     expect(g[ROOM].allowFrom.sort()).toEqual([OWNER, DEV].sort())
     expect(pluginHears(g, ROOM, DEV, false)).toBe(true)
@@ -65,27 +67,37 @@ describe('what a room looks like to the plugin', () => {
   })
 
   test('open to everyone stays an empty list, with no owner added: a list of owners would shut people out', () => {
-    const g = groupsFor({ open: { [ROOM]: { until: NOW + 1000, by: OWNER } }, draining: {} }, { [ROOM]: { allowFrom: [] } }, [OWNER], CLIENT, NOW)
+    const g = groupsFor({ open: { [ROOM]: { until: NOW + 1000, by: OWNER } }, draining: {} }, { [ROOM]: { allowFrom: [], guild: GUILD } }, [OWNER], CLIENT, NOW, [GUILD])
     expect(g[ROOM].allowFrom).toEqual([])
     expect(pluginHears(g, ROOM, OTHER, false)).toBe(true)
   })
 
   test('draining: nobody can wake the bot, even with an @mention, and its reply still goes out', () => {
-    const g = groupsFor({ open: {}, draining: { [ROOM]: NOW + 1000 } }, { [ROOM]: { allowFrom: [DEV] } }, [OWNER], CLIENT, NOW)
+    const g = groupsFor({ open: {}, draining: { [ROOM]: NOW + 1000 } }, { [ROOM]: { allowFrom: [DEV], guild: GUILD } }, [OWNER], CLIENT, NOW, [GUILD])
     expect(g[ROOM]).toEqual({ requireMention: true, allowFrom: [CLIENT] })
     for (const person of [OWNER, DEV, OTHER]) expect(pluginHears(g, ROOM, person, true)).toBe(false)
     expect(pluginCanReply(g, ROOM)).toBe(true)
   })
 
   test('draining with no application id closes at once: an empty list would let everyone in', () => {
-    expect(groupsFor({ open: {}, draining: { [ROOM]: NOW + 1000 } }, {}, [OWNER], '', NOW)).toEqual({})
+    expect(groupsFor({ open: {}, draining: { [ROOM]: NOW + 1000 } }, {}, [OWNER], '', NOW, [GUILD])).toEqual({})
   })
 
   test('out of time, or no longer on the list: closed', () => {
-    const rooms = { [ROOM]: { allowFrom: [DEV] } }
-    expect(groupsFor({ open: { [ROOM]: { until: NOW, by: DEV } }, draining: {} }, rooms, [OWNER], CLIENT, NOW)).toEqual({})
-    expect(groupsFor({ open: {}, draining: { [ROOM]: NOW } }, rooms, [OWNER], CLIENT, NOW)).toEqual({})
-    expect(groupsFor({ open: { [ROOM2]: { until: NOW + 1000, by: DEV } }, draining: {} }, rooms, [OWNER], CLIENT, NOW)).toEqual({})
+    const rooms = { [ROOM]: { allowFrom: [DEV], guild: GUILD } }
+    expect(groupsFor({ open: { [ROOM]: { until: NOW, by: DEV } }, draining: {} }, rooms, [OWNER], CLIENT, NOW, [GUILD])).toEqual({})
+    expect(groupsFor({ open: {}, draining: { [ROOM]: NOW } }, rooms, [OWNER], CLIENT, NOW, [GUILD])).toEqual({})
+    expect(groupsFor({ open: { [ROOM2]: { until: NOW + 1000, by: DEV } }, draining: {} }, rooms, [OWNER], CLIENT, NOW, [GUILD])).toEqual({})
+  })
+
+  // ADR-019 S2, case 4: the bot is public, so it can be added to a server nobody chose. A room there is closed.
+  test('a room of a server that is not chosen, or that names no server, is closed whatever its time says', () => {
+    const open = { open: { [ROOM]: { until: NOW + 1000, by: DEV } }, draining: {} }
+    const rooms = { [ROOM]: { allowFrom: [DEV], guild: GUILD } }
+    expect(Object.keys(groupsFor(open, rooms, [OWNER], CLIENT, NOW, [GUILD]))).toEqual([ROOM])
+    expect(groupsFor(open, rooms, [OWNER], CLIENT, NOW, ['300000000000000002'])).toEqual({})
+    expect(groupsFor(open, rooms, [OWNER], CLIENT, NOW, [])).toEqual({})
+    expect(groupsFor(open, { [ROOM]: { allowFrom: [DEV] } }, [OWNER], CLIENT, NOW, [GUILD])).toEqual({})
   })
 })
 
@@ -233,7 +245,7 @@ describe('the app stopping and starting (R-5)', () => {
 })
 
 describe('who may use a room', () => {
-  const rooms = { [ROOM]: { allowFrom: [DEV] }, [ROOM2]: { allowFrom: [] } }
+  const rooms = { [ROOM]: { allowFrom: [DEV], guild: GUILD }, [ROOM2]: { allowFrom: [], guild: GUILD } }
   test('owners always, even in a room not on the list', () => {
     expect(canControl(ROOM, OWNER, rooms, [OWNER], [])).toBe(true)
     expect(canControl('200000000000000099', OWNER, rooms, [OWNER], [])).toBe(true)

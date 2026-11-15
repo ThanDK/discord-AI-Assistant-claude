@@ -95,29 +95,41 @@ export async function usersInfo(ids: string[]): Promise<Record<string, UserInfo 
   return out
 }
 
-export type ChannelInfo = { id: string; name: string; category: string; type: number }
-let channelCache: { at: number; guild: string; value: ChannelInfo[] } | null = null
-export async function guildChannels(guildId: string): Promise<ChannelInfo[]> {
-  if (channelCache && channelCache.guild === guildId && Date.now() - channelCache.at < settings().system.channelCacheSec * 1000) return channelCache.value
-  const all: any[] = await discord(`/guilds/${guildId}/channels`)
-  const cats = new Map(all.filter(c => c.type === 4).map(c => [c.id, c]))
-  const value = all
-    .filter(c => c.type === 0 || c.type === 5)
-    .sort((a, b) => (cats.get(a.parent_id)?.position ?? -1) - (cats.get(b.parent_id)?.position ?? -1) || a.position - b.position)
-    .map(c => ({ id: c.id, name: c.name, category: cats.get(c.parent_id)?.name ?? '', type: c.type }))
-  channelCache = { at: Date.now(), guild: guildId, value }
+// The servers the bot is in, as Discord says (GET /users/@me/guilds, 200 a page): the only source of a server's
+// id and name in this app (ADR-019 S1). Kept for system.channelCacheSec; `fresh` asks again.
+export type ServerInfo = { id: string; name: string; icon: string | null }
+let serverCache: { at: number; value: ServerInfo[] } | null = null
+export async function botServers(fresh = false): Promise<ServerInfo[]> {
+  if (!fresh && serverCache && Date.now() - serverCache.at < settings().system.channelCacheSec * 1000) return serverCache.value
+  const value: ServerInfo[] = []
+  for (let after = ''; ;) {
+    const page: any[] = await discord(`/users/@me/guilds?limit=200${after ? `&after=${after}` : ''}`)
+    for (const g of Array.isArray(page) ? page : []) {
+      value.push({ id: String(g.id), name: String(g.name), icon: g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=64` : null })
+    }
+    if (!Array.isArray(page) || page.length < 200) break
+    after = String(page.at(-1).id)
+  }
+  serverCache = { at: Date.now(), value }
   return value
 }
 
-// The rooms /progress-record can be told to read (lib/progress-rooms.ts): text and announcement rooms
-// as above, and forum and media rooms (15, 16), whose messages live in their posts. Not cached: the
-// director page asks once when it opens.
+// The rooms of one server that hold messages: text and announcement rooms, forum and media rooms (their messages
+// live in their posts), and the chat of a voice or stage room. The official plugin keys a room by its own id and
+// counts a thread as its parent (its server.ts:276-283), so each of these can be opened with /on. One lister for
+// the rooms page and the director page (ADR-019 S3): two listers once disagreed about forums.
 // `readable`: whether the bot may see the room and read its past (lib/discord-perms.ts, ADR-018 D7); null when
-// the server's roles or the bot's own roles could not be asked. A room it cannot read came back as "0 messages"
-// with no word of why (the use audit of 2026-11-14, finding 34).
-export type RoomInfo = { id: string; name: string; category: string; kind: 'text' | 'forum'; readable?: boolean | null }
-export async function guildRooms(guildId: string): Promise<RoomInfo[]> {
+// the server's roles or the bot's own roles could not be asked.
+export type RoomKind = 'text' | 'forum' | 'voice'
+const ROOM_KIND: Record<number, RoomKind> = { 0: 'text', 5: 'text', 15: 'forum', 16: 'forum', 2: 'voice', 13: 'voice' }
+export const roomKind = (type: unknown): RoomKind | null => ROOM_KIND[Number(type)] ?? null
+export type RoomInfo = { id: string; name: string; category: string; kind: RoomKind; type: number; guild: string; readable: boolean | null }
+const roomCache = new Map<string, { at: number; value: RoomInfo[] }>()
+export async function serverRooms(guildId: string, fresh = false): Promise<RoomInfo[]> {
+  const hit = roomCache.get(guildId)
+  if (!fresh && hit && Date.now() - hit.at < settings().system.channelCacheSec * 1000) return hit.value
   const all: any[] = await discord(`/guilds/${guildId}/channels`)
+  if (!Array.isArray(all)) throw new DiscordError(502, 'Discord ตอบรายชื่อห้องมาในรูปที่อ่านไม่ได้')
   const cats = new Map(all.filter(c => c.type === 4).map(c => [c.id, c]))
   let reads: ((c: any) => boolean) | null = null
   try {
@@ -129,16 +141,19 @@ export async function guildRooms(guildId: string): Promise<RoomInfo[]> {
       reads = c => canRead(permissionsIn(guildId, null, roleList, { userId: me.id, roles: ownRoles }, (Array.isArray(c.permission_overwrites) ? c.permission_overwrites : []).map((o: any) => ({ id: String(o.id), type: Number(o.type), allow: String(o.allow), deny: String(o.deny) }))))
     }
   } catch { reads = null }
-  return all
-    .filter(c => [0, 5, 15, 16].includes(c.type))
+  const value = all
+    .filter(c => roomKind(c.type))
     .sort((a, b) => (cats.get(a.parent_id)?.position ?? -1) - (cats.get(b.parent_id)?.position ?? -1) || a.position - b.position)
-    .map(c => ({ id: String(c.id), name: String(c.name), category: String(cats.get(c.parent_id)?.name ?? ''), kind: c.type === 15 || c.type === 16 ? 'forum' as const : 'text' as const, readable: reads ? reads(c) : null }))
+    .map(c => ({ id: String(c.id), name: String(c.name), category: String(cats.get(c.parent_id)?.name ?? ''), kind: roomKind(c.type)!, type: Number(c.type), guild: guildId, readable: reads ? reads(c) : null }))
+  roomCache.set(guildId, { at: Date.now(), value })
+  return value
 }
 
 // The bot's own name and picture, refreshed like any other user (system.userCacheMin) instead of
 // once per app start, so a change in the Developer Portal shows up without a restart. A server
 // profile (nickname / server avatar set with "Edit Server Profile") wins over the global one,
-// because that is what people in the server see. A failed refresh keeps the last good value.
+// because that is what people in the server see: with several servers, the first chosen one. A failed refresh
+// keeps the last good value.
 let botCache: { at: number; info: UserInfo } | null = null
 export async function botUser(): Promise<UserInfo | null> {
   if (botCache && Date.now() - botCache.at < settings().system.userCacheMin * 60_000) return botCache.info
@@ -146,7 +161,7 @@ export async function botUser(): Promise<UserInfo | null> {
     const u = await discord('/users/@me')
     let name = u.global_name || u.username
     let avatar = avatarUrl(u)
-    const guildId = readConfig().guildId
+    const guildId = readConfig().guildIds[0]
     if (guildId) {
       try {
         const m = await discord(`/guilds/${guildId}/members/${u.id}`)

@@ -156,12 +156,15 @@ export function snowflakes(v: unknown): string[] {
 // Which DMs owners get. Login links an owner asks for are always sent.
 export type Notify = { online: boolean; offline: boolean; url: boolean }
 // Who may use a room (docs/ADR-004). An empty list means everyone in the room, as in the plugin.
-export type RoomAccess = { allowFrom: string[] }
+// `guild`: the server the room is in (ADR-019 S2). A room whose server is not one of the chosen ones is never
+// handed to the plugin (lib/rooms.ts), and one with no server at all counts as such.
+export type RoomAccess = { allowFrom: string[]; guild?: string }
 
 export type Config = {
   workspace: string
   channelPlugin: string
-  guildId: string
+  // The Discord servers the bot works in (ADR-019 S1): the only ones whose rooms and commands count. Empty: none.
+  guildIds: string[]
   clientId: string
   owners: string[]
   model: string
@@ -211,7 +214,8 @@ export function saveNotifyFor(id: string, body: unknown): NotifyFor {
 
 // A hand-edited file: an entry that cannot be read is no room at all. A list that held only bad ids
 // is dropped too: read as empty it would open the room to everyone.
-export function roomAccessOf(raw: unknown): Record<string, RoomAccess> {
+// `home`: the server of a room that names none: the one server of a file from before ADR-019.
+export function roomAccessOf(raw: unknown, home?: string): Record<string, RoomAccess> {
   const out: Record<string, RoomAccess> = {}
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
   for (const [id, r] of Object.entries<any>(raw)) {
@@ -219,9 +223,17 @@ export function roomAccessOf(raw: unknown): Record<string, RoomAccess> {
     if (!SNOWFLAKE.test(id) || !Array.isArray(list)) continue
     const valid = [...new Set(list.filter((x: unknown): x is string => typeof x === 'string' && SNOWFLAKE.test(x)))]
     if (list.length && !valid.length) continue
-    out[id] = { allowFrom: valid }
+    const guild = typeof r?.guild === 'string' && SNOWFLAKE.test(r.guild) ? r.guild : home
+    out[id] = guild ? { allowFrom: valid, guild } : { allowFrom: valid }
   }
   return out
+}
+
+// The chosen servers as the file names them: `guildIds`, or the one `guildId` of a file from before ADR-019.
+// That old key is read and never written: the first save of the list writes `guildIds` in its place.
+export function guildIdsOf(raw: any): string[] {
+  const list: unknown[] = Array.isArray(raw?.guildIds) ? raw.guildIds : typeof raw?.guildId === 'string' ? [raw.guildId] : []
+  return [...new Set(list.filter((x): x is string => typeof x === 'string' && SNOWFLAKE.test(x)))]
 }
 
 // The top-level keys discord-bot.ps1 reads, with the schema's defaults (sonnet/medium: the
@@ -232,14 +244,16 @@ export const CONFIG_DEFAULTS: Record<string, unknown> = Object.fromEntries(
 export function readConfig(): Config {
   const raw = readJson<any>(CONFIG_FILE, {})
   const owners: string[] = Array.isArray(raw.owners) ? raw.owners : raw.ownerId ? [raw.ownerId] : []
-  const { ownerId: _legacy, ...rest } = raw
+  const { ownerId: _legacy, guildId: _oneServer, ...rest } = raw
+  const guildIds = guildIdsOf(raw)
   const d = defaults()
   // Missing keys are added after the file's own, so a write never reorders the owner's file.
   for (const [k, v] of Object.entries(CONFIG_DEFAULTS)) if (!Object.hasOwn(rest, k)) rest[k] = v
   return {
     ...rest,
     owners: [...new Set(owners.filter(o => SNOWFLAKE.test(o)))],
-    roomAccess: roomAccessOf(raw.roomAccess),
+    guildIds,
+    roomAccess: roomAccessOf(raw.roomAccess, guildIds.length === 1 ? guildIds[0] : undefined),
     notify: { ...d.notify, ...(raw.notify ?? {}) },
     notifyFor: notifyForOf(raw.notifyFor),
   } as Config

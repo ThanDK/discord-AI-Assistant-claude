@@ -24,6 +24,7 @@ export const API = {
   deny: (code: string) => `/api/pairing/${id(code)}/deny`,
   channel: (c: string) => `/api/channels/${id(c)}`,
   channelOpen: (c: string) => `/api/channels/${id(c)}/open`,
+  servers: '/api/servers',
   permissions: '/api/permissions', funnel: '/api/funnel', remoteRotate: '/api/remote/rotate', autostart: '/api/autostart',
   session: (s: string) => `/api/sessions/${id(s)}`, sessions: '/api/sessions', keyRotate: '/api/key/rotate',
   workspaces: '/api/workspaces',
@@ -50,6 +51,19 @@ const Slash = z.looseObject({
 }).nullable().optional()
 const Remote = z.looseObject({ enabled: z.boolean(), status: z.string().optional(), url: text, error: text, installed: z.boolean().optional() })
 
+// ADR-019: the Discord servers the bot is in, which of them an owner chose, and the rooms of the chosen ones.
+// present: Discord says the bot is in the server now (null: Discord could not be asked). error: its rooms could
+// not be read just now.
+export const RoomKind = z.enum(['text', 'forum', 'voice'])
+export type RoomKind = z.output<typeof RoomKind>
+export const RoomState = z.enum(['ok', 'gone', 'unknown', 'unselected', 'left'])
+export type RoomState = z.output<typeof RoomState>
+export const ServerRow = z.looseObject({ id: z.string(), name: z.string(), icon: text, selected: z.boolean(), present: z.boolean().nullable().optional(), error: text })
+export type ServerRow = z.output<typeof ServerRow>
+// GET and PUT /api/servers. invite: the link that adds the bot to a server, Discord's own picker.
+export const Servers = z.looseObject({ servers: z.array(ServerRow), error: text, invite: text })
+export type Servers = z.output<typeof Servers>
+
 export const Me = z.looseObject({ id: z.string(), name: z.string(), avatar: text, local: z.boolean(), door: z.string().optional() })
 export const AppState = z.looseObject({
   me: Me,
@@ -71,8 +85,12 @@ export const AppState = z.looseObject({
   channels: z.array(z.looseObject({
     id: z.string(), name: z.string(), category: text, missing: z.boolean().optional(), enabled: z.boolean(), allowFrom: z.array(z.string()),
     openUntil: z.number().nullable().optional(), openBy: text, draining: z.boolean().optional(),
+    // ADR-019: the room's server and kind, whether the bot may read it, and what is known of a listed room that
+    // Discord's lists do not show (lib/servers.ts roomState).
+    guild: z.string().optional(), kind: RoomKind.optional(), readable: z.boolean().nullable().optional(), state: RoomState.optional(),
   })),
   channelError: text,
+  servers: z.array(ServerRow).optional(),
   slash: Slash,
   permissions: z.looseObject({
     presets: z.record(z.string(), z.looseObject({ label: z.string(), rules: z.array(z.string()), mode: z.string() })),
@@ -199,8 +217,11 @@ export type ForumChoice = z.output<typeof ForumChoice>
 // no, since there the notice is a new post of its own. The app and the page both decide it here.
 export const wantsNotice = (choice: boolean | undefined, forum: boolean): boolean => choice ?? !forum
 export const ProgressRooms = z.looseObject({
+  // The chosen servers, to group the rooms by; `error`: that server's rooms could not be read just now.
+  servers: z.array(z.looseObject({ id: z.string(), name: z.string(), error: text })).optional(),
   rooms: z.array(z.looseObject({
-    id: z.string(), name: z.string(), category: z.string(), kind: z.enum(['text', 'forum']), listed: z.boolean(), told: z.boolean(),
+    id: z.string(), name: z.string(), category: z.string(), kind: RoomKind, listed: z.boolean(), told: z.boolean(),
+    guild: z.string().optional(), state: RoomState.optional(),
     // Read without a notice by the owner's choice; whether the bot may read the room at all (null: not known).
     silent: z.boolean().optional(), readable: z.boolean().nullable().optional(),
     // Why the notice could not be said there, and what the last reading of the room came to (lib/progress-rooms.ts).

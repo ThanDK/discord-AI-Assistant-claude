@@ -60,7 +60,7 @@ export const COMMANDS = DEFS.map(({ how, who, ...api }) => api)
 const NAMES = DEFS.map(d => d.name)
 
 export type View = {
-  owners: string[]; guildId: string; rooms: Record<string, RoomAccess>; dmAllow: string[]; dmPolicy: string
+  owners: string[]; guildIds: string[]; rooms: Record<string, RoomAccess>; dmAllow: string[]; dmPolicy: string
   open: Record<string, { until?: number }>; defaultMinutes: number
 }
 export type Decision =
@@ -72,7 +72,7 @@ export type Decision =
   | { kind: 'clear'; name: 'clear'; user: string; channel: string; all: boolean; dm: boolean; askedAll: boolean }
 
 const option = (i: any, name: string): unknown => (Array.isArray(i?.data?.options) ? i.data.options.find((o: any) => o?.name === name)?.value : undefined)
-const WRONG_SERVER = 'บอตนี้รับคำสั่งเฉพาะในเซิร์ฟเวอร์ที่ตั้งไว้ในแอปตั้งค่า'
+const WRONG_SERVER = 'บอตนี้รับคำสั่งเฉพาะในเซิร์ฟเวอร์ที่ owner เลือกไว้ในแอปตั้งค่า (หน้าห้อง)'
 
 // What a command means here, from the payload and the files as they are now. Pure. null: not ours,
 // such as the plugin's Allow and Deny buttons (type 3), which must get no answer from this app.
@@ -96,7 +96,9 @@ export function decide(i: any, v: View): Decision | null {
     if (!v.owners.includes(user) && !v.dmAllow.includes(user)) return refuse('คุณไม่มีสิทธิ์ใช้คำสั่งนี้')
     return { kind: 'clear', name, user, channel: channelId, all: false, dm: true, askedAll: option(i, 'all') === true }
   }
-  if (!v.guildId || i.guild_id !== v.guildId) return refuse(WRONG_SERVER)
+  // Global commands show in every server the bot is in, and the bot is public: only a chosen server counts
+  // (ADR-019 S1). No server chosen: every command in a server is refused.
+  if (!v.guildIds.includes(i.guild_id)) return refuse(WRONG_SERVER)
   // A thread counts as its parent room, as it does in the plugin (server.ts:280-282).
   const room = THREADS.includes(channel.type) ? channel.parent_id : channelId
   const roomKnown = typeof room === 'string' && SNOWFLAKE.test(room)
@@ -260,7 +262,7 @@ const answer = (i: any, rest: Rest, message: CardMessage, ephemeral: boolean) =>
 function view(): View {
   const cfg = readConfig()
   const a = readAccess()
-  return { owners: cfg.owners, guildId: cfg.guildId, rooms: cfg.roomAccess, dmAllow: a.allowFrom, dmPolicy: a.dmPolicy, open: openRooms(), defaultMinutes: settings().listen.defaultMinutes }
+  return { owners: cfg.owners, guildIds: cfg.guildIds, rooms: cfg.roomAccess, dmAllow: a.allowFrom, dmPolicy: a.dmPolicy, open: openRooms(), defaultMinutes: settings().listen.defaultMinutes }
 }
 
 // One command, start to end. Every use is in the admin log, with no message text in it, but for /help:
