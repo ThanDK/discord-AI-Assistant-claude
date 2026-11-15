@@ -28,7 +28,10 @@ export const BOT = {
   loginSubscription: 'subscription (claude.ai)',
   loginOther: (m: string) => `${m || '?'}: ไม่ใช่ subscription บอตจะไม่เริ่ม`,
   notLoggedIn: 'ยังไม่ได้ login',
-  planWords: (p: string) => (p ? `${p} (ตามที่ Claude Code บอก)` : 'Claude Code ไม่บอก'),
+  notInstalled: 'ไม่พบ Claude Code บนคอมที่รันบอต', unreadable: 'อ่านผลจาก Claude Code ไม่ออก',
+  // The label `claude auth status` prints. The plan page of the Claude app may name the same plan differently (on
+  // 2026-11-15 this one said max where the app said Ultra), so it is shown as Claude Code's label, not as the plan.
+  planWords: (p: string) => (p ? `${p} (ป้ายที่ Claude Code บอก หน้าโควตาของแอป Claude อาจเรียกต่างกัน)` : 'Claude Code ไม่บอก'),
   folderShared: 'ใช้ login เดียวกับ Claude Code ของผู้ใช้ Windows บนคอมนี้',
   folderOwn: 'โฟลเดอร์ของบอตเอง',
   accountError: (e: string) => `ตรวจบัญชีไม่ได้: ${e}`,

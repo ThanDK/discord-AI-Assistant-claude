@@ -86,7 +86,10 @@ export const Progress = z.object({
   // choice is read all the same; one whose notice failed is not, until it can be told.
   notify: z.record(z.string().regex(ROOM_ID), z.boolean()).default({}).meta(m({
     title: 'แจ้งในห้องที่อ่าน', description: 'ห้องข้อความได้ข้อความแจ้งหนึ่งข้อความเมื่อเพิ่มเข้ารายการ ฟอรัมไม่มีโพสต์แจ้ง เว้นแต่เปิดไว้ทีละห้อง',
-    group: 'progress', scope: 'app', restart: 'live', risk: 'medium', store: 'config', internal: true, since: '0.7.0',
+    // Turning a notice on posts in a room people read, a new post in a forum: asked first, even for a room
+    // already listed (rule 1; the owner's complaint about share-zone, 2026-11-15).
+    group: 'progress', scope: 'app', restart: 'live', risk: 'high', store: 'config', internal: true, since: '0.7.0',
+    confirm: 'ห้องที่เปิด "แจ้ง" จะได้ข้อความแจ้งทันทีที่บันทึก ในฟอรัมคือโพสต์ใหม่หนึ่งโพสต์ที่ทุกคนในห้องเห็น ยืนยันหรือไม่',
   })),
   // Which posts of a listed forum are read (ADR-018 D4): every post (the default, a new post included), the posts
   // that carry one of `tags`, or only the posts in `posts` (a new post waits until someone picks it).

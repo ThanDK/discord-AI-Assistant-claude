@@ -14,7 +14,7 @@ import { BOT } from '../../core/i18n/bot';
       <div class="card-head"><b>{{ t.accountTitle }}</b></div>
       @if (account(); as a) {
         <div class="row"><div class="main-text"><div class="title">{{ t.accountLogin }}</div></div>
-          <span>{{ !a.loggedIn ? t.notLoggedIn : a.subscription ? t.loginSubscription : t.loginOther(a.authMethod ?? '') }}</span></div>
+          <span>{{ a.installed === false ? t.notInstalled : a.readable === false ? t.unreadable : !a.loggedIn ? t.notLoggedIn : a.subscription ? t.loginSubscription : t.loginOther(a.authMethod ?? '') }}</span></div>
         <div class="row"><div class="main-text"><div class="title">{{ t.accountPlan }}</div></div>
           <span>{{ t.planWords(a.subscriptionType ?? '') }}</span></div>
         <div class="row"><div class="main-text"><div class="title">{{ t.accountFolder }}</div></div>
