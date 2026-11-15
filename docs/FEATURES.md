@@ -1,6 +1,6 @@
 # FEATURES: ทำแล้ว / บางส่วน / ยังขาด (ปรับล่าสุด 2026-11-10 · v0.6.1)
 
-หน้านี้รวบรวมความสามารถทั้งหมดไว้ที่เดียว เทียบกับเป้าหมายใน [VISION.md](VISION.md) ลำดับงานที่ต้องทำดูได้ที่ [ROADMAP.md](ROADMAP.md) และ artifact สรุปอยู่ที่ https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy
+หน้านี้รวบรวมความสามารถทั้งหมดไว้ที่เดียว เทียบกับเป้าหมายใน VISION.md ลำดับงานที่ต้องทำดูได้ที่ [ROADMAP.md](ROADMAP.md) และ artifact สรุปอยู่ที่ https://claude.ai/artifact/7hGVPNLD8662nLwVw3K2vy
 **รวม: ✅ 25 · 🟡 21 · ❌ 9** (autonomous run บน `claude/ankidun-v0.5`: 1.1-1.6 และ 2.1-2.3 เสร็จ, 1.6 = audit v0.5.0 ขั้น 0-5 · ต่อมา ANKIDUN ตัดสินใจลดหน้าเว็บ และเปลี่ยนเป็นคำสั่ง slash · ข้อที่ขึ้น 🟡 เพราะยังไม่เคยทดสอบกับ Discord จริง จะขึ้น ✅ หลังทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md))
 
 **งานถัดไป (2026-11-11):** `/progress-record` และ `/status` สร้างแล้วและรอบแรกบนบอตจริงผ่าน · ค่าตั้งของ `/progress-record` สร้างแล้ว รอรอบจริงของผู้สร้าง ([ADR-013](ADR-013-progress-settings.md)) · ที่เหลือ: คำสั่ง `/` จริง (รอผู้สร้างเปิดเรื่อง guard) · บุคลิกของบอตเป็นงานของ ANKIDUN
@@ -10,7 +10,7 @@
 | | ความสามารถ | สถานะ / หลักฐาน | ต่อไป |
 |---|---|---|---|
 | ✅ | บอต Discord บน plugin ทางการ (Claude Code + channels) | v0.1+ | — |
-| ✅ | ใช้แพ็กเกจ Max เท่านั้น ไม่ใช้ API | env allowlist R-2 (`df91f2d`); ตอนเริ่มตรวจว่า `authMethod` เป็น claude.ai | — |
+| ✅ | ใช้ subscription ของบัญชี Claude เท่านั้น ไม่ใช้ API (แพ็กเกจ Ultra ตั้งแต่ 2026-11-15) | env allowlist R-2 (`df91f2d`); ตอนเริ่มตรวจว่า `authMethod` เป็น claude.ai | — |
 | 🟡 | เปิดปิดห้องด้วยคำสั่ง slash `/on` `/off` เท่านั้น: ห้องที่ปิด @mention ปลุกไม่ได้ · เอาคำเรียก, regex, `!` และ `/active` `/quiet` แบบข้อความออก | ANKIDUN ตัดสินใจ 2026-11-05 ([ADR-004](ADR-004-slash-commands-and-system-dms.md)) · ผ่านเทสต์ที่ไม่ต่อ Discord **ยังไม่เคยทดสอบกับ Discord จริง** ผู้สร้างยังไม่ได้ตรวจ | ทดสอบตาม [LOCAL-RUN.md](LOCAL-RUN.md) |
 | 🟡 | ห้องปิดเองเมื่อหมดเวลา, งานค้างตอบได้หลังปิด, แอปปิด = ทุกห้องปิด และเปิดกลับเฉพาะที่ยังมีเวลา | `lib/rooms.ts` · R-5 เดิมยังใช้ และปิดช่วงหลังสั่งปิดก่อนแอปจบแล้ว (QC 2026-11-05) · **ยังไม่เคยทดสอบกับ Discord จริง** | LOCAL-RUN ข้อ 7, 10, 11 · กรณีแอปถูกฆ่าแบบไม่สะอาด: GAPS "คำสั่ง slash และ DM ระบบ" |
 | 🟡 | `/clear` ลบข้อความของบอตใน 20 ข้อความล่าสุด · `all` เฉพาะ owner | `lib/slash.ts` · บันทึกใน admin log โดยไม่เก็บเนื้อหา · **ยังไม่เคยทดสอบกับ Discord จริง** | LOCAL-RUN ข้อ 9 · ต้องมีสิทธิ์ Manage Messages (PRODUCTION-CHECK) |
@@ -85,6 +85,6 @@
 | รอบ | ผล | สถานะ |
 |---|---|---|
 | v0.4.0 (12 มุมมอง) | พบ ~130 ข้อ | แก้แล้ว 31/32 |
-| v0.5 audit ([REPORT](review/v0.5-audit/REPORT.md)) | 69 ข้อ: critical 0 · high 5 · medium 23 | กลุ่ม 1 เสร็จทั้งหมด ยกเว้นการลองเจาะ guard แบบอิสระ |
-| v0.5 delta ([REPORT](review/v0.5-delta/REPORT.md)) | 65 ข้อ: high 0 · medium 6 | medium แก้แล้ว 4 ข้อ (`3f7ea79`) อีก 2 ข้อย้ายไป S3 |
-| pre-release v0.5.0 ([REPORT](review/v0.5.0-audit/REPORT.md), ROADMAP 1.6) | 30 ข้อหลังรวมข้อซ้ำ: high 0 · medium 11 · low 19 (`/code-review high` + workflow 8 agent) | ขั้น 0-5 เสร็จ: แก้ 19 ข้อ, gap 11 ข้อ (GAPS) · ขั้น 6-7 (tag, artifact, push) และ `/code-review ultra` (1.7) รอ owner |
+| v0.5 audit (REPORT) | 69 ข้อ: critical 0 · high 5 · medium 23 | กลุ่ม 1 เสร็จทั้งหมด ยกเว้นการลองเจาะ guard แบบอิสระ |
+| v0.5 delta (REPORT) | 65 ข้อ: high 0 · medium 6 | medium แก้แล้ว 4 ข้อ (`3f7ea79`) อีก 2 ข้อย้ายไป S3 |
+| pre-release v0.5.0 (REPORT, ROADMAP 1.6) | 30 ข้อหลังรวมข้อซ้ำ: high 0 · medium 11 · low 19 (`/code-review high` + workflow 8 agent) | ขั้น 0-5 เสร็จ: แก้ 19 ข้อ, gap 11 ข้อ (GAPS) · ขั้น 6-7 (tag, artifact, push) และ `/code-review ultra` (1.7) รอ owner |

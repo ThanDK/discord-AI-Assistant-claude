@@ -170,7 +170,7 @@
 - owner ที่อยู่นอกบ้านปรับ 34 ค่านี้จากหน้าเว็บไม่ได้ ต้องแก้ในไฟล์บนคอม หรือเรียก `PATCH /api/settings`
 - การแก้ไฟล์ด้วยมือไม่ผ่าน `afterChange` ของ server: ค่าที่มีผลข้างเคียงอย่าง `triggers.custom` มีผลเมื่อแอปหรือบอตเริ่มใหม่
 - คำสั่งและหัวข้อรายคน และเวลาฟังรายห้อง ไม่มีช่องบนเว็บแล้ว แก้ได้ผ่าน `PUT /api/users/:id`, `PUT /api/channels/:id` หรือไฟล์
-- ถ้า production เคยปิด hook `notify` หรือ `audit` ไว้ hook จะถูกเปิด: ตรวจตาม [PRODUCTION-CHECK.md](PRODUCTION-CHECK.md) ข้อ I2 ก่อนรีสตาร์ตบอต
+- ถ้า production เคยปิด hook `notify` หรือ `audit` ไว้ hook จะถูกเปิด: ตรวจตาม PRODUCTION-CHECK.md ข้อ I2 ก่อนรีสตาร์ตบอต
 
 ### เกณฑ์ของช่องใหม่
 
@@ -213,4 +213,4 @@ setting ใหม่เริ่มจาก entry ใน schema เหมือ
 | `b2d4665` | คำอธิบายของแต่ละหน้า |
 | `81b8631` | เก็บ style และหมายเหตุที่ค้าง |
 
-อ้างอิง: [panel-architecture.md](research/panel-architecture.md) (แผนเต็ม), [settings-catalogue.md](research/settings-catalogue.md), [claude-code-settings.md](research/claude-code-settings.md), [VERSIONS.md](VERSIONS.md) (การตรวจ dependency)
+อ้างอิง: [panel-architecture.md](research/panel-architecture.md) (แผนเต็ม), [settings-catalogue.md](research/settings-catalogue.md), claude-code-settings.md, [VERSIONS.md](VERSIONS.md) (การตรวจ dependency)

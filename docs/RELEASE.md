@@ -2,7 +2,7 @@
 
 The steps of closing a version, and of a deploy. Open it when the owner asks for a release, a deploy or a push of a version.
 
-0. Call the Skill tool with "pre-release-audit". It includes step 1 below, and it is the only full audit of the version.
+0. A full review of the version, when the owner asks for one: Claude Code's own `/code-review` (the Skill tool, skill `code-review`), and `/code-review ultra`, which the owner starts (billed). The old audit skill and its 8-agent workflow were removed on 2026-11-15 ([ADR-017](ADR-017-fresh-start.md)).
 1. Run the tests (the full list with the latest numbers: `docs/TESTING.md`):
    ```
    scripts\ci\checks.ps1                    # the same set as CI and pre-push
@@ -28,4 +28,3 @@ The steps of closing a version, and of a deploy. Open it when the owner asks for
 
 - Rerun the suites once.
 - A fix in security code (guard, auth, login) gets one focused verifier agent on its diff: v0.4.0's first guard rewrite had two bypasses that only a second look found.
-- If quota runs out mid-audit, resume a workflow with `resumeFromRunId` in the same session; otherwise rerun only what is missing.

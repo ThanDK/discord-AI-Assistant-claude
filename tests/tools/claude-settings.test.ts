@@ -29,9 +29,9 @@ function check(payload: Record<string, unknown>, projectDir = ROOT, input?: stri
   return { status: r.status, text: r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : '' }
 }
 
-// What a session is told before anything else, and the skills it can reach (docs/ADR-012, docs/ADR-014). A rule that must
-// hold in every session is printed by the SessionStart hook; a skill's description is a pointer the model
-// sees all the time, so it stays short.
+// What a session is told before anything else, and the skills it can reach (docs/ADR-017). The session-start text
+// and the reminder printed with every message are the only places the model is sure to see; a skill's
+// description is a pointer it sees all the time, so it stays short.
 describe('skills and the session-start text', () => {
   const SKILLS = join(ROOT, '.claude', 'skills')
   const skills = readdirSync(SKILLS).map(name => {
@@ -40,12 +40,6 @@ describe('skills and the session-start text', () => {
     const field = (key: string) => new RegExp(`^${key}: (.*)$`, 'm').exec(head)?.[1] ?? ''
     return { name, text, head, named: field('name'), description: field('description'), ownerOnly: field('disable-model-invocation') === 'true' }
   })
-  // Needed in every session, so the start text names them. The release audit is asked for by the owner.
-  // fable-audit: the owner, 2026-11-14, asked for the Fable advisor's audit on every complex task.
-  // test-loop: the owner, 2026-11-15, after the same over-testing came back a day after one sentence was
-  // written against it (docs/FEEDBACK.md).
-  const ALWAYS = ['design-talk', 'fable-audit', 'root-cause', 'session-retro', 'test-loop']
-  const ON_REQUEST = ['pre-release-audit']
   const handoffTop = readFileSync(join(ROOT, 'docs', 'HANDOFF.md'), 'utf8').split('<!-- end of what the start hook prints -->')[0]
   const start = readFileSync(join(ROOT, '.claude', 'hooks', 'session-start.txt'), 'utf8')
 
@@ -60,19 +54,32 @@ describe('skills and the session-start text', () => {
     expect(start.length + handoffTop.length).toBeLessThan(9400)
   })
 
-  test('the text names the Skill tool and only skills the model can start', () => {
+  test('the text names every skill by the Skill tool, and only skills the model can start', () => {
     const named = [...start.matchAll(/call the Skill tool with "([a-z-]+)"/g)].map(m => m[1])
-    expect(named.length).toBe(5)
     for (const name of named) {
       const skill = skills.find(s => s.name === name)
       expect(`${name} ${skill ? 'exists' : 'is missing'}`).toBe(`${name} exists`)
       expect(`${name} owner-only: ${skill!.ownerOnly}`).toBe(`${name} owner-only: false`)
     }
-    // Every skill a session always needs is named there, and a new skill is put in one list or the other.
-    expect([...named].sort()).toEqual(ALWAYS)
-    expect(skills.map(s => s.name).sort()).toEqual([...ALWAYS, ...ON_REQUEST].sort())
+    // A skill the start text does not name is one a session finds only by luck.
+    expect([...new Set(named)].sort()).toEqual(skills.map(s => s.name).sort())
     // A compaction runs the same hook: the text says the task goes on.
     expect(start).toContain('After a compaction')
+  })
+
+  // The owner, 2026-11-15: "ก่อนจะทำไร ห้าม HARD code ต้องมีความคิดเผื่อ ย้ำทุกครั้ง". A line in the start text
+  // had been there a day and was not acted on, so the reminder is printed beside every message (docs/ADR-017).
+  test('every message gets the reminder to think ahead, and it names a skill that is there', () => {
+    const command: string = settings.hooks.UserPromptSubmit[0].hooks[0].command
+    expect(command).toContain('.claude/hooks/think-ahead.txt')
+    // In a folder without the file (the bot's, if it ever loaded these settings) it prints nothing and fails nothing.
+    expect(command).toContain('|| true')
+    const reminder = readFileSync(join(ROOT, '.claude', 'hooks', 'think-ahead.txt'), 'utf8')
+    const named = [...reminder.matchAll(/Skill tool ด้วย "([a-z-]+)"/g)].map(m => m[1])
+    expect(named).toEqual(['think-ahead'])
+    expect(skills.some(s => s.name === 'think-ahead')).toBe(true)
+    // It rides on every message: it stays a few lines.
+    expect(reminder.length).toBeLessThan(600)
   })
 
   test('each skill has a name that matches its folder and a short description that parses', () => {
@@ -82,14 +89,6 @@ describe('skills and the session-start text', () => {
       // A colon followed by a space inside an unquoted YAML value ends the value early.
       expect(`${s.name}: ${/: /.test(s.description)}`).toBe(`${s.name}: false`)
     }
-  })
-
-  // Hidden from the model (disable-model-invocation), the saved workflow of the same name took its place in
-  // the skills list with its own, older text (seen 2026-11-11). It stays a model-invoked skill, described briefly.
-  test('the release audit stays reachable by the model, with a description of one line', () => {
-    const audit = skills.find(s => s.name === 'pre-release-audit')!
-    expect(audit.ownerOnly).toBe(false)
-    expect(audit.description.length).toBeLessThan(300)
   })
 
   test('a file a skill points to is there', () => {

@@ -22,9 +22,7 @@ export default defineConfig(
     },
   },
   { files: ['**/*.mjs', 'scripts/**/*.{js,mjs}'], languageOptions: { globals: globals.node } },
-  // A workflow script runs inside Claude Code, which hands it these names.
-  { files: ['.claude/workflows/*.js'], languageOptions: { globals: { args: 'readonly', agent: 'readonly', parallel: 'readonly', pipeline: 'readonly', phase: 'readonly', log: 'readonly' } } },
-  // The guard is paused by the owner and is not edited (docs/HANDOFF.md). Its regular expressions name control
+  // The guard is paused by the owner and is not edited (docs/RULES.md rule 10). Its regular expressions name control
   // characters and unusual spaces on purpose: those are what it refuses. Its escapes stay as written.
   { files: ['settings-app/hooks/guard.ts'], rules: { 'no-control-regex': 'off', 'no-irregular-whitespace': 'off', 'no-useless-escape': 'off' } },
 );

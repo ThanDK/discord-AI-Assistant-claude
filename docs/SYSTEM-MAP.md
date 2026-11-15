@@ -138,7 +138,7 @@
 
 ### ข้อเท็จจริงที่ยังใช้ (อย่าตรวจซ้ำ)
 
-- ผลวิจัย setting (อ่านไฟล์ ไม่ต้องสั่งใหม่): [research/settings-catalogue.md](research/settings-catalogue.md), [research/claude-code-settings.md](research/claude-code-settings.md) (อ่าน "⚠ Findings" ก่อน), [research/panel-architecture.md](research/panel-architecture.md)
+- ผลวิจัย setting (อ่านไฟล์ ไม่ต้องสั่งใหม่): [research/settings-catalogue.md](research/settings-catalogue.md), research/claude-code-settings.md (อ่าน "⚠ Findings" ก่อน), [research/panel-architecture.md](research/panel-architecture.md)
 - สิทธิ์ Funnel ตรวจจาก `tailscale status --json`: `Self.CapMap` มี `funnel` และ `https`, `https://tailscale.com/cap/funnel-ports?ports=...` รวม 443, `CertDomains` มีชื่อเครื่อง · ทางที่ `Start-Funnel` throw เพราะขาดสิทธิ์ยังไม่ได้ทดสอบกับ tailnet จริง
 - อุปกรณ์ใน tailnet ที่เปิด URL Funnel ก็เข้าทาง 7879 ถือเป็น public (ถูกต้อง) · header `Tailscale-User-Login` ยังไม่ใช้ เพราะแยก tailnet กับ Funnel ที่ socket ไม่ได้
 - `tests\public-test.ps1` ยิง `/auth/dm` ด้วยชื่อที่ไม่ใช่ owner (`no-such-owner-test`) จึง**ไม่ส่ง DM** (หัวไฟล์บอกไว้ ตรวจแล้ว 2026-11-04) · ถ้าจะใช้กับ Funnel ต้องปรับ เพราะทาง Funnel ไม่มี DM-link (`/auth/methods` ตอบ `dm: false`)

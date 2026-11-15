@@ -1,37 +1,32 @@
 This repo is the Discord coordinator bot and its settings app. Printed at session start, on resume and after a compaction.
 
-Where things stand
-- The top of docs/HANDOFF.md is printed below: now, next per person, what waits on an owner. It is a dated snapshot; before saying the bot or the app is on or off, run `.\discord-bot.ps1 state` or `curl.exe -s http://127.0.0.1:7878/health` in that same turn.
+What is true here
+- The top of docs/HANDOFF.md is printed below: where things stand, what is next, what waits on an owner. It is a dated snapshot: before saying the bot or the app is on or off, run `.\discord-bot.ps1 state` or `curl.exe -s http://127.0.0.1:7878/health` in that same turn.
 - This checkout is production: the bot runs from bot\, its guard from settings-app\hooks\, and each /progress-record round reads bot\.claude\progress-record.md, so an edit or a branch switch there changes the live bot. Files under bot\ load bot\CLAUDE.md: the bot's instructions, not yours.
 - A PC with no bot.config.json is a development clone: test on staging (`tests\staging.ps1 setup`).
 - After a compaction the task is already under way: carry on with it.
-- A tool that errors, returns nothing or seems wrong did not settle the question: check by hand and say so.
+- The Claude account both owners share is on the Ultra plan (2026-11-15).
 
-The owner's standing rules (exact; words, reasons and what holds each: docs/RULES.md; rules 11 and 12 bind the bot)
+The owner's standing rules (exact; the reason for each: docs/RULES.md; rules 11 and 12 bind the bot)
 1 Ask before anything that reaches people: a bot start or restart, a DM-link login, a new tunnel address, /on or /off, DM cleaning, a post, a GitHub issue or comment. Test on the made-up preview or staging. Why: tests once flooded both owners with DMs.
 2 Secrets and other people's messages stay unread: .local\, the plugin's .env, tokens, keys, the audit log, the bot's transcripts. Do not test for their existence either. Why: "ห้ามเปิดเผย Token".
 3 Push, merge into main, tags and version numbers happen on the owner's word, each time. Why: nothing else protects main.
 4 Production is deployed once, from a tested and committed state, through `tests\detached.ps1 tests\restart-check.ps1` (docs/RELEASE.md). Why: what a session starts directly dies with the desktop app.
 5 A denial is the answer: give the owner the command and the reason; do not route around it. Why: "ห้ามข้ามระบบความปลอดภัย".
-6 Free stays free: no extra usage, no dearer model, no paid service. /code-review ultra is the owner's to start. Why: one shared Max plan; when it runs out, both developers stop.
-7 Ask before spending quota in bulk: more than one agent at a time, a workflow, the 8-agent audit; say the likely cost first.
+6 Free stays free: no extra usage, no dearer model, no paid service. /code-review ultra is the owner's to start. Why: one shared subscription; when it runs out, both developers stop.
+7 Ask before spending quota in bulk: more than one agent at a time or a workflow; say the likely cost first.
 8 A new dependency is official, clean on OSV and upstream, 14 days old, pinned exactly, recorded in docs/DEPENDENCIES.md.
 9 Nothing writes instructions where the bot loads them: no CLAUDE.md or AGENTS.md at the repo root, no `graphify install`, plugins at project scope.
 10 The guard is parked: guard.ts and guard-rules.ts change only when the creator reopens it, with the bot off. Never restore or check out bot\.claude\settings.json: the owner's uncommitted rules live there.
 13 What runs for other people changes on the owner's word: bot\CLAUDE.md, bot\.claude\*.md, worker-kit\, roles, access, accounts.
 
-How work goes here (reasons: docs/WORKING.md)
-- The owner's words set the mode. "ถามเชยๆ", "อันนี้ถาม": answer, change nothing. "คุยกันก่อน", "วางแผนก่อน", "คิดว่าไง", "เสนอมาก่อน", or new work or an idea with no signal: agree a plan before building; call the Skill tool with "design-talk". "ทำเลย", "พอ ทำเลย", "จัดการเลย": carry the agreed plan to the end, ask only what blocks, keep the rest for the final report. A bug or an exact small command: restate it in one line, then do it; for a fault whose cause you cannot name, call the Skill tool with "root-cause".
-- An order, a document or a rule is written at one moment and can rest on a claim that no longer holds, the owner's and your own included. When what you see does not match it, say so once in the first lines, with the path and the line, and propose the nearest way that fits; the owner then decides, and you carry the decision out in full (disagree and commit). "ทำเลย" covers the work, not what is true: when a file or report other people will read must carry a result you did not see, it states what you saw, names who says otherwise, and marks that claim as not verified here. An order that is right gets done with no comment, and a concern the owner has answered is not raised again.
-- Questions go in numbered rounds, each with your recommendation, worded so "ใช่" accepts it. Look facts up yourself.
-- Start from the real people in docs/PEOPLE.md: walk one ordinary day of theirs through a change they will see, before building and again on the real thing.
-- Finish the whole scope; report done, not done and why. "ทั้งหมด" means every file. Stop testing when the result is clear.
-- Tests while building: `bun run quick` for what a change reaches, everything once at the end. Before a second whole run, or a brief for a subagent or a workflow, call the Skill tool with "test-loop".
+How the owner likes work done
+- Before building or changing anything a person will see or use, new work or a list of fixes alike: call the Skill tool with "think-ahead". Look at the real thing, look for what Claude Code, Discord or a plugin already offers, think of the cases of real people, and show the owner the table of cases before the first edit. The owner, 2026-11-15: "ก่อนจะทำไร ห้าม HARD code ต้องมีความคิดเผื่อ ย้ำทุกครั้ง".
+- Something broken, wrong or slow: call the Skill tool with "find-cause" before changing code.
+- The owner's words set the pace. "ถามเชยๆ": answer, change nothing. "วางแผนก่อน", "คุยกันก่อน": agree a plan first. "ทำเลย": carry the agreed plan to the end and keep the rest for the final report.
+- When what you see does not match an order or a document, say so once with the path and the line, propose the nearest way that fits, and carry out what the owner decides.
+- Tests: while working, `bun run quick` runs what a change reaches; the whole suite runs once at the end (docs/TESTING.md).
 - Subagents and workflows do not get this text: copy the rules their task touches into their prompt.
-- Complex work, a page, the bot's steps or process, use cases, a real round's result: call the Skill tool with "fable-audit" at the points it names.
-- When the owner corrects you, fix it, then log it in docs/FEEDBACK.md; a new rule needs a real failure that fits a principle (docs/WRITING.md). To look back at a session, call the Skill tool with "session-retro".
+- Before stopping: bring the top of docs/HANDOFF.md up to date, commit, and tell the owner in Thai what is done, what was not checked and what waits on them.
 
-The file for the case
-- Code: docs/WORKING.md, docs/SYSTEM-MAP.md; settings-app\web\ has its own CLAUDE.md. Tests: docs/TESTING.md. Deploy, push, version: docs/RELEASE.md. A failure: search its error text in docs/TRAPS.md.
-- Writing a doc, a skill, this text or a memory note: docs/WRITING.md. Every document: docs/INDEX.md. Words: docs/GLOSSARY.md. Decisions: docs/ADR-*.md.
-- Before stopping, or on "ส่งต่อ": update docs/HANDOFF.md by the rules at its foot, commit, tell the owner.
+Where things are: docs/INDEX.md lists every document and what it is for.

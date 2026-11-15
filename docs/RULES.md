@@ -1,6 +1,6 @@
 # The owner's standing rules
 
-The thirteen rules a session or the bot follows exactly, each with its reason and what holds it today. The short form is printed at session start (`.claude/hooks/session-start.txt`); this file is the long form and the one place to change a rule. Rules 11 and 12 bind the bot and live in its own files (`bot/CLAUDE.md`, `bot/.claude/progress-record.md`). The codes in brackets name the rows of `docs/research/rework-2026-11-12/rules.md`, where each rule was collected from the old documents.
+The thirteen rules a session or the bot follows exactly, each with its reason and what holds it today. The short form is printed at session start (`.claude/hooks/session-start.txt`); this file is the long form and the one place to change a rule. Rules 11 and 12 bind the bot and live in its own files (`bot/CLAUDE.md`, `bot/.claude/progress-record.md`). The codes in brackets name the rows of docs/research/rework-2026-11-12/rules.md (ลบเมื่อ 2026-11-15), where each rule was collected from the old documents.
 
 Open this file when a rule's reason or scope matters for what you are about to do, and when the owner changes a rule.
 
@@ -22,9 +22,9 @@ Open this file when a rule's reason or scope matters for what you are about to d
    *Why:* the owner's rule "ห้ามข้ามระบบความปลอดภัย"; a workaround defeats the only check there was. *Held by:* the denying layer; nothing detects a workaround. (D9, AU4)
 
 6. **Free stays free.** No extra usage, no dearer model, no paid service or per-token API key, no backend on the Claude API or Agent SDK, no card on GitHub Actions. The bot's model and advisor live in its own settings file, set through the app. `/code-review ultra`, `/ultrareview` and the `max` level are the owner's to start.
-   *Why:* one shared Max subscription with no extra usage: when it runs out, both developers stop. *Held by:* nothing for dev sessions; the guard's model list for the bot; Claude Code's own `code-review` guidance for ultra and max. (C1-C3, C5)
+   *Why:* one shared subscription (Max until 2026-11-15, Ultra since) with no extra usage: when it runs out, both developers stop. *Held by:* nothing for dev sessions; the guard's model list for the bot; Claude Code's own `code-review` guidance for ultra and max. (C1-C3, C5)
 
-7. **Ask before spending quota in bulk.** Before more than one agent at a time, an agent workflow or the 8-agent audit, say the likely cost and wait for a yes.
+7. **Ask before spending quota in bulk.** Before more than one agent at a time or an agent workflow, say the likely cost and wait for a yes.
    *Why:* the 2026-11-06 review spent about 1.5M tokens and hit the weekly limit; the 2026-11-10 audit hit the 5-hour limit ("อย่าให้หลายตัว audit", "มันกินเยอะเกิน"). *Held by:* nothing. (C4)
 
 8. **A new dependency is a supply-chain decision.** Official package (look-alikes exist), OSV plus the upstream advisories and release notes, at least 14 days old unless it fixes a security hole, exact pin with its lockfile, downloads checked by SHA-256, Actions pinned by commit SHA, the choice recorded in `docs/DEPENDENCIES.md`.

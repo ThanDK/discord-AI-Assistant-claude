@@ -20,7 +20,7 @@ Rules for changing anything under `settings-app/web`. `tests/settings/web-rules.
 - **What a browser may keep is decided in one place: the `/app/*` route in `server.ts` (docs/ADR-006).** A file named by its content is kept a year, `main-*.js` and `favicon.svg` are checked with their ETag, the schema, the same for everyone, is checked with its ETag too, and the page itself and every other answer are never kept. A new kind of built file must fit one of these, or `web-contract.test.ts` fails.
 - **Each page's words are in their own file in `core/i18n/`.** `text.ts` holds only what every page shares, so editing one page's words does not change the file every page loads.
 - **Opening the app is one round trip.** `AppStore.open()` loads the state and the settings together. Each request the frame waits for adds about 0.25 s through Funnel.
-- **Dependencies:** exact versions, and `bunfig.toml` enforces the 14-day rule. Vet anything new as `docs/WORKING.md`, "Supply chain", says.
+- **Dependencies:** exact versions, and `bunfig.toml` enforces the 14-day rule. Vet anything new as rule 8 of `docs/RULES.md` says, and record it in `docs/DEPENDENCIES.md`.
 
 ## Commands
 

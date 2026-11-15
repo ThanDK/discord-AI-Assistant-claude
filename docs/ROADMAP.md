@@ -1,84 +1,84 @@
-# ROADMAP (agreed 2026-11-04)
+# ROADMAP: งานถัดไป และเรื่องที่รอ owner ตัดสิน
 
-The goal is [VISION.md](VISION.md): a software house whose director is Claude. Each stage ends with every suite green, one deploy (`tests\restart-check.ps1`, no DM), commits, and HANDOFF updated. A new stage starts in a fresh session ("อ่าน docs/HANDOFF.md แล้วทำต่อ"), per "Quota and agents" in `docs/WORKING.md`.
+เขียนใหม่ 2026-11-15 ([ADR-017](ADR-017-fresh-start.md)) · ฉบับเดิมอยู่ใน git ที่ `2e2957b` · เลขข้อเดิมที่โค้ดอ้าง (เช่น "ROADMAP 1.1") อยู่ในตารางท้ายไฟล์
 
-**Tests and audits (owner, 2026-11-04):** during feature work, write the feature's own tests and run the existing automated suites once before commit or deploy; no multi-agent reviews. The full audit happens once per version, at the release step (1.6), with the preset skill `pre-release-audit` and a moderate number of subagents; the owner runs `/code-review ultra` himself (1.7).
+## งานถัดไป
 
-**Version (ANKIDUN, 2026-11-05):** the whole branch `claude/ankidun-v0.5` closes as **v0.5.6**, not yet tagged. It reached `main` on 2026-11-05 at the creator's word, before PRODUCTION-CHECK section 2 was complete. The earlier plan called Stage 1 v0.5.0 and Stage 2 v0.6; those names stay only where they name something that happened, such as the audit report `v0.5.0-audit`. The items left in Stage 2 and Stage 3 have no version number yet: the creator chooses.
+### 1. โมเดลและบัญชี Claude
 
-**Version (creator, 2026-11-10):** everything on `develop` after v0.5.6 closed as **v0.6.0**: roles, the Angular pages, the app taking chat requests itself, the new-machine files, the audit and the attack run. It reached `main` as a fast-forward and is tagged `v0.6.0`, at the creator's word. v0.5.6 stays commit `7d981ff` with no tag.
+พบ 2026-11-15 · ยังไม่ได้แก้ · ต้องให้ผู้สร้างเปิดเรื่อง guard และปิดบอตระหว่างแก้ เพราะ guard ก็มีรายชื่อโมเดลของตัวเอง
 
-## Stage 0: finish what is running now
-
-| # | Work | Who | Done when | Status (2026-11-04) |
-|---|---|---|---|---|
-| 0.1 | Delta audit of everything changed since fba9d88 (`docs/review/v0.5-delta/`) | coordinator workflow | REPORT.md written | **done** `331e9ef` (0 high, 6 medium) |
-| 0.2 | Fix the delta audit's "must fix before the next bot start" items (REPORT §4: SETTINGS-3/4/5, FRONTEND-1, OPS-1, overstated doc claims) | coordinator | tests green, one deploy, committed | **done** `3f7ea79` (deployed once, all suites green) |
-| 0.3 | Owner looks at the new admin UI (S2) and reports problems | **owner** | OK or a list of fixes | waiting (`http://localhost:7878`, Ctrl+F5) |
-| 0.4 | Push to GitHub, then check the first CI run | **owner says yes** → coordinator | Actions green | pushed · `develop` went into `main` on 2026-11-05 at the creator's word · the merged work's first CI result shows on that push |
-
-The owner's `/code-review ultra` stays at 1.7 (when the version closes), after the commits it reviews are pushed.
-
-## Stage 1: safety and the base the director needs (closes in v0.5.6)
-
-| # | Work | Phase | Notes |
-|---|---|---|---|
-| 1.1 | **Do first in Stage 1:** production runs from a release copy, not the dev working tree; the app logs its own stdout/stderr to `logs/` so a crash leaves a trace; a deploy whose new copy does not come up rolls back to the previous copy; `settings-stop` stops only the instance it targets (R-19); a supervisor restarts it | DevOps | **Log part done 2026-11-04 (deployed):** devlog `logs/app-<day>.jsonl` (lib/devlog.ts, owner debug mode in the schema, devlog tab), stdout/stderr captured by `discord-bot.ps1`, `app.previous-run` says how the last run ended. **Rest done 2026-11-04 on `claude/ankidun-v0.5` (autonomous run; tested on the dev PC, not yet deployed):** (1) `discord-bot.ps1 deploy`: release copy of HEAD (`git archive`, so another session's unfinished files never ship), rollback when the new copy is not up in 30 s; (2) R-19: `settings-stop` stops only its own folder's app (key, supervisor launcher, port + `settings.pid`), never staging; (3) supervisor: restarts after an exit other than 0 once the app had been up 30 s, at most 3 times in 30 minutes. `tests\release-test.ps1` 31/31. Production steps: "Production check list" below. Production was found down twice on 2026-11-04 (13:24 and again before the 3f7ea79 deploy). Checked 2026-11-04: no stop or crash since the devlog began (production up since 15:48, pid 22572), no bun crash in the Windows Application log for 2 days, no reboot or sleep today, and the app runs hidden. The most likely cause is that something stopped it: the owner's own test clicks (owner: "บางครั้งที่แอปดับเกิดจาก owner กดทดสอบเอง"), deploys (`tests\restart-check.ps1` calls `settings-stop`), or `settings-stop` killing every settings-app bun (R-19). Past events cannot be proven (no log then). Every stop is now logged (`app.stop` with a reason, `app.killed` with the caller). Login autostart (Startup-folder shortcut, `autostart-on`) exists and is on, so no Task Scheduler is needed |
-| 1.2 | Guard: tool allowlist (R-8), `onFailure: block` (R-35, left out at first by mistake, added 2026-11-05), `disableAllHooks:false`, projectors, fsync (R-17) | S3 | **Done 2026-11-04 on `claude/ankidun-v0.5`** (`10b250e`, not deployed), R-35 on `develop` 2026-11-05: see the decisions below for what was left out |
-| 1.3 | Workspace storage and API, `workspacesRoot` = `%USERPROFILE%\DiscordBotWorkspaces` | W1 | **Done 2026-11-04 on `claude/ankidun-v0.5`** (not deployed): `lib/workspaces.ts` + `/api/workspaces` (list, create from a template, rename, take off the list, CLAUDE.md editor, read-only preflight) and the Workspace page; switching stays off until W2. `tests\workspaces-test.ps1` 20/20, unit 12 |
-| 1.4 | Switch flow (botctl), resume policy, move the coordinator out of the repo | W2 | **Done 2026-11-04 on `claude/ankidun-v0.5`** (not deployed): `lib/botctl.ts` runs switches, the move out of the repo and the owner's start/stop/restart one at a time, journaled in `.local/botctl.json`, quiet notices, rollback, 6 switches or moves an hour, interrupted operations wait for an owner; `activeWorkspace` decides the folder in use for the app and `discord-bot.ps1` alike; resume policy (`fresh` by default); "สลับไปใช้" and "ย้ายออกจาก repo" on the Workspace page. `tests\switch-test.ps1` 46/46 (dry-run bot on staging + launch-args vectors), unit 21. The real switch, the move and the folder trust are production steps (check list below) |
-| 1.5 | Usage dashboard | C1 | **Done 2026-11-04 on `claude/ankidun-v0.5`** (not deployed): `lib/usage.ts` adds up, per local day, the bot's answers (once per response), subagent answers, tokens and an API-equivalent cost from every listed workspace's Claude Code session files, and tool and blocked calls from the audit log; read incrementally, counts only. `GET /api/usage?days=1..90` and the new "การใช้งาน" page (inline SVG chart, tables). `tests\usage-test.ps1` 14/14, unit 11. The "Director activity" page (Stage 3) can read the same session files through `lib/transcripts.ts` and `lib/usage.ts` |
-| 1.6 | Release v0.5.0 | — | **The one full audit** with the preset skill `pre-release-audit` (`.claude/skills/pre-release-audit/SKILL.md`: suites, `/code-review high`, the 8-agent workflow `.claude/workflows/pre-release-audit.js`; no larger agent fleets), then LOW/INFO items (REPORT group 4), leftover UI texts, toolchain table, tag, artifact, **clickable code map** (Graphify). **Steps 0-5 done 2026-11-05 on `claude/ankidun-v0.5`** (not deployed): [REPORT](review/v0.5.0-audit/REPORT.md) `93f477f` (30 findings: high 0, medium 11, low 19), 19 fixed in one batch `3f618d8`, 11 to GAPS; the one security verifier on the fix diff found 6 more (1 high: subagents run in the background by default), all fixed in `7416866`. Guard 215, unit 392, switch 47. **Left for the owners (steps 6-7):** `/code-review ultra` (1.7), the tag (now `v0.5.6`), artifact, push, the code map (Graphify on the creator's PC), the older reports' LOW/INFO items |
-| 1.7 | Independent review | **owner runs `/code-review ultra`** (billed) | Covers the guard attack pass the classifier stopped (until then an empty bypass list means "not tested"); needs 0.4 pushed |
-
-## Stage 2: director foundation (2.1-2.3 are in v0.5.6)
-
-| # | Work | Notes |
+| ที่เจอ | ที่ | ของที่มีอยู่แล้ว |
 |---|---|---|
-| 2.1 | ADR-003 | **Key choices decided** ([ADR-003](ADR-003-director-workers-and-memory.md), owner 2026-11-04): tasks are GitHub Issues in `ThanDK/memory`; the dev picks a task up with a command in their own Claude Code (no auto-polling); results are committed to `memory` under `reports/<task>/`. Left to design here: Issue format and labels, the worker kit (`/director-inbox`), token scopes, guard rules. **Done 2026-11-05 on `claude/ankidun-v0.5`** (`f5780bb`): the design is ADR-003 "การออกแบบ" (an Issue per task with labels `task`, `worker:<id>`, one `status:todo|doing|review|blocked`, closed = done; fixed body headings; reports in `reports/<issue>/`; the director's token = memory only, Contents + Issues; the guard rules and the repo template for 2.2). Worker kit `worker-kit/`: the skill `/director-inbox` (only the dev starts it, only `gh issue list/view` run without a prompt, Issue text is data). `tests/settings/worker-kit.test.ts` 5/5 |
-| 2.2 | `memory` repo | `ThanDK/memory` (private). **Owner (creator):** create the repo + a fine-grained token for that repo only, entered through a local script on the production PC. Build and test against a local bare repo; the repo name is a setting. Guard allows `git push` / `gh issue` only there; gitleaks in that repo. **Built 2026-11-05 on `claude/ankidun-v0.5`** (`e98aca2`, not deployed): setting `director.memoryRepo`; `lib/memory.ts` clones it into the workspace's `repos/memory` (safe mode: a bare repo in the data folder), resets the clone's credential helpers to one that reads `GH_TOKEN`, gives it its own identity and records the hash of its `.git/config`; `GET /api/memory`, `POST /api/memory/setup`. Guard: `git add` (`notes/` only), `git commit -m`, `git push` and the writing `gh issue` commands only in that clone while its config hash matches; gh is an allowlist of subcommands everywhere. `discord-bot.ps1 memory-token` (`setup-memory-token.cmd`) stores the token, which only the bot gets as `GH_TOKEN`. Template with the gitleaks workflow: `worker-kit/memory-repo/`. Tests: `tests\memory-test.ps1` 11/11, unit (memory, template pins), guard 251. The one security verifier on the diff (two passes) found 1 high (`gh issue list --json number --jq env.GH_TOKEN` printed the token), 3 medium and 3 low; all fixed in `6f4940f` and `bfb89aa`: gh `--jq`/`-q`/`--editor` refused, the clone's credential helper answers https://github.com only, Git LFS filters and git hooks off in the clone, `git commit` takes exactly `-m <one word>`, GitHub token shapes in the reply check and the audit redaction (guard 273). Using it needs the owners' steps in the check list |
-| 2.3 | Admin pages | Director activity (read-only), Claude account (**read-only first**: switching waits for official-docs verification and a real bot restart), Director settings (new schema groups), MCP catalog, Workers. **Built 2026-11-05 on `claude/ankidun-v0.5`** (`a3a37bf`, not deployed): five pages under a "Director" heading at the end of the menu, one module each in `settings-app/web/src/app/features/`: กิจกรรม director (newest session per workspace from `GET /api/activity`, today's counts, the director's Issue and push commands and the latest tool calls from the audit log), ตั้งค่า director (schema group `director` and the memory clone card with its "set up" button), Workers (setting `director.workers`, edited with a new generic `records` widget and saved by the save bar; the page lists each dev's label and `/director-inbox` command), คลัง MCP (`GET /api/mcp`: each workspace's `.mcp.json` server names and transport, never commands or environment, and the MCP tools its guard policy allows), บัญชี Claude (`GET /api/claude-account` through the read-only `discord-bot.ps1 auth-status`: login, method, plan, provider, never the e-mail or organization, cached 30 s). Tests: `tests\director-test.ps1` 13/13, unit `tests/settings/admin-pages.test.ts`. Checked in the browser on staging (page text: the pane was hidden, so no screenshots). **Changed 2026-11-05: owner ANKIDUN initiated and decided it, the detailed list came from the coordinator AI's proposal that ANKIDUN reviewed and approved, and the creator has not reviewed it** ([ADR-002](ADR-002-settings-schema-and-workspaces.md), last section): the menu went from 15 pages to 11. Director settings and Workers stay. กิจกรรม director left and comes back in Stage 3; คลัง MCP left and comes back when an MCP server can really be added; บัญชี Claude became a warning on the overview. `tests\director-test.ps1` is now 11/11 |
-| 2.4 | Cost controls | C2/C3: caps, budgets, idle reset. Build now with `budgets.enabled = false` (ADR-002 #2); the numbers are tuned after about a week of C1 data |
-| 2.5 | Adopt OpenClaw's ideas inside our stack ([research/openclaw.md](research/openclaw.md), owner: "หลักของเราคล้าย openclaw") | **Scope of this item (owner 2026-11-04):** scheduled reports (built off; when on, they post to one owner-chosen channel, never DMs) and long-term memory in `ThanDK/memory`. Not in this item: other chat apps, multi-agent routing. Never OpenClaw itself or a skills marketplace |
+| รายชื่อโมเดลเขียนตายตัว 9 ที่ พร้อมตัวคูณโควตาที่พิมพ์เอง | `lib/settings/schema/bot.ts:8`, `lib/settings/schema/director.ts:29`, `lib/progress-files.ts:115`, `lib/project.ts:35`, `lib/store.ts:493`, `web/src/app/core/i18n/checks.ts:84`, `discord-bot.ps1:810`, `hooks/guard.ts:359`, `lib/usage.ts:19` | Claude Code มีค่าตั้ง `model` และ `availableModels` (คุมทั้ง `/model`, ผู้ช่วยย่อย และ advisor ในที่เดียว) และชื่อย่อ `fable` `opus` `sonnet` `haiku` ที่เลือกรุ่นล่าสุดให้เอง (เอกสาร model-config และ settings-reference ของ Claude Code) · `claude -p "/model" --output-format json` พิมพ์ชื่อที่ใช้ได้บนเครื่องโดยไม่ใช้ token ราว 2 วินาที (วัด 2026-11-15) |
+| ไม่มี Fable ในตัวเลือกของรอบ และของ advisor · เหตุผลที่เขียนไว้มาจากเอกสารทางการ: บางแพ็กเกจคิดค่า Fable จาก usage credits และในโหมด `-p` คิดโดยไม่ถาม | `schema/director.ts:29`, `schema/bot.ts:53` | **ยังไม่ได้ตรวจ**ว่าแพ็กเกจ Ultra เป็นแบบไหน · หน้าโควตาของบัญชีนี้มีช่อง "Weekly · Fable" แยก และ extra usage ปิดอยู่ · ยังไม่ได้ตรวจว่าโปรไฟล์ของบอตเป็นบัญชีเดียวกัน |
+| ตารางราคาในหน้าการใช้งานมีแต่ `claude-fable-5-1` งานของ Fable 5.2 จึงไม่มีราคา | `lib/usage.ts:19` | |
+| เปลี่ยนบัญชี Claude ที่บอตใช้ไม่ได้ สคริปต์สั่ง login เฉพาะตอนยังไม่ได้ login | `discord-bot.ps1:751` | `claude auth logout` และ `claude auth login` · ที่ทำถูกแล้ว: บัญชีแบบจ่ายตาม token ถูกกันไว้ (`discord-bot.ps1:756`) |
 
-## Roles and the Angular pages (the creator, 2026-11-06, ahead of Stage 3)
+### 2. ห้องและฟอรัมที่อ่านทุกรอบ
 
-Decisions and phases are in [ADR-005](ADR-005-roles-and-angular-web.md). R0 to R4 are in `main` since v0.6.0 (2026-11-10; this paragraph first said "done on `develop`, not pushed"). The app was deployed on 2026-11-06 (`e7032a0`), and again from `main` on 2026-11-11 (`docs/HANDOFF.md`, "ตอนนี้"). R5 is done: the old pages are removed, at the creator's word, before anyone tried the new ones on real data. Page speed over Tailscale is planned and done on `develop` per [ADR-006](ADR-006-web-speed-over-tailscale.md) (2026-11-10), and was deployed and measured through Funnel (the last section of ADR-006). ~~**Next: the creator deploys once, then tries it on the real bot (steps in HANDOFF).**~~ Done: the role system was tried on the real bot on 2026-11-10 (the status line of ADR-005). How one bot manages two machines is left to ANKIDUN (HANDOFF).
+พบ 2026-11-15 · ยังไม่ได้แก้
 
-## Stage 3: director commands (version not chosen)
+| ที่เจอ | ที่ |
+|---|---|
+| ฟอรัมเลือกได้แค่ทั้งฟอรัม ทั้งที่แอปอ่านทีละโพสต์อยู่แล้ว และ Discord ส่งรายการโพสต์กับแท็กมาให้ | `lib/progress-rooms.ts:249`, การ์ดห้องในหน้า Director |
+| หน้าเว็บไม่บอกว่าฟอรัมมีกี่โพสต์ | การ์ดห้องในหน้า Director |
+| คำแจ้ง: ตอนยืนยันบอกว่า "จะโพสต์แจ้งในห้องที่เพิ่มใหม่หนึ่งครั้ง" แต่ไม่บอกว่าในฟอรัมคือการตั้งโพสต์ใหม่ และเลือกไม่แจ้งไม่ได้ | `lib/settings/schema/director.ts:79`, `lib/progress-rooms.ts:159` |
+| รูปในโพสต์อ่านแค่ชื่อไฟล์ | `lib/progress-rooms.ts:202` |
+| ในรายการห้องมีห้อง log ปนอยู่ (จากคำติของ owner 2026-11-15 ยังไม่ได้ตรวจในโค้ด) | |
 
-`/progress-record`, `/progress-next`, `/conflicts`. Handoff and reports. Dispatch a dev's request to the right worker (Blender or code), get the results and images back to Discord and `memory`. The "Director activity" page (built in 2.3, it left the menu on 2026-11-05 by ANKIDUN's decision and comes back here; `git show 6e6f044` has the code).
+### 3. ชื่อ repo และชนิดไฟล์
 
-**`/progress-*` must be replanned ([ADR-004](ADR-004-slash-commands-and-system-dms.md)):** the Discord plugin passes no slash command on to Claude (plugin `server.ts:748`, `:806`), so a real slash command can only do what the settings app does itself. It cannot hand text to the bot. These commands need another way in before Stage 3 starts.
+| ที่เจอ | ที่ |
+|---|---|
+| `ThanDK/memory` เป็นค่าสำรองที่ฝังไว้ ใช้ได้วันนี้แต่ผิดทันทีที่เปลี่ยน repo | `discord-bot.ps1:434` |
+| ลิงก์ไปที่ `ThanDK/memory` ในขั้นตอนของบอตตอนที่แอปไม่ทำงาน | `bot/.claude/progress-record.md:142` (แก้เมื่อ owner สั่ง ตามกฎข้อ 13) |
+| เอกสารของเกมอ่านได้แค่ md, txt, pdf, docx, pptx · ไฟล์ xlsx และ doc ไม่ถูกอ่านและไม่ถูกบอก | `lib/game-files.ts:18` |
 
-**Replanned on 2026-11-10 with the creator:** the locked steps, the report format, what the real bot can do today and the build order for `/progress-record` and `/status` are in [HANDOFF-progress-record.md](HANDOFF-progress-record.md). `/status` is a real slash command that the app answers by itself; how `/progress-record` reaches Claude is still open there (D1). **Built on 2026-11-11 (on `develop`):** `/status` is a real slash command, `/progress-record` is ordered as a typed message, and round 1 passed on the real bot the same day. The settings of a round (model, limits, tools, game repositories, rooms read through the app with forums, the report built by code) were built the same night and are not yet tried on the real bot: [ADR-013](ADR-013-progress-settings.md). A real slash command for it is not built: it needs a change to the guard, which is parked. `/progress-next` and `/conflicts` are not built.
+### 4. ตรวจส่วนที่เหลือของแอปแบบเดียวกัน
 
-## งานส่งต่อให้ผู้สร้าง (hand-over to the creator)
+วันที่ 2026-11-15 ตรวจเฉพาะสี่เรื่องที่ owner ยกมา · ส่วนอื่นของแอปยังไม่ได้ตรวจด้วยคำถามของ skill `think-ahead` (ของจริง, ของที่มีอยู่แล้ว, กรณีของคนจริง, ค่าตายตัว)
 
-**ANKIDUN decided on 2026-11-05 to hand each item below to the creator to continue. None of them is done, and none may be described as done.** The same list is in HANDOFF §6.
+### 5. `/progress-record` ต่อจากเดิม
 
-**Update 2026-11-10 (creator):** two things changed. Bot personality and behaviour is ANKIDUN's again, as a whole section: he decides how it is done. The creator works on `/progress-record` and `/status` only, from [HANDOFF-progress-record.md](HANDOFF-progress-record.md). The guard is parked until the creator reopens it. The list that was in HANDOFF §6 is now in [archive/HANDOFF-2026-11-05-to-11-10.md](archive/HANDOFF-2026-11-05-to-11-10.md).
+- รอบจริงบนบอตกับแอปรุ่นนี้ ([ADR-013](ADR-013-progress-settings.md) หัวข้อ "ยังไม่ได้ลองกับบอตจริง")
+- ตัวลองกับโมเดลจริงรันซ้ำหลังแก้ข้อที่ตก (ใช้โควตา 5 ถึง 7 ข้อความ)
+- ข้อที่ยังไม่ปิดของผลตรวจการใช้งาน: [USE-AUDIT-FIXES](review/progress-record-2026-11-14/USE-AUDIT-FIXES.md)
 
-| Item | Where it stands | Why it is not built | What the creator decides |
-|---|---|---|---|
-| The creator's new `/active` | **Not built.** The name is free: the old text command is gone | The meaning is not settled, it has never been tested against the real system, and a slash command cannot pass text into Claude (plugin `server.ts:748`, `:806`) | Which PC the brain runs on and whose subscription it uses · whether `/active` opens a session, changes a mode, or sends work to a dev's PC · if it sends work to a dev's PC, whether the dev still confirms each task as in [ADR-003](ADR-003-director-workers-and-memory.md) #3 |
-| Bot personality and behaviour · **ANKIDUN's since 2026-11-10, he decides how** | **Preview only, not connected to the bot:** a foldable card at the end of the Bot page (`dc8fc6c`), every box disabled, nothing saved. Where to start: [research/bot-persona.md](research/bot-persona.md) | ANKIDUN initiated the preview and approved its structure, and left the real thing to the creator. The details came from the coordinator AI's proposal, and the creator has not reviewed it | What a real version stores and how it reaches the bot |
-| The notification system the creator proposed | **Per person: built by the creator on 2026-11-10** (each owner switches off kinds for themself, card on the access page, [ADR-004](ADR-004-slash-commands-and-system-dms.md)). **Channels other than DM: not built** | ANKIDUN kept two layers only; the creator added the per-person layer | Whether notices should also go anywhere but DM |
+## รอ owner ตัดสิน
 
-Also for both owners, as a question and not a conclusion: Anthropic's `legal-and-compliance` page says subscription sign-in is meant for the plan's purchasers and ordinary use, and does not name a bot that several people talk to. Worth asking Anthropic Support before more people use it.
+| เรื่อง | ข้อเสนอของ AI |
+|---|---|
+| ให้เลือก Fable ได้ทั้งในรอบและใน advisor | ได้ พร้อมบอกว่ากินโควตามาก |
+| โพสต์แจ้งที่บอตตั้งในฟอรัม share-zone เมื่อ 2026-11-15 | ยังไม่ลบ จนกว่าจะตัดสินแบบใหม่ของคำแจ้ง (การลบต้องถามก่อนตามกฎข้อ 1) |
+| "หลักการ slash command" ที่ owner พูดถึง | หมายถึงใช้ของที่ Claude Code มีอยู่แล้ว (`/model`, skill, คำสั่งของ Claude Code) แทนการทำของเอง |
+| สองข้อใน [ADR-015](ADR-015-game-repo-for-progress.md) หัวข้อ "ยังรอคำตอบ" | อยู่ในไฟล์นั้น |
+| คำถามเรื่องคนใช้จริง 5 ข้อใน [PEOPLE](PEOPLE.md) | owner เท่านั้นตอบได้ |
 
-## Autonomous run (owner ANKIDUN, 2026-11-04)
+## งานที่เคยวางไว้ ยังไม่ได้เริ่ม
 
-ย้ายไป **[ROADMAP-autonomous-run-2026-11-04.md](archive/ROADMAP-autonomous-run-2026-11-04.md)** (2026-11-11) · the rules, the decisions and the production check list of the unattended run that did ROADMAP 1.1 to 2.3; it ended on 2026-11-05
+- คำสั่ง `/progress-next` และ `/conflicts` · ส่งงานของนักพัฒนาให้ worker ที่ถูกตัว แล้วรับผลกลับ Discord และ `memory` · หน้า "กิจกรรม director" กลับมา (โค้ดเดิม `git show 6e6f044`)
+- คุมค่าใช้จ่าย (เพดาน งบ รีเซ็ตเมื่อว่าง) สร้างแบบปิดไว้ แล้วตั้งตัวเลขหลังเก็บข้อมูลการใช้งาน
+- รายงานตามเวลา และความจำระยะยาวใน `ThanDK/memory`
+- การแจ้งเตือนทางอื่นนอกจาก DM
+- `/active` ของผู้สร้าง: ยังไม่ได้ตัดสินว่าหมายถึงอะไร
+- บุคลิกของบอต: ของ ANKIDUN ([ANKIDUN](ANKIDUN.md), [research/bot-persona.md](research/bot-persona.md))
+- คำถามถึง Anthropic Support: บอตหนึ่งตัวที่หลายคนคุยด้วยบน subscription เดียว ถูกต้องตามเงื่อนไขไหม
 
-**Read when:** you need why something from 1.1 to 2.3 was decided the way it was, or what that run left for the owners. The live check list for production is [PRODUCTION-CHECK.md](PRODUCTION-CHECK.md).
+## เลขข้อเดิมที่โค้ดอ้าง
 
-## Owner checklist (any time, the sooner the better)
-
-1. Confirm the plan is Max: `claude auth status` still prints "Claude Pro account" after the switch; check with `/status` in Claude Code or the claude.ai billing page (nothing to set for extra usage: Max has no such option)
-2. 2FA on the Discord accounts of both owners and on the Tailscale login
-3. `winget upgrade Git.Git`
-4. ~~`core.hooksPath .githooks`~~ done by the owner (checked 2026-11-04: the hook ran checks 6/6 before pushing `9f45de2`)
-5. GitHub settings from [DEVOPS.md](DEVOPS.md) (no card or $0 Actions budget, Dependabot alerts, allowed actions)
-6. Remove the `aperture` machine from the tailnet if unused
-7. Lock the repo folder permissions (audit R-1, command in `docs/review/v0.5-audit/REPORT.md` group 3)
+| เลข | เรื่อง | สถานะ |
+|---|---|---|
+| 0.3 | owner ดูหน้าแอดมินใหม่ | ผ่านไปแล้ว |
+| 1.1 | production รันจากสำเนา release, log ของแอป, rollback, `settings-stop` เฉพาะตัว, supervisor | ทำแล้ว (v0.5.6) |
+| 1.2 | guard: allowlist ของเครื่องมือ, `onFailure: block` | ทำแล้ว |
+| 1.3 | ที่เก็บ workspace และ API | ทำแล้ว |
+| 1.4 | การสลับ workspace, นโยบาย resume, ย้าย coordinator ออกจาก repo | ทำแล้ว |
+| 1.5 | หน้าการใช้งาน | ทำแล้ว |
+| 1.6 | ปิดรุ่น v0.5.0 ด้วยการตรวจใหญ่ | ทำแล้ว |
+| 1.7 | `/code-review ultra` โดย owner | ยังไม่ได้รัน |
+| 2.1 | ช่องทาง director กับ worker ([ADR-003](ADR-003-director-workers-and-memory.md)) | ทำแล้ว |
+| 2.2 | repo `memory` | ทำแล้ว |
+| 2.3 | หน้าแอดมินของ director | ทำแล้ว บางหน้าเอาออกตามที่ ANKIDUN ตัดสิน |
+| 2.4 | คุมค่าใช้จ่าย | ยังไม่ได้ทำ (หัวข้อด้านบน) |
+| 2.5 | เอาแนวคิดของ OpenClaw มาใช้ในระบบนี้ | ยังไม่ได้ทำ (รายงานตามเวลาและความจำระยะยาว) |

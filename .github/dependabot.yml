@@ -1,5 +1,5 @@
 # Dependabot (free on private repos). Version-update PRs wait 14 days after a release, matching
-# the project's dependency rule (HANDOFF §2 rule 7). Security updates are not delayed by
+# the project's dependency rule (docs/RULES.md rule 8). Security updates are not delayed by
 # cooldown, which is the rule's security-fix exception. Every PR still runs CI and needs the
 # owner's review: nothing merges by itself.
 version: 2

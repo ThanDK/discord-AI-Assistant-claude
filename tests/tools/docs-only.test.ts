@@ -18,7 +18,7 @@ describe('which file is documentation', () => {
   test('nothing the bot loads, a test reads or a session is told, whatever it is called', () => {
     const code = [
       'bot/CLAUDE.md', 'bot/.claude/progress-record.md', 'bot/roles.md', 'worker-kit/README.md',
-      '.claude/skills/root-cause/SKILL.md', '.claude/hooks/session-start.txt', '.github/workflows/ci.yml',
+      '.claude/skills/find-cause/SKILL.md', '.claude/hooks/session-start.txt', '.github/workflows/ci.yml',
       'tests/notes.md', 'tests/mutations/auth.json', 'settings-app/README.md', 'scripts/ci/checks.ps1', 'package.json',
       // an instruction file at the root is loaded by every session: not a document
       'CLAUDE.md', 'AGENTS.md', 'claude.md', 'CLAUDE.local.md',

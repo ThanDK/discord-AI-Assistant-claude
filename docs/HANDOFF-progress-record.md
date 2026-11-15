@@ -1,6 +1,6 @@
 # HANDOFF เฉพาะงาน: `/progress-record` และ `/status`
 
-> **ถ้าคุณคือ Claude ที่รับงานนี้:** อ่านไฟล์นี้ให้จบก่อนแตะอะไร แล้วอ่านกฎใน [HANDOFF](HANDOFF.md) §2 · ไฟล์นี้คือข้อตกลงกับผู้สร้างจากการคุยเมื่อ 2026-11-10 ไม่ใช่ข้อเสนอของ AI ฝ่ายเดียว
+> **บันทึกของ 2026-11-10 ไม่ใช่คำสั่ง:** ข้อตกลงกับผู้สร้างก่อนสร้าง `/progress-record` และ `/status` · สิ่งที่สร้างจริงและสถานะตอนนี้อยู่ที่ [HANDOFF](HANDOFF.md), [ADR-013](ADR-013-progress-settings.md) และ [ADR-015](ADR-015-game-repo-for-progress.md) ([ADR-017](ADR-017-fresh-start.md))
 > **สถานะ:** ออกแบบแล้ว **ยังไม่ได้สร้างอะไรเลย** · ข้อที่เขียนว่า "ยังไม่ตัดสิน" ห้ามเดา ให้ถามผู้สร้าง
 > **เจ้าของงาน:** ผู้สร้าง (ThanDK) · ANKIDUN ทำเรื่องตัวตนและบุคลิกของบอตแยกต่างหาก ไม่เกี่ยวกับไฟล์นี้
 > **ไฟล์นี้พอสำหรับเริ่มงาน:** ไม่ต้องอ่านทั้งโปรเจกต์ ไฟล์ที่ต้องเปิดเพิ่มอยู่ในหัวข้อ 18
@@ -86,7 +86,7 @@
 | ค้นเว็บ | ไม่ต้องปลด | `WebSearch` อยู่ในรายการอนุญาต |
 | เครื่องมือ Artifact | `tools.other` (ระดับเท่า Admin) หรือเพิ่มชื่อใน guard | **รอเรื่อง guard** |
 
-**ยังไม่ยืนยัน ต้องพิสูจน์ในเฟส 0:** ผลตรวจ guard เมื่อ 2026-11-05 บอกว่า session จริงเข้าไม่ถึง `bot/repos/` เลย (`cd` และ `git -C` ถูกปฏิเสธ) หลังจากนั้นมีระบบ role และเทสต์ `git -C repos/...` ผ่านในชุดทดสอบ แต่**ยังไม่มีใครลองกับบอตตัวจริง** · ดูตาราง "What the real guard says today" ใน [research/director-architecture-2026-11-05.md](research/director-architecture-2026-11-05.md)
+**ยังไม่ยืนยัน ต้องพิสูจน์ในเฟส 0:** ผลตรวจ guard เมื่อ 2026-11-05 บอกว่า session จริงเข้าไม่ถึง `bot/repos/` เลย (`cd` และ `git -C` ถูกปฏิเสธ) หลังจากนั้นมีระบบ role และเทสต์ `git -C repos/...` ผ่านในชุดทดสอบ แต่**ยังไม่มีใครลองกับบอตตัวจริง** · ดูตาราง "What the real guard says today" ใน research/director-architecture-2026-11-05.md
 
 ## 6. สิ่งที่ owner ต้องทำก่อน (AI ทำแทนไม่ได้)
 
@@ -470,7 +470,7 @@ notes/
 | `settings-app/lib/slash.ts` และ `tests/settings/slash.test.ts` | แบบที่ `/status` ต้องทำตาม |
 | `settings-app/lib/memory.ts` | แอป clone และดึง `memory` อย่างไร |
 | `worker-kit/memory-repo/` | แม่แบบของ repo `memory` ที่ต้องเพิ่ม `notes/` |
-| [research/director-architecture-2026-11-05.md](research/director-architecture-2026-11-05.md) ตาราง "What the real guard says today" | บอตตัวจริงทำอะไรได้ |
+| research/director-architecture-2026-11-05.md ตาราง "What the real guard says today" | บอตตัวจริงทำอะไรได้ |
 
 ## ภาคผนวก: ผลของเฟส 0 (ผู้รับงานกรอก)
 

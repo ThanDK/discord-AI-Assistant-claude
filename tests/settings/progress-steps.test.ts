@@ -44,7 +44,7 @@ afterAll(() => {
   rmSync(TMP, { recursive: true, force: true })
 })
 
-// What the owner adds on the permissions page for this work (docs/PRODUCTION-CHECK.md G2, and the
+// What the owner adds on the permissions page for this work (PRODUCTION-CHECK G2, removed 2026-11-15, and the
 // write rule so that each note does not raise an Allow button). The rest is the bot's own file, as
 // committed or as it is on this PC. The three git rules are the app's own list (lib/contract/round-rules.ts):
 // the memory card names them from it, and the readiness card checks the bot's rules against it.

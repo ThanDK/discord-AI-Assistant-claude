@@ -2,7 +2,7 @@
 
 บอต Discord ที่ตัวบอตคือ **Claude Code** ทำงานบนคอม Windows ของคุณเอง ผ่าน plugin ทางการ `discord@claude-plugins-official` พร้อม**แอปตั้งค่าภาษาไทย**ให้ owner คุมทุกอย่างจากเว็บ และ**guard** ที่ตรวจทุกคำสั่งของบอตก่อนรัน
 
-ใช้ subscription ของ Claude ไม่ใช้ API แบบคิดเงินต่อ token · เป้าหมายระยะยาวคือให้บอตเป็น director ที่สั่งงาน dev คนอื่นได้ ([VISION](docs/VISION.md))
+ใช้ subscription ของ Claude ไม่ใช้ API แบบคิดเงินต่อ token · เป้าหมายระยะยาวคือให้บอตเป็น director ที่สั่งงาน dev คนอื่นได้ (VISION)
 
 > **รุ่นปัจจุบัน: v0.6.1** (2026-11-10) อยู่ใน `main` · สิ่งที่เปลี่ยนในแต่ละรุ่นและผลทดสอบอยู่ใน [VERSIONS](docs/VERSIONS.md)
 >
@@ -154,7 +154,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\staging.ps1 start
 
 | คำสั่ง | ตรวจอะไร |
 |---|---|
-| `scripts\ci\checks.ps1` | ชุดตรวจ 13 ขั้น ชุดเดียวกับที่รันก่อน push และบน GitHub (ตัวเลข ณ 2026-11-11): ชนิดข้อมูล, ESLint, guard 490 ข้อ, สร้างหน้าเว็บ, ตัวตรวจหน้าจอ 48 ข้อ, การกดใช้งานหน้าเว็บ 21 ข้อ, ชุดทดสอบของแอป 1,719 ข้อ, เครื่องมือและ hook 76 ข้อ, ไฟล์ย้ายเครื่องที่ถูกดัดแปลง และอื่น ๆ |
+| `scripts\ci\checks.ps1` | ชุดตรวจ 14 ด่าน ชุดเดียวกับที่รันก่อน push และบน GitHub (ตัวเลข ณ 2026-11-11): ชนิดข้อมูล, ESLint, guard 490 ข้อ, สร้างหน้าเว็บ, ตัวตรวจหน้าจอ 48 ข้อ, การกดใช้งานหน้าเว็บ 21 ข้อ, ชุดทดสอบของแอป 1,719 ข้อ, เครื่องมือและ hook 76 ข้อ, ไฟล์ย้ายเครื่องที่ถูกดัดแปลง และอื่น ๆ |
 | `bun scripts/ci/scan.ts` | ช่องโหว่ของไลบรารี และความลับในประวัติ git |
 | `tests\attack-test.ps1` | ลองเจาะประตูของแอปบน staging 82 ข้อ |
 | `bun run typecheck` | ชนิดข้อมูลของ TypeScript |
@@ -167,7 +167,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\staging.ps1 start
 - ห้ามแก้ `settings-app/hooks/guard.ts` หรือสลับ branch ระหว่างที่บอตรันอยู่ เพราะบอตใช้ไฟล์นั้นจากโฟลเดอร์นี้โดยตรง
 - ห้ามวาง `CLAUDE.md` ที่โฟลเดอร์หลัก เพราะบอตรันจาก `bot/` ข้างในและจะอ่านเป็นคำสั่ง
 - การรีสตาร์ตบอตส่ง DM ถึง owner ทุกคน · ทดสอบบน staging ก่อนเสมอ
-- กฎทั้งหมดอยู่ใน [HANDOFF](docs/HANDOFF.md) §2
+- กฎทั้งหมดของ owner อยู่ใน [RULES](docs/RULES.md)
 
 ## ยังไม่มี และข้อจำกัดที่ควรรู้
 
@@ -190,15 +190,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\staging.ps1 start
 | เอกสาร | ใช้เมื่อ |
 |---|---|
 | [HANDOFF](docs/HANDOFF.md) | ทำงานต่อ: สถานะ กฎ ใครทำอะไรต่อ ชุดทดสอบ และกับดักที่เคยเจอ |
-| [HANDOFF-progress-record](docs/HANDOFF-progress-record.md) | งานถัดไป: `/progress-record` และ `/status` ครบในไฟล์เดียว (ออกแบบแล้ว ยังไม่ได้สร้าง) |
+| [INDEX](docs/INDEX.md) | เอกสารทุกไฟล์และมีอะไร · เอกสารชุดนี้เริ่มใหม่เมื่อ 2026-11-15 ([ADR-017](docs/ADR-017-fresh-start.md)) |
 | [VERSIONS](docs/VERSIONS.md) | อะไรเปลี่ยนในแต่ละรุ่น พร้อมผลทดสอบ |
 | [FEATURES](docs/FEATURES.md) · [GAPS](docs/GAPS.md) | ทำแล้ว / บางส่วน / ยังขาด |
-| [ROADMAP](docs/ROADMAP.md) · [VISION](docs/VISION.md) · [HANDOFF](docs/HANDOFF.md) | ลำดับงาน เป้าหมาย และจุดที่ค้างอยู่ |
 | [DEVOPS](docs/DEVOPS.md) | CI เครื่องมือ และการ deploy |
-| [LOCAL-RUN](docs/LOCAL-RUN.md) · [PRODUCTION-CHECK](docs/PRODUCTION-CHECK.md) | ทดสอบกับ Discord จริงบนเครื่อง dev · สิ่งที่ต้องตรวจบนเครื่องจริง (เขียนสำหรับ v0.5.6) |
-| [docs/review/](docs/review/) | ผลตรวจโค้ดทุกรอบ · ล่าสุด [2026-11-10](docs/review/2026-11-10-audit/REPORT.md) |
-| [RESEARCH](docs/RESEARCH.md) · [docs/research/](docs/research/) | เครื่องมือที่ประเมินแล้ว และงานค้นคว้า |
-| [docs/archive/](docs/archive/) | ประวัติที่ย้ายออกจาก HANDOFF และ PROGRESS เมื่อ 2026-11-10 ไม่ใช่สถานะปัจจุบัน |
+| [ROADMAP](docs/ROADMAP.md) · [LOCAL-RUN](docs/LOCAL-RUN.md) | งานถัดไป · ทดสอบกับ Discord จริงบนเครื่อง dev |
 
 **การตัดสินใจด้านออกแบบ (ADR)**
 
@@ -212,3 +208,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\staging.ps1 start
 | [ADR-006](docs/ADR-006-web-speed-over-tailscale.md) | ความเร็วหน้าเว็บผ่าน Tailscale |
 | [ADR-007](docs/ADR-007-ui-rework.md) | หน้าตาใหม่ของหน้าเว็บ |
 | [ADR-008](docs/ADR-008-new-machine.md) | ย้ายไปเครื่องใหม่ |
+| ADR-009 ถึง ADR-016 | อยู่ใน [INDEX](docs/INDEX.md) |
+| [ADR-017](docs/ADR-017-fresh-start.md) | เริ่มเอกสารและ `.claude` ใหม่ทั้งชุด (2026-11-15) |

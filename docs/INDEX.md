@@ -1,78 +1,70 @@
-# สารบัญเอกสาร: ไฟล์ไหนคืออะไร และเปิดเมื่อไร
+# เอกสารทั้งหมด: ไฟล์ไหนคืออะไร
 
-ไฟล์เดียวที่บอกว่าเอกสารแต่ละไฟล์ใน `docs/` มีอะไร และ **เมื่อไรควรเปิด** · [HANDOFF.md](HANDOFF.md) คือไฟล์ที่อ่านทุก session ไฟล์อื่นเปิดเมื่อเข้าเงื่อนไขในตารางนี้ · เพิ่มเอกสารใหม่ต้องเพิ่มแถวที่นี่ (`tests/tools/docs.test.ts` ตรวจ) · คำที่ใช้ในเอกสาร: [GLOSSARY.md](GLOSSARY.md)
+เอกสารชุดนี้เขียนใหม่เมื่อ 2026-11-15 ([ADR-017](ADR-017-fresh-start.md)) · ทุกไฟล์เป็นรายงานหรือข้อเท็จจริง ไม่มีกฎบังคับการทำงานของ AI · กฎมีชุดเดียวคือกฎของ owner ใน [RULES](RULES.md) · เอกสารที่ลบไปยังเปิดได้จาก git ที่ commit `2e2957b`
 
-## อ่านทุก session
+## ภาพรวม
 
 | ไฟล์ | มีอะไร |
 |---|---|
-| [HANDOFF.md](HANDOFF.md) | ตอนนี้อยู่ตรงไหน ใครทำอะไรต่อ อะไรรอ owner (ส่วนบนถูกพิมพ์ตอนเริ่ม session) · ท้ายไฟล์บอกว่าเลขหัวข้อของฉบับเก่าไปอยู่ที่ไหน |
-
-## กฎและวิธีทำงาน
-
-| ไฟล์ | เปิดเมื่อ |
-|---|---|
-| [RULES.md](RULES.md) | ต้องรู้เหตุผลหรือขอบเขตของกฎข้อหนึ่งก่อนลงมือ · owner เปลี่ยนกฎ |
-| [WORKING.md](WORKING.md) | ก่อนแก้โค้ด ติดตั้ง ตรวจ หรือสืบหา · ต้องรู้ว่าเมื่อไรคุยแผนก่อน เมื่อไรทำเลย และเมื่อไรควรแย้ง |
-| [PEOPLE.md](PEOPLE.md) | จะออกแบบหรือแก้สิ่งที่คนเห็น · ก่อนบอกว่างานที่คนเห็นเสร็จ |
-| [WRITING.md](WRITING.md) | จะเขียนหรือแก้เอกสาร skill ข้อความตอนเริ่ม session หรือโน้ตความจำ · จะตัดสินว่าคำติข้อหนึ่งควรเป็นกฎไหม |
-| [FEEDBACK.md](FEEDBACK.md) | owner ติหรือชม (เพิ่มหนึ่งแถว) · ทบทวน session |
+| [HANDOFF.md](HANDOFF.md) | ตอนนี้อยู่ตรงไหน อะไรถัดไป อะไรรอ owner · ส่วนบนถูกพิมพ์ตอนเริ่มทุก session |
+| [RULES.md](RULES.md) | กฎ 13 ข้อของ owner พร้อมเหตุผล |
+| [PEOPLE.md](PEOPLE.md) | ใครใช้บอตและแอป ใช้ทางไหน วันธรรมดาของเขาเป็นอย่างไร |
+| [SYSTEM-MAP.md](SYSTEM-MAP.md) | ระบบมีส่วนไหน ไฟล์และข้อมูลอยู่ที่ไหน |
+| [FEATURES.md](FEATURES.md) | ความสามารถไหนทำแล้ว ทำบางส่วน หรือยังไม่มี |
+| [GLOSSARY.md](GLOSSARY.md) | คำที่ใช้ในเอกสาร |
 
 ## งานและสถานะ
 
-| ไฟล์ | เปิดเมื่อ |
+| ไฟล์ | มีอะไร |
 |---|---|
-| [ROADMAP.md](ROADMAP.md) | จะเลือกงานชิ้นต่อไป หรือเจอเลขอ้างอิงเช่น "ROADMAP 1.6" |
-| [FEATURES.md](FEATURES.md) | อยากรู้ว่าความสามารถไหนทำแล้ว ทำบางส่วน หรือยังขาด |
-| [GAPS.md](GAPS.md) | ก่อนบอกว่าส่วนไหน "ครบ" · เจอสิ่งที่ขาดหรือเลื่อนไว้ · ไฟล์นี้เป็นรายการหมวด แต่ละหมวดอยู่ใน [gaps/](gaps/) เปิดเฉพาะหมวดของเรื่องที่ทำ |
-| [VERSIONS.md](VERSIONS.md) | อยากรู้ว่ารุ่นไหนเปลี่ยนอะไร และผลทดสอบจริงของรุ่นนั้น |
-| [ANKIDUN.md](ANKIDUN.md) | session นี้เป็นของ ANKIDUN หรือจะบันทึกการตัดสินใจที่กระทบงานของเขา |
-| [HANDOFF-progress-record.md](HANDOFF-progress-record.md) | รับงาน `/progress-record` หรือ `/status` (อ่านไฟล์นั้นให้จบก่อนแตะอะไร) |
-| [HANDOFF-progress-settings.md](HANDOFF-progress-settings.md) | รับงานขั้นถัดไปของ `/progress-record`: ค่าตั้งขั้นสูง (โมเดล เครื่องมือ advisor repo ของเกม), อ่านห้องแบบฟอรัม, ลดการเขียนซ้ำ, คำสั่ง `/` จริง · มีผลของรอบแรกบนบอตจริง |
-| [VISION.md](VISION.md) | ต้องตัดสินว่างานชิ้นหนึ่งเข้ากับเป้าหมายของโปรเจกต์หรือไม่ |
+| [ROADMAP.md](ROADMAP.md) | งานถัดไป และเรื่องที่รอ owner ตัดสิน |
+| [GAPS.md](GAPS.md) | ปัญหาที่เคยพบและยังไม่ได้แก้ (หลายข้อยังไม่ได้ตรวจซ้ำ) |
+| [VERSIONS.md](VERSIONS.md) | แต่ละรุ่นเปลี่ยนอะไร และผลทดสอบของรุ่นนั้น |
+| [ANKIDUN.md](ANKIDUN.md) | เรื่องที่บันทึกไว้ให้ ANKIDUN |
+| [HANDOFF-progress-record.md](HANDOFF-progress-record.md) | บันทึกของ 2026-11-10: ข้อตกลงกับผู้สร้างเรื่อง `/progress-record` และ `/status` ก่อนสร้าง |
+| [HANDOFF-progress-settings.md](HANDOFF-progress-settings.md) | บันทึกของ 2026-11-11: ค่าตั้งขั้นสูงของ `/progress-record` และผลของรอบแรกบนบอตจริง |
 
-## อ้างอิงระหว่างทำงาน
+## ทำงานกับระบบ
 
-| ไฟล์ | เปิดเมื่อ |
+| ไฟล์ | มีอะไร |
 |---|---|
-| [SYSTEM-MAP.md](SYSTEM-MAP.md) | จะแก้ส่วนที่ยังไม่รู้จัก · ต้องรู้ว่าไฟล์หรือข้อมูลอยู่ที่ไหน · ต้องตัดสินว่าข้อมูลจากทางไหนเชื่อได้ |
-| [TESTING.md](TESTING.md) | ก่อนรันหรือเพิ่มเทสต์ · ก่อน deploy · ก่อนบอกว่างานผ่าน |
-| [RELEASE.md](RELEASE.md) | จะปิดรุ่น deploy หรือ push ของรุ่น: ลำดับคำสั่งทั้งหมด |
-| [TRAPS.md](TRAPS.md) | สิ่งที่ทำล้มแบบอธิบายไม่ได้ · ใช้เครื่องมือตัวหนึ่งเป็นครั้งแรกใน session · ค้นด้วยคำ |
-| [DEVOPS.md](DEVOPS.md) | จะแก้ CI, hook ของ Claude Code หรือเครื่องมือของนักพัฒนา |
-| [DEPENDENCIES.md](DEPENDENCIES.md) | จะเพิ่ม อัปเดต หรือเอา dependency ออก |
-| [graphify-requirements.lock.txt](graphify-requirements.lock.txt) | จะติดตั้งหรืออัปเดต Graphify: รายการแพ็กเกจที่ตรึงรุ่นไว้ (วิธีใช้อยู่ใน DEVOPS.md) |
-| [RESEARCH.md](RESEARCH.md) | คิดจะเขียนของเองแทนเครื่องมือสำเร็จรูป: ดูก่อนว่าเคยประเมินตัวไหนไว้ |
-| [LOCAL-RUN.md](LOCAL-RUN.md) | จะทดสอบกับ Discord จริงบนเครื่อง dev · **เขียนสำหรับ v0.5.6 ยังไม่ได้ปรับตาม v0.6.x และยังไม่เคยรันจริง** |
-| [PRODUCTION-CHECK.md](PRODUCTION-CHECK.md) | จะตรวจงานที่รับมาจาก ANKIDUN บนเครื่องจริง · **เขียนสำหรับ v0.5.6 ยังไม่ได้ปรับตาม v0.6.x** |
+| [TESTING.md](TESTING.md) | ชุดทดสอบทั้งหมด ใช้ตอนไหน ตัวเลขล่าสุด |
+| [RELEASE.md](RELEASE.md) | ลำดับคำสั่งตอน deploy, push และปิดรุ่น |
+| [TRAPS.md](TRAPS.md) | ปัญหาที่เคยเจอ ค้นด้วยข้อความ error |
+| [DEVOPS.md](DEVOPS.md) | CI, hook ของ Claude Code, เครื่องมือของนักพัฒนา, ค่าใช้จ่ายของ GitHub |
+| [DEPENDENCIES.md](DEPENDENCIES.md) | dependency ทุกตัว รุ่น และเหตุผลที่เลือก |
+| [graphify-requirements.lock.txt](graphify-requirements.lock.txt) | รายการแพ็กเกจของ Graphify ที่ตรึงรุ่นไว้ (วิธีใช้อยู่ใน DEVOPS) |
+| [LOCAL-RUN.md](LOCAL-RUN.md) | ทดสอบกับ Discord จริงบนเครื่อง dev · เขียนสำหรับ v0.5.6 ยังไม่ได้ปรับตาม v0.6.x |
 
 ## บันทึกการตัดสินใจ (ADR)
 
-เปิดไฟล์ของเรื่องที่จะแตะ · ADR คือบันทึกของวันที่ตัดสิน: เพิ่มผลที่ตามมาได้ แต่ไม่แก้เหตุผลเดิม
+ADR แต่ละฉบับบันทึกว่าตัดสินอะไร เมื่อไร เพราะอะไร และผลที่ตามมา เป็นรายงาน ไม่ใช่คำสั่ง
 
-| ไฟล์ | ตัดสินเรื่องอะไร | เปิดเมื่อจะแตะ |
-|---|---|---|
-| [ADR-001](ADR-001-login-and-rework.md) | Login ด้วย Discord จริง และ rework แอปตั้งค่า | การล็อกอิน OAuth session |
-| [ADR-002](ADR-002-settings-schema-and-workspaces.md) | ตั้งค่าแบบ schema เดียว, botctl, workspace | เพิ่ม setting · การสลับหรือย้าย workspace |
-| [ADR-003](ADR-003-director-workers-and-memory.md) | ช่องทาง director กับ worker, repo `memory` | director, worker kit, repo memory |
-| [ADR-004](ADR-004-slash-commands-and-system-dms.md) | คำสั่ง slash, ห้องที่ปิดจริง, การแจ้งเตือนทาง DM | `/on` `/off` `/clear`, ห้อง, ข้อความระบบใน DM |
-| [ADR-005](ADR-005-roles-and-angular-web.md) | ระบบ role, การ์ดที่มีชื่อ, หน้าเว็บ Angular | role, สิทธิ์ของ guard, โครงของหน้าเว็บ |
-| [ADR-006](ADR-006-web-speed-over-tailscale.md) | ความเร็วหน้าเว็บผ่าน Tailscale | ขนาดไฟล์หน้าเว็บ การจำไฟล์ การบีบอัด |
-| [ADR-007](ADR-007-ui-rework.md) | ปรับหน้าเว็บให้ใช้ง่ายและอ่านง่าย | หน้าตาและข้อความของหน้าเว็บ |
-| [ADR-008](ADR-008-new-machine.md) | ย้ายไปเครื่องใหม่ด้วยคำสั่งเดียว | การย้ายเครื่อง ไฟล์ส่งออกและนำเข้า |
-| [ADR-009](ADR-009-look-check-and-styles.md) | ตัวตรวจหน้าจอ และที่อยู่ของสไตล์ | `bun run look`, ไฟล์สไตล์ |
-| [ADR-010](ADR-010-test-coverage-and-ci.md) | ทดสอบให้ครบทุกส่วน และ CI | เทสต์, ด่านความครอบคลุม, `checks.ps1`, CI |
-| [ADR-011](ADR-011-server-file-split.md) | แยก `server.ts` เป็นไฟล์ย่อย | `server.ts`, `routes/`, `lib/people.ts` |
-| [ADR-012](ADR-012-skills-and-docs-for-agents.md) | จัด skill และเอกสารให้ AI ใช้จริง | skill, ข้อความตอนเริ่ม session, โครงของเอกสาร |
-| [ADR-013](ADR-013-progress-settings.md) | ค่าตั้งของ `/progress-record` และส่วนที่แอปทำแทนบอต | จะแก้ `/progress-record`, ไฟล์ที่แอปวางให้บอต, repo ของเกม, ห้องที่อ่านทุกรอบ หรือที่ปรึกษา (advisor) ของบอต · มีตารางกรณีที่คิดเผื่อและสิ่งที่วัดได้ |
-| [ADR-014](ADR-014-docs-rework.md) | รื้อเอกสารและ skill แบบลงตรง (2026-11-14) | โครงของเอกสาร ชุด skill สิ่งที่ยังไม่ได้เขียนใหม่ |
-| [ADR-015](ADR-015-game-repo-for-progress.md) | repo ของเกมใน `/progress-record`: แอปดึง บอตอ่านเอกสารกับ asset ไม่อ่านโค้ด `memory` เก็บทะเบียน asset (2026-11-14 ตกลงแล้ว ยังไม่ได้สร้าง) | จะแก้การดึง repo ของเกม ใบสรุปของ repo ทะเบียน asset หรือขั้น 2 และ 4 ของขั้นตอนของบอต · มีลำดับการสร้าง |
-| [ADR-016](ADR-016-test-speed.md) | ทำให้เทสต์เร็วขึ้นและไม่ล้มเองเมื่อรันพร้อมกัน (2026-11-15) | จะเขียนเทสต์ที่เริ่มโปรแกรม (git, PowerShell, guard, Claude Code) จะรันเทสต์ทั้งชุด หรือเทสต์ล้มเฉพาะตอนรันพร้อมกัน · มีตัวเลขที่วัดได้และสิ่งที่ยังไม่ถึงเป้า |
+| ไฟล์ | เรื่อง |
+|---|---|
+| [ADR-001](ADR-001-login-and-rework.md) | Login ด้วย Discord และการรื้อแอปตั้งค่า |
+| [ADR-002](ADR-002-settings-schema-and-workspaces.md) | ตั้งค่าแบบ schema เดียว, botctl, workspace |
+| [ADR-003](ADR-003-director-workers-and-memory.md) | director กับ worker, repo `memory` |
+| [ADR-004](ADR-004-slash-commands-and-system-dms.md) | คำสั่ง slash, ห้อง, การแจ้งเตือนทาง DM |
+| [ADR-005](ADR-005-roles-and-angular-web.md) | ระบบ role และหน้าเว็บ Angular |
+| [ADR-006](ADR-006-web-speed-over-tailscale.md) | ความเร็วหน้าเว็บผ่าน Tailscale |
+| [ADR-007](ADR-007-ui-rework.md) | ปรับหน้าเว็บให้ใช้ง่าย |
+| [ADR-008](ADR-008-new-machine.md) | ย้ายไปเครื่องใหม่ด้วยคำสั่งเดียว |
+| [ADR-009](ADR-009-look-check-and-styles.md) | ตัวตรวจหน้าจอ และที่อยู่ของสไตล์ |
+| [ADR-010](ADR-010-test-coverage-and-ci.md) | ความครอบคลุมของเทสต์ และ CI |
+| [ADR-011](ADR-011-server-file-split.md) | แยก `server.ts` เป็นไฟล์ย่อย |
+| [ADR-012](ADR-012-skills-and-docs-for-agents.md) | skill และเอกสารสำหรับ AI ชุดของ 2026-11-11 (แทนที่แล้วโดย ADR-017) |
+| [ADR-013](ADR-013-progress-settings.md) | ค่าตั้งของ `/progress-record` และส่วนที่แอปทำแทนบอต |
+| [ADR-014](ADR-014-docs-rework.md) | รื้อเอกสารรอบ 2026-11-14 (แทนที่แล้วโดย ADR-017) |
+| [ADR-015](ADR-015-game-repo-for-progress.md) | repo ของเกมใน `/progress-record` |
+| [ADR-016](ADR-016-test-speed.md) | ทำให้เทสต์เร็วขึ้น |
+| [ADR-017](ADR-017-fresh-start.md) | เริ่มเอกสารและ `.claude` ใหม่ทั้งชุด เพื่อให้ AI คิดเผื่อกรณีแทนการทำตามกฎ |
 
-## บันทึกของอดีต (เปิดเมื่อต้องใช้เท่านั้น)
+## บันทึกที่โค้ดอ้างถึง
+
+โค้ดและเทสต์อ้างไฟล์ในสองโฟลเดอร์นี้เป็นหลักฐานของการตัดสินใจ จึงเก็บไว้ ไฟล์อื่นของสองโฟลเดอร์นี้ลบไปเมื่อ 2026-11-15
 
 | โฟลเดอร์ | มีอะไร |
 |---|---|
-| [archive/](archive/) | ของที่ย้ายออกจาก HANDOFF, PROGRESS และ ROADMAP รวม HANDOFF และ PROGRESS ฉบับก่อน 2026-11-14 ทั้งไฟล์: ไม่ใช่สถานะปัจจุบัน |
-| [research/](research/) | งานค้นคว้าแยกตามเรื่อง · งานค้นคว้าใหม่เขียนที่นี่เป็น `research/<เรื่อง>.md` · บุคลิกของบอต (งานของ ANKIDUN): [research/bot-persona.md](research/bot-persona.md) |
-| [review/](review/) | ผลตรวจใหญ่ของแต่ละรุ่นและสถานะของแต่ละข้อ |
+| [research/](research/) | ผลค้นคว้าและการวัด เช่น ความเร็วของเทสต์ hook ที่ล้ม ข้อมูลการใช้งาน บุคลิกของบอต (งานของ ANKIDUN) |
+| [review/](review/) | ผลตรวจที่โค้ดอ้างถึง: การตรวจของ 2026-11-10 และการตรวจการใช้งาน `/progress-record` ของ 2026-11-14 |

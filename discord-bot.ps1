@@ -712,7 +712,7 @@ function Assert-GuardReady {
   if (-not $problems.Count) { return }
   # The app ignores this script's output when it starts the bot, so its log carries the reason too.
   Write-AppLogLine 'error' 'bot.start-refused' @{ reason = ($problems -join '; ') }
-  throw "The bot was not started because the guard is not ready: $($problems -join '; '). Details: docs/HANDOFF.md section 9."
+  throw "The bot was not started because the guard is not ready: $($problems -join '; '). Details: docs/TRAPS.md (search 'guard')."
 }
 
 function Show-GuardCheck {
