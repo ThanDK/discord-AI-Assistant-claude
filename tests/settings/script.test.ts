@@ -1,12 +1,12 @@
 // What the app refuses to hand to discord-bot.ps1 (lib/script.ts), and what it does around a call that
 // goes through. What a slow script does to a waiting page is tested on a running app: slow-script.test.ts.
 import { ROOT, seed } from './setup'
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import CHILD_ENV from '../../settings-app/lib/child-env.json'
 import { runScript, socketWaitSec } from '../../settings-app/lib/script'
-import { standIn } from './stand-in'
+import { useStandIn } from './stand-in'
 import { heavy } from '../pool'
 
 // This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
@@ -36,9 +36,7 @@ test('a signed-in request may wait as long as a script may run, and a little mor
 // From here the app really starts a program, as it does for the owner: a stand-in for PowerShell that
 // answers what each test tells it to (tests/settings/stand-in.ts). The real script is never run.
 describe('a call that reaches the script', () => {
-  let ps: ReturnType<typeof standIn>
-  beforeAll(() => { ps = standIn() })
-  afterAll(() => ps.restore())
+  const ps = useStandIn()
   beforeEach(() => seed({ config: { $schemaVersion: 6, owners: ['100000000000000001'] } }))
 
   test('the caller gets what the script printed, and the script gets the command and nothing of the caller\'s own', async () => {

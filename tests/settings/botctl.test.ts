@@ -3,7 +3,7 @@
 // resume choice and the transcript reader it uses. The bot is a fake executor: nothing here
 // starts a process. Runs on the throwaway data folder of setup.ts (safe mode).
 import './setup'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOCAL, ROOT, seed } from './setup'
@@ -16,7 +16,7 @@ import {
   resumeCandidate, timing, useExecutor, type BotState, type Executor,
 } from '../../settings-app/lib/botctl'
 import { lastTurn, latestTranscript, projectDirOf, projectsDir } from '../../settings-app/lib/transcripts'
-import { standIn } from './stand-in'
+import { useStandIn } from './stand-in'
 import { heavy } from '../pool'
 
 // This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
@@ -475,9 +475,7 @@ describe('a move the app did not finish', () => {
 // file, and its start asks the script (here a stand-in, tests/settings/stand-in.ts) what a real start would run.
 describe('the simulated bot of a test instance', () => {
   const DRY = join(LOCAL, 'botctl-dry.json')
-  let ps: ReturnType<typeof standIn>
-  beforeAll(() => { ps = standIn() })
-  afterAll(() => ps.restore())
+  const ps = useStandIn()
 
   test('a start records what the real start would run and uses up the launch file; a stop is remembered', async () => {
     fresh()

@@ -3,10 +3,10 @@
 // need cloudflared and a running app; those are in tests\staging-test.ps1, run by hand. Before 2026-11-11 no
 // unit test loaded this file (docs/ADR-010).
 import { LOCAL, seed } from './setup'
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { standIn, type Answer } from './stand-in'
+import { useStandIn, type Answer } from './stand-in'
 import { disableTunnel, enableTunnel, lookingAtTunnel, publicHost, publicOrigin, rotateTunnel, tunnelState } from '../../settings-app/lib/tunnel'
 import { heavy } from '../pool'
 
@@ -67,9 +67,7 @@ test('"new address" on a test instance is refused the same way', async () => {
 // "is that still our tunnel?" are (tests/settings/stand-in.ts).
 describe('a tunnel left running by an earlier start of the app', () => {
   const ADDRESS = 'https://quiet-river-1234.trycloudflare.com'
-  let ps: ReturnType<typeof standIn>
-  beforeAll(() => { ps = standIn() })
-  afterAll(() => ps.restore())
+  const ps = useStandIn()
 
   function leftRunning(o: { ours?: Answer; mails?: string } = {}) {
     const log = join(LOCAL, 'tunnel.log')

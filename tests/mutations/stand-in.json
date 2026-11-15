@@ -1,0 +1,12 @@
+{
+  "source": "tests/settings/stand-in-build.ts",
+  "test": "./tests/tools/stand-in.test.ts",
+  "changes": [
+    { "from": "if (claim(making)) break", "to": "if (making) break" },
+    { "from": "    writeFileSync(ready, new Date().toISOString())", "to": "    void ready" },
+    { "from": "    remove(dir)", "to": "    void dir" },
+    { "from": "try { unlinkSync(making) } catch", "to": "try { void making } catch" },
+    { "from": ".catch((e: unknown) => { throw new Error(`the stand-in was not built: ${(e as Error).message}`) })", "to": "" },
+    { "from": "{ cwd: dir, limitMs })", "to": "{ cwd: dir })" }
+  ]
+}

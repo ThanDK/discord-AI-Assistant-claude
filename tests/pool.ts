@@ -52,30 +52,37 @@ const DIR = join(process.env.MUTATE_REAL_TEMP || tmpdir(), 'discord-coordinator-
 function alive(pid: number): boolean {
   try { process.kill(pid, 0); return true } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM' }
 }
+// Makes the file if no process that is still alive has made it: true when it is now this process's. It is the
+// one way a test process keeps others of the PC out of something: a place below, and a thing that is made once
+// for the PC (tests/settings/stand-in-build.ts). The folder must be there.
+export function claim(file: string): boolean {
+  for (let again = 0; again < 2; again++) {
+    try {
+      writeFileSync(file, String(process.pid), { flag: 'wx' })
+      return true
+    } catch (e) {
+      // EEXIST: taken. EPERM, EACCES, EBUSY: Windows says so of a file another process is giving back this
+      // very moment (it is being deleted): taken as well, and looked at again on the next round.
+      if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e
+    }
+    // Taken. By a process that is gone? Then it is free again. An empty one is being written this moment,
+    // unless it has been empty for ten seconds: its maker was ended between making it and writing in it.
+    let gone = false
+    try {
+      const owner = Number(readFileSync(file, 'utf8'))
+      gone = owner > 0 ? !alive(owner) : Date.now() - statSync(file).mtimeMs > 10_000
+    } catch { /* given back while we looked: the second try takes it */ }
+    if (!gone) return false
+    try { unlinkSync(file) } catch { /* another process took it back first */ }
+  }
+  return false
+}
 let made = false
 function take(): string | null {
   if (!made) { mkdirSync(DIR, { recursive: true }); made = true }
   for (let n = 0; n < PLACES; n++) {
     const file = join(DIR, String(n))
-    for (let again = 0; again < 2; again++) {
-      try {
-        writeFileSync(file, String(process.pid), { flag: 'wx' })
-        return file
-      } catch (e) {
-        // EEXIST: taken. EPERM, EACCES, EBUSY: Windows says so of a file another process is giving back this
-        // very moment (it is being deleted): taken as well, and looked at again on the next round.
-        if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e
-      }
-      // Taken. By a process that is gone? Then it is free again. An empty one is being written this moment,
-      // unless it has been empty for ten seconds: its maker was ended between making it and writing in it.
-      let gone = false
-      try {
-        const owner = Number(readFileSync(file, 'utf8'))
-        gone = owner > 0 ? !alive(owner) : Date.now() - statSync(file).mtimeMs > 10_000
-      } catch { /* given back while we looked: the second try takes it */ }
-      if (!gone && again === 0) break
-      if (gone) try { unlinkSync(file) } catch { /* another process took it back first */ }
-    }
+    if (claim(file)) return file
   }
   return null
 }

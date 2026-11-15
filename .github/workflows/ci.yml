@@ -46,8 +46,10 @@ jobs:
           bun-version: ${{ steps.tc.outputs.bun }}
       # Tests that make the app call discord-bot.ps1 took 12 to 47 seconds each here and under a second on the
       # owner's PC. This step's first run showed why (docs/ADR-010): the app did not tell PowerShell where this
-      # machine keeps its list of commands. Its last rows time one call the way the app makes it, so a return
-      # of the slowness shows here in seconds. It changes nothing and cannot fail the run.
+      # machine keeps its list of commands. Its rows time one call the way the app makes it, so a return
+      # of the slowness shows here in seconds. Its last two rows time the build of the program the tests put in
+      # PowerShell's place, which a test hook's five seconds ended here on 2026-11-15 (docs/ADR-016, part 4).
+      # It changes nothing and cannot fail the run.
       - name: Where a bot-script call spends its time (measurement only)
         continue-on-error: true
         timeout-minutes: 3

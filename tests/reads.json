@@ -21,7 +21,7 @@
     "settings-app/lib/store.ts": "icacls, Windows' own tool for the rights on a file",
     "tests/pool.ts": "the program the test hands it",
     "tests/settings/game-prepare/fixture.ts": "git",
-    "tests/settings/stand-in.ts": "bun build, of a file it wrote itself"
+    "tests/settings/stand-in-build.ts": "bun build, of a file it wrote itself"
   },
   "notChecked": {
     "settings-app/web/**": "the pages in a browser: build them (cd settings-app/web, node node_modules/@angular/cli/bin/ng.js build), then bun run look and bun run flow",

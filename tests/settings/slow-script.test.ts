@@ -8,26 +8,28 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import { tempDir } from './temp'
 import * as C from '../../settings-app/lib/contract/app'
 import { socketWaitSec } from '../../settings-app/lib/script'
 import { testPort } from '../port'
 import { startFixture } from '../web-fixture'
+import { standInBuilt, type Answer } from './stand-in-build'
 
 const SLOW_MS = 13_000
 const PORT = testPort(1)
-const dir = tempDir('slow-script-')
 let app: ReturnType<typeof startFixture> | null = null
 let cookie = ''
 
+// The app starts `powershell.exe` by name, so a program of that name earlier on the path stands in: the one
+// every test file uses, built once for the PC by a hook of its own (./stand-in-build.ts). The hook below is
+// for starting the app.
+const standIn = standInBuilt()
 beforeAll(async () => {
-  // The app starts `powershell.exe` by name, so a program of that name earlier on the path stands in.
-  const source = join(dir, 'slow.ts')
-  writeFileSync(source, `await Bun.sleep(${SLOW_MS})\nconsole.log(JSON.stringify({ running: false, serverUp: false, claudePids: [], serverPids: [], orphans: 0, since: null, tokenSet: false }))\n`)
-  const built = Bun.spawnSync(['bun', 'build', '--compile', source, '--outfile', join(dir, 'powershell.exe')], { cwd: dir, stdout: 'ignore', stderr: 'pipe' })
-  expect(built.exitCode, built.stderr.toString().slice(0, 300)).toBe(0)
   const pathKey = Object.keys(process.env).find(k => k.toLowerCase() === 'path') ?? 'Path'
-  app = startFixture(PORT, 'ignore', {}, { [pathKey]: dir + delimiter + (process.env[pathKey] ?? '') })
+  app = startFixture(PORT, 'ignore', {}, { [pathKey]: standIn() + delimiter + (process.env[pathKey] ?? '') })
+  // Whatever the app asks the script, the answer comes after 13 seconds. Written before the app has started
+  // its first program: the app is a process that has only just been asked to start.
+  const slow: Answer = { waitMs: SLOW_MS, out: JSON.stringify({ running: false, serverUp: false, claudePids: [], serverPids: [], orphans: 0, since: null, tokenSet: false }) }
+  writeFileSync(join(app.root, 'stand-in.json'), JSON.stringify(Object.fromEntries(['state', 'tunnel-status', 'funnel-status', 'launch-args', 'auth-status'].map(command => [command, slow]))))
   for (let i = 0; i < 100; i++) {
     try {
       if ((await fetch(`${app.base}/health`)).ok) break
@@ -42,8 +44,7 @@ beforeAll(async () => {
   expect(r.status).toBe(200)
   cookie = r.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
 }, 60_000)
-// The app is gone before its folders are removed; the stand-in's folder goes with the run's own clean-up
-// (./temp.ts), which waits for a stand-in that is still answering.
+// The app is gone before its folder is removed. A stand-in that is still waiting to answer holds nothing in it.
 afterAll(async () => { await app?.stop() })
 
 describe('a script slower than 10 seconds', () => {
