@@ -11,6 +11,7 @@ import { postToChannel } from '../lib/discord'
 import { offCard } from '../lib/slash'
 import { broadRules } from '../lib/rules'
 import { ROUTE_FIELDS, confirmOf, deliveryChanges, need, oneOf, savePermissionsBody } from '../lib/requests'
+import { missingRoundRules } from '../lib/contract/round-rules'
 import type { NoticeKind } from '../lib/notices'
 import type { Api, Json, SaveLegacy } from './types'
 
@@ -89,6 +90,23 @@ export function registerAccessRoutes(api: Api, json: Json, deps: Deps): void {
     const restart = botSettingsChanged(() => savePermissionsBody(body))
     log('แก้สิทธิ์เครื่องมือ')
     return json({ ok: true, restart })
+  })
+
+  // The rules a round's commit needs, added to the bot's allow list in one press (ADR-018 case 14): the director
+  // page told the owner to type them on the permissions page. The guard still lets git add, commit and push run
+  // only in the memory clone (hooks/guard.ts); the bot takes the rules when it starts.
+  api('POST', 'progress/rules', ({ body, log }) => {
+    const perms = readBotSettings().permissions ?? {}
+    const missing = missingRoundRules([...(perms.allow ?? []), ...(perms.ask ?? [])])
+    if (!missing.length) return json({ ok: true, added: [], restart: false })
+    if (!confirmOf(body).includes('progress.rules')) {
+      const text = `บอตจะได้กฎ ${missing.join(', ')} ในรายการอนุญาต · guard ยังให้คำสั่งเหล่านี้ทำงานได้เฉพาะในโฟลเดอร์ repo memory · มีผลเมื่อรีสตาร์ตบอต ยืนยันหรือไม่`
+      return json({ error: 'ต้องยืนยันก่อนเพิ่มกฎ', confirm: [{ path: 'progress.rules', title: 'กฎของรอบ /progress-record', text }] }, 428)
+    }
+    const custom = customRules(perms)
+    const restart = botSettingsChanged(() => savePermissionsBody({ custom: { ...custom, allow: [...custom.allow, ...missing] } }))
+    log('เพิ่มกฎของรอบ /progress-record', missing.join(', '))
+    return json({ ok: true, added: missing, restart })
   })
 
   api('PUT', 'notify', async ({ ctx, body, log }) => {

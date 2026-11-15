@@ -65,6 +65,8 @@ const filesOf = (list: ReturnType<SettingsDraft['leaves']>) => [...new Set(list.
 const named = (list: ReturnType<SettingsDraft['leaves']>) => list.map(l => `${l.meta.title} (${l.meta.at ?? l.path})`).join(', ');
 // Set by the app itself: differing from the default says nothing to review.
 const SET_BY_APP = new Set(['remote.oauthBaseUrl']);
+// Edited on a card of their own (the rooms card of the director page), not by a field: shown on the web all the same.
+const ON_A_CARD = new Set(['director.progress.channels', 'director.progress.notify', 'director.progress.forums']);
 
 export function settingsChecks(draft: SettingsDraft): Check[] {
   const w: Check[] = [];
@@ -77,8 +79,8 @@ export function settingsChecks(draft: SettingsDraft): Check[] {
   if (badInternal.length) w.push({ kind: 'warn', text: `ค่าในไฟล์ตั้งค่าไม่ถูกต้อง ${badInternal.length} ค่า`, more: `แอปใช้ค่าเริ่มต้นแทน: ${named(badInternal)} · แก้ได้ใน ${filesOf(badInternal)} บนคอม` });
   // A value someone set before the field left the page, or by hand, still applies: say so. A locked one
   // is the app's own record, and roles have their own page.
-  const changed = draft.leaves().filter(l => l.meta.internal && !l.meta.locked && !SET_BY_APP.has(l.path) && l.group !== 'roles' && !draft.invalidOf(l.path) && !draft.isDefault(l.path));
-  if (changed.length) w.push({ kind: 'info', text: `มี ${changed.length} ค่าที่ไม่แสดงบนเว็บ ตั้งต่างจากค่าเริ่มต้น`, more: `ยังมีผลอยู่: ${named(changed)} · แก้ได้ใน ${filesOf(changed)} บนคอม` });
+  const changed = draft.leaves().filter(l => l.meta.internal && !l.meta.locked && !SET_BY_APP.has(l.path) && !ON_A_CARD.has(l.path) && l.group !== 'roles' && !draft.invalidOf(l.path) && !draft.isDefault(l.path));
+  if (changed.length) w.push({ kind: 'info', text: `มี ${changed.length} ค่าที่ไม่แสดงบนเว็บ ตั้งต่างจากค่าเริ่มต้น: ${changed.slice(0, 3).map(l => l.meta.title).join(', ')}${changed.length > 3 ? ' …' : ''}`, more: `ยังมีผลอยู่: ${named(changed)} · แก้ได้ใน ${filesOf(changed)} บนคอม` });
   return w;
 }
 

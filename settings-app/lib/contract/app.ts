@@ -33,7 +33,7 @@ export const API = {
   activate: (w: string) => `/api/workspaces/${id(w)}/activate`,
   move: (w: string) => `/api/workspaces/${id(w)}/move`,
   botctl: '/api/botctl', botctlResolve: '/api/botctl/resolve', memory: '/api/memory', memorySetup: '/api/memory/setup',
-  gameRepos: '/api/game-repos', gameReposSetup: '/api/game-repos/setup', progressRooms: '/api/progress/rooms', progressForum: (id: string) => `/api/progress/forum/${encodeURIComponent(id)}`, progressState: '/api/progress',
+  gameRepos: '/api/game-repos', gameReposSetup: '/api/game-repos/setup', progressRooms: '/api/progress/rooms', progressRules: '/api/progress/rules', progressForum: (id: string) => `/api/progress/forum/${encodeURIComponent(id)}`, progressState: '/api/progress',
 } as const
 
 const text = z.string().nullable().optional()
@@ -220,6 +220,8 @@ export const ForumPosts = z.looseObject({
   deep: z.boolean(),
 })
 export type ForumPosts = z.output<typeof ForumPosts>
+// After adding the rules a round needs (POST progress/rules): which were added, and whether the bot must restart.
+export const RulesAdded = z.looseObject({ ok: z.boolean(), added: z.array(z.string()), restart: z.boolean().optional() })
 // Where the last round stands, as the app built it (lib/progress-files.ts).
 export const ProgressState = z.looseObject({
   state: z.enum(['no-memory', 'no-data', 'built', 'not-built']), round: z.number().nullable().optional(), problems: z.array(z.string()).optional(),

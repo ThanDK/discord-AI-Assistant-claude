@@ -230,6 +230,9 @@ export function helpCard(i: any, room: string | null, v: View, now: number): Car
     description: '@mention ปลุกบอตไม่ได้แล้ว · ห้องที่ปิดอยู่บอตไม่อ่านข้อความเลย ต้องสั่ง /on ก่อน',
     fields: [
       ...DEFS.map(d => ({ name: `/${d.name}`, value: value(d) })),
+      // Not a command of Discord's menu: the plugin hands no menu command to Claude, so it is typed as a message
+      // (bot/CLAUDE.md). People looked for it in the menu and did not find it (ADR-018 case 13).
+      { name: '/progress-record', value: 'บันทึกความคืบหน้าของเกม\nวิธีใช้: พิมพ์ /progress-record ส่งเป็นข้อความธรรมดาในห้อง (ไม่อยู่ในเมนูคำสั่ง)\nใครใช้ได้: คนที่ role ให้ใช้คำสั่งนี้' },
       { name: 'คุณใช้คำสั่งไหนได้บ้างตอนนี้', value: canUse(i, v) },
       ...(room ? [{ name: 'ห้องนี้', value: roomState(room, v) }] : []),
     ],

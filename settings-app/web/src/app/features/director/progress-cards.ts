@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { RouterLink } from '@angular/router';
-import { API, ProgressRooms, wantsNotice, type Memory } from '../../../../../lib/contract/app';
+import { API, ProgressRooms, RulesAdded, wantsNotice, type Memory } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
 import { DIRECTOR, PROGRESS } from '../../core/i18n/director';
 import { GROUP_TEXT } from '../../core/i18n/roles';
@@ -26,7 +26,7 @@ const groupNames = (ids: string[]) => PROGRESS.and(ids.map(g => GROUP_TEXT[g as 
 // the advisor are said every time, since the owner asked about both (2026-11-14).
 @Component({
   selector: 'app-progress-ready-card',
-  imports: [Help, RouterLink],
+  imports: [Help, MatButtonModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card">
@@ -39,7 +39,7 @@ const groupNames = (ids: string[]) => PROGRESS.and(ids.map(g => GROUP_TEXT[g as 
       @if (h.open()) { <p class="help-text">{{ t.readyHelp }}</p> }
       @if (loaded()) {
         @for (l of lines(); track $index) {
-          <div class="notice" [class.warn]="isStop(l)">{{ text(l) }}@if (l.id === 'who') { · <a routerLink="/roles">{{ t.toRoles }}</a> }@if (l.id === 'rules-missing') { · <a routerLink="/permissions">{{ DIRECTOR.toPermissions }}</a> }</div>
+          <div class="notice" [class.warn]="isStop(l)">{{ text(l) }}@if (l.id === 'who') { · <a routerLink="/roles">{{ t.toRoles }}</a> }@if (l.id === 'rules-missing') { <button matButton type="button" [disabled]="adding()" (click)="addRules()">{{ t.addRules }}</button> · <a routerLink="/permissions">{{ DIRECTOR.toPermissions }}</a> }</div>
         } @empty {
           <p>{{ t.readyAll }}</p>
         }
@@ -53,6 +53,24 @@ const groupNames = (ids: string[]) => PROGRESS.and(ids.map(g => GROUP_TEXT[g as 
 })
 export class ProgressReadyCard {
   protected readonly store = inject(DirectorStore);
+  private readonly api = inject(ApiClient);
+  private readonly notify = inject(Notify);
+  protected readonly adding = signal(false);
+
+  // The rules a round needs, in one press with a confirmation (ADR-018 case 14).
+  protected async addRules(): Promise<void> {
+    this.adding.set(true);
+    try {
+      const r = await this.api.withConfirm('POST', API.progressRules, RulesAdded, {});
+      if (!r) return;
+      this.notify.ok(PROGRESS.rulesAdded);
+      await this.store.load();
+    } catch (e) {
+      this.notify.error(e);
+    } finally {
+      this.adding.set(false);
+    }
+  }
   protected readonly t = PROGRESS;
   protected readonly DIRECTOR = DIRECTOR;
   protected readonly loaded = computed(() => !!this.store.state() || !!this.store.memory());

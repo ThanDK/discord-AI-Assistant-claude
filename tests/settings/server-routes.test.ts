@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import * as C from '../../settings-app/lib/contract/app'
+import { ROUND_RULE_NAMES } from '../../settings-app/lib/contract/round-rules'
 import { testPort } from '../port'
 import { startFixture } from '../web-fixture'
 import { heavy } from '../pool'
@@ -230,6 +231,21 @@ describe('/progress-record on the director page', () => {
     expect((await call('PUT', C.API.progressRooms, { channels: [], confirm: ['director.progress.channels'] })).status).toBe(200)
     expect(botFile('.claude/progress-settings.json').rooms).toBe(0)
   }, 30_000)
+
+  // ADR-018 case 14: the page told the owner to type these rules on the permissions page.
+  test('the rules a round needs are added in one press, asked first, and a second press adds nothing', async () => {
+    const asked = await call('POST', '/api/progress/rules', {})
+    expect(asked.status).toBe(428)
+    expect((await asked.json()).confirm[0].path).toBe('progress.rules')
+    const done = await call('POST', '/api/progress/rules', { confirm: ['progress.rules'] })
+    expect(done.status).toBe(200)
+    expect((await done.json()).added).toEqual([...ROUND_RULE_NAMES])
+    const allow: string[] = botFile('.claude/settings.json').permissions.allow
+    for (const rule of ROUND_RULE_NAMES) expect(allow).toContain(rule)
+    const again = await call('POST', '/api/progress/rules', {})
+    expect(again.status).toBe(200)
+    expect((await again.json()).added).toEqual([])
+  })
 
   test('the model of a round and the advisor are saved like any setting, and reach the bot\'s files', async () => {
     const patch = save

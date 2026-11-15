@@ -157,7 +157,9 @@ describe('/help', () => {
   test('it lists exactly what is registered, with what each does, how and who', () => {
     const m = help(command('help'), view())
     const listed = (m.embeds[0].fields ?? []).map(f => f.name).filter(n => n.startsWith('/'))
-    expect(listed).toEqual(COMMANDS.map(c => `/${c.name}`))
+    // And /progress-record, which is typed as a message: it is in no menu, and people looked for it there (ADR-018).
+    expect(listed).toEqual([...COMMANDS.map(c => `/${c.name}`), '/progress-record'])
+    expect(fields(m)['/progress-record']).toContain('ไม่อยู่ในเมนูคำสั่ง')
     for (const c of COMMANDS) {
       const value = fields(m)[`/${c.name}`]
       expect(value).toContain(c.description)

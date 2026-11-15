@@ -88,6 +88,7 @@ export const PROGRESS = {
   noticeFailed: (n: number) => `แจ้งไม่ได้ ${n} ห้อง: เหตุอยู่ใต้ชื่อห้องนั้นในรายการ ห้องนั้นจะยังไม่ถูกอ่าน`,
   // Under a room's name, only when something is wrong with it; `why` is the app's own sentence for the cause.
   // ADR-018 D4, D5, D7: the notice of a room, which posts of a forum, and a room the bot cannot read.
+  addRules: 'เพิ่มกฎให้บอต', rulesAdded: 'เพิ่มกฎแล้ว · มีผลเมื่อรีสตาร์ตบอต',
   noticeHere: 'แจ้งในห้องนี้ว่าบอตอ่าน', noticeHereForum: 'ตั้งโพสต์แจ้งในฟอรัมนี้ว่าบอตอ่าน',
   silent: 'ไม่แจ้ง (เลือกเอง)',
   roomUnreadable: 'บอตอ่านห้องนี้ไม่ได้: ให้สิทธิ์เห็นห้องและอ่านประวัติข้อความแก่บอตใน Discord',
