@@ -35,7 +35,7 @@
 | ค่า | เอามาจาก | ใส่ที่ |
 |---|---|---|
 | token | ขั้นที่ 1 ข้อ 3 (ใส่แล้วบนเครื่อง ANKIDUN) | `setup-token.cmd` (รับแบบซ่อนตัวอักษร และเขียนลง `%USERPROFILE%\.claude\channels\discord\.env`) |
-| `guildId` | Server ID ของเซิร์ฟเวอร์ที่มี ClaudeChan (เปิด Developer Mode แล้วคลิกขวาที่เซิร์ฟเวอร์) | `bot.config.json` |
+| เซิร์ฟเวอร์ | เชิญบอตเข้าเซิร์ฟเวอร์ แล้วติ๊กเซิร์ฟเวอร์นั้นในหน้า "ห้อง" ของแอป (รายชื่อมาจาก Discord ไม่ต้องพิมพ์รหัส: [ADR-019](ADR-019-servers-accounts-no-fixed-values.md)) | หน้า "ห้อง" · แอปเขียน `guildIds` ลง `bot.config.json` เอง |
 | `owners` | User ID ของ ANKIDUN คนเดียว | `bot.config.json` |
 | `clientId` | `setup-token.cmd` รัน `check` ต่อให้เอง และบันทึกใน `.local\discord-app.json` | ไม่ต้องใส่เอง · ถ้าไม่มีค่านี้ คำสั่ง slash จะไม่ถูกลงทะเบียน และห้องที่ปิดจะไม่มีช่วงผ่อนให้งานค้าง |
 | Message Content Intent | Developer Portal → Bot → Privileged Gateway Intents | เปิดอยู่แล้วหรือไม่ดูจาก `messageContentIntent` ในผลของ `check` · ปิดอยู่บอตจะเห็นข้อความว่าง |

@@ -91,7 +91,8 @@ export async function saveServers(ids: unknown, confirmed: boolean, live: (fresh
     ]
     return { confirm: [{ path: 'servers', title: 'เปลี่ยนเซิร์ฟเวอร์ที่บอตทำงาน', text: `${parts.join(' · ')} ยืนยันหรือไม่` }] }
   }
-  writeConfig({ ...cfg, guildIds: next })
+  // `guildId`: the mirror of the first server, for a release from before the list (lib/store.ts readConfig).
+  writeConfig({ ...cfg, guildIds: next, guildId: next[0] })
   syncRooms()
   return { added, removed }
 }

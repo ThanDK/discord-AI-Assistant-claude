@@ -7,8 +7,8 @@
       "to": "const list: unknown[] = Array.isArray(raw?.guildIds) ? raw.guildIds : []"
     },
     {
-      "from": "  const { ownerId: _legacy, guildId: _oneServer, ...rest } = raw",
-      "to": "  const { ownerId: _legacy, ...rest } = raw"
+      "from": "  if (guildIds.length) rest.guildId = guildIds[0]\n  else delete rest.guildId\n",
+      "to": ""
     },
     {
       "from": "roomAccessOf(raw.roomAccess, guildIds.length === 1 ? guildIds[0] : undefined)",

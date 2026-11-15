@@ -173,6 +173,9 @@ export type Config = {
   channelPlugin: string
   // The Discord servers the bot works in (ADR-019 S1): the only ones whose rooms and commands count. Empty: none.
   guildIds: string[]
+  // The first of them, written beside the list and never read by this app: a release from before ADR-019 reads
+  // only this key, and a roll-back to one must still find its server (see readConfig).
+  guildId?: string
   clientId: string
   owners: string[]
   model: string
@@ -238,7 +241,6 @@ export function roomAccessOf(raw: unknown, home?: string): Record<string, RoomAc
 }
 
 // The chosen servers as the file names them: `guildIds`, or the one `guildId` of a file from before ADR-019.
-// That old key is read and never written: the first save of the list writes `guildIds` in its place.
 export function guildIdsOf(raw: any): string[] {
   const list: unknown[] = Array.isArray(raw?.guildIds) ? raw.guildIds : typeof raw?.guildId === 'string' ? [raw.guildId] : []
   return [...new Set(list.filter((x): x is string => typeof x === 'string' && SNOWFLAKE.test(x)))]
@@ -252,8 +254,13 @@ export const CONFIG_DEFAULTS: Record<string, unknown> = Object.fromEntries(
 export function readConfig(): Config {
   const raw = readJson<any>(CONFIG_FILE, {})
   const owners: string[] = Array.isArray(raw.owners) ? raw.owners : raw.ownerId ? [raw.ownerId] : []
-  const { ownerId: _legacy, guildId: _oneServer, ...rest } = raw
+  const { ownerId: _legacy, ...rest } = raw
   const guildIds = guildIdsOf(raw)
+  // The old key mirrors the first chosen server in every write. On 2026-11-15 a write dropped it while the
+  // deployed app still read it, and that app lost its server until the file was repaired: a release from
+  // before ADR-019 must keep working on this file, for a roll-back. With no server chosen the key goes.
+  if (guildIds.length) rest.guildId = guildIds[0]
+  else delete rest.guildId
   const d = defaults()
   // Missing keys are added after the file's own, so a write never reorders the owner's file.
   for (const [k, v] of Object.entries(CONFIG_DEFAULTS)) if (!Object.hasOwn(rest, k)) rest[k] = v

@@ -45,6 +45,8 @@
   "reads": {
     "scripts/mutate.ts": ["tests/mutations/**"],
     "settings-app/cli/machine.ts": ["discord-bot.ps1"],
+    "settings-app/lib/account.ts": ["setup-claude-login.cmd", "discord-bot.ps1"],
+    "settings-app/lib/contract/app.ts": ["setup-claude-login.cmd"],
     "settings-app/lib/botctl.ts": ["discord-bot.ps1"],
     "settings-app/lib/roles/check.ts": ["settings-app/hooks/**"],
     "settings-app/lib/script.ts": ["discord-bot.ps1"],

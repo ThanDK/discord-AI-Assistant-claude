@@ -5,7 +5,7 @@ import './setup'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { ACCESS, CONFIG, seed } from './setup'
-import { guildIdsOf, readConfig, roomAccessOf } from '../../settings-app/lib/store'
+import { guildIdsOf, readConfig, roomAccessOf, writeConfig } from '../../settings-app/lib/store'
 import { loadRooms, openRoom, openRooms, roomsTick } from '../../settings-app/lib/rooms'
 import { MAX_SERVERS, chosenRooms, inviteUrl, roomState, rowsOf, saveServers, serverOfRoom, type ServerRow } from '../../settings-app/lib/servers'
 import type { RoomInfo, ServerInfo } from '../../settings-app/lib/discord'
@@ -34,7 +34,24 @@ describe('the file', () => {
   test('a file from before names one server: it is read as the chosen set, and its rooms as that server\'s', () => {
     expect(readConfig().guildIds).toEqual([HOME])
     expect(readConfig().roomAccess[ROOM]).toEqual({ allowFrom: [], guild: HOME })
-    expect('guildId' in readConfig()).toBe(false)
+  })
+  // A release from before the list reads only `guildId`. On 2026-11-15 a write dropped that key while such a
+  // release was running, and it lost its server: every write keeps the key as a mirror of the first server.
+  test('the old key is kept in every write as the first chosen server, so an older release still finds it', async () => {
+    expect(readConfig().guildId).toBe(HOME)
+    await saveServers([SECOND, HOME], true, live)
+    expect(file().guildIds).toEqual([SECOND, HOME])
+    expect(file().guildId).toBe(SECOND)
+    // Any other write keeps it too.
+    writeConfig({ ...readConfig(), sessionName: 'x' })
+    expect(file().guildId).toBe(SECOND)
+    // No server chosen: the key goes, and the list stays, empty.
+    await saveServers([], true, live)
+    expect('guildId' in file()).toBe(false)
+    expect(file().guildIds).toEqual([])
+    // The list wins over a key someone typed by hand.
+    fresh({ guildId: SECOND, guildIds: [HOME] })
+    expect(readConfig().guildId).toBe(HOME)
   })
   test('the list wins over the old key; ids that are not ids are dropped, and a repeat counts once', () => {
     expect(guildIdsOf({ guildId: HOME, guildIds: [SECOND, SECOND, 'x', 5] })).toEqual([SECOND])
@@ -51,13 +68,12 @@ describe('the file', () => {
 })
 
 describe('choosing servers', () => {
-  test('adding a server asks first, names it, and then writes the list in place of the old key', async () => {
+  test('adding a server asks first, names it, and then writes the list', async () => {
     const asked = await saveServers([HOME, SECOND], false, live)
     expect('confirm' in asked && asked.confirm[0].text).toContain('Studio')
     expect(file().guildId).toBe(HOME)
     expect(await saveServers([HOME, SECOND], true, live)).toEqual({ added: [SECOND], removed: [] })
     expect(file().guildIds).toEqual([HOME, SECOND])
-    expect('guildId' in file()).toBe(false)
     // The rooms keep their server through the write.
     expect(file().roomAccess[ROOM]).toEqual({ allowFrom: [], guild: HOME })
   })

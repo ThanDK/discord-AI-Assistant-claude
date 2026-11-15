@@ -15,8 +15,8 @@
       "to": "  if (!added.length) return { added, removed }"
     },
     {
-      "from": "  writeConfig({ ...cfg, guildIds: next })\n  syncRooms()",
-      "to": "  writeConfig({ ...cfg, guildIds: next })"
+      "from": "  writeConfig({ ...cfg, guildIds: next, guildId: next[0] })\n  syncRooms()",
+      "to": "  writeConfig({ ...cfg, guildIds: next, guildId: next[0] })"
     },
     {
       "from": "  if (next.length > MAX_SERVERS) throw",
@@ -49,6 +49,10 @@
     {
       "from": "    if (/^https:\\/\\/discord\\.com\\/oauth2\\/authorize\\?[\\w=&%.+-]+$/.test(out)) invite = out",
       "to": "    invite = out"
+    },
+    {
+      "from": "  writeConfig({ ...cfg, guildIds: next, guildId: next[0] })",
+      "to": "  writeConfig({ ...cfg, guildIds: next })"
     }
   ]
 }
