@@ -114,9 +114,11 @@ export function standInDir(): Promise<string> {
 }
 
 // For a test file, or a describe of one: the stand-in is there before the first test. Returns where it is.
-export function standInBuilt(): () => string {
+// The limit of this hook is the fix of 2026-11-15: without it the wait is on bun's default clock again.
+// `where` is for the test of that (tests/tools/stand-in-hook.test.ts).
+export function standInBuilt(where: () => Promise<string> = standInDir): () => string {
   let dir = ''
-  beforeAll(async () => { dir = await standInDir() }, RUN_LIMIT_MS)
+  beforeAll(async () => { dir = await where() }, RUN_LIMIT_MS)
   return () => {
     if (!dir) throw new Error('the stand-in is not there: the beforeAll that builds it did not finish')
     return dir

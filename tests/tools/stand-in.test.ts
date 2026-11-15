@@ -5,7 +5,7 @@
 // functions, so no test waits for a real build; the stand-in itself is built and used by the files that need
 // it (tests/settings/script.test.ts, tunnel.test.ts, botctl.test.ts, slow-script.test.ts).
 import { beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { RUN_LIMIT_MS, pool } from '../pool'
 import { build, once } from '../settings/stand-in-build'
@@ -62,6 +62,21 @@ describe('a folder that is made once for the PC', () => {
 })
 
 describe('the build of the stand-in', () => {
+  test('is the only program a test file builds: another would be on its own hook\'s clock again', () => {
+    // The fault of 2026-11-15 was a build inside a hook with the default limit, four times over. A new test
+    // that needs a program built asks stand-in-build.ts for it (once(), and a hook like standInBuilt()).
+    // This case has no row in tests/reads.json, on purpose: a row for every test file would make `bun run quick`
+    // run this file with any test that changed. The gates run it (scripts/ci/checks.ps1).
+    const tests = join(import.meta.dir, '..')
+    const flag = '--' + 'compile'
+    const builders = ['settings/**/*.ts', 'tools/**/*.ts']
+      .flatMap(pattern => [...new Bun.Glob(pattern).scanSync({ cwd: tests })])
+      .filter(file => readFileSync(join(tests, file), 'utf8').includes(flag))
+      .map(file => file.replaceAll('\\', '/'))
+    expect(builders).toEqual(['settings/stand-in-build.ts'])
+  })
+
+
   test('ended at its limit says that it was ended and after how long, and nothing passes for built', () => {
     expect(cut()).toContain('the stand-in was not built')
     expect(cut()).toContain('did not end by itself')

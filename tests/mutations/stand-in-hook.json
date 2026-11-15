@@ -1,0 +1,11 @@
+{
+  "source": "tests/settings/stand-in-build.ts",
+  "test": "./tests/tools/stand-in-hook.test.ts",
+  "changes": [
+    {
+      "from": "beforeAll(async () => { dir = await where() }, RUN_LIMIT_MS)",
+      "to": "beforeAll(async () => { dir = await where() })",
+      "expect": "timeout"
+    }
+  ]
+}
