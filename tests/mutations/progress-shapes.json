@@ -1,0 +1,14 @@
+{
+  "source": "settings-app/lib/progress.ts",
+  "test": "./tests/settings/progress-agreement.test.ts",
+  "changes": [
+    {
+      "from": "checked: z.literal(false, { error: 'มีได้ค่าเดียวคือ false (แถวของรอบที่แอปไม่รับ)' }).optional()",
+      "to": "checked: z.boolean().optional()"
+    },
+    {
+      "from": "order: z.strictObject({ room: Snowflake, message: Snowflake }).optional(),",
+      "to": "order: z.strictObject({ room: z.string(), message: Snowflake }).optional(),"
+    }
+  ]
+}

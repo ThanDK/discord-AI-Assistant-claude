@@ -88,6 +88,12 @@ export function disagreements(d: Data, ledger: z.output<typeof Ledger> | null = 
   // a point on the answer, or after it, skips whatever was written between the question and the answer.
   if (fresh) {
     s.qa.forEach((q, i) => { if (!q.source) out.push(`status.json: qa.${i}.source ยังไม่มี: ใส่ "answer:<id ของข้อความที่ตอบ>"`) })
+    // Where the round was ordered: the app looks there for the summary once the round is on GitHub
+    // (lib/progress-announce.ts). The ids are checked against Discord there, not here.
+    if (!s.order) out.push('status.json: order ยังไม่มี: ใส่ห้องและข้อความของคำสั่ง /progress-record ที่เริ่มรอบนี้ เป็น { "room": "<chat_id>", "message": "<message_id>" } (รอบใหม่: ข้อความ /progress-record · รอบที่ได้คำตอบ: บรรทัด where: ของ questions.md · รอบที่ถูกปิด: ข้อความ /progress-record ของ turn นี้)')
+    // An answer is the message at hand in the turn that records such a round, and passes the rule of time below.
+    else if (s.qa.some(q => q.source === `answer:${s.order!.message}`)) out.push(`status.json: order.message (${s.order.message}) เป็นข้อความคำตอบ ไม่ใช่คำสั่ง: ใส่ข้อความ /progress-record ที่เริ่มรอบนี้ (รอบใหม่: ข้อความ /progress-record · รอบที่ได้คำตอบ: บรรทัด where: ของ questions.md · รอบที่ถูกปิด: ข้อความ /progress-record ของ turn นี้)`)
+    else if (snowflakeTime(s.order.message) > Date.parse(s.recordedAt) + CLOCK_SLACK_MS) out.push(`status.json: order.message (${s.order.message}) ถูกเขียนหลัง recordedAt ของรอบนี้: ใส่ข้อความคำสั่ง /progress-record ที่เริ่มรอบนี้ ไม่ใช่ข้อความที่มาทีหลัง`)
     if (d.cursor) {
       const answers = s.qa.flatMap(q => (q.source ? [BigInt(q.source.slice('answer:'.length))] : []))
       const first = answers.length ? answers.reduce((a, b) => (b < a ? b : a)) : null
@@ -135,8 +141,12 @@ export function disagreements(d: Data, ledger: z.output<typeof Ledger> | null = 
       const differs = r.at !== p.at ? ['at', r.at, p.at]
         : (r.stage.index ?? null) !== (p.stage.index ?? null) ? ['stage.index', r.stage.index, p.stage.index]
           : r.criteriaDone !== p.criteriaDone ? ['criteriaDone', r.criteriaDone, p.criteriaDone]
-            : kinds.flatMap(k => (Object.hasOwn(r.assets, k) && Object.hasOwn(p.assets, k) && r.assets[k] === p.assets[k] ? [] : [[`assets.${k}`, Object.hasOwn(r.assets, k) ? r.assets[k] : 'ไม่มี', Object.hasOwn(p.assets, k) ? p.assets[k] : 'ไม่มี']]))[0]
-      if (differs) out.push(`history.json: แถวของรอบที่ ${p.round} ${differs[0]} เป็น ${differs[1]} แต่รุ่นที่ดึงมาเป็น ${differs[2]}: แก้ที่ status.json อย่าแก้แถวของรอบก่อน`)
+            : (r.checked ?? null) !== (p.checked ?? null) ? ['checked', r.checked ?? 'ไม่มี', p.checked ?? 'ไม่มี']
+              : kinds.flatMap(k => (Object.hasOwn(r.assets, k) && Object.hasOwn(p.assets, k) && r.assets[k] === p.assets[k] ? [] : [[`assets.${k}`, Object.hasOwn(r.assets, k) ? r.assets[k] : 'ไม่มี', Object.hasOwn(p.assets, k) ? p.assets[k] : 'ไม่มี']]))[0]
+      // A mark that was added to or taken off an earlier row is put back in that row: nothing in status.json
+      // can do it, and "do not touch the row" would leave the bot with no edit to make.
+      if (differs && differs[0] === 'checked') out.push(`history.json: แถวของรอบที่ ${p.round} checked เป็น ${differs[1]} แต่รุ่นที่ดึงมาเป็น ${differs[2]}: ${p.checked === false ? `ใส่ "checked": false กลับที่แถวของรอบที่ ${p.round}` : `เอา "checked" ออกจากแถวของรอบที่ ${p.round}`} ให้ตรงกับรุ่นที่ดึงมา`)
+      else if (differs) out.push(`history.json: แถวของรอบที่ ${p.round} ${differs[0]} เป็น ${differs[1]} แต่รุ่นที่ดึงมาเป็น ${differs[2]}: แก้ที่ status.json อย่าแก้แถวของรอบก่อน`)
     }
     for (const r of mine) if (!theirs.some(p => p.round === r.round)) out.push(`history.json: แถวของรอบที่ ${r.round} ไม่มีในรุ่นที่ดึงมา: อย่าเพิ่มแถวของรอบก่อน`)
     if (mine.length === theirs.length && mine.some((r, i) => r.round !== theirs[i].round) && mine.every(r => theirs.some(p => p.round === r.round))) out.push('history.json: ลำดับแถวของรอบก่อนไม่ตรงกับรุ่นที่ดึงมา: เรียงตามเดิม')
@@ -158,11 +168,22 @@ export function disagreements(d: Data, ledger: z.output<typeof Ledger> | null = 
     // The difference is against the round before; in the first round there is none to take. Asked only
     // once the round has its own row: a history without it is already named as missing, and a second
     // line about the difference would be the same fault told twice.
-    const before = rows.filter(r => r.round < s.round).sort((a, b) => b.round - a.round)[0]
+    const before = rowBefore(rows, s.round)
     s.assets.forEach((a, i) => {
       const want = before ? a.done - countOf(before.assets, a.kind) : null
       if (a.delta !== want) out.push(`status.json: assets.${i}.delta (${a.kind}) เป็น ${a.delta} แต่ควรเป็น ${want === null ? 'null (ยังไม่มีรอบก่อน)' : `${want} (${a.done} ลบ ${countOf(before!.assets, a.kind)} ของรอบที่ ${before!.round})`}`)
     })
+  }
+  // The stage moves on in the round where the last thing it needs is reached, and does not go back: the steps
+  // did not say, and a real round moved on by itself (the owner, 2026-11-15). Only what the files can show is
+  // asked: whether the stage left behind was complete is in no file. Stages a person agreed after the round
+  // before number them anew, and a number above the stages there are now could be kept by no edit: neither
+  // is held (the review of 2026-11-15: a refused round that agreed fewer stages left every later round refused).
+  if (fresh && s.stage) {
+    if (s.stage.index < s.stage.of && s.stage.criteria.length > 0 && s.stage.criteria.every(c => c.done)) out.push(`status.json: stage: เกณฑ์ของขั้นที่ ${s.stage.index} ผ่านครบแล้ว: ขั้นของรอบนี้คือขั้นถัดไปที่ยังมีเกณฑ์ไม่ผ่าน เริ่มดูจากขั้นที่ ${s.stage.index + 1} ของ stages.json (ถ้าผ่านครบทุกขั้น ใช้ขั้นสุดท้าย) พร้อมเกณฑ์ของขั้นนั้น และบอกการขยับขั้นใน changes`)
+    const was = rowBefore(rows, s.round)
+    const renumbered = !!was && !!d.stages && Date.parse(d.stages.agreed.at) > Date.parse(was.at)
+    if (was && was.stage.index !== null && s.stage.index < was.stage.index && was.stage.index <= s.stage.of && !renumbered) out.push(`status.json: stage.index เป็น ${s.stage.index} แต่รอบที่ ${was.round} อยู่ขั้นที่ ${was.stage.index} แล้ว: ขั้นของเกมไม่ถอยหลัง`)
   }
   if (d.stages && s.stage) {
     if (s.stage.of !== d.stages.stages.length) out.push(`status.json: stage.of เป็น ${s.stage.of} แต่ stages.json มี ${d.stages.stages.length} ขั้น`)
@@ -185,6 +206,9 @@ export function disagreements(d: Data, ledger: z.output<typeof Ledger> | null = 
       else if (!Object.hasOwn(files, m[2])) out.push(`assets.json: items.${i} (${x.id}) state เป็น done แต่ไฟล์ ${m[2].slice(0, 120)} ไม่มีใน repo ${m[1]} รุ่นที่อ่าน: ใช้ wip หรือ planned`)
     })
   }
+  // A round marks its own row only after the app refused it three times (the steps, step 7). Whatever else
+  // agrees by then, a round that says of itself that it was not checked is not built.
+  if (row?.checked === false && !out.length) out.push(`history.json: แถวของรอบที่ ${s.round} มี "checked": false ซึ่งใส่เฉพาะรอบที่แอปไม่รับครบสามครั้ง: รอบนี้จึงยังไม่ผ่านการตรวจ ถ้ายังแก้ไม่ครบสามครั้ง ให้ลบ "checked" ออกจากแถวของรอบนี้`)
   return out.map(p => p.slice(0, 300))
 }
 
@@ -228,13 +252,17 @@ const diff = (d: number | null) => (d === null ? '(รอบแรก)' : d === 
 // passes the id shape, and a plain look-up would hand back a function for every round without it.
 const countOf = (assets: Record<string, number>, kind: string): number => (Object.hasOwn(assets, kind) ? assets[kind] : 0)
 const doneOf = (s: Status['stage']) => (s ? s.criteria.filter(c => c.done).length : 0)
+// The round before, as the base of a difference: the last earlier row the settings app took. A row marked
+// `checked: false` is of a round the app refused, recorded all the same: its numbers were never accepted, so
+// nothing is measured from them (the use audit of 2026-11-14, findings 15 and 20; the owner, 2026-11-15).
+export const rowBefore = (rows: HistoryRows, round: number) => rows.filter(r => r.round < round && r.checked !== false).sort((a, b) => b.round - a.round)[0]
 
 // The difference in criteria reached, against the round before. A round before in another stage is
 // not a comparison, so the stage starts like a first round.
 export function criteriaDelta(d: Data): number | null {
   const s = d.status.stage
   if (!s) return null
-  const before = (d.history?.rounds ?? []).filter(r => r.round < d.status.round).sort((a, b) => b.round - a.round)[0]
+  const before = rowBefore(d.history?.rounds ?? [], d.status.round)
   if (!before || before.stage.index !== s.index) return null
   return doneOf(s) - before.criteriaDone
 }
@@ -334,11 +362,13 @@ export function deepText(d: Data, o: { repo: string }): string {
   }
 
   const items = d.assets?.items ?? []
-  const trend = (kind: string) => rounds.map(r => countOf(r.assets, kind))
+  // The trend is of the rounds the app took: a refused round's count is no point on it.
+  const taken = rounds.filter(r => r.checked !== false)
+  const trend = (kind: string) => taken.map(r => countOf(r.assets, kind))
   part(3, 'ของที่มีแล้ว',
     s.assets.length ? `นับของ ${s.assets.length} ชนิด · เสร็จแล้วรวม ${s.assets.reduce((n, a) => n + a.done, 0)} ชิ้น` : 'ไม่มี · ยังไม่มีของที่นับได้',
     s.assets.flatMap(a => [
-      `- **${md(a.label, 80)}**: เสร็จ ${a.done} ${md(a.unit, 20)} ${diff(a.delta)} · กำลังทำ ${a.wip} · วางแผนไว้ ${a.planned}${rounds.length > 1 ? ` · ตามรอบ: ${trend(a.kind).join(' → ')}` : ''}`,
+      `- **${md(a.label, 80)}**: เสร็จ ${a.done} ${md(a.unit, 20)} ${diff(a.delta)} · กำลังทำ ${a.wip} · วางแผนไว้ ${a.planned}${taken.length > 1 ? ` · ตามรอบ: ${trend(a.kind).join(' → ')}` : ''}`,
       ...items.filter(i => i.kind === a.kind).map(i => `  - ${md(i.name, 80)} · ${STATE[i.state]} · พบครั้งแรกรอบที่ ${i.firstSeen}${src([i.source])}`),
     ]))
 
@@ -370,7 +400,7 @@ export function deepText(d: Data, o: { repo: string }): string {
     rounds.length ? [
       `| รอบ | วันที่ | ขั้น | เกณฑ์ที่ผ่าน | ${kinds.map(k => md(k.label, 40)).join(' | ') || 'ของ'} |`,
       `|---|---|---|---|${kinds.map(() => '---').join('|') || '---'}|`,
-      ...shown.map(r => `| ${r.round} | ${dayOf(r.at)} | ${r.stage.index ?? '-'} | ${r.criteriaDone} | ${kinds.map(k => countOf(r.assets, k.id)).join(' | ') || '-'} |`),
+      ...shown.map(r => `| ${r.round}${r.checked === false ? ' (ยังไม่ผ่านการตรวจ)' : ''} | ${dayOf(r.at)} | ${r.stage.index ?? '-'} | ${r.criteriaDone} | ${kinds.map(k => countOf(r.assets, k.id)).join(' | ') || '-'} |`),
     ] : [])
 
   part(13, 'สำหรับ coder', 'ส่วนนี้ใช้ชื่อไฟล์และคำเทคนิค · ไฟล์ที่เปิดดูและคำค้นเว็บทั้งหมดอยู่ในบันทึกรายรอบ',
@@ -448,7 +478,7 @@ export function pageHtml(d: Data, o: { repo: string }): string {
   ].join('')
 
   const bars = (kind: string) => {
-    const v = rounds.map(r => countOf(r.assets, kind))
+    const v = rounds.filter(r => r.checked !== false).map(r => countOf(r.assets, kind))
     const top = Math.max(1, ...v)
     return v.length > 1 ? `<div class="bars" title="จำนวนที่เสร็จในแต่ละรอบ">${v.slice(-30).map(n => `<i style="height:${Math.max(4, Math.round((n / top) * 100))}%"></i>`).join('')}</div>` : ''
   }
@@ -462,7 +492,7 @@ export function pageHtml(d: Data, o: { repo: string }): string {
 
   const kinds = d.assets?.kinds ?? s.assets.map(a => ({ id: a.kind, label: a.label, unit: a.unit }))
   const shown = rounds.slice(-HISTORY_ROWS)
-  const history = rounds.length ? `<div class="scroll"><table><tr><th>รอบ</th><th>วันที่</th><th>ขั้น</th><th>เกณฑ์ที่ผ่าน</th>${kinds.map(k => `<th>${text(k.label, 40)}</th>`).join('')}</tr>${shown.map(r => `<tr><td>${r.round}</td><td>${esc(dayOf(r.at))}</td><td>${r.stage.index ?? '-'}</td><td>${r.criteriaDone}</td>${kinds.map(k => `<td>${countOf(r.assets, k.id)}</td>`).join('')}</tr>`).join('')}</table></div>` : '<p class="dim">ไม่มี</p>'
+  const history = rounds.length ? `<div class="scroll"><table><tr><th>รอบ</th><th>วันที่</th><th>ขั้น</th><th>เกณฑ์ที่ผ่าน</th>${kinds.map(k => `<th>${text(k.label, 40)}</th>`).join('')}</tr>${shown.map(r => `<tr><td>${r.round}${r.checked === false ? ' <span class="dim">(ยังไม่ผ่านการตรวจ)</span>' : ''}</td><td>${esc(dayOf(r.at))}</td><td>${r.stage.index ?? '-'}</td><td>${r.criteriaDone}</td>${kinds.map(k => `<td>${countOf(r.assets, k.id)}</td>`).join('')}</tr>`).join('')}</table></div>` : '<p class="dim">ไม่มี</p>'
 
   const body = [
     `<h1>ความคืบหน้าของเกม</h1><p class="dim">รอบที่ ${s.round} · บันทึกเมื่อ ${esc(dayOf(s.recordedAt))} ${esc(timeOf(s.recordedAt))} · อ่าน ${s.read.rooms} ห้อง ${s.read.messages} ข้อความ · ${s.unread.length ? `อ่านไม่ครบ ${s.unread.length} ห้อง` : 'อ่านครบ'}</p>`,

@@ -203,6 +203,24 @@ describe('a round', () => {
   })
 })
 
+// The app's own sending of a round's last message (lib/progress-announce.ts) is told of the app's look at a
+// round, of a push, and is asked once a minute; a failure of it never reaches the timer.
+describe('the round\'s last message', () => {
+  test('a look at a round, a push and the minute are passed on, and an error of the minute is kept in', async () => {
+    const said: string[] = []
+    const h = progressHooks({ ...deps(), reportSeen: (_h, r, at) => { said.push(`look ${r} ${at - T0}`) }, commitSeen: (_h, at) => { said.push(`commit ${at - T0}`) }, pushSeen: (_h, at) => { said.push(`push ${at - T0}`) }, announceDue: async (_h, at) => { said.push(`minute ${at - T0}`); throw new Error('Discord is away') } })
+    h.onReport!(HOME, 7, T0 + 1000)
+    now = T0 + 1500
+    h.onCommit!(HOME)
+    h.onPushed!(HOME, T0 + 2000)
+    h.onMinute!(HOME, T0 + 60_000)
+    await settle()
+    expect(said).toEqual(['look 7 1000', 'commit 1500', 'push 2000', 'minute 60000'])
+    // The rest of the minute still ran.
+    expect(calls).toContain('drop-old')
+  })
+})
+
 describe('outside rounds', () => {
   test('the repositories are pulled on the owner\'s timer, on the minute that divides by it', async () => {
     const h = progressHooks(deps())

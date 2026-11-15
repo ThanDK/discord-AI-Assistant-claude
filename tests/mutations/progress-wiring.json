@@ -1,0 +1,22 @@
+{
+  "source": "settings-app/lib/progress-hooks.ts",
+  "test": "./tests/settings/progress-files.test.ts",
+  "changes": [
+    {
+      "from": "  reportSeen, commitSeen, pushSeen: (home, now) => pushSeen(home, now), announceDue: (home, now) => announceDue(home, now),",
+      "to": "  reportSeen, commitSeen, pushSeen: (home, now) => pushSeen(home, now), announceDue: async () => null,"
+    },
+    {
+      "from": "  reportSeen, commitSeen, pushSeen: (home, now) => pushSeen(home, now), announceDue: (home, now) => announceDue(home, now),",
+      "to": "  reportSeen, commitSeen, pushSeen: () => {}, announceDue: (home, now) => announceDue(home, now),"
+    },
+    {
+      "from": "  reportSeen, commitSeen, pushSeen: (home, now) => pushSeen(home, now), announceDue: (home, now) => announceDue(home, now),",
+      "to": "  reportSeen: () => {}, commitSeen, pushSeen: (home, now) => pushSeen(home, now), announceDue: (home, now) => announceDue(home, now),"
+    },
+    {
+      "from": "  reportSeen, commitSeen, pushSeen: (home, now) => pushSeen(home, now), announceDue: (home, now) => announceDue(home, now),",
+      "to": "  reportSeen, commitSeen, pushSeen: (home, now) => pushSeen(home, now), announceDue: (home, now) => announceDue(now as never, home as never),"
+    }
+  ]
+}

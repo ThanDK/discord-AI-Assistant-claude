@@ -10,8 +10,8 @@ import { Ledger, localIso } from '../../settings-app/lib/progress'
 const AT = '2026-11-14T20:00:00+07:00'
 const status = (change: (s: any) => void = () => {}) => {
   const s: any = {
-    v: 1, round: 2, recordedAt: AT, read: { from: AT, to: AT, rooms: 1, messages: 3, byRoom: { '200000000000000001': 3 } },
-    stage: { id: 'idea', name: 'วางแนวคิด', index: 1, of: 2, criteria: [{ text: 'มีเอกสารบอกว่าเกมเล่นยังไง', done: true, sources: ['repo:game-test:docs/GDD.md'] }] },
+    v: 1, round: 2, recordedAt: AT, order: { room: '200000000000000001', message: '300000000000000008' }, read: { from: AT, to: AT, rooms: 1, messages: 3, byRoom: { '200000000000000001': 3 } },
+    stage: { id: 'idea', name: 'วางแนวคิด', index: 1, of: 2, criteria: [{ text: 'มีเอกสารบอกว่าเกมเล่นยังไง', done: true, sources: ['repo:game-test:docs/GDD.md'] }, { text: 'มีรายการระบบของเกม', done: false, sources: [] }] },
     assets: [{ kind: 'character', label: 'ตัวละคร', unit: 'ตัว', done: 1, wip: 0, planned: 1, delta: 1 }],
     changes: [], people: [], conflicts: [], audit: [], risks: [], advice: [], qa: [], unread: [], unclear: [], next: [],
     log: 'notes/progress/log/2026-11-14-0002.md',
@@ -27,7 +27,7 @@ const HISTORY = JSON.stringify({ v: 1, rounds: [
   { round: 1, at: '2026-11-11T20:25:00+07:00', stage: { index: 1 }, criteriaDone: 0, assets: {} },
   { round: 2, at: AT, stage: { index: 1 }, criteriaDone: 1, assets: { character: 1 } },
 ] })
-const STAGES = JSON.stringify({ v: 1, agreed: { by: '100000000000000001', at: AT, source: 'answer:300000000000000009' }, stages: [{ id: 'idea', name: 'วางแนวคิด', criteria: ['มีเอกสารบอกว่าเกมเล่นยังไง'] }, { id: 'prototype', name: 'ต้นแบบเล่นได้', criteria: ['เล่นวงหลักได้'] }] })
+const STAGES = JSON.stringify({ v: 1, agreed: { by: '100000000000000001', at: AT, source: 'answer:300000000000000009' }, stages: [{ id: 'idea', name: 'วางแนวคิด', criteria: ['มีเอกสารบอกว่าเกมเล่นยังไง', 'มีรายการระบบของเกม'] }, { id: 'prototype', name: 'ต้นแบบเล่นได้', criteria: ['เล่นวงหลักได้'] }] })
 const LEDGER = Ledger.parse({ v: 1, repos: { 'game-test': { repo: 'ThanDK/game-test', commit: '8f609db', at: AT, files: {
   'assets/sprites/characters/Goblin.png': { sha: 'a'.repeat(40), size: 33, image: { type: 'png', width: 64, height: 32 }, first: { commit: '8f609db', at: AT }, changed: { commit: '8f609db', at: AT } },
 } } } })
@@ -139,10 +139,10 @@ describe('what a real round got past the checks', () => {
     expect(disagreements(withCursor({ status: read(5, 2, { [ROOM]: 4, '200000000000000009': 1 }) }), LEDGER)).toEqual(['status.json: read.byRoom มีห้อง 200000000000000009 ซึ่ง cursor.json ไม่มี'])
   })
   test('the criteria of the stage are the ones a person agreed, word for word and in order', () => {
-    const p = disagreements(data({ status: status(s => { s.stage.criteria = [{ text: 'มีเอกสาร', done: true, sources: [] }] }) }), LEDGER)
+    const p = disagreements(data({ status: status(s => { s.stage.criteria[0].text = 'มีเอกสาร' }) }), LEDGER)
     expect(p).toEqual(['status.json: stage.criteria.0.text ไม่ตรงกับเกณฑ์ที่ตกลงไว้ใน stages.json: "มีเอกสารบอกว่าเกมเล่นยังไง"'])
-    const two = disagreements(data({ status: status(s => { s.stage.criteria.push({ text: 'ข้อที่บอตเพิ่มเอง', done: false, sources: [] }) }) }), LEDGER)
-    expect(two).toEqual(['status.json: stage.criteria มี 2 ข้อ แต่ขั้นนี้ใน stages.json มี 1 ข้อ'])
+    const more = disagreements(data({ status: status(s => { s.stage.criteria.push({ text: 'ข้อที่บอตเพิ่มเอง', done: false, sources: [] }) }) }), LEDGER)
+    expect(more).toEqual(['status.json: stage.criteria มี 3 ข้อ แต่ขั้นนี้ใน stages.json มี 2 ข้อ'])
   })
 })
 
@@ -320,5 +320,137 @@ describe('the rooms file, as the checks read it', () => {
     expect(readingOf(FILE, undefined).unnamed?.readId).toBe('r-abc')
     expect(readingOf(null, 'r-abc')).toEqual({ reading: null, last: null, unnamed: null })
     expect(readingOf(FILE.replace('readId: r-abc\n', ''), 'r-abc')).toEqual({ reading: null, last: null, unnamed: null })
+  })
+})
+
+// The decisions the owner accepted on 2026-11-15 (docs/review/progress-record-2026-11-14/USE-AUDIT-FIXES.md,
+// "Open decisions the fixes left", 1 to 3).
+describe('the row of a round the app refused is no base (decision 1)', () => {
+  const three = (mark: boolean) => JSON.stringify({ v: 1, rounds: [
+    { round: 1, at: '2026-11-10T20:00:00+07:00', stage: { index: 1 }, criteriaDone: 0, assets: { character: 0 } },
+    { round: 2, at: '2026-11-12T20:00:00+07:00', stage: { index: 1 }, criteriaDone: 0, assets: { character: 2 }, ...(mark ? { checked: false } : {}) },
+    { round: 3, at: AT, stage: { index: 1 }, criteriaDone: 1, assets: { character: 3 } },
+  ] })
+  const third = (delta: number) => status(s => { s.round = 3; s.assets[0].done = 3; s.assets[0].delta = delta })
+  const d = (mark: boolean, delta: number) => data({ history: three(mark), status: third(delta), assets: null })
+  test('the difference is taken from the last round the app took: a row marked checked: false is passed over', () => {
+    expect(disagreements(d(false, 1), LEDGER)).toEqual([])
+    expect(disagreements(d(true, 3), LEDGER)).toEqual([])
+    expect(disagreements(d(true, 1), LEDGER)).toEqual(['status.json: assets.0.delta (character) เป็น 1 แต่ควรเป็น 3 (3 ลบ 0 ของรอบที่ 1)'])
+  })
+  test('with every earlier row marked there is no round before: the difference is null', () => {
+    const only = JSON.stringify({ v: 1, rounds: [{ round: 1, at: '2026-11-10T20:00:00+07:00', stage: { index: 1 }, criteriaDone: 0, assets: { character: 0 }, checked: false }, { round: 2, at: AT, stage: { index: 1 }, criteriaDone: 1, assets: { character: 1 } }] })
+    expect(disagreements(data({ history: only, status: status(s => { s.assets[0].delta = null }) }), LEDGER)).toEqual([])
+    expect(disagreements(data({ history: only }), LEDGER)).toEqual(['status.json: assets.0.delta (character) เป็น 1 แต่ควรเป็น null (ยังไม่มีรอบก่อน)'])
+  })
+  test('the time of a round is still later than the row before it, marked or not', () => {
+    const h = JSON.parse(three(true)); h.rounds[1].at = AT
+    expect(disagreements(data({ history: JSON.stringify(h), status: third(3), assets: null }), LEDGER).some(p => p.includes('ไม่หลังแถวของรอบที่ 2'))).toBe(true)
+  })
+  test('a round that marks its own row is not built, whatever else agrees; with something else wrong the mark adds no line', () => {
+    const h = JSON.parse(HISTORY); h.rounds[1].checked = false
+    // The line says what to do when the mark was a mistake (a row copied from a marked one).
+    expect(disagreements(data({ history: JSON.stringify(h) }), LEDGER)).toEqual(['history.json: แถวของรอบที่ 2 มี "checked": false ซึ่งใส่เฉพาะรอบที่แอปไม่รับครบสามครั้ง: รอบนี้จึงยังไม่ผ่านการตรวจ ถ้ายังแก้ไม่ครบสามครั้ง ให้ลบ "checked" ออกจากแถวของรอบนี้'])
+    const p = disagreements(data({ history: JSON.stringify(h), status: status(s => { s.assets[0].delta = 9 }) }), LEDGER)
+    expect(p).toHaveLength(1)
+    expect(p[0]).toContain('assets.0.delta')
+  })
+  test('the mark of an earlier row is as the pull brought it: none added later, none taken off', () => {
+    const pulled = (mark: boolean): HistoryRows => JSON.parse(three(mark)).rounds.slice(0, 2)
+    expect(disagreements(d(true, 3), LEDGER, { pulled: pulled(true) })).toEqual([])
+    // Each line names the edit that puts it right, in that row: nothing in status.json can.
+    expect(disagreements(d(true, 3), LEDGER, { pulled: pulled(false) })).toEqual(['history.json: แถวของรอบที่ 2 checked เป็น false แต่รุ่นที่ดึงมาเป็น ไม่มี: เอา "checked" ออกจากแถวของรอบที่ 2 ให้ตรงกับรุ่นที่ดึงมา'])
+    expect(disagreements(d(false, 1), LEDGER, { pulled: pulled(true) })).toEqual(['history.json: แถวของรอบที่ 2 checked เป็น ไม่มี แต่รุ่นที่ดึงมาเป็น false: ใส่ "checked": false กลับที่แถวของรอบที่ 2 ให้ตรงกับรุ่นที่ดึงมา'])
+    // Another field of an earlier row still reads as before.
+    const moved = JSON.parse(three(true)); moved.rounds[1].criteriaDone = 4
+    expect(disagreements(data({ history: JSON.stringify(moved), status: third(3), assets: null }), LEDGER, { pulled: pulled(true) })).toEqual(['history.json: แถวของรอบที่ 2 criteriaDone เป็น 4 แต่รุ่นที่ดึงมาเป็น 0: แก้ที่ status.json อย่าแก้แถวของรอบก่อน'])
+  })
+  test('the shape takes only false: a row is never marked as checked', () => {
+    const h = JSON.parse(HISTORY); h.rounds[0].checked = true
+    const r = readData({ status: status(), assets: ASSETS, history: JSON.stringify(h), stages: STAGES, cursor: null })
+    expect('problems' in r && r.problems.join(' ')).toContain('rounds.0.checked')
+  })
+})
+
+describe('the stage moves on when what it needs is reached, and does not go back (decision 3)', () => {
+  const done = (s: any) => { s.stage.criteria[1].done = true }
+  const row = (h: any, criteriaDone: number, index = 1) => { h.rounds[1].criteriaDone = criteriaDone; h.rounds[1].stage = { index } }
+  test('everything a stage needs is reached and another stage follows: the round is told to record the next one', () => {
+    const h = JSON.parse(HISTORY); row(h, 2)
+    expect(disagreements(data({ status: status(done), history: JSON.stringify(h) }), LEDGER)).toEqual(['status.json: stage: เกณฑ์ของขั้นที่ 1 ผ่านครบแล้ว: ขั้นของรอบนี้คือขั้นถัดไปที่ยังมีเกณฑ์ไม่ผ่าน เริ่มดูจากขั้นที่ 2 ของ stages.json (ถ้าผ่านครบทุกขั้น ใช้ขั้นสุดท้าย) พร้อมเกณฑ์ของขั้นนั้น และบอกการขยับขั้นใน changes'])
+  })
+  const second = (reached: boolean) => (s: any) => { s.stage = { id: 'prototype', name: 'ต้นแบบเล่นได้', index: 2, of: 2, criteria: [{ text: 'เล่นวงหลักได้', done: reached, sources: [] }] } }
+  test('the round that moved on agrees, and the last stage stays the stage when it is complete', () => {
+    const h = JSON.parse(HISTORY); row(h, 0, 2)
+    expect(disagreements(data({ status: status(second(false)), history: JSON.stringify(h) }), LEDGER)).toEqual([])
+    row(h, 1, 2)
+    expect(disagreements(data({ status: status(second(true)), history: JSON.stringify(h) }), LEDGER)).toEqual([])
+  })
+  // The stages as a person agreed them before round 1 was recorded (the fixture's own are agreed at this round's time).
+  const agreedAt = (at: string) => { const s = JSON.parse(STAGES); s.agreed.at = at; return JSON.stringify(s) }
+  const EARLY = agreedAt('2026-11-11T20:00:00+07:00')
+  test('a stage earlier than the round before is refused, measured from the last round the app took', () => {
+    const h = JSON.parse(HISTORY); h.rounds[0].stage = { index: 2 }
+    expect(disagreements(data({ history: JSON.stringify(h), stages: EARLY }), LEDGER)).toEqual(['status.json: stage.index เป็น 1 แต่รอบที่ 1 อยู่ขั้นที่ 2 แล้ว: ขั้นของเกมไม่ถอยหลัง'])
+    // The round before was refused: its stage holds nobody.
+    h.rounds[0].checked = false
+    expect(disagreements(data({ history: JSON.stringify(h), stages: EARLY, status: status(s => { s.assets[0].delta = null }) }), LEDGER)).toEqual([])
+  })
+  // The review of 2026-11-15: a round that agreed fewer stages and was then refused left every later round
+  // refused, because no edit could name a stage as high as the round before it.
+  test('stages a person agreed after the round before number them anew, in that round and in every one after it', () => {
+    const h = JSON.parse(HISTORY); h.rounds[0].stage = { index: 2 }
+    // Agreed at the very time of the round before is not after it.
+    expect(disagreements(data({ history: JSON.stringify(h), stages: agreedAt(h.rounds[0].at) }), LEDGER)).toHaveLength(1)
+    expect(disagreements(data({ history: JSON.stringify(h), stages: agreedAt('2026-11-11T20:25:01+07:00') }), LEDGER)).toEqual([])
+    // A round in between that agreed them was refused and marked: the round after it is still not held.
+    const three = { v: 1, rounds: [
+      { round: 1, at: '2026-11-10T20:00:00+07:00', stage: { index: 2 }, criteriaDone: 0, assets: { character: 0 } },
+      { round: 2, at: '2026-11-12T20:00:00+07:00', stage: { index: 1 }, criteriaDone: 0, assets: { character: 0 }, checked: false },
+      { round: 3, at: AT, stage: { index: 1 }, criteriaDone: 1, assets: { character: 1 } },
+    ] }
+    expect(disagreements(data({ history: JSON.stringify(three), stages: agreedAt('2026-11-12T19:00:00+07:00'), status: status(s => { s.round = 3 }) }), LEDGER)).toEqual([])
+  })
+  test('a number above the stages there are now is not held: no edit could keep it', () => {
+    const h = JSON.parse(HISTORY); h.rounds[0].stage = { index: 5 }
+    expect(disagreements(data({ history: JSON.stringify(h), stages: EARLY }), LEDGER)).toEqual([])
+    h.rounds[0].stage = { index: 2 }
+    expect(disagreements(data({ history: JSON.stringify(h), stages: EARLY }), LEDGER)).toHaveLength(1)
+  })
+  test('neither rule undoes a round the app already built', () => {
+    const h = JSON.parse(HISTORY); row(h, 2); h.rounds[0].stage = { index: 2 }
+    expect(disagreements(data({ status: status(done), history: JSON.stringify(h), stages: EARLY }), LEDGER)).toHaveLength(2)
+    expect(disagreements(data({ status: status(done), history: JSON.stringify(h), stages: EARLY }), LEDGER, { built: true })).toEqual([])
+  })
+})
+
+describe('the order that started the round (decision 2)', () => {
+  test('a round written now names it; one the app built before the rule is left as it was', () => {
+    const without = status(s => { delete s.order })
+    expect(disagreements(data({ status: without }), LEDGER)).toEqual(['status.json: order ยังไม่มี: ใส่ห้องและข้อความของคำสั่ง /progress-record ที่เริ่มรอบนี้ เป็น { "room": "<chat_id>", "message": "<message_id>" } (รอบใหม่: ข้อความ /progress-record · รอบที่ได้คำตอบ: บรรทัด where: ของ questions.md · รอบที่ถูกปิด: ข้อความ /progress-record ของ turn นี้)'])
+    expect(disagreements(data({ status: without }), LEDGER, { built: true })).toEqual([])
+  })
+  // In the turn that records a round that asked, the message at hand is the answer: it is no order, and the
+  // app would look for the summary from the wrong message on.
+  test('the order is not one of the round\'s own answers', () => {
+    const answered = (order: string) => status(s => { s.order.message = order; s.qa = [{ q: 'ขั้นของเกม', a: 'ตามที่เสนอ', by: '100000000000000001', source: 'answer:300000000000000009' }] })
+    expect(disagreements(data({ status: answered('300000000000000009') }), LEDGER)).toEqual(['status.json: order.message (300000000000000009) เป็นข้อความคำตอบ ไม่ใช่คำสั่ง: ใส่ข้อความ /progress-record ที่เริ่มรอบนี้ (รอบใหม่: ข้อความ /progress-record · รอบที่ได้คำตอบ: บรรทัด where: ของ questions.md · รอบที่ถูกปิด: ข้อความ /progress-record ของ turn นี้)'])
+    expect(disagreements(data({ status: answered('300000000000000008') }), LEDGER)).toEqual([])
+    expect(disagreements(data({ status: answered('300000000000000009') }), LEDGER, { built: true })).toEqual([])
+  })
+  test('the shape takes ids only', () => {
+    const r = readData({ status: status(s => { s.order = { room: 'general', message: '300000000000000008' } }), assets: ASSETS, history: HISTORY, stages: STAGES, cursor: null })
+    expect('problems' in r && r.problems.join(' ')).toContain('order.room')
+  })
+  // The review of 2026-11-15: the order is of this round. A message written after the round was recorded is
+  // not what started it (an answer, or a later message); two minutes between Discord's clock and this PC's pass.
+  test('the order is not a message from after the round was recorded', () => {
+    const id = (t: number) => String(BigInt(t - 1_420_070_400_000) << 22n)
+    const at = Date.parse(AT)
+    const ordered = (t: number) => disagreements(data({ status: status(s => { s.order.message = id(t) }) }), LEDGER)
+    expect(ordered(at - 60_000)).toEqual([])
+    expect(ordered(at + 120_000)).toEqual([])
+    expect(ordered(at + 121_000)).toEqual([`status.json: order.message (${id(at + 121_000)}) ถูกเขียนหลัง recordedAt ของรอบนี้: ใส่ข้อความคำสั่ง /progress-record ที่เริ่มรอบนี้ ไม่ใช่ข้อความที่มาทีหลัง`])
+    expect(disagreements(data({ status: status(s => { s.order.message = id(at + 121_000) }) }), LEDGER, { built: true })).toEqual([])
   })
 })

@@ -93,6 +93,22 @@
     {
       "from": "        d.commitRead(home, false)\n",
       "to": "        d.commitRead(home)\n"
+    },
+    {
+      "from": "    onReport: (home, round, now) => { d.reportSeen(home, round, now) },\n",
+      "to": "    onReport: () => {},\n"
+    },
+    {
+      "from": "    onPushed: (home, now) => { d.pushSeen(home, now) },\n",
+      "to": "    onPushed: () => {},\n"
+    },
+    {
+      "from": "      void d.announceDue(home, now).catch(() => {})\n",
+      "to": ""
+    },
+    {
+      "from": "      d.commitSeen(home, d.now())\n",
+      "to": ""
     }
   ]
 }

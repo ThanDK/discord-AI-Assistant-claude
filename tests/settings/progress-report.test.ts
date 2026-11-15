@@ -157,6 +157,29 @@ describe('the deep version', () => {
     expect(builtRound(text)).toBe(12)
     expect(builtRound('# สถานะเกม · รอบที่ 12')).toBe(null)
   })
+  // The owner, 2026-11-15 (decision 1): the row of a round the app refused is shown as that, and is no point
+  // of the trend and no base of a difference.
+  test('a refused round in the history: marked in the table, and left out of the trend and of the differences', () => {
+    const history = JSON.stringify({ v: 1, rounds: [
+      { round: 10, at: '2026-11-06T09:00:00+07:00', stage: { index: 2 }, criteriaDone: 0, assets: { monster: 0 } },
+      { round: 11, at: '2026-11-08T09:00:00+07:00', stage: { index: 2 }, criteriaDone: 2, assets: { monster: 7 }, checked: false },
+      { round: 12, at: '2026-11-10T14:05:00+07:00', stage: { index: 2 }, criteriaDone: 1, assets: { monster: 1 } },
+    ] })
+    const d = data(() => {}, { history })
+    const text = deepText(d, { repo: 'ThanDK/memory' })
+    expect(text).toContain('| 11 (ยังไม่ผ่านการตรวจ) | 8 พ.ย. 2026 | 2 | 2 | 7 |')
+    expect(text).toContain('| 10 | 6 พ.ย. 2026 | 2 | 0 | 0 |')
+    expect(text).toContain('ตามรอบ: 0 → 1')
+    expect(text).not.toContain('→ 7')
+    // One criterion reached against none in round 10; against the refused row it would read -1.
+    expect(criteriaDelta(d)).toBe(1)
+    const html = pageHtml(d, { repo: 'ThanDK/memory' })
+    expect(html).toContain('<td>11 <span class="dim">(ยังไม่ผ่านการตรวจ)</span></td>')
+    expect((html.match(/<i style="height:/g) ?? []).length).toBe(2)
+    // With one round the app took, there is no trend to show.
+    const one = deepText(data(() => {}, { history: JSON.stringify({ v: 1, rounds: [JSON.parse(history).rounds[1], JSON.parse(history).rounds[2]] }) }), { repo: 'ThanDK/memory' })
+    expect(one).not.toContain('ตามรอบ')
+  })
   test('every item carries its source, the stages stand in a row, the items and the history are there', () => {
     const text = deepText(data(), { repo: 'ThanDK/memory' })
     expect(text).toContain('- [x] ต่อสู้ได้ครบหนึ่งรอบ (`repo:game:src/combat.ts`)')

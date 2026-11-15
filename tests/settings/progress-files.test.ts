@@ -7,11 +7,13 @@ import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync 
 import { join, resolve } from 'node:path'
 import { ROOT, seed } from './setup'
 import { applyChanges } from '../../settings-app/lib/settings/service'
-import { AGENT_FILE, REPORT_FILE, SETTINGS_FILE, agentFileOf, buildReport, refusedNotice, reportFileOf, resetTick, settingsFileOf, tick, workerModel, writeSettingsFiles, type ProgressSettingsFile } from '../../settings-app/lib/progress-files'
+import { AGENT_FILE, REPORT_FILE, SETTINGS_FILE, agentFileOf, buildReport, examine, orderOf, refusedNotice, replyText, reportFileOf, resetTick, settingsFileOf, tick, workerModel, writeSettingsFiles, type ProgressSettingsFile } from '../../settings-app/lib/progress-files'
 import { builtRound } from '../../settings-app/lib/progress-report'
 import { localIso } from '../../settings-app/lib/progress'
 import type { CloneState } from '../../settings-app/lib/memory-git'
 import { ROOMS_FILE, roomsText } from '../../settings-app/lib/progress-rooms'
+import { progressHooks, resetRounds } from '../../settings-app/lib/progress-hooks'
+import { GRACE_MS, armedFor, resetAnnounce, settledFor } from '../../settings-app/lib/progress-announce'
 import { writeLedger } from '../../settings-app/lib/asset-ledger'
 
 const STEPS = readFileSync(join(resolve(import.meta.dir, '..', '..'), 'bot', '.claude', 'progress-record.md'), 'utf8').replace(/\r\n/g, '\n')
@@ -420,6 +422,49 @@ describe('the report of a round', () => {
   })
 })
 
+// For the app's own sending of a round's last message (lib/progress-announce.ts): what the files come to,
+// asked with nothing written, and the order the round names.
+describe('what the files of a round come to, with nothing written', () => {
+  test('a round whose files agree: the same text the report file holds under its line, and no file is written by the asking', () => {
+    round()
+    const e = examine(HOME())
+    expect(e.state).toBe('agreed')
+    expect(existsSync(join(HOME(), ...REPORT_FILE.split('/')))).toBe(false)
+    expect(existsSync(note('progress/STATUS.md'))).toBe(false)
+    expect(buildReport(HOME())).toEqual({ state: 'built', round: 12 })
+    const report = readFileSync(join(HOME(), ...REPORT_FILE.split('/')), 'utf8')
+    const under = report.split('\n---\n')[1]
+    if (e.state !== 'no-data') expect(`${replyText(e)}\n`).toBe(under)
+  })
+  test('a round whose files are wrong: the notice, with the count of what is wrong; no files at all: nothing', () => {
+    round()
+    writeFileSync(note('progress/status.json'), example('status').replace('"delta": 1', '"delta": 5'))
+    const e = examine(HOME())
+    expect(e).toMatchObject({ state: 'refused', round: 12 })
+    if (e.state === 'refused') expect(replyText(e)).toBe(refusedNotice(12, e.problems.length))
+    rmSync(note('progress/status.json'))
+    expect(examine(HOME())).toEqual({ state: 'no-data' })
+  })
+  test('the order a round names is read loosely, and only ids are taken', () => {
+    round()
+    expect(orderOf(HOME())).toEqual({ room: '200000000000000001', message: '300000000000000009', recordedAt: '2026-11-10T14:05:00+07:00' })
+    const s = JSON.parse(example('status'))
+    // A file that is not the shape any more still names its order.
+    writeFileSync(note('progress/status.json'), JSON.stringify({ ...s, assets: 'not a list' }))
+    expect(orderOf(HOME())?.message).toBe('300000000000000009')
+    for (const order of [undefined, { room: 'general', message: s.order.message }, { room: s.order.room, message: 9 }, { room: s.order.room }, 'here']) {
+      writeFileSync(note('progress/status.json'), JSON.stringify({ ...s, order }))
+      expect(orderOf(HOME())).toBe(null)
+    }
+    writeFileSync(note('progress/status.json'), JSON.stringify({ ...s, recordedAt: 5 }))
+    expect(orderOf(HOME())).toBe(null)
+    writeFileSync(note('progress/status.json'), 'not json')
+    expect(orderOf(HOME())).toBe(null)
+    rmSync(note('progress/status.json'))
+    expect(orderOf(HOME())).toBe(null)
+  })
+})
+
 describe('the once-a-second look', () => {
   const touch = (file: string, text: string) => { put(file, text); const t = new Date(Date.now() + Math.floor(Math.random() * 1e6) + 5000); utimesSync(file, t, t) }
   // What lib/progress-hooks.ts is told, so that it can tell an order from a round at work and from a commit
@@ -452,6 +497,70 @@ describe('the once-a-second look', () => {
     touch(git('FETCH_HEAD'), 'three')
     tick(hooks, NOW + 5000)
     expect(seen).toEqual(['pull', 'pull', 'data', 'commit', 'pull'])
+  })
+  // For the app's own sending of a round's last message (lib/progress-announce.ts): the app's look at a
+  // round's files, and the moment the clone's commit becomes the one GitHub has.
+  test('a report written again for a round, and a push: each is told once, and the first look tells neither', () => {
+    round()
+    const seen: string[] = []
+    const hooks = { onReport: (_h: string, r: number, at: number) => seen.push(`report ${r} ${at - NOW}`), onPushed: (_h: string, at: number) => seen.push(`pushed ${at - NOW}`) }
+    const git = (file: string) => join(CLONE(), '.git', ...file.split('/'))
+    put(git('HEAD'), 'ref: refs/heads/main\n')
+    put(git('refs/heads/main'), 'a'.repeat(40) + '\n')
+    put(git('refs/remotes/origin/main'), 'a'.repeat(40) + '\n')
+    tick(hooks, NOW)
+    expect(seen).toEqual([])
+    // A data file changes: the report is written again, built or refused, and that is a look at the round.
+    touch(note('progress/status.json'), example('status'))
+    tick(hooks, NOW + 1000)
+    expect(seen).toEqual(['report 12 1000'])
+    touch(note('progress/status.json'), example('status').replace('"delta": 1', '"delta": 5'))
+    tick(hooks, NOW + 2000)
+    expect(seen).toEqual(['report 12 1000', 'report 12 2000'])
+    // The bot commits: the clone is ahead of GitHub, which is no push.
+    put(git('refs/heads/main'), 'b'.repeat(40) + '\n')
+    tick(hooks, NOW + 3000)
+    expect(seen).toHaveLength(2)
+    // It pushes.
+    put(git('refs/remotes/origin/main'), 'b'.repeat(40) + '\n')
+    tick(hooks, NOW + 4000)
+    expect(seen).toEqual(['report 12 1000', 'report 12 2000', 'pushed 4000'])
+    tick(hooks, NOW + 5000)
+    expect(seen).toHaveLength(3)
+  })
+  // The review of 2026-11-15: every other test hands the hooks its own stand-ins, so the app's own sending
+  // could be unplugged from the real look with nothing failing. Here the real hooks run on real files: a
+  // round looked at, committed and pushed is armed, and when the wait is over Discord is asked. The test's
+  // round here is an old one, so it is settled as too old without a word to Discord.
+  test('the real hooks, on real files: a round that is pushed is armed, and settled when its wait is over', async () => {
+    round()
+    resetAnnounce()
+    resetRounds()
+    const hooks = progressHooks({ prepare: async () => [], readRooms: async () => null })
+    const git = (file: string) => join(CLONE(), '.git', ...file.split('/'))
+    put(git('HEAD'), 'ref: refs/heads/main\n')
+    put(git('refs/heads/main'), 'a'.repeat(40) + '\n')
+    put(git('refs/remotes/origin/main'), 'a'.repeat(40) + '\n')
+    tick(hooks, NOW)
+    touch(note('progress/status.json'), example('status'))
+    tick(hooks, NOW + 1000)
+    put(git('refs/heads/main'), 'b'.repeat(40) + '\n')
+    tick(hooks, NOW + 2000)
+    expect(armedFor(HOME())).toBe(null)
+    put(git('refs/remotes/origin/main'), 'b'.repeat(40) + '\n')
+    tick(hooks, NOW + 3000)
+    expect(armedFor(HOME())).toMatchObject({ round: 12, at: NOW + 3000, tries: 0, state: 'agreed' })
+    hooks.onMinute!(HOME(), NOW + 3000 + GRACE_MS - 1)
+    await new Promise(r => setTimeout(r, 50))
+    expect(armedFor(HOME())!.tries).toBe(0)
+    expect(settledFor(HOME())).toBe(null)
+    hooks.onMinute!(HOME(), NOW + 3000 + GRACE_MS)
+    await new Promise(r => setTimeout(r, 50))
+    // The round of the steps' example was recorded days before this test's clock: settled as too old, with
+    // nothing asked of Discord. What matters here is that the real look reached the real settling.
+    expect(settledFor(HOME())).toMatchObject({ round: 12, by: 'unknown', why: 'the round was recorded too long ago' })
+    expect(armedFor(HOME())).toBe(null)
+    resetAnnounce()
   })
   test('the first look builds what is there; later looks build only when a data file changed', () => {
     round()

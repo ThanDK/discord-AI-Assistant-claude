@@ -1,0 +1,186 @@
+{
+  "source": "settings-app/lib/progress-announce.ts",
+  "test": "./tests/settings/progress-announce.test.ts",
+  "changes": [
+    {
+      "from": "  if (!seen || seen.round !== e.round || now - seen.at > FRESH_MS) return\n",
+      "to": "  if (!seen || seen.round !== e.round) return\n"
+    },
+    {
+      "from": "  if (!seen || seen.round !== e.round || now - seen.at > FRESH_MS) return\n",
+      "to": "  if (!seen || now - seen.at > FRESH_MS) return\n"
+    },
+    {
+      "from": "  if (!seen || seen.round !== e.round || now - seen.at > FRESH_MS) return\n",
+      "to": "  if (seen && (seen.round !== e.round || now - seen.at > FRESH_MS)) return\n"
+    },
+    {
+      "from": "  if (!seen || seen.round !== e.round || now - seen.at > FRESH_MS) return\n",
+      "to": "  if (!seen || seen.round !== e.round || now - seen.at >= FRESH_MS) return\n"
+    },
+    {
+      "from": "  if ((settledFor(home)?.round ?? 0) >= e.round) return\n",
+      "to": ""
+    },
+    {
+      "from": "  if (a && a.round === e.round) { a.at = now; return }\n",
+      "to": ""
+    },
+    {
+      "from": "  if (!a || now - a.at < GRACE_MS || busy.has(home)) return null",
+      "to": "  if (!a || busy.has(home)) return null"
+    },
+    {
+      "from": "  if (!a || now - a.at < GRACE_MS || busy.has(home)) return null",
+      "to": "  if (!a || now - a.at <= GRACE_MS || busy.has(home)) return null"
+    },
+    {
+      "from": "if (e.state === 'no-data' || e.round !== a.round) return unknown(",
+      "to": "if (e.state === 'no-data') return unknown("
+    },
+    {
+      "from": "    if (!order) return unknown('status.json names no order')\n",
+      "to": "    if (!order) return null\n"
+    },
+    {
+      "from": "if (!Number.isFinite(Date.parse(order.recordedAt)) || now - Date.parse(order.recordedAt) > OLD_MS) return unknown(",
+      "to": "if (!Number.isFinite(Date.parse(order.recordedAt))) return unknown("
+    },
+    {
+      "from": "if (!Number.isFinite(Date.parse(order.recordedAt)) || now - Date.parse(order.recordedAt) > OLD_MS) return unknown(",
+      "to": "if (now - Date.parse(order.recordedAt) > OLD_MS) return unknown("
+    },
+    {
+      "from": "if (first?.id !== order.message || ",
+      "to": "if ("
+    },
+    {
+      "from": "String(first?.content ?? '').trim() !== ORDER || ",
+      "to": ""
+    },
+    {
+      "from": "String(first?.content ?? '').trim() !== ORDER || ",
+      "to": "!String(first?.content ?? '').includes(ORDER) || "
+    },
+    {
+      "from": "first?.author?.bot === true || ",
+      "to": ""
+    },
+    {
+      "from": " || !d.mayOrder(String(first?.author?.id ?? ''))) return unknown(",
+      "to": ") return unknown("
+    },
+    {
+      "from": "if (m?.author?.id === me && saysRound(",
+      "to": "if (saysRound("
+    },
+    {
+      "from": "${round}(?!\\\\d)`",
+      "to": "${round}`"
+    },
+    {
+      "from": "new RegExp(`บันทึกความคืบหน้า รอบที่ ${round}",
+      "to": "new RegExp(`รอบที่ ${round}"
+    },
+    {
+      "from": "\\n${JSON.stringify(m?.embeds ?? [])}`",
+      "to": "`"
+    },
+    {
+      "from": "    if (list.length < 100) return false\n",
+      "to": ""
+    },
+    {
+      "from": "    after = String(newest)\n  }\n  return null\n",
+      "to": "    after = String(newest)\n  }\n  return false\n"
+    },
+    {
+      "from": "    if (said) return settle(home, { round: a.round, by: 'bot', at: now })\n",
+      "to": ""
+    },
+    {
+      "from": "`${replyText(e)}\\n${NOTE}`",
+      "to": "replyText(e)"
+    },
+    {
+      "from": "await d.send(order.room, ",
+      "to": "await d.send(String(first.channel_id ?? order.message), "
+    },
+    {
+      "from": "    if (a.tries >= MAX_TRIES) return settle(",
+      "to": "    if (a.tries > MAX_TRIES) return settle("
+    },
+    {
+      "from": "    a.tries++\n",
+      "to": ""
+    },
+    {
+      "from": "  armed.delete(home)\n",
+      "to": ""
+    },
+    {
+      "from": "['bot', 'app', 'unknown'].includes(s.by)",
+      "to": "true"
+    },
+    {
+      "from": "if (s && Number.isInteger(s.round) && typeof s.at === 'number' && ",
+      "to": "if (s && typeof s.at === 'number' && "
+    },
+    {
+      "from": "return commands.includes('*') || commands.includes(ORDER)",
+      "to": "return commands.includes(ORDER)"
+    },
+    {
+      "from": "return commands.includes('*') || commands.includes(ORDER)",
+      "to": "return commands.includes('*')"
+    },
+    {
+      "from": "const commands = u ? u.commands ?? (Object.hasOwn(roles.roleDefaults, u.role) ? roles.roleDefaults[u.role] : []) : []",
+      "to": "const commands = u ? (Object.hasOwn(roles.roleDefaults, u.role) ? roles.roleDefaults[u.role] : []) : []"
+    },
+    {
+      "from": "const commands = u ? u.commands ?? (Object.hasOwn(roles.roleDefaults, u.role) ? roles.roleDefaults[u.role] : []) : []",
+      "to": "const commands = u ? u.commands ?? [] : []"
+    },
+    {
+      "from": "  try { k = readJson<Partial<Kept> | null>(KEPT_FILE, null) } catch { /* as if nothing was kept */ }\n",
+      "to": "  k = readJson<Partial<Kept> | null>(KEPT_FILE, null)\n"
+    },
+    {
+      "from": "  if (!a || now - a.at < GRACE_MS || busy.has(home)) return null",
+      "to": "  if (!a || now - a.at < GRACE_MS) return null"
+    },
+    {
+      "from": "    if (e.state !== a.state) return unknown('the files no longer come to what they came to at the push')\n",
+      "to": ""
+    },
+    {
+      "from": "if (typed > recorded + CLOCK_SLACK_MS || recorded - typed > d.waitMs() + ORDER_SLACK_MS) return unknown(",
+      "to": "if (typed > recorded + CLOCK_SLACK_MS) return unknown("
+    },
+    {
+      "from": "if (typed > recorded + CLOCK_SLACK_MS || recorded - typed > d.waitMs() + ORDER_SLACK_MS) return unknown(",
+      "to": "if (recorded - typed > d.waitMs() + ORDER_SLACK_MS) return unknown("
+    },
+    {
+      "from": "if (typed > recorded + CLOCK_SLACK_MS || recorded - typed > d.waitMs() + ORDER_SLACK_MS) return unknown(",
+      "to": "if (typed > recorded || recorded - typed > d.waitMs() + ORDER_SLACK_MS) return unknown("
+    },
+    {
+      "from": "if (typed > recorded + CLOCK_SLACK_MS || recorded - typed > d.waitMs() + ORDER_SLACK_MS) return unknown(",
+      "to": "if (typed > recorded + CLOCK_SLACK_MS || recorded - typed > d.waitMs()) return unknown("
+    },
+    {
+      "from": "  if (seen && now - seen.at <= FRESH_MS) seen.at = now\n",
+      "to": ""
+    },
+    {
+      "from": "  if (seen && now - seen.at <= FRESH_MS) seen.at = now\n",
+      "to": "  if (seen) seen.at = now\n"
+    },
+    {
+      "from": "export const NOTE = '-# แอปตั้งค่าส่งข้อความนี้แทนบอต: รอบนี้ขึ้น GitHub แล้ว แต่ไม่พบข้อความสรุปของบอตในห้องนี้'",
+      "to": "export const NOTE = '-# แอปตั้งค่าส่งข้อความนี้แทนบอต: รอบนี้ขึ้น GitHub แล้ว แต่ไม่พบข้อความสรุปของบอตในห้องนี้ ' + 'x'.repeat(20)"
+    }
+  ]
+}

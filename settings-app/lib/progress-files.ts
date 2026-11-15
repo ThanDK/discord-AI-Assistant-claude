@@ -18,7 +18,7 @@ import { settings } from './settings/service'
 import { repoFolder } from './settings/schema/director'
 import { devlog } from './devlog'
 import { MAX_FILE_BYTES, REPORT_FILE, deepLink, localIso, parseFile } from './progress'
-import { builtRound, deepText, disagreements, pageHtml, readData, readingOf, summaryText, type HistoryRows, type Texts } from './progress-report'
+import { builtRound, deepText, disagreements, pageHtml, readData, readingOf, summaryText, type Data, type HistoryRows, type Texts } from './progress-report'
 import { ROOMS_FILE } from './progress-rooms'
 import type { Ledger } from './progress'
 import { readLedger } from './asset-ledger'
@@ -268,6 +268,32 @@ function ledgerOf(): Ledger | null {
 // after it wrote the data, so it can put them right in the same round.
 export function buildReport(home: string, now = Date.now(), git: MemoryGit = memoryGit): Built {
   const clone = cloneOf(home)
+  const e = examine(home, now, git)
+  if (e.state === 'no-data') return e
+  if (e.state === 'refused') {
+    const b: Built = { state: 'not-built', round: e.round, problems: e.problems }
+    put(home, REPORT_FILE, reportFileOf(b, ''))
+    return b
+  }
+  const repo = settings().director.memoryRepo
+  const b: Built = { state: 'built', round: e.round }
+  const ok = put(clone, DEEP, deepText(e.data, { repo }) + '\n') && put(clone, PAGE, pageHtml(e.data, { repo }))
+  if (!ok) {
+    const bad: Built = { state: 'not-built', round: e.round, problems: ['notes/progress/STATUS.md หรือ page.html ไม่ใช่ไฟล์ธรรมดา แอปจึงไม่เขียนทับ'] }
+    put(home, REPORT_FILE, reportFileOf(bad, ''))
+    return bad
+  }
+  put(home, REPORT_FILE, reportFileOf(b, summaryText(e.data, deepLink(repo))))
+  return b
+}
+
+// What the round's data files come to, with nothing written: no round, a round whose files are wrong or
+// disagree (with what is wrong), or a round whose files agree (with the data). buildReport writes from it,
+// and the app's own sending of a summary (lib/progress-announce.ts) asks it again at that moment, so that
+// what it sends is built from the data files and never read back from a file in the bot's folder.
+export type Examined = { state: 'no-data' } | { state: 'refused'; round: number | null; problems: string[] } | { state: 'agreed'; round: number; data: Data }
+export function examine(home: string, now = Date.now(), git: MemoryGit = memoryGit): Examined {
+  const clone = cloneOf(home)
   const texts: Texts = { status: textOf(at(clone, NOTES.status)), history: textOf(at(clone, NOTES.history)), assets: textOf(at(clone, NOTES.assets)), stages: textOf(at(clone, NOTES.stages)), cursor: textOf(at(clone, NOTES.cursor)) }
   // A status.json over the limit is the round's own file all the same: said, not taken for no round at all.
   const statusTooBig = texts.status === null && tooBig(at(clone, NOTES.status))
@@ -299,21 +325,24 @@ export function buildReport(home: string, now = Date.now(), git: MemoryGit = mem
       built, now, asked, pulled: pulledHistory(clone, git),
     }))
   }
-  if (!read.ok || problems.length) {
-    const b: Built = { state: 'not-built', round, problems }
-    put(home, REPORT_FILE, reportFileOf(b, ''))
-    return b
-  }
-  const repo = settings().director.memoryRepo
-  const b: Built = { state: 'built', round: read.data.status.round }
-  const ok = put(clone, DEEP, deepText(read.data, { repo }) + '\n') && put(clone, PAGE, pageHtml(read.data, { repo }))
-  if (!ok) {
-    const bad: Built = { state: 'not-built', round, problems: ['notes/progress/STATUS.md หรือ page.html ไม่ใช่ไฟล์ธรรมดา แอปจึงไม่เขียนทับ'] }
-    put(home, REPORT_FILE, reportFileOf(bad, ''))
-    return bad
-  }
-  put(home, REPORT_FILE, reportFileOf(b, summaryText(read.data, deepLink(repo))))
-  return b
+  if (!read.ok || problems.length) return { state: 'refused', round, problems }
+  return { state: 'agreed', round: read.data.status.round, data: read.data }
+}
+// The order a round's status.json names, and when the round was recorded. Read loosely, since the file of a
+// refused round may not be the shape: only ids of the right form are taken.
+export function orderOf(home: string): { room: string; message: string; recordedAt: string } | null {
+  try {
+    const s = JSON.parse(textOf(at(cloneOf(home), NOTES.status)) ?? '') as { order?: { room?: unknown; message?: unknown }; recordedAt?: unknown }
+    const id = (v: unknown) => (typeof v === 'string' && /^\d{17,20}$/.test(v) ? v : null)
+    const room = id(s.order?.room)
+    const message = id(s.order?.message)
+    return room && message && typeof s.recordedAt === 'string' ? { room, message, recordedAt: s.recordedAt } : null
+  } catch { return null }
+}
+// The one message a round ends with, as the app builds it: the summary of a round whose files agree, the
+// notice of one that was refused.
+export function replyText(e: Exclude<Examined, { state: 'no-data' }>): string {
+  return e.state === 'agreed' ? summaryText(e.data, deepLink(settings().director.memoryRepo)) : refusedNotice(e.round, e.problems.length)
 }
 
 // ---------- the tick: once a second, cheap ----------
@@ -323,7 +352,10 @@ const seen = new Map<string, string>()
 const stamp = (file: string) => { try { const s = statSync(file); return `${s.mtimeMs}:${s.size}` } catch { return '' } }
 // onData: a data file of the round or its questions changed (the round is at work). onCommit: the clone's
 // commit moved with no pull (the bot committed). Both let lib/progress-hooks.ts tell what a pull means.
-export type TickHooks = { onPull?: (home: string) => void; onData?: (home: string) => void; onBuilt?: (home: string, round: number) => void; onCommit?: (home: string) => void; onMinute?: (home: string, now: number) => void }
+// onReport: the app looked at a round's files again and wrote its report, built or refused. onPushed: the
+// clone's commit became the one GitHub has. Both are for the app's own sending of a round's last message
+// (lib/progress-announce.ts).
+export type TickHooks = { onPull?: (home: string) => void; onData?: (home: string) => void; onBuilt?: (home: string, round: number) => void; onCommit?: (home: string) => void; onMinute?: (home: string, now: number) => void; onReport?: (home: string, round: number, now: number) => void; onPushed?: (home: string, now: number) => void }
 
 // Looks at the workspace in use. Rebuilds the report when a data file changed, rewrites the settings
 // file when the day's count or the waiting question changed, and tells `onPull` when the bot pulled
@@ -382,8 +414,10 @@ function look(hooks: TickHooks, now: number): void {
     const before = lastBuilt.get(home) ?? 0
     if (built.state === 'built') lastBuilt.set(home, Math.max(before, built.round))
     if (!first && built.state === 'built' && built.round > before) hooks.onBuilt?.(home, built.round)
+    if (!first && built.state !== 'no-data' && built.round !== null) hooks.onReport?.(home, built.round, now)
   }
   if (committed) hooks.onCommit?.(home)
+  if (pushedWas !== undefined && pushedWas !== pushed && pushed === 'true') hooks.onPushed?.(home, now)
   // The day turns over without any file changing, so the settings file is looked at every minute too.
   const minute = Math.floor(now / 60_000) !== Math.floor((lastSettings.get(home) ?? 0) / 60_000)
   if (data || questions || first || minute || other) {

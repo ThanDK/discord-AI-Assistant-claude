@@ -27,8 +27,8 @@
       "to": "      const want = before ? a.done : null"
     },
     {
-      "from": "    const before = rows.filter(r => r.round < s.round).sort((a, b) => b.round - a.round)[0]",
-      "to": "    const before = rows.filter(r => r.round < s.round).sort((a, b) => a.round - b.round)[0]"
+      "from": "r.checked !== false).sort((a, b) => b.round - a.round)[0]",
+      "to": "r.checked !== false).sort((a, b) => a.round - b.round)[0]"
     },
     {
       "from": "    if (s.stage.of !== d.stages.stages.length) out.push(",
@@ -119,8 +119,8 @@
       "to": "      if (!r) { void ("
     },
     {
-      "from": "      if (differs) out.push(",
-      "to": "      if (false) out.push("
+      "from": "      else if (differs) out.push(",
+      "to": "      else if (false) out.push("
     },
     {
       "from": "const differs = r.at !== p.at ? ['at', r.at, p.at]",
@@ -197,6 +197,82 @@
     {
       "from": "        else if (told.asked != null && snowflakeTime(r.lastMessage) > told.asked + CLOCK_SLACK_MS) out.push(",
       "to": "        else if (told.asked != null && snowflakeTime(r.lastMessage) > told.asked) out.push("
+    },
+    {
+      "from": "rows.filter(r => r.round < round && r.checked !== false)",
+      "to": "rows.filter(r => r.round < round)"
+    },
+    {
+      "from": "            : (r.checked ?? null) !== (p.checked ?? null) ? ['checked', r.checked ?? 'ไม่มี', p.checked ?? 'ไม่มี']\n",
+      "to": ""
+    },
+    {
+      "from": "    if (!s.order) out.push('status.json: order ยังไม่มี",
+      "to": "    if (false) out.push('status.json: order ยังไม่มี"
+    },
+    {
+      "from": "if (s.stage.index < s.stage.of && s.stage.criteria.length > 0 && s.stage.criteria.every(c => c.done)) out.push(",
+      "to": "if (s.stage.criteria.length > 0 && s.stage.criteria.every(c => c.done)) out.push("
+    },
+    {
+      "from": "if (s.stage.index < s.stage.of && s.stage.criteria.length > 0 && s.stage.criteria.every(c => c.done)) out.push(",
+      "to": "if (s.stage.index < s.stage.of && s.stage.criteria.length > 0 && s.stage.criteria.some(c => c.done)) out.push("
+    },
+    {
+      "from": "if (s.stage.index < s.stage.of && s.stage.criteria.length > 0 && s.stage.criteria.every(c => c.done)) out.push(",
+      "to": "if (false) out.push("
+    },
+    {
+      "from": "  if (fresh && s.stage) {\n    if (s.stage.index < s.stage.of",
+      "to": "  if (s.stage) {\n    if (s.stage.index < s.stage.of"
+    },
+    {
+      "from": "  if (row?.checked === false && !out.length) out.push(",
+      "to": "  if (false) out.push("
+    },
+    {
+      "from": "  if (row?.checked === false && !out.length) out.push(",
+      "to": "  if (row?.checked === false) out.push("
+    },
+    {
+      "from": "if (was && was.stage.index !== null && s.stage.index < was.stage.index && was.stage.index <= s.stage.of && !renumbered) out.push(",
+      "to": "if (was && was.stage.index !== null && s.stage.index < was.stage.index && was.stage.index <= s.stage.of) out.push("
+    },
+    {
+      "from": "if (was && was.stage.index !== null && s.stage.index < was.stage.index && was.stage.index <= s.stage.of && !renumbered) out.push(",
+      "to": "if (was && was.stage.index !== null && s.stage.index < was.stage.index && !renumbered) out.push("
+    },
+    {
+      "from": "if (was && was.stage.index !== null && s.stage.index < was.stage.index && was.stage.index <= s.stage.of && !renumbered) out.push(",
+      "to": "if (was && was.stage.index !== null && s.stage.index <= was.stage.index && was.stage.index <= s.stage.of && !renumbered) out.push("
+    },
+    {
+      "from": "if (was && was.stage.index !== null && s.stage.index < was.stage.index && was.stage.index <= s.stage.of && !renumbered) out.push(",
+      "to": "if (false) out.push("
+    },
+    {
+      "from": "Date.parse(d.stages.agreed.at) > Date.parse(was.at)",
+      "to": "Date.parse(d.stages.agreed.at) >= Date.parse(was.at)"
+    },
+    {
+      "from": "      if (differs && differs[0] === 'checked') out.push(",
+      "to": "      if (false) out.push("
+    },
+    {
+      "from": "${p.checked === false ? `ใส่ \"checked\": false กลับที่แถวของรอบที่ ${p.round}` : `เอา \"checked\" ออกจากแถวของรอบที่ ${p.round}`}",
+      "to": "${`เอา \"checked\" ออกจากแถวของรอบที่ ${p.round}`}"
+    },
+    {
+      "from": "    else if (snowflakeTime(s.order.message) > Date.parse(s.recordedAt) + CLOCK_SLACK_MS) out.push(",
+      "to": "    else if (false) out.push("
+    },
+    {
+      "from": "    else if (snowflakeTime(s.order.message) > Date.parse(s.recordedAt) + CLOCK_SLACK_MS) out.push(",
+      "to": "    else if (snowflakeTime(s.order.message) > Date.parse(s.recordedAt)) out.push("
+    },
+    {
+      "from": "    else if (s.qa.some(q => q.source === `answer:${s.order!.message}`)) out.push(",
+      "to": "    else if (false) out.push("
     }
   ]
 }

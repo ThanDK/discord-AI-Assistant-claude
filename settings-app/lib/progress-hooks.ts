@@ -28,6 +28,7 @@ import { commitRead, dropRoomsFile, readRooms, waiting } from './progress-rooms'
 import { writeSettingsFiles, type TickHooks } from './progress-files'
 import { prepareGame } from './game-prepare'
 import { pushedOf } from './git-head'
+import { announceDue, commitSeen, pushSeen, reportSeen } from './progress-announce'
 
 // A round that wrote and then recorded nothing for this long is taken as stopped.
 export const ROUND_MS = 45 * 60_000
@@ -46,6 +47,11 @@ export type HookDeps = {
   pushed: (home: string) => boolean | null
   pullMinutes: () => number
   now: () => number
+  // The app's own sending of a round's last message, when the bot's never came (lib/progress-announce.ts).
+  reportSeen: (home: string, round: number, now: number) => void
+  commitSeen: (home: string, now: number) => void
+  pushSeen: (home: string, now: number) => void
+  announceDue: (home: string, now: number) => Promise<unknown>
 }
 const DEFAULTS: HookDeps = {
   prepare: (home, why) => prepareGame(home, why),
@@ -55,6 +61,7 @@ const DEFAULTS: HookDeps = {
   pushed: home => pushedOf(join(home, 'repos', 'memory')),
   pullMinutes: () => settings().director.progress.pullMinutes,
   now: Date.now,
+  reportSeen, commitSeen, pushSeen: (home, now) => pushSeen(home, now), announceDue: (home, now) => announceDue(home, now),
 }
 
 type Round = { startedAt: number; wrote: boolean; builtAt: number | null; retrySeen: boolean }
@@ -99,6 +106,7 @@ export function progressHooks(over: Partial<HookDeps> = {}): TickHooks {
       d.dropRoomsFile(home)
     },
     onCommit: home => {
+      d.commitSeen(home, d.now())
       // A round that wrote, never got its report built, and committed all the same has gone on without it
       // (the steps, step 7, after three tries). The commit of a question is not that: the round waits.
       // Its files are recorded, the cursor among them, though the app refused them: so the reading that
@@ -112,7 +120,11 @@ export function progressHooks(over: Partial<HookDeps> = {}): TickHooks {
         d.dropRoomsFile(home)
       }
     },
+    onReport: (home, round, now) => { d.reportSeen(home, round, now) },
+    onPushed: (home, now) => { d.pushSeen(home, now) },
     onMinute: (home, now) => {
+      // Nothing of it may reach the timer as an error (lib/progress-files.ts tick).
+      void d.announceDue(home, now).catch(() => {})
       d.dropRoomsFile(home, now)
       const every = d.pullMinutes()
       if (every > 0 && Math.floor(now / 60_000) % every === 0 && !d.waiting(home) && !roundRunning(home, now)) prepare(home, 'timer')

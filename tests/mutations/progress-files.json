@@ -229,6 +229,46 @@
     {
       "from": ", ['staged', join(clone, '.git', 'index')]",
       "to": ""
+    },
+    {
+      "from": "    if (!first && built.state !== 'no-data' && built.round !== null) hooks.onReport?.(home, built.round, now)\n",
+      "to": ""
+    },
+    {
+      "from": "    if (!first && built.state !== 'no-data' && built.round !== null) hooks.onReport?.(home, built.round, now)\n",
+      "to": "    if (built.state !== 'no-data' && built.round !== null) hooks.onReport?.(home, built.round, now)\n"
+    },
+    {
+      "from": "  if (pushedWas !== undefined && pushedWas !== pushed && pushed === 'true') hooks.onPushed?.(home, now)\n",
+      "to": ""
+    },
+    {
+      "from": "  if (pushedWas !== undefined && pushedWas !== pushed && pushed === 'true') hooks.onPushed?.(home, now)\n",
+      "to": "  if (pushedWas !== undefined && pushedWas !== pushed) hooks.onPushed?.(home, now)\n"
+    },
+    {
+      "from": "  if (pushedWas !== undefined && pushedWas !== pushed && pushed === 'true') hooks.onPushed?.(home, now)\n",
+      "to": "  if (pushedWas !== pushed && pushed === 'true') hooks.onPushed?.(home, now)\n"
+    },
+    {
+      "from": "    const id = (v: unknown) => (typeof v === 'string' && /^\\d{17,20}$/.test(v) ? v : null)\n    const room = id(s.order?.room)",
+      "to": "    const id = (v: unknown) => (typeof v === 'string' ? v : null)\n    const room = id(s.order?.room)"
+    },
+    {
+      "from": "return room && message && typeof s.recordedAt === 'string' ? { room, message, recordedAt: s.recordedAt } : null",
+      "to": "return room && message ? { room, message, recordedAt: s.recordedAt as string } : null"
+    },
+    {
+      "from": "return room && message && typeof s.recordedAt === 'string' ? { room, message, recordedAt: s.recordedAt } : null",
+      "to": "return room && typeof s.recordedAt === 'string' ? { room, message: message!, recordedAt: s.recordedAt } : null"
+    },
+    {
+      "from": "  return e.state === 'agreed' ? summaryText(e.data, deepLink(settings().director.memoryRepo)) : refusedNotice(e.round, e.problems.length)",
+      "to": "  return e.state === 'agreed' ? summaryText(e.data, '') : refusedNotice(e.round, e.problems.length)"
+    },
+    {
+      "from": "  return e.state === 'agreed' ? summaryText(e.data, deepLink(settings().director.memoryRepo)) : refusedNotice(e.round, e.problems.length)",
+      "to": "  return e.state === 'agreed' ? summaryText(e.data, deepLink(settings().director.memoryRepo)) : refusedNotice(e.round, 0)"
     }
   ]
 }

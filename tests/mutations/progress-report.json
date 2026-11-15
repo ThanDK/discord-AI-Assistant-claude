@@ -65,6 +65,30 @@
     {
       "from": "    const w = (n: number) => Math.min(n, max)",
       "to": "    const w = (n: number) => n"
+    },
+    {
+      "from": "rows.filter(r => r.round < round && r.checked !== false)",
+      "to": "rows.filter(r => r.round < round)"
+    },
+    {
+      "from": "  const taken = rounds.filter(r => r.checked !== false)\n",
+      "to": "  const taken = rounds\n"
+    },
+    {
+      "from": "${taken.length > 1 ? ` · ตามรอบ:",
+      "to": "${rounds.length > 1 ? ` · ตามรอบ:"
+    },
+    {
+      "from": "${r.round}${r.checked === false ? ' (ยังไม่ผ่านการตรวจ)' : ''} | ${dayOf(r.at)}",
+      "to": "${r.round} | ${dayOf(r.at)}"
+    },
+    {
+      "from": "const v = rounds.filter(r => r.checked !== false).map(r => countOf(r.assets, kind))",
+      "to": "const v = rounds.map(r => countOf(r.assets, kind))"
+    },
+    {
+      "from": "<td>${r.round}${r.checked === false ? ' <span class=\"dim\">(ยังไม่ผ่านการตรวจ)</span>' : ''}</td>",
+      "to": "<td>${r.round}</td>"
     }
   ]
 }

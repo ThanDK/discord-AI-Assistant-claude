@@ -41,6 +41,10 @@ export const Status = z.strictObject({
   v: z.literal(1),
   round: Round,
   recordedAt: When,
+  // The order that started this round: the room it was typed in and the message itself. The app looks there
+  // for the round's summary once the round is on GitHub, and sends it when the bot's reply never came
+  // (lib/progress-announce.ts). Left out only by rounds before this rule.
+  order: z.strictObject({ room: Snowflake, message: Snowflake }).optional(),
   // from: null in the first round, which has no earlier point to read from.
   // byRoom: the messages of this round in each room, by the room's id; `messages` is their sum and `rooms`
   // how many there are (lib/progress-report.ts disagreements). Left out only by rounds before this rule.
@@ -68,7 +72,10 @@ export type Status = z.output<typeof Status>
 
 export const History = z.strictObject({
   v: z.literal(1),
-  rounds: list(z.strictObject({ round: Round, at: When, stage: z.strictObject({ index: z.number().int().min(1).max(50).nullable() }), criteriaDone: Count, assets: z.record(Id, Count) }), 100_000),
+  // checked: false on the row of a round the settings app refused and that was recorded all the same (the use
+  // audit of 2026-11-14, findings 15 and 20): its numbers were never accepted, so no later round takes a
+  // difference from it. Only ever `false`: a row without it is one the app took.
+  rounds: list(z.strictObject({ round: Round, at: When, stage: z.strictObject({ index: z.number().int().min(1).max(50).nullable() }), criteriaDone: Count, assets: z.record(Id, Count), checked: z.literal(false, { error: 'มีได้ค่าเดียวคือ false (แถวของรอบที่แอปไม่รับ)' }).optional() }), 100_000),
 })
 export const Cursor = z.strictObject({
   v: z.literal(1),
