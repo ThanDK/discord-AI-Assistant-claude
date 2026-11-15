@@ -8,7 +8,6 @@
     "test": "bun test ./tests/ --parallel=4 --timings=.test-timings.json --update-timings",
     "test:serial": "bun test ./tests/",
     "quick": "bun scripts/quick.ts",
-    "checks": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci/checks.ps1",
     "knip": "knip",
     "look": "playwright test -c tests/look/playwright.config.ts",
     "flow": "playwright test -c tests/flow/playwright.config.ts",

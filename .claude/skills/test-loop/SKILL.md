@@ -13,8 +13,8 @@ A whole run of the checks is the dearest thing a session does here: the owner wa
    Done when you can say the three numbers.
 2. **Build first.** Write the whole part before running anything, when the part is one you can hold in your head. Read the code a second time in place of a trial run.
 3. **Then run what the change reaches.** `bun run quick`: the type check, the linter and the test files the changed files can affect, at the same time. `bun run quick --list` says which and why. For a mutation list, that one list (`bun run mutate <list>`); for a gate, that gate (`scripts\ci\checks.ps1 -Gate <id>`).
-   Done when it is green. It names the checks it does not run (a browser check, the guard's cases): run the one your change is about.
-4. **When the part is finished, everything once.** `bun run test`. Before a commit or a deploy, `bun run checks` once. The pre-push hook runs the gates by itself and CI runs them after the push: read their result, do not run them by hand to see.
+   Done when it is green. It takes 12 to 40 seconds here, not the minute of the whole suite, and it names the checks it does not run (a browser check, the guard's cases): run the one your change is about.
+4. **When the part is finished, everything once.** `bun run test`. Before a commit or a deploy, `scripts\ci\checks.ps1` once. The pre-push hook runs the gates by itself and CI runs them after the push: read their result, do not run them by hand to see.
    Freeze first: nothing a test reads is edited while a whole run is under way, documents included (`tests/tools/docs.test.ts` reads every one of them).
    Done when one whole run is green on the tree you will commit.
 5. **A whole run that fails.** Fix the cause, run the file or the gate that failed, then one more whole run. Not the whole set of runs again.

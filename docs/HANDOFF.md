@@ -21,7 +21,7 @@
 
 ## รอ owner
 
-1. **ใส่ token ของ `ThanDK/game-test`:** token แบบ fine-grained เฉพาะ repo นี้ Contents อ่านอย่างเดียว แล้วดับเบิลคลิก `setup-game-token.cmd` · ตอบสองข้อใน [ADR-015](ADR-015-game-repo-for-progress.md) หัวข้อ "ยังรอคำตอบ" · สั่ง push `develop` และรวมเข้า `main` เมื่อพร้อม
+1. **ใส่ token ของ `ThanDK/game-test`:** token แบบ fine-grained เฉพาะ repo นี้ Contents อ่านอย่างเดียว แล้วดับเบิลคลิก `setup-game-token.cmd` · ตอบสองข้อใน [ADR-015](ADR-015-game-repo-for-progress.md) หัวข้อ "ยังรอคำตอบ" · สั่ง push `develop` และรวมเข้า `main` เมื่อพร้อม · ก่อน push แรกหลัง 2026-11-15 ดูหน้า Billing ของ GitHub: push นั้นคือครั้งแรกที่ hook ใหม่และ CI บน `develop` รันจริง ([ADR-016](ADR-016-test-speed.md))
 2. **รอบที่ 2 บนบอตจริง:** หลังสร้างตาม ADR-015 เสร็จ (เปิดบอตส่ง DM ถึง owner ทุกคน: ถามก่อน)
 3. **ตอบคำถามเรื่องคนใช้จริง 5 ข้อ** ใน [PEOPLE](PEOPLE.md)
 4. **ความจำบนเครื่อง:** สั่งรวมหรือลบโน้ตเก่าที่ซ้ำกับ WORKING และ RULES

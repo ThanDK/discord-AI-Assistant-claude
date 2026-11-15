@@ -1,3 +1,5 @@
 * text=auto
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+# The pre-push hook is run by sh, which breaks on a carriage return: always LF, on every checkout.
+.githooks/* text eol=lf
