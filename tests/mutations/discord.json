@@ -35,8 +35,12 @@
       "to": ".filter(c => c.type === 0)"
     },
     {
-      "from": "|| a.position - b.position)",
-      "to": ")"
+      "from": "|| a.position - b.position)\n    .map(c => ({ id: c.id, name: c.name,",
+      "to": ")\n    .map(c => ({ id: c.id, name: c.name,"
+    },
+    {
+      "from": "|| a.position - b.position)\n    .map(c => ({ id: String(c.id),",
+      "to": ")\n    .map(c => ({ id: String(c.id),"
     },
     {
       "from": "channelCache.guild === guildId && ",

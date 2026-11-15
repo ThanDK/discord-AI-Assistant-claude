@@ -46,7 +46,9 @@ export const RUN_LIMIT_MS = 600_000
 
 // A place is a file one process made and no other can make while it is there (the "wx" flag: create, or fail).
 // It holds the maker's process id, so a place whose process is gone (a run that was killed) is taken back.
-const DIR = join(tmpdir(), 'discord-coordinator-test-places')
+// The mutation tool gives its test processes a temp folder of their own (scripts/mutate.ts) and names the PC's
+// real one in MUTATE_REAL_TEMP: the places are for the whole PC, so they stay there.
+const DIR = join(process.env.MUTATE_REAL_TEMP || tmpdir(), 'discord-coordinator-test-places')
 function alive(pid: number): boolean {
   try { process.kill(pid, 0); return true } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM' }
 }

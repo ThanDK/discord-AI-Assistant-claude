@@ -6,14 +6,20 @@ import { defineConfig } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 
-const PORT = 7986
+// Under the mutation tool (scripts/mutate.ts) several copies of the project can run this check on one PC: each
+// worker's preview has a port of its own (clear of tests/port.ts, which ends below 28200), the run stops at its
+// first failing test (one is enough to say a change was noticed), and the report is the JUnit file the tool reads.
+const worker = process.env.MUTATE_WORKER
+const PORT = worker === undefined || worker === '' ? 7986 : 28200 + ((Number(worker) || 0) % 64) * 4
+const junit = process.env.MUTATE_JUNIT
 process.env.LOOK_KEY ??= randomBytes(24).toString('hex')
 
 export default defineConfig({
   testDir: '.',
   testMatch: '*.flow.ts',
   outputDir: 'results',
-  reporter: [['list']],
+  reporter: junit ? [['junit', { outputFile: junit }]] : [['list']],
+  maxFailures: junit ? 1 : 0,
   // One browser at a time against one app: the tests change that app's data.
   workers: 1,
   fullyParallel: false,
