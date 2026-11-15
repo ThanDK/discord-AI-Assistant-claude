@@ -26,6 +26,7 @@ How work goes here (reasons: docs/WORKING.md)
 - Questions go in numbered rounds, each with your recommendation, worded so "ใช่" accepts it. Look facts up yourself.
 - Start from the real people in docs/PEOPLE.md: walk one ordinary day of theirs through a change they will see, before building and again on the real thing.
 - Finish the whole scope; report done, not done and why. "ทั้งหมด" means every file. Stop testing when the result is clear.
+- Tests while building: `bun run quick` for what a change reaches, everything once at the end. Before a second whole run, or a brief for a subagent or a workflow, call the Skill tool with "test-loop".
 - Subagents and workflows do not get this text: copy the rules their task touches into their prompt.
 - Complex work, a page, the bot's steps or process, use cases, a real round's result: call the Skill tool with "fable-audit" at the points it names.
 - When the owner corrects you, fix it, then log it in docs/FEEDBACK.md; a new rule needs a real failure that fits a principle (docs/WRITING.md). To look back at a session, call the Skill tool with "session-retro".

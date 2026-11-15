@@ -2,7 +2,7 @@
 // starts, no tunnel opens, and it answers on this PC only. tests/web-preview.ts looks at it with a browser,
 // and tests/settings/web-contract.test.ts holds the shared contract to what it really sends.
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { remove } from './settings/temp'
@@ -13,13 +13,37 @@ const FRIEND = '100000000000000002'
 const NEWBIE = '100000000000000003'
 const STRANGER = '100000000000000004'
 
+// A preview that is ended from outside cannot remove its folder: Playwright ends the one it started for the
+// look and flow checks without a signal on Windows, so each run left one (182 had piled up in TEMP by
+// 2026-11-15). Each folder names the process that made it, and every start removes the folders of processes
+// that are gone: the last run's can be left, and they no longer pile up.
+const OWNER_FILE = 'owner.pid'
+function sweepPreviews(parent: string): void {
+  const alive = (pid: number): boolean => {
+    try { process.kill(pid, 0); return true } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM' }
+  }
+  for (const name of readdirSync(parent)) {
+    if (!name.startsWith('web-preview-')) continue
+    const dir = join(parent, name)
+    try {
+      let owner = 0
+      try { owner = Number(readFileSync(join(dir, OWNER_FILE), 'utf8')) } catch { /* none: made before folders were named, or being made this moment */ }
+      if (owner > 0 ? alive(owner) : Date.now() - statSync(dir).mtimeMs < 60_000) continue
+      remove(dir, 500)
+    } catch { /* gone meanwhile, or a program still holds it: the next start looks again */ }
+  }
+}
+
 // `env` adds to the app's environment, for a test that stands in for a program the app starts. `key` is for
 // a caller that must know the key before the app prints it (tests/look): 48 hex digits, or one is made up.
 export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inherit', config: Record<string, unknown> = {}, env: Record<string, string> = {}, wantedKey?: string) {
   // The real path, as in tests/settings/setup.ts: on a GitHub runner TEMP is spelled with an 8.3 name
   // (RUNNER~1), and the app refuses a workspace home whose real path is spelled another way. The flow
   // check's first run there showed it: the page could not make a workspace (docs/ADR-010).
-  const tmp = mkdtempSync(join(realpathSync.native(tmpdir()), 'web-preview-'))
+  const parent = realpathSync.native(tmpdir())
+  sweepPreviews(parent)
+  const tmp = mkdtempSync(join(parent, 'web-preview-'))
+  writeFileSync(join(tmp, OWNER_FILE), String(process.pid))
   const root = join(tmp, 'root')
   const state = join(tmp, 'state')
   for (const dir of [join(root, 'bot'), join(root, '.local'), join(root, 'logs'), state]) mkdirSync(dir, { recursive: true })

@@ -9,7 +9,7 @@
 //   - MUTATE_WORKER: the worker's number of the mutation tool (0, 1, ...), which runs the same files side by side.
 // So no two workers of either kind, and no two files of one worker, share a port. The port is then tried: if
 // another program has it (or its neighbour), the system is asked for a free pair instead.
-const FIRST = 20000 // 20000-28191: clear of 7878, 7979/7980, 7985/7986, 7989/7990 and of the system's own range (49152+)
+const FIRST = 20000 // 20000-28191: clear of 7878, 7979/7980, 7985 to 7990 and of the system's own range (49152+)
 
 function free(port: number): number | null {
   try {

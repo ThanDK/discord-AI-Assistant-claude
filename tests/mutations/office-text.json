@@ -120,7 +120,8 @@
     },
     {
       "from": ".map(line => line.trimEnd())",
-      "to": ".map(line => line.replace(/[ \\t]+$/, ''))"
+      "to": ".map(line => line.replace(/[ \\t]+$/, ''))",
+      "expect": "timeout"
     },
     {
       "from": "    if (sinks.length > MAX_NESTED_CELLS) deepCells++",

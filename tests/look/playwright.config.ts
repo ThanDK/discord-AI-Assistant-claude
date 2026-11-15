@@ -14,7 +14,8 @@ export default defineConfig({
   testDir: '.',
   testMatch: '*.look.ts',
   outputDir: 'results',
-  reporter: [['list']],
+  // A line a test for a person; for an AI agent or CI a dot a test, and what failed in full (docs/ADR-016).
+  reporter: process.env.CLAUDECODE || process.env.AGENT || process.env.CI ? [['dot']] : [['list']],
   // One browser at a time: every test talks to the same preview, and a pop-up left open would be in the way.
   workers: 1,
   fullyParallel: false,

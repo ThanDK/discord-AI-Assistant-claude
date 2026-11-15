@@ -42,7 +42,9 @@ describe('skills and the session-start text', () => {
   })
   // Needed in every session, so the start text names them. The release audit is asked for by the owner.
   // fable-audit: the owner, 2026-11-14, asked for the Fable advisor's audit on every complex task.
-  const ALWAYS = ['design-talk', 'fable-audit', 'root-cause', 'session-retro']
+  // test-loop: the owner, 2026-11-15, after the same over-testing came back a day after one sentence was
+  // written against it (docs/FEEDBACK.md).
+  const ALWAYS = ['design-talk', 'fable-audit', 'root-cause', 'session-retro', 'test-loop']
   const ON_REQUEST = ['pre-release-audit']
   const handoffTop = readFileSync(join(ROOT, 'docs', 'HANDOFF.md'), 'utf8').split('<!-- end of what the start hook prints -->')[0]
   const start = readFileSync(join(ROOT, '.claude', 'hooks', 'session-start.txt'), 'utf8')
@@ -60,7 +62,7 @@ describe('skills and the session-start text', () => {
 
   test('the text names the Skill tool and only skills the model can start', () => {
     const named = [...start.matchAll(/call the Skill tool with "([a-z-]+)"/g)].map(m => m[1])
-    expect(named.length).toBe(4)
+    expect(named.length).toBe(5)
     for (const name of named) {
       const skill = skills.find(s => s.name === name)
       expect(`${name} ${skill ? 'exists' : 'is missing'}`).toBe(`${name} exists`)
@@ -138,7 +140,11 @@ describe('checks.ps1', () => {
     const text = readFileSync(join(ROOT, 'scripts', 'ci', 'checks.ps1'), 'utf8')
     const clear = text.indexOf('git rev-parse --local-env-vars')
     expect(clear).toBeGreaterThan(-1)
-    expect(clear).toBeLessThan(text.indexOf("Step 'guard tests'"))
+    // Every gate is this script started again with -Gate, so the line must stand before the gates are listed:
+    // then it runs in the process of each gate as well, before the gate's own work.
+    const gates = text.indexOf('$gates = @(')
+    expect(gates).toBeGreaterThan(-1)
+    expect(clear).toBeLessThan(gates)
   })
 })
 

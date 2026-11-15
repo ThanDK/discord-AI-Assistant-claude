@@ -1,0 +1,15 @@
+{
+  "about": "Seconds each gate of scripts/ci/checks.ps1 took on the owner's PC (12 logical cores) when this was written. The script says, and does not fail, when a gate takes half again as long and more than 5 s over. To renew: run the script on a quiet PC and copy the Seconds column of its table.",
+  "measured": "2026-11-15",
+  "seconds": {
+    "whole": 115,
+    "settings": 72,
+    "tools": 49,
+    "flow": 34,
+    "look": 18,
+    "web": 9,
+    "guard": 9,
+    "lint": 8,
+    "types": 7
+  }
+}

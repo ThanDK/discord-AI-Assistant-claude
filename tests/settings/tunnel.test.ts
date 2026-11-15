@@ -22,8 +22,11 @@ beforeEach(async () => {
 afterAll(async () => { await disableTunnel() })
 // Waits for a state, never for a length of time: a fixed wait was too short on a busy PC (the look had not
 // ended when the test read the state: docs/research/test-speed-2026-11-15.md) and too long on an idle one.
+// It gives up after three seconds, while the test still has time to say that the state never came. At five it
+// was the test's own time limit that ended the test: a report of "too slow", which a busy PC gives as well, and
+// which the mutation tool rightly does not count as a change noticed (three changes of tunnel.json ended so).
 async function until(what: () => boolean) {
-  for (let i = 0; i < 250 && !what(); i++) await Bun.sleep(20)
+  for (let i = 0; i < 150 && !what(); i++) await Bun.sleep(20)
   expect(what()).toBe(true)
 }
 // The look enableTunnel() started is over: whatever it was going to do to the state, it has done.

@@ -40,7 +40,7 @@ Each principle was said by the owner on at least two days. The quotes and their 
 
 **P8. Finish the whole scope.** Report done, not done, and why. "ทั้งหมด" means every file: list each one and what was done to it. "บอกให้ทำทุกอย่างให้เรียบร้อย … จะทำกักๆอะไร".
 
-**P9. Spend quota and attention with care.** One shared Max plan: when it runs out, both developers stop. One agent, when the work needs it; batch edits, tests and deploys; no test that needs people on Discord. Stop testing when the result is clear: "พยายามอย่า over did test เกิน ถ้าพอดีแล้วก็ควรเร่ง".
+**P9. Spend quota and attention with care.** One shared Max plan: when it runs out, both developers stop. One agent, when the work needs it; batch edits, tests and deploys; no test that needs people on Discord. Stop testing when the result is clear: "พยายามอย่า over did test เกิน ถ้าพอดีแล้วก็ควรเร่ง". A whole run of the tests is the dearest thing a session does: build the part first, run what the change reaches (`bun run quick`), and everything once at the end: "เล่นทำไปเทสไปหรอ ไม่ควรนะ รันใหม่ทุกครั้งแทนที่จะทำทีเดียว". The steps are the `test-loop` skill.
 
 **P10. The product goal first, and the two developers are equals.** The director has to be able to work; security serves that. Either owner may decide; record it for the other in `docs/ANKIDUN.md`, never wait for approval. "ไม่งั้นงานไม่เดิน แก้ guard ทั้งวัน".
 
@@ -76,7 +76,7 @@ Each principle was said by the owner on at least two days. The quotes and their 
 
 ## Agents you start
 
-A subagent or a workflow gets neither the start text nor the output style. Copy into its prompt the rules its task touches, the tools to use, and this line: "When your output must carry a result you did not see, state what you saw, name who says otherwise, and mark that claim as not verified here." A hook blocks its first Read until it has run one `graphify query`.
+A subagent or a workflow gets neither the start text nor the output style. Copy into its prompt the rules its task touches, the tools to use, and this line: "When your output must carry a result you did not see, state what you saw, name who says otherwise, and mark that claim as not verified here." A hook blocks its first Read until it has run one `graphify query`. A brief that has an agent change code or tests also carries how tests are run (the `test-loop` skill, "A brief for a subagent or a workflow"): the 2026-11-15 team ran the whole suite 36 times because its brief told it to.
 
 ## Supply chain (RULES 8, long form)
 
