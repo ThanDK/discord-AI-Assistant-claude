@@ -11,7 +11,7 @@ import { AppStore } from '../../core/state/app.store';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Notify } from '../../core/ui/notify';
 import { Avatar, Empty, Help, Icon } from '../../core/ui/pieces';
-import { sortUsers } from './people-draft';
+import { roleCommandsBody, sortUsers } from './people-draft';
 import { UserDialog, removeUser } from './user-dialog';
 
 @Component({
@@ -48,13 +48,23 @@ import { UserDialog, removeUser } from './user-dialog';
             <div class="title">{{ u.name || t.noName }} @if (u.id === state.me.id) { <span class="badge">{{ t.you }}</span> }</div>
             <!-- The Discord id is for the rare look-up: it shows on hover, and alone only when there is no handle. -->
             <div class="sub" [title]="u.id">@if (u.username) { {{ t.atHandle(u.username) }} } @else { <span class="mono">{{ u.id }}</span> }</div>
+            <!-- ADR-020 C2: a list of the person's own wins over their role, so it shows, with the way back. A phone
+                 has no hover: what the labels stand for opens under them. [] is a list too: nothing may be asked. -->
+            @if (u.commands || u.topics.length) {
+              <details class="sub">
+                <summary>@if (u.commands) { <span class="badge warn">{{ t.ownCommands }}</span> } @if (u.topics.length) { <span class="badge">{{ t.topics(u.topics.length) }}</span> }</summary>
+                @if (u.commands; as c) {
+                  <div class="btn-row"><span class="grow">{{ t.ownCommandsLine(c.length ? c.join(', ') : t.ownNone) }}</span><button matButton="outlined" type="button" (click)="useRole(u)">{{ t.useRole }}</button></div>
+                }
+                @if (u.topics.length) { <div>{{ t.topicsLine(u.topics.join(', ')) }}</div> }
+              </details>
+            }
           </div>
           <div class="tags">
             @if (u.unset) { <span class="badge warn">{{ t.unset }}</span> } @else { <span class="badge" [class]="u.role">{{ t.roles[u.role] ?? u.role }}</span> }
             @if (u.dm && !u.owner) { <span class="badge warn">{{ t.canApprove }}</span> }
             @if (!u.dm) { <span class="badge danger">{{ t.dmOff }}</span> }
             @if (u.channels.length) { <span class="badge">{{ t.rooms(u.channels.length) }}</span> }
-            @if (u.topics.length) { <span class="badge">{{ t.topics(u.topics.length) }}</span> }
           </div>
           <div class="actions">
             <button type="button" class="icon-action" [title]="t.edit" [attr.aria-label]="t.edit + ' ' + (u.name || u.id)" (click)="open(u)"><app-icon name="edit" /></button>
@@ -100,6 +110,16 @@ export class PeoplePage {
 
   protected remove(u: AppUser): Promise<void> {
     return this.notify.run('remove-user', () => removeUser(u, this.app, this.api, this.dialogs, this.notify));
+  }
+
+  // Back to the role's commands, asked first. The save goes through the same route as the person dialog.
+  protected useRole(u: AppUser): Promise<void> {
+    return this.notify.run('use-role', async () => {
+      if (!(await this.dialogs.ask({ title: PEOPLE.useRoleTitle, text: PEOPLE.useRoleText(u.name || u.id, PEOPLE.roles[u.role] ?? u.role), okLabel: PEOPLE.useRole }))) return;
+      if (!(await this.api.withConfirm('PUT', API.user(u.id), Ok, roleCommandsBody(u)))) return;
+      this.notify.ok(PEOPLE.useRoleDone);
+      await this.app.reload();
+    });
   }
 
   // The server writes this text from the real state: who it is, and that the DM allowlist gets the

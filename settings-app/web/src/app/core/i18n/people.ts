@@ -1,21 +1,27 @@
 // The Thai words of the people page. A page's own words live in their own file, so changing one does not
 // change the file every page loads (docs/ADR-006).
+import { GROUP_TEXT } from './roles';
 
 export const PEOPLE = {
   pendingTitle: 'คำขอจับคู่รออนุมัติ', noName: 'ไม่พบชื่อ',
   pendingLead: 'ใครก็สร้างคำขอได้แค่ส่ง DM หาบอต · ให้เจ้าตัวบอกรหัสที่บอตตอบเขาทางช่องทางอื่น แล้วตรวจว่าตรงกับรหัสและ ID ที่นี่ (ชื่อที่แสดงตั้งซ้ำกับคนอื่นได้) · คำขอหมดอายุใน 1 ชม.',
   codeLine: (id: string, code: string, age: number) => `${id} · รหัส ${code} · ${age} นาทีที่แล้ว`, deny: 'ปฏิเสธ', approve: 'อนุมัติ',
   users: 'ผู้ใช้', add: 'เพิ่มผู้ใช้', you: 'คุณ', unset: 'ยังไม่ตั้งบทบาท', canApprove: 'กดอนุมัติได้', dmOff: 'ปิด DM', rooms: (n: number) => `${n} ห้อง`, topics: (n: number) => `${n} หัวข้อ`,
+  // ADR-020 C2: a list of a person's own, which the bot reads before the role's, and the way back to the role.
+  ownCommands: 'คำสั่งเฉพาะคน', ownCommandsLine: (list: string) => `ใช้แทนคำสั่งของ role: ${list}`, ownNone: 'ไม่มีคำสั่งเลย', topicsLine: (list: string) => `คุยได้เฉพาะหัวข้อ: ${list}`,
+  useRole: 'ใช้ตาม role', useRoleTitle: 'ใช้คำสั่งตาม role?', useRoleDone: 'ใช้คำสั่งตาม role แล้ว',
+  useRoleText: (who: string, role: string) => `${who} จะใช้คำสั่งของ role ${role} แทนรายการเฉพาะคน · มีผลกับข้อความถัดไปของเขา`,
   edit: 'แก้ไข', remove: 'ลบ', none: 'ยังไม่มีผู้ใช้', noneHint: 'กด "เพิ่มผู้ใช้" หรือให้คนนั้น DM หาบอตเพื่อขอคุย',
   addTitle: 'เพิ่มผู้ใช้', editTitle: (n: string) => `แก้ไข ${n}`, idLabel: 'Discord User ID', idPlaceholder: 'ตัวเลข 17-20 หลัก', lookup: 'ตรวจ', found: 'พบผู้ใช้',
   idHelp: 'เปิด Developer Mode ใน Discord (User Settings → Advanced) แล้วคลิกขวาที่ชื่อ → Copy User ID',
   role: 'บทบาท', roles: { owner: 'Owner', dev: 'Dev', viewer: 'Viewer' } as Record<string, string>,
   roleHelp: {
     owner: 'เข้าแอปนี้ได้จากทุกที่และแก้ได้ทุกอย่าง ได้ปุ่มอนุมัติคำสั่งของบอตใน DM',
-    dev: 'บอตถูกสั่งให้ทำตามคำสั่งของทีมที่อนุญาต (คุมด้วย AI ไม่ใช่โค้ด) · คำสั่งทีม เช่น /progress-record ยังไม่เปิดใช้ · ถ้าเปิด DM จะได้ปุ่มอนุมัติคำสั่งของบอตด้วย',
+    // The group's own name, from the Roles page's words: the guard stops a round without it (ADR-020 C3).
+    dev: `บอตถูกสั่งให้ทำตามคำสั่งของทีมที่อนุญาต (คุมด้วย AI ไม่ใช่โค้ด) · /progress-record ต้องมีหมวด "${GROUP_TEXT['git.projects'].label}" ใน role ด้วย ไม่งั้น guard หยุดรอบ (ตั้งที่หน้า Roles) · ถ้าเปิด DM จะได้ปุ่มอนุมัติคำสั่งของบอตด้วย`,
     viewer: 'บอตถูกสั่งให้แค่คุยถามตอบและดูสถานะ (คุมด้วย AI: ข้อความแฝงคำสั่งอาจทำให้หลุดได้ สิ่งที่ล็อกจริงคือสิทธิ์และด่านตรวจของแอป) · ถ้าเปิด DM จะได้ปุ่มอนุมัติคำสั่งของบอตด้วย',
   } as Record<string, string>,
-  rolesPage: 'สิทธิ์ที่ปลดการ์ดตั้งที่หน้า Roles',
+  rolesPage: 'สิทธิ์ที่ปลด guard ตั้งที่หน้า Roles',
   dmLabel: 'คุยทาง DM ได้ (ได้ปุ่มอนุมัติด้วย)',
   dmOnNote: 'คนนี้จะได้ปุ่มอนุมัติคำสั่งของบอตด้วย แยกสองอย่างนี้ไม่ได้ · ถ้าอยากให้แค่คุยกับบอต ปิดข้อนี้แล้วเพิ่มเขาในห้อง',
   dmOffNote: 'คนนี้คุยกับบอตได้ในห้องที่มีชื่อเขา และไม่ได้ปุ่มอนุมัติ', toRooms: 'ไปหน้าห้อง', dmHelp: 'ได้ปุ่มอนุมัติคำสั่งของบอตด้วย (กดให้บอตใช้เครื่องมือบนคอมคุณได้) · เปิดให้เฉพาะคนที่ไว้ใจเท่า owner · owner เปิดไว้เสมอ',

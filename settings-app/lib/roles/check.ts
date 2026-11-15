@@ -42,7 +42,7 @@ export function judgeCall(policyFile: string, home: string, userId: string, acti
       stdin: Buffer.from(JSON.stringify({ tool_name, tool_input, cwd: home, transcript_path: session, prompt_id: prompt })),
       cwd: home, env: { ...process.env, GUARD_NO_LOG: '1', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' }, timeout: 15_000,
     })
-    if (p.exitCode !== 0 && p.exitCode !== 2) throw new HttpError(500, 'การ์ดตอบไม่ได้ ลองใหม่อีกครั้ง')
+    if (p.exitCode !== 0 && p.exitCode !== 2) throw new HttpError(500, 'guard ตอบไม่ได้ ลองใหม่อีกครั้ง')
     const rule = p.exitCode === 2 ? (p.stderr.toString().match(/\[guard rule ([a-z][a-z0-9.-]{0,40})\]/)?.[1] ?? null) : null
     return { allowed: p.exitCode === 0, rule, group: groupOfRule(rule) }
   } finally {

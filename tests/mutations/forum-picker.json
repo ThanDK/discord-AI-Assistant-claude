@@ -1,0 +1,30 @@
+{
+  "source": "settings-app/web/src/app/features/director/progress-rooms-draft.ts",
+  "test": "./tests/settings/forum-picker.test.ts",
+  "changes": [
+    {
+      "from": "const words = query.toLocaleLowerCase().split(",
+      "to": "const words = query.split("
+    },
+    {
+      "from": "words.every(w => p.name.toLocaleLowerCase().includes(w))",
+      "to": "words.some(w => p.name.toLocaleLowerCase().includes(w))"
+    },
+    {
+      "from": "words.every(w => p.name.toLocaleLowerCase().includes(w))) : [...posts];",
+      "to": "words.every(w => p.name.toLocaleLowerCase().includes(w))) : [];"
+    },
+    {
+      "from": "posts: [...was, ...ids.filter(id => !was.includes(id))]",
+      "to": "posts: [...ids]"
+    },
+    {
+      "from": "posts: [...was, ...ids.filter(id => !was.includes(id))]",
+      "to": "posts: [...was, ...ids]"
+    },
+    {
+      "from": "export const noPosts = (c: ForumChoice | undefined): ForumChoice => ({ ...(c ?? EVERY_POST), mode: 'posts', posts: [] });",
+      "to": "export const noPosts = (c: ForumChoice | undefined): ForumChoice => ({ ...EVERY_POST, mode: 'posts', posts: [] });"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 // The routes of the people, rooms and tool-permission pages. The rules are in lib/people.ts, lib/rooms.ts
 // and lib/store.ts; a route reads the request, calls them and writes the admin log. Moved out of server.ts
 // unchanged (docs/ADR-011).
-import { HttpError, SAFE, SNOWFLAKE, customRules, markRestartNeeded, readBotSettings, readConfig, saveNotifyFor, snowflake } from '../lib/store'
+import { HttpError, SAFE, SNOWFLAKE, customRules, markRestartNeeded, presetState, readBotSettings, readConfig, saveNotifyFor, snowflake } from '../lib/store'
 import { settings } from '../lib/settings/service'
 import { approvePairing, deleteChannel, deleteUser, denyPairing, saveChannel, saveUser } from '../lib/people'
 import { clearRemovedDm } from '../lib/system-dm'
@@ -10,7 +10,6 @@ import { closeRoom } from '../lib/rooms'
 import { postToChannel } from '../lib/discord'
 import { inviteUrl, saveServers, serverRows } from '../lib/servers'
 import { offCard } from '../lib/slash'
-import { broadRules } from '../lib/rules'
 import { ROUTE_FIELDS, confirmOf, deliveryChanges, need, oneOf, savePermissionsBody } from '../lib/requests'
 import { missingRoundRules } from '../lib/contract/round-rules'
 import type { NoticeKind } from '../lib/notices'
@@ -90,15 +89,10 @@ export function registerAccessRoutes(api: Api, json: Json, deps: Deps): void {
     if (changed) markRestartNeeded()
     return changed
   }
-  api('PUT', 'permissions', ({ body, log }) => { need(body, ROUTE_FIELDS.permissions)
-    // A newly added rule that amounts to arbitrary code (allow or ask) is confirmed first (audit R-24).
-    const saved = customRules(readBotSettings().permissions ?? {})
-    const added = broadRules({ allow: body.custom?.allow, ask: body.custom?.ask }).filter(b => !saved[b.list].includes(b.rule))
-    if (added.length && !confirmOf(body).includes('permissions')) {
-      const text = `${added.map(b => `${b.rule} (${b.list === 'allow' ? 'อนุญาต' : 'ถามก่อน'}): ${b.why}`).join(' · ')} · ใครที่สั่งบอตได้หรือกดปุ่มอนุมัติได้ก็ใช้สิทธิ์นี้ได้`
-      return json({ error: 'กฎกว้างมาก ต้องยืนยันก่อนบันทึก', confirm: [{ path: 'permissions', title: 'กฎกว้างมาก', text }] }, 428)
-    }
-    const restart = botSettingsChanged(() => savePermissionsBody(body))
+  // A new rule that reaches every role (a shell rule, or a broad one) is gated, and a page loaded before
+  // another owner saved is refused: both inside savePermissionsBody, which every writer passes (ADR-020 C9, C1).
+  api('PUT', 'permissions', ({ ctx, body, log }) => { need(body, ROUTE_FIELDS.permissions)
+    const restart = botSettingsChanged(() => savePermissionsBody(body, { local: ctx.local, confirm: confirmOf(body) }))
     log('แก้สิทธิ์เครื่องมือ')
     return json({ ok: true, restart })
   })
@@ -106,16 +100,19 @@ export function registerAccessRoutes(api: Api, json: Json, deps: Deps): void {
   // The rules a round's commit needs, added to the bot's allow list in one press (ADR-018 case 14): the director
   // page told the owner to type them on the permissions page. The guard still lets git add, commit and push run
   // only in the memory clone (hooks/guard.ts); the bot takes the rules when it starts.
-  api('POST', 'progress/rules', ({ body, log }) => {
+  // Its own question covers the gate's question about new shell rules (path progress.rules); a broad rule would
+  // still be refused away from this PC, and the presets the owner set are kept as they are.
+  api('POST', 'progress/rules', ({ ctx, body, log }) => {
     const perms = readBotSettings().permissions ?? {}
     const missing = missingRoundRules([...(perms.allow ?? []), ...(perms.ask ?? [])])
     if (!missing.length) return json({ ok: true, added: [], restart: false })
     if (!confirmOf(body).includes('progress.rules')) {
-      const text = `บอตจะได้กฎ ${missing.join(', ')} ในรายการอนุญาต · guard ยังให้คำสั่งเหล่านี้ทำงานได้เฉพาะในโฟลเดอร์ repo memory · มีผลเมื่อรีสตาร์ตบอต ยืนยันหรือไม่`
+      const text = `บอตจะได้กฎ ${missing.join(', ')} ในรายการอนุญาต · กฎ shell ในรายการนี้ใช้ได้กับทุกคนทุก role ที่สั่งบอตได้ แต่ guard ยังให้คำสั่งเหล่านี้ทำงานได้เฉพาะในโฟลเดอร์ repo memory · มีผลเมื่อรีสตาร์ตบอต ยืนยันหรือไม่`
       return json({ error: 'ต้องยืนยันก่อนเพิ่มกฎ', confirm: [{ path: 'progress.rules', title: 'กฎของรอบ /progress-record', text }] }, 428)
     }
     const custom = customRules(perms)
-    const restart = botSettingsChanged(() => savePermissionsBody({ custom: { ...custom, allow: [...custom.allow, ...missing] } }))
+    const next = { presets: presetState(perms), custom: { ...custom, allow: [...custom.allow, ...missing] } }
+    const restart = botSettingsChanged(() => savePermissionsBody(next, { local: ctx.local, confirm: confirmOf(body), path: 'progress.rules' }))
     log('เพิ่มกฎของรอบ /progress-record', missing.join(', '))
     return json({ ok: true, added: missing, restart })
   })

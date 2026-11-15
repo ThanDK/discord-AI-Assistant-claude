@@ -1,0 +1,37 @@
+{
+  "source": "settings-app/web/src/app/features/permissions/permissions-page.ts",
+  "test": "./tests/flow/pages.flow.ts",
+  "build": {
+    "cmd": [
+      "node",
+      "node_modules/@angular/cli/bin/ng.js",
+      "build"
+    ],
+    "cwd": "settings-app/web"
+  },
+  "run": {
+    "cmd": [
+      "bun",
+      "run",
+      "flow"
+    ]
+  },
+  "changes": [
+    {
+      "from": "custom: d.custom, from: this.base ?? undefined })",
+      "to": "custom: d.custom })"
+    },
+    {
+      "from": "          this.draft.set(saved);\n          this.base = saved;",
+      "to": "          this.draft.set(saved);"
+    },
+    {
+      "from": "          if (!(e instanceof ApiError) || e.status !== 409) throw e;",
+      "to": "          throw e;"
+    },
+    {
+      "from": "      this.conflict.set(null);\n      this.discard();",
+      "to": "      this.conflict.set(null);"
+    }
+  ]
+}

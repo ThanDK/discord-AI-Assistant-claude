@@ -106,7 +106,7 @@ export const AppState = z.looseObject({
   workspaces: z.looseObject({ active: z.string(), profiles: z.record(z.string(), z.looseObject({ valid: z.boolean().optional() })) }),
   safe: z.boolean().optional(),
   autostart: z.boolean().optional(),
-  sessions: z.array(z.looseObject({ id: z.string(), name: z.string(), via: text, ip: text, ua: text, lastSeen: time, current: z.boolean().optional() })),
+  sessions: z.array(z.looseObject({ id: z.string(), userId: z.string().optional(), name: z.string(), via: text, ip: text, ua: text, lastSeen: time, current: z.boolean().optional() })),
 })
 export type AppState = z.output<typeof AppState>
 export type AppUser = AppState['users'][number]
@@ -246,7 +246,8 @@ export const ProgressRooms = z.looseObject({
 export type ProgressRooms = z.output<typeof ProgressRooms>
 // The posts and tags of one forum, asked when the owner opens it on the director page (lib/progress-rooms.ts).
 export const ForumPosts = z.looseObject({
-  posts: z.array(z.looseObject({ id: z.string(), name: z.string(), tags: z.array(z.string()), archived: z.boolean() })),
+  // lastAt: the time of the post's last message, in ms, worked out on the server (ADR-020 A5).
+  posts: z.array(z.looseObject({ id: z.string(), name: z.string(), tags: z.array(z.string()), archived: z.boolean(), lastAt: z.number() })),
   tags: z.array(z.looseObject({ id: z.string(), name: z.string() })),
   deep: z.boolean(),
 })

@@ -29,7 +29,8 @@
       <div class="row">
         <div class="main-text">
           <div class="title" [title]="x.id">{{ x.label }}</div>
-          <div class="sub mono one-line" [title]="x.line">{{ x.line }}</div>
+          <!-- The whole path, wrapped: its end, the folder's own name, is what tells two workspaces apart (ADR-020 E8). -->
+          <div class="sub mono">{{ x.line }}</div>
         </div>
         <div class="tags">
           @if (x.problem) {

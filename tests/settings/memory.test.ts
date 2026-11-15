@@ -5,7 +5,7 @@
 import './setup'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOCAL, ROOT, TMP, seed, settled, tracked } from './setup'
 import { keptFolders } from './temp'
@@ -149,6 +149,21 @@ describe('memory clone', () => {
     expect(r.moved!.startsWith(PREVIOUS_DIR)).toBe(true)
     expect(existsSync(join(r.moved!, '.git'))).toBe(true)
     expect(git(['config', '--get', 'remote.origin.url'], memoryDir(HOME())).trim()).toBe(memoryRemote('ThanDK/memory'))
+  })
+  // The audit of 2026-11-15, A1: the new repository cannot be cloned (here: it does not exist). The old clone
+  // had already been moved aside, and the answer said only that the clone failed.
+  test('the new repository cannot be cloned: the old clone is put back, and the answer says nothing changed', async () => {
+    const other = bareRepo('ThanDK/other')
+    git(['clone', '-q', other, memoryDir(HOME())], ROOT)
+    const e = await setupMemory().then(() => null, x => x)
+    expect(e).toBeInstanceOf(HttpError)
+    expect(e.status).toBe(502)
+    expect(e.message).toContain('clone ของ repo เดิมยังอยู่ที่เดิม')
+    expect(git(['config', '--get', 'remote.origin.url'], memoryDir(HOME())).trim()).toBe(other)
+    expect(existsSync(PREVIOUS_DIR) ? readdirSync(PREVIOUS_DIR) : []).toEqual([])
+    // And once the repository is there, the same press works, and says where the old clone went.
+    bareRepo('ThanDK/memory')
+    expect((await setupMemory()).moved!.startsWith(PREVIOUS_DIR)).toBe(true)
   })
   test('a clone of another repository with a round not on GitHub stays where it is (409), untouched', async () => {
     const other = bareRepo('ThanDK/other')

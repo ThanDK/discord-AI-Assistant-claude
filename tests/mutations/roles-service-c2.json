@@ -1,0 +1,30 @@
+{
+  "source": "settings-app/lib/roles/service.ts",
+  "test": "./tests/settings/roles.test.ts",
+  "changes": [
+    {
+      "from": "r.users[userId] = { role: roleId, commands: null, topics: entry?.topics ?? [] }",
+      "to": "r.users[userId] = { role: roleId, commands: entry?.commands ?? null, topics: entry?.topics ?? [] }"
+    },
+    {
+      "from": "r.users[userId] = { role: roleId, commands: null, topics: entry?.topics ?? [] }",
+      "to": "r.users[userId] = { role: roleId, commands: null, topics: [] }"
+    },
+    {
+      "from": "const planned = parsed.data.commands.filter(c => !isBuilt(c) && !before?.commands.includes(c))",
+      "to": "const planned = parsed.data.commands.filter(c => !isBuilt(c) && !before)"
+    },
+    {
+      "from": "const planned = parsed.data.commands.filter(c => !isBuilt(c) && !before?.commands.includes(c))",
+      "to": "const planned = parsed.data.commands.filter(c => !isBuilt(c) && false)"
+    },
+    {
+      "from": "const planned = parsed.data.commands.filter(c => !isBuilt(c) && !before?.commands.includes(c))",
+      "to": "const planned = parsed.data.commands.filter(c => !isBuilt(c))"
+    },
+    {
+      "from": "recordToolsLimited: roundToolsLimited(settings().director.progress),",
+      "to": "recordToolsLimited: false,"
+    }
+  ]
+}

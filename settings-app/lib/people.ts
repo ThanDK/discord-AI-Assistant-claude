@@ -48,7 +48,10 @@ export function saveUser(id: string, body: any, from: RoleOptions = FROM_WEB): v
   const commands = role === 'owner' || body.commands == null ? null
     : (Array.isArray(body.commands) ? body.commands : []).filter((c: string) => COMMANDS.includes(c))
   const topics = (Array.isArray(body.topics) ? body.topics : []).map((t: unknown) => String(t).trim()).filter(Boolean).slice(0, 20)
-  r.users[id] = { role: next, commands, topics }
+  // The bot reads a person's own list before the role's: someone moved to another role gets that role's
+  // commands, not a list kept from before (ADR-020 C2). On the same role the list stays until none is sent.
+  const moved = held !== undefined && next !== held
+  r.users[id] = { role: next, commands: moved ? null : commands, topics }
   writeRoles(r)
   if (wasOwner && role !== 'owner') auth.revokeUser(id)
 }

@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -26,7 +27,7 @@ const groupNames = (ids: string[]) => PROGRESS.and(ids.map(g => GROUP_TEXT[g as 
 // the advisor are said every time, since the owner asked about both (2026-11-14).
 @Component({
   selector: 'app-progress-ready-card',
-  imports: [Help, MatButtonModule, RouterLink],
+  imports: [Help, MatButtonModule, NgTemplateOutlet, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card">
@@ -38,9 +39,20 @@ const groupNames = (ids: string[]) => PROGRESS.and(ids.map(g => GROUP_TEXT[g as 
       </div>
       @if (h.open()) { <p class="help-text">{{ t.readyHelp }}</p> }
       @if (loaded()) {
-        @for (l of lines(); track $index) {
-          <div class="notice" [class.warn]="isStop(l)">{{ text(l) }}@if (l.id === 'who') { · <a routerLink="/roles">{{ t.toRoles }}</a> }@if (l.id === 'rules-missing') { <button matButton type="button" [disabled]="adding()" (click)="addRules()">{{ t.addRules }}</button> · <a routerLink="/permissions">{{ DIRECTOR.toPermissions }}</a> }</div>
-        } @empty {
+        <!-- One line of the card. On a phone the card was most of four screens before the rooms could be reached
+             (the audit of 2026-11-15, E8): there the first line shows and the others fold under "N more". -->
+        <ng-template #reason let-l>
+            <div class="notice" [class.warn]="isStop(l)">{{ text(l) }}@if (l.id === 'who') { · <a routerLink="/roles">{{ t.toRoles }}</a> }@if (l.id === 'rules-missing') { <button matButton type="button" [disabled]="adding()" (click)="addRules()">{{ t.addRules }}</button> · <a routerLink="/permissions">{{ DIRECTOR.toPermissions }}</a> }</div>
+        </ng-template>
+        @if (lines().length) {
+          <ng-container [ngTemplateOutlet]="reason" [ngTemplateOutletContext]="{ $implicit: lines()[0] }" />
+          @if (lines().length > 1) {
+            <details class="more-reasons" [open]="!narrow">
+              <summary>{{ t.readyMore(lines().length - 1) }}</summary>
+              @for (l of lines().slice(1); track $index) { <ng-container [ngTemplateOutlet]="reason" [ngTemplateOutletContext]="{ $implicit: l }" /> }
+            </details>
+          }
+        } @else {
           <p>{{ t.readyAll }}</p>
         }
         <div class="grid cols-3">
@@ -52,6 +64,8 @@ const groupNames = (ids: string[]) => PROGRESS.and(ids.map(g => GROUP_TEXT[g as 
   `,
 })
 export class ProgressReadyCard {
+  // A phone's width, as the styles take it (src/styles: 760px): there the lines after the first start folded.
+  protected readonly narrow = typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
   protected readonly store = inject(DirectorStore);
   private readonly api = inject(ApiClient);
   private readonly notify = inject(Notify);

@@ -8,7 +8,8 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { HttpError, RESTART_FILE, guardPolicyFile, readRoles, syncOwners, writeRoles } from '../../settings-app/lib/store'
 import { applyChanges, settings } from '../../settings-app/lib/settings/service'
-import { BUILTIN_ROLES, parseRoleDefs, type RoleDef } from '../../settings-app/lib/settings/schema/roles'
+import { BUILTIN_ROLES, COMMAND_BUILT, ROLE_COMMANDS, isBuilt, parseRoleDefs, recordLacks, type RoleDef } from '../../settings-app/lib/settings/schema/roles'
+import { COMMANDS as SLASH_COMMANDS } from '../../settings-app/lib/slash'
 import { addedRisk, compilePeople, rulesOf, settingsNeeds } from '../../settings-app/lib/roles/compile'
 import { assignRole, deleteRole, rolesView, saveRole } from '../../settings-app/lib/roles/service'
 import { RolesView } from '../../settings-app/lib/contract/roles'
@@ -86,9 +87,9 @@ describe('saving a role', () => {
     expect(settings().roles.defs.tester.commands).toEqual(['chat'])
   })
   test('its commands reach what the bot reads', () => {
-    saveRole('tester', role({ commands: ['chat', '/docs'] }), undefined, PC)
+    saveRole('tester', role({ commands: ['chat', '/status'] }), undefined, PC)
     writeRoles(readRoles())
-    expect(file(ROLES).roleDefaults.tester).toEqual(['chat', '/docs'])
+    expect(file(ROLES).roleDefaults.tester).toEqual(['chat', '/status'])
   })
   test('adding rights asks first', () => {
     const e = fails(() => saveRole('tester', role({ groups: ['web.private'] }), undefined, WEB))
@@ -197,6 +198,18 @@ describe('giving a role to someone', () => {
     saveRole('tester', role(), undefined, PC)
     expect(assignRole(OTHER, 'tester', 'dev', WEB).people[OTHER]).toBe('tester')
     expect(file(ROLES).users[OTHER]).toEqual({ role: 'tester', commands: null, topics: ['x'] })
+  })
+  // ADR-020 C2: the bot reads a person's own list before the role's, so a list kept from before would leave
+  // someone moved to Dev without Dev's commands. Topics stay: no page edits them either.
+  test('a list of commands of the person\'s own goes: the new role\'s commands hold, and topics stay', () => {
+    writeRoles({ ...readRoles(), users: { ...readRoles().users, [OTHER]: { role: 'viewer', commands: ['chat'], topics: ['x'] } } })
+    expect(assignRole(OTHER, 'dev', 'viewer', WEB).people[OTHER]).toBe('dev')
+    expect(file(ROLES).users[OTHER]).toEqual({ role: 'dev', commands: null, topics: ['x'] })
+  })
+  test('the same role again keeps a list of the person\'s own: nothing was moved', () => {
+    writeRoles({ ...readRoles(), users: { ...readRoles().users, [OTHER]: { role: 'dev', commands: ['chat'], topics: [] } } })
+    assignRole(OTHER, 'dev', 'dev', WEB)
+    expect(file(ROLES).users[OTHER].commands).toEqual(['chat'])
   })
   test('someone new gets an entry', () => {
     assignRole('100000000000000003', 'viewer', undefined, PC)
@@ -360,5 +373,75 @@ describe('owners', () => {
     const before = readFileSync(ACCESS, 'utf8')
     assignRole(OWNER, 'admin', undefined, yes(`roles.people.${OWNER}`))
     expect(readFileSync(ACCESS, 'utf8')).toBe(before)
+  })
+})
+
+// ADR-020 C10: the Roles editor offered commands the bot does not have, and ticking one saved as if it worked.
+describe('commands the bot has, and the ones still planned', () => {
+  const lines = readFileSync(join(import.meta.dir, '..', '..', 'bot', 'CLAUDE.md'), 'utf8').split(/\r?\n/)
+  // The line that says what is not built names commands too: naming one there is no proof that it is built.
+  const notBuilt = lines.filter(l => /not built/i.test(l)).join('\n')
+  const told = lines.filter(l => !/not built/i.test(l)).join('\n')
+  const slash = SLASH_COMMANDS.map(c => `/${c.name}`)
+  const named = (c: string) => slash.includes(c) || new RegExp(c === 'chat' ? '`chat`' : `(^|[^\\w/-])${c.replace(/[-/]/g, '\\$&')}(?![\\w-])`).test(told)
+
+  test('every command marked built is named by the bot\'s instructions or is one of the app\'s slash commands', () => {
+    const built = ROLE_COMMANDS.filter(c => COMMAND_BUILT[c])
+    expect(built).toContain('/progress-record')
+    for (const c of built) expect({ c, named: named(c) }).toEqual({ c, named: true })
+  })
+  test('what the bot\'s instructions call not built yet is marked planned', () => {
+    const said = (notBuilt.match(/\/[a-z][a-z-]*/g) ?? []).filter(c => Object.hasOwn(COMMAND_BUILT, c))
+    expect(said).toContain('/progress-next')
+    for (const c of said) expect({ c, built: COMMAND_BUILT[c as keyof typeof COMMAND_BUILT] }).toEqual({ c, built: false })
+  })
+  test('"*" counts as built, and a name the list does not hold does not', () => {
+    expect(isBuilt('*')).toBe(true)
+    expect(isBuilt('/status')).toBe(true)
+    expect(isBuilt('/replan')).toBe(false)
+    expect(isBuilt('constructor')).toBe(false)
+  })
+  test('a planned command newly ticked is refused, and nothing is saved', () => {
+    const e = fails(() => saveRole('tester', role({ commands: ['chat', '/replan'] }), undefined, PC))
+    expect(e.status).toBe(400)
+    expect(e.message).toContain('/replan')
+    expect(settings().roles.defs.tester).toBeUndefined()
+    expect(saveRole('tester', role({ commands: ['*'] }), undefined, PC).roles.tester.commands).toEqual(['*'])
+  })
+  test('a role that already holds a planned command keeps it when saved, but once taken off it cannot come back', () => {
+    expect(BUILTIN_ROLES.dev.commands).toContain('/next')
+    expect(saveRole('dev', { ...BUILTIN_ROLES.dev, label: 'Developer' }, undefined, PC).roles.dev.commands).toEqual(BUILTIN_ROLES.dev.commands)
+    const without = BUILTIN_ROLES.dev.commands.filter(c => c !== '/next')
+    saveRole('dev', { ...BUILTIN_ROLES.dev, label: 'Developer', commands: without }, undefined, PC)
+    expect(fails(() => saveRole('dev', { ...BUILTIN_ROLES.dev, label: 'Developer' }, undefined, PC)).status).toBe(400)
+    expect(settings().roles.defs.dev.commands).toEqual(without)
+  })
+})
+
+// ADR-020 C3: the Roles editor says what a role lacks for /progress-record, from the rule the director page uses.
+describe('what a role needs for /progress-record', () => {
+  const set = (path: string, to: unknown) => applyChanges([{ path, to }], { checkFrom: false, gate: false, local: true, actor: 'test' })
+  test('the git group; with a round\'s tools limited, the agents group too; nothing for a role without the command', () => {
+    expect(recordLacks(BUILTIN_ROLES.dev, false)).toEqual(['git.projects'])
+    expect(recordLacks(BUILTIN_ROLES.owner, false)).toEqual(['git.projects'])
+    expect(recordLacks(BUILTIN_ROLES.admin, true)).toEqual([])
+    expect(recordLacks({ ...BUILTIN_ROLES.dev, groups: ['git.projects'] }, false)).toEqual([])
+    expect(recordLacks({ ...BUILTIN_ROLES.dev, groups: ['git.projects'] }, true)).toEqual(['agents'])
+    expect(recordLacks(BUILTIN_ROLES.viewer, true)).toBeNull()
+  })
+  test('the view says whether a round\'s tools are limited, from the director\'s settings', () => {
+    set('director.progress.model', 'sonnet')
+    set('director.progress.tools', [])
+    expect(rolesView().recordToolsLimited).toBe(false)
+    set('director.progress.tools', ['Read'])
+    expect(rolesView().recordToolsLimited).toBe(true)
+    set('director.progress.model', 'inherit')
+    expect(rolesView().recordToolsLimited).toBe(false)
+  })
+  test('a broken stored value of the roles still gives the page its view', () => {
+    seed({ config: { ...baseConfig(), roles: { defs: 'nonsense' } }, access: baseAccess(), roles: baseRoles() })
+    const v = rolesView()
+    expect(Object.keys(v.roles).sort()).toEqual(['admin', 'dev', 'owner', 'viewer'])
+    expect(v.recordToolsLimited).toBe(false)
   })
 })

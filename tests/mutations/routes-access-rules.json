@@ -1,0 +1,22 @@
+{
+  "source": "settings-app/routes/access.ts",
+  "test": "./tests/settings/access-account-routes.test.ts",
+  "changes": [
+    {
+      "from": "savePermissionsBody(body, { local: ctx.local, confirm: confirmOf(body) })",
+      "to": "savePermissionsBody(body, { local: false, confirm: confirmOf(body) })"
+    },
+    {
+      "from": "savePermissionsBody(body, { local: ctx.local, confirm: confirmOf(body) })",
+      "to": "savePermissionsBody(body, { local: ctx.local, confirm: [] })"
+    },
+    {
+      "from": "savePermissionsBody(next, { local: ctx.local, confirm: confirmOf(body), path: 'progress.rules' })",
+      "to": "savePermissionsBody(next, { local: ctx.local, confirm: confirmOf(body) })"
+    },
+    {
+      "from": "const next = { presets: presetState(perms), custom:",
+      "to": "const next = { custom:"
+    }
+  ]
+}

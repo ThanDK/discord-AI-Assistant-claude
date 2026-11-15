@@ -24,6 +24,14 @@
     {
       "from": "const r = await this.api.withConfirm('POST', API.approve(code), Approved, { role: 'viewer' });",
       "to": "const r = await this.api.send('POST', API.approve(code), Approved, { role: 'viewer', confirm: [`roles.people.${s.pending.find(p => p.code === code)?.senderId}`] });"
+    },
+    {
+      "from": "okLabel: PEOPLE.useRole }))) return;",
+      "to": "okLabel: PEOPLE.useRole })) && false) return;"
+    },
+    {
+      "from": "@if (u.commands || u.topics.length) {",
+      "to": "@if (u.topics.length) {"
     }
   ]
 }

@@ -10,18 +10,17 @@ import { roomNotes, type ForumChoice, type NoticeFailure, type RoomReading } fro
 import { missingRoundRules } from './contract/round-rules'
 import { REPORT_FILE, SETTINGS_FILE, activeHome, workerModel, type ProgressSettingsFile } from './progress-files'
 import { reportHead } from './progress'
-import type { RoleDef } from './settings/schema/roles'
+import { recordLacks, roundToolsLimited, type RoleDef } from './settings/schema/roles'
 
-// Who can run a round, from the same role settings the guard reads (bot/roles.json through the app): the
-// command, and the git group, without which `cd repos/memory` and the memory's git are refused for anyone
-// but an Admin (PEOPLE row 5: an Owner was refused that way). A round whose tools are limited runs the
-// project's own subagent, which also takes the agents group. Labels, as the Roles page shows them.
+// Who can run a round, from the same role settings the guard reads (bot/roles.json through the app). What a
+// role needs is one rule, recordLacks, which the Roles editor asks too (ADR-020 C3). Labels, as the Roles page
+// shows them.
 export function whoCanRecord(defs: Record<string, RoleDef>, toolsLimited: boolean): { order: string[]; missing: { role: string; groups: string[] }[] } {
   const order: string[] = []
   const missing: { role: string; groups: string[] }[] = []
   for (const def of Object.values(defs)) {
-    if (!def.commands.includes('*') && !def.commands.includes('/progress-record')) continue
-    const lacks = [...(def.groups.includes('git.projects') ? [] : ['git.projects']), ...(toolsLimited && !def.groups.includes('agents') ? ['agents'] : [])]
+    const lacks = recordLacks(def, toolsLimited)
+    if (lacks === null) continue
     if (lacks.length) missing.push({ role: def.label, groups: lacks })
     else order.push(def.label)
   }
@@ -99,7 +98,7 @@ export function progressState(): ProgressStateAnswer {
     question: null,
     rooms: { listed: p.channels.length, untold: p.channels.filter(id => !notes.told(id)).length, failing: p.channels.filter(id => notes.told(id) && !!notes.reading(id)?.error).length },
     rules: missingRoundRules(rules),
-    who: whoCanRecord(roleDefs(), p.tools.length > 0 && p.model !== 'inherit'),
+    who: whoCanRecord(roleDefs(), roundToolsLimited(p)),
     advisor: settings().bot.advisor,
     toolsIgnored: p.tools.length > 0 && p.model === 'inherit',
     commits: {},

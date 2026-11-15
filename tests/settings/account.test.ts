@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { TMP } from './setup'
-import { claudeAccount, forgetAccount, openLoginWindow, switchAccount, type Starter, type SwitchDeps } from '../../settings-app/lib/account'
+import { accountFrom, claudeAccount, forgetAccount, openLoginWindow, switchAccount, type Starter, type SwitchDeps } from '../../settings-app/lib/account'
 import { HttpError } from '../../settings-app/lib/store'
 
 const good = JSON.stringify({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' })
@@ -100,6 +100,18 @@ test('a check started before a switch and answering after it does not bring the 
   await Bun.sleep(1)
   expect(fresh.account).toBe('b***y@example.com')
   expect((await claudeAccount(now + 20, async () => before)).account).toBe('b***y@example.com')
+  // Past the 30 seconds the last good answer is given at once: still the new account, not the late old one.
+  expect((await claudeAccount(now + 31_000, () => new Promise<string>(() => {}))).account).toBe('b***y@example.com')
+})
+
+// ADR-019 A1: the e-mail is shown only in the script's masked shape. What is not that shape is dropped here too.
+test('the account is kept only as the script masks it, and only when signed in', () => {
+  const base = { installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai' }
+  const shown = (account: string, o: Record<string, unknown> = {}) => accountFrom({ ...base, account, ...o }).account
+  expect(shown('k***h@gmail.com')).toBe('k***h@gmail.com')
+  expect(shown('k***@gmail.com')).toBe('k***@gmail.com')
+  for (const bad of ['kenneth@gmail.com', 'k****h@gmail.com', 'k**h@gmail.com', '***h@gmail.com', 'k***h@', 'k***h@gmail.com extra', 'kh***h@gmail.com']) expect(`${bad} → ${shown(bad)}`).toBe(`${bad} → `)
+  expect(shown('k***h@gmail.com', { loggedIn: false })).toBe('')
 })
 
 // ADR-019 A2: the switch button's rules. The opener is a stand-in: nothing real is ever started here.

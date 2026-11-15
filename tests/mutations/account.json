@@ -1,0 +1,78 @@
+{
+  "source": "settings-app/lib/account.ts",
+  "test": "./tests/settings/account.test.ts",
+  "changes": [
+    {
+      "from": "  if (!d.local) throw new HttpError(403,",
+      "to": "  if (false) throw new HttpError(403,"
+    },
+    {
+      "from": "  if (await d.running()) throw new HttpError(409,",
+      "to": "  if (false) throw new HttpError(409,"
+    },
+    {
+      "from": "  if (d.safe) return { ok: true, opened: false }",
+      "to": "  if (false) return { ok: true, opened: false }"
+    },
+    {
+      "from": "  d.open()\n  forgetAccount()",
+      "to": "  forgetAccount()"
+    },
+    {
+      "from": "  d.open()\n  forgetAccount()",
+      "to": "  d.open()"
+    },
+    {
+      "from": "  cached = null\n  lastGood = null\n}",
+      "to": "  cached = null\n}"
+    },
+    {
+      "from": "  if (!fresh && cached && now - cached.at < TTL_MS) return cached.p",
+      "to": "  if (cached && now - cached.at < TTL_MS) return cached.p"
+    },
+    {
+      "from": "  return lastGood && !fresh ? Promise.resolve(lastGood) : p",
+      "to": "  return lastGood ? Promise.resolve(lastGood) : p"
+    },
+    {
+      "from": "  p.then(a => { if (cached === entry) lastGood = a }",
+      "to": "  p.then(a => { lastGood = a }"
+    },
+    {
+      "from": "() => { if (cached === entry) { lastGood = null; cached = null } })",
+      "to": "() => {})"
+    },
+    {
+      "from": "export const MASKED = /^[^\\s@*]\\*{3}[^\\s@*]?@[A-Za-z0-9.-]{1,80}$/",
+      "to": "export const MASKED = /^[^\\s@*]\\*+[^\\s@*]?@[A-Za-z0-9.-]{1,80}$/"
+    },
+    {
+      "from": "export const MASKED = /^[^\\s@*]\\*{3}[^\\s@*]?@[A-Za-z0-9.-]{1,80}$/",
+      "to": "export const MASKED = /[^\\s@*]\\*{3}[^\\s@*]?@[A-Za-z0-9.-]{1,80}/"
+    },
+    {
+      "from": "    account: loggedIn ? masked(raw?.account) : '',",
+      "to": "    account: masked(raw?.account),"
+    },
+    {
+      "from": "  if (!existsSync(file)) throw new HttpError(500,",
+      "to": "  if (false) throw new HttpError(500,"
+    },
+    {
+      "from": "  if (/[\"%]/.test(file + cmd)) throw",
+      "to": "  if (/[\"]/.test(file + cmd)) throw"
+    },
+    {
+      "from": "  proc.unref()",
+      "to": "  void proc"
+    },
+    {
+      "from": "env: childEnv(), windowsVerbatimArguments: true,",
+      "to": "env: childEnv(), windowsVerbatimArguments: false as true,"
+    },
+    {
+      "from": "`/d /c start \"Claude login\" \"${cmd}\" /d /c \"${file}\"`",
+      "to": "`/d /c start \"${cmd}\" /d /c \"${file}\"`"
+    }
+  ]
+}

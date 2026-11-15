@@ -106,9 +106,13 @@ export class AppStore {
   // Start and restart need a few seconds to reach Discord, so the poll looks again sooner.
   async bot(cmd: BotCommand): Promise<void> {
     if (cmd === 'stop' && !(await this.dialogs.ask({ title: SHELL.stopTitle, text: SHELL.stopText, okLabel: SHELL.stop, danger: true }))) return;
+    // A restart takes the bot away for a moment and ends whatever it is doing: asked first, like a stop.
+    if (cmd === 'restart' && !(await this.dialogs.ask({ title: SHELL.restartTitle, text: SHELL.restartText, okLabel: SHELL.restart }))) return;
     this.notify.ok(SHELL.doing[cmd]);
     try {
-      const r = await this.api.send('POST', API.bot(cmd), StatusAnswer.pick({ bot: true }), {});
+      // The server says when a /progress-record round is under way, and the owner is asked once more.
+      const r = await this.api.withCutoffConfirm('POST', API.bot(cmd), StatusAnswer.pick({ bot: true }), {}, SHELL.roundTitle, SHELL[cmd === 'stop' ? 'stop' : 'restart']);
+      if (!r) return;
       this.state.update(s => (s ? { ...s, status: r.bot, needsRestart: false } : s));
       this.notify.ok(cmd === 'stop' ? SHELL.stopped : SHELL.started);
       if (cmd !== 'stop') {

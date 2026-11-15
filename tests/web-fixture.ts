@@ -95,7 +95,7 @@ export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inher
     workspaces: { coordinator: { label: 'Coordinator', home: 'bot' } }, activeWorkspace: 'coordinator', ...config,
   }))
   writeFileSync(join(root, '.local', 'discord-stand-in.json'), JSON.stringify(DISCORD))
-  writeFileSync(join(root, 'bot', 'roles.json'), JSON.stringify({ users: { [OWNER]: { role: 'owner', commands: null, topics: [] }, [FRIEND]: { role: 'dev', commands: null, topics: ['art'] } } }))
+  writeFileSync(join(root, 'bot', 'roles.json'), JSON.stringify({ users: { [OWNER]: { role: 'owner', commands: null, topics: [] }, [FRIEND]: { role: 'dev', commands: ['chat', '/status'], topics: ['art'] } } }))
   writeFileSync(join(root, 'bot', 'CLAUDE.md'), '# Made-up instructions for the preview\n')
   writeFileSync(join(state, 'access.json'), JSON.stringify({
     dmPolicy: 'allowlist', allowFrom: [OWNER, FRIEND, NEWBIE], groups: {},

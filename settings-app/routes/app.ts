@@ -10,6 +10,9 @@ import { readAdminLog, readAuditLog } from '../lib/logs'
 import { LEVELS, debugOn, devlogStats, readDevlog } from '../lib/devlog'
 import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from '../lib/settings/service'
 import { manual } from '../lib/botctl'
+import { roundRunning } from '../lib/progress-hooks'
+import { activeHome } from '../lib/progress-files'
+import { cutsRound } from '../lib/requests'
 import { runScript } from '../lib/script'
 import { ROUTE_FIELDS, confirmOf, need, oneOf } from '../lib/requests'
 import type { Api, Ctx, Effects, Json, SaveLegacy } from './types'
@@ -44,7 +47,7 @@ export function registerAppRoutes(api: Api, json: Json, deps: Deps): void {
     const q = ctx.url.searchParams
     const limit = Math.min(500, Math.max(1, Number(q.get('limit')) || 100))
     if (q.get('kind') === 'admin') {
-      const rows = readAdminLog(limit)
+      const rows = readAdminLog(limit, q.get('tool') ?? undefined)
       const infos = await usersInfo(rows.map(r => r.actor).filter(a => /^\d{17,20}$/.test(a)))
       const nameOf = (a: string) => a === auth.LOCAL_USER ? 'บนคอมนี้' : a === 'system' ? 'ระบบ' : infos[a]?.name ?? a
       return json(rows.map(r => ({ ...r, actorName: nameOf(r.actor) })))
@@ -99,8 +102,13 @@ export function registerAppRoutes(api: Api, json: Json, deps: Deps): void {
   // One start/stop/restart at a time, and never during a workspace switch (lib/botctl.ts): two
   // overlapping starts both pass the script's "already running?" check and launch two bots on one
   // token (double replies, double usage).
-  api('POST', 'bot/:id', async ({ id, actor, log }) => {
+  // A stop or a restart while a /progress-record round is under way cuts that round off in the middle: said, and
+  // asked once more (docs/ADR-020 B-M1). The page answers with confirmCutoff, as it does for the other actions
+  // that cut something off.
+  api('POST', 'bot/:id', async ({ id, body, actor, log }) => {
     const action = oneOf(id, ['start', 'stop', 'restart'] as const, 'คำสั่ง')
+    const cut = cutsRound(action, roundRunning(activeHome(), Date.now()), body?.confirmCutoff === true)
+    if (cut) return json({ error: cut.text, needsConfirm: true, title: cut.title }, 409)
     await manual(action, actor)
     log({ start: 'เปิดบอต', stop: 'ปิดบอต', restart: 'รีสตาร์ตบอต' }[action])
     return json({ ok: true, bot: await botState(true) })

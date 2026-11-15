@@ -12,7 +12,8 @@ export const USAGE = {
   tokenParts: (a: string, b: string, c: string) => `ส่ง ${a} · อ่าน cache ${b} · ตอบ ${c}`, cost: 'ค่าประมาณเทียบ API', range: (a: string, b: string) => `${a} ถึง ${b}`,
   perDayChart: 'ค่าประมาณต่อวัน (USD)', daily: 'รายวัน',
   cacheHelp: 'อ่าน cache: ส่วนของบทสนทนาที่ Claude จำไว้แล้วและนำมาใช้ซ้ำ ถูกกว่าส่งใหม่มาก · เขียน cache: ส่วนที่ส่งไปใหม่แล้วให้ Claude จำไว้ใช้รอบถัดไป แพงกว่าส่งปกติ',
-  dailyHead: ['วันที่', 'คำตอบ', 'subagent', 'ส่งเข้า', 'อ่าน cache', 'เขียน cache', 'ตอบ', 'ค่าประมาณ', 'เครื่องมือ', 'ถูกกัน'],
+  // The cost next to the date: on a phone the rest scrolls sideways while the date stays (ADR-020 E8).
+  dailyHead: ['วันที่', 'ค่าประมาณ', 'คำตอบ', 'subagent', 'ส่งเข้า', 'อ่าน cache', 'เขียน cache', 'ตอบ', 'เครื่องมือ', 'ถูกกัน'],
   byWorkspace: 'ตาม workspace', byModel: 'ตามโมเดล', modelHead: 'โมเดล', head: (first: string) => [first, 'คำตอบ', 'token', 'ค่าประมาณ'], noPrice: 'ไม่มีราคา',
   topTools: 'เครื่องมือที่ใช้บ่อย', toolHead: ['เครื่องมือ', 'ครั้ง'],
   chartLabel: (n: number, max: string) => `ค่าประมาณต่อวัน ${n} วัน สูงสุด ${max} ดูตัวเลขทั้งหมดในตารางด้านล่าง`,

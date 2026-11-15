@@ -18,6 +18,8 @@ import { Chip } from '../../core/ui/pieces';
         <h1>{{ t.title }}</h1>
         <p class="lead">{{ t.lead }}</p>
         @if (message(); as text) { <div class="notice" [class.warn]="login() !== 'out'">{{ text }}</div> }
+        <!-- Neither way is offered here (the public door, with Login with Discord not set for this address): said, with what to do. -->
+        @if (!discord() && !dm()) { <div class="notice warn">{{ t.noWay }}</div> }
         @if (discord()) {
           <a matButton="filled" [href]="start">{{ t.discord }}</a>
           <p class="hint">{{ t.discordHelp }}</p>

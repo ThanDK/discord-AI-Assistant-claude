@@ -1,0 +1,18 @@
+{
+  "source": "settings-app/lib/rules.ts",
+  "test": "./tests/settings/requests.test.ts",
+  "changes": [
+    {
+      "from": "const SHELLS = new Set(['Bash', 'PowerShell'])",
+      "to": "const SHELLS = new Set(['Bash'])"
+    },
+    {
+      "from": "SHELLS.has(String(rule).trim().match(SHAPE)?.[1] ?? '')",
+      "to": "SHELLS.has(String(rule).match(SHAPE)?.[1] ?? '')"
+    },
+    {
+      "from": "SHELLS.has(String(rule).trim().match(SHAPE)?.[1] ?? '')",
+      "to": "SHELLS.has(String(rule).trim().match(SHAPE)?.[0] ?? '')"
+    }
+  ]
+}

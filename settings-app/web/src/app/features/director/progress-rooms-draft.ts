@@ -15,6 +15,19 @@ export const withMode = (c: ForumChoice | undefined, mode: ForumChoice['mode']):
 export const flip = (list: readonly string[], id: string): string[] => (list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
 export const withTag = (c: ForumChoice | undefined, id: string): ForumChoice => ({ ...(c ?? EVERY_POST), mode: 'tags', tags: flip((c ?? EVERY_POST).tags, id) });
 export const withPost = (c: ForumChoice | undefined, id: string): ForumChoice => ({ ...(c ?? EVERY_POST), mode: 'posts', posts: flip((c ?? EVERY_POST).posts, id) });
+// A forum of 300 posts picked by hand (ADR-020 A5). The posts whose title holds every word typed, in any case;
+// nothing typed shows them all.
+export function postsMatching<P extends { name: string }>(posts: readonly P[], query: string): P[] {
+  const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  return words.length ? posts.filter(p => words.every(w => p.name.toLocaleLowerCase().includes(w))) : [...posts];
+}
+// Every post shown ticked as well. A post the filter hides keeps what it had, ticked or not.
+export const withPosts = (c: ForumChoice | undefined, ids: readonly string[]): ForumChoice => {
+  const was = (c ?? EVERY_POST).posts;
+  return { ...(c ?? EVERY_POST), mode: 'posts', posts: [...was, ...ids.filter(id => !was.includes(id))] };
+};
+// None ticked, shown or not: the count above the list says how many there were.
+export const noPosts = (c: ForumChoice | undefined): ForumChoice => ({ ...(c ?? EVERY_POST), mode: 'posts', posts: [] });
 // How many of `posts` a choice reads: what the page says under the forum.
 export function readCount(c: ForumChoice | undefined, posts: readonly { id: string; tags: readonly string[] }[]): number {
   if (!c || c.mode === 'all') return posts.length;

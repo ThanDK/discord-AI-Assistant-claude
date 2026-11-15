@@ -22,7 +22,8 @@ function free(port: number): number | null {
   }
 }
 
-// lane: 0 server-routes.test.ts, 1 slow-script.test.ts, 2 web-contract.test.ts, 3 free for the next file.
+// lane: 0 server-routes.test.ts, 1 slow-script.test.ts, 2 web-contract.test.ts, 3 access-account-routes.test.ts.
+// A fifth file would need a wider block per worker (8 ports now, lane * 2).
 export function testPort(lane: 0 | 1 | 2 | 3): number {
   const worker = (Number(process.env.BUN_TEST_WORKER_ID) || 0) % 32
   const mutate = process.env.MUTATE_WORKER === undefined || process.env.MUTATE_WORKER === '' ? 0 : ((Number(process.env.MUTATE_WORKER) || 0) + 1) % 32

@@ -1,0 +1,5 @@
+// What only the director page has. Colours and shared sizes come from the variables of src/styles/_tokens.scss.
+// The short list of the page's cards at its top (ADR-020 E8): one line of plain buttons that wraps on a phone.
+.jump-list { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: calc(var(--app-gap-small) * -0.5) 0 var(--app-gap-small); }
+// A card a jump lands on is a block, so its top is the card's top (app-settings-group is one already, _pieces).
+app-memory-card, app-game-repos-card, app-progress-rooms-card, app-progress-state-card { display: block; }

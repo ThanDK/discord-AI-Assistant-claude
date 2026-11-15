@@ -1,0 +1,54 @@
+{
+  "source": "settings-app/lib/workspaces.ts",
+  "test": "./tests/settings/people-list.test.ts",
+  "changes": [
+    {
+      "from": "const SOURCE = () => join(ROOT, 'bot')",
+      "to": "const SOURCE = () => workspaceHomePath(workspaceProfiles().profiles[workspaceProfiles().active]?.home ?? 'bot')"
+    },
+    {
+      "from": "  if (template === 'coordinator') syncSteps(id, home)\n",
+      "to": ""
+    },
+    {
+      "from": "  if (have !== null && hashOf(have) !== wrote) return 'edited'",
+      "to": "  if (false) return 'edited'"
+    },
+    {
+      "from": "  if (!write) return 'behind'\n",
+      "to": ""
+    },
+    {
+      "from": "  if (have === want) { if (write) writeJson(stepsRecord(id), { hash: hashOf(want) }); return 'same' }",
+      "to": "  if (have === want) return 'same'"
+    },
+    {
+      "from": "  writeFileAtomic(file, want)\n  writeJson(stepsRecord(id), { hash: hashOf(want) })\n  return 'updated'",
+      "to": "  writeFileAtomic(file, want)\n  return 'updated'"
+    },
+    {
+      "from": "  if (!p?.valid || p.template !== 'coordinator') return null",
+      "to": "  if (!p?.valid) return null"
+    },
+    {
+      "from": "  mirrorPeople()\n  return workspace(id)",
+      "to": "  return workspace(id)"
+    },
+    {
+      "from": "const RULES = PEOPLE_RULES + '- Work only inside this folder:",
+      "to": "const RULES = '- Work only inside this folder:"
+    },
+    {
+      "from": "  if (w.template !== 'coordinator' || w.legacy) return []",
+      "to": "  if (w.legacy) return []"
+    },
+    {
+      "from": "    { id: 'steps', ok: steps === 'edited' || steps === 'none' ? null : true, text: stepsText[steps] },",
+      "to": "    { id: 'steps', ok: true, text: stepsText[steps] },"
+    },
+    {
+      "from": "${memory ? '' : ' · โฟลเดอร์นี้ยังไม่มี clone ของ repo memory:",
+      "to": "${!memory ? '' : ' · โฟลเดอร์นี้ยังไม่มี clone ของ repo memory:"
+    }
+  ]
+}

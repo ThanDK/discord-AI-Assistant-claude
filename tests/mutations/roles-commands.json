@@ -1,0 +1,42 @@
+{
+  "source": "settings-app/lib/settings/schema/roles.ts",
+  "test": "./tests/settings/roles.test.ts",
+  "changes": [
+    {
+      "from": "return [...(def.groups.includes('git.projects') ? [] : ['git.projects' as const]), ",
+      "to": "return ["
+    },
+    {
+      "from": "'/next': false",
+      "to": "'/next': true"
+    },
+    {
+      "from": "'/progress-next': false",
+      "to": "'/progress-next': true"
+    },
+    {
+      "from": "'/replan': false",
+      "to": "'/replan': true"
+    },
+    {
+      "from": "command === '*' || (Object.hasOwn",
+      "to": "(Object.hasOwn"
+    },
+    {
+      "from": "(Object.hasOwn(COMMAND_BUILT, command) && COMMAND_BUILT[command as RoleCommand])",
+      "to": "(COMMAND_BUILT[command as RoleCommand] !== false)"
+    },
+    {
+      "from": "if (!def.commands.includes('*') && !def.commands.includes('/progress-record')) return null",
+      "to": "if (!def.commands.includes('/progress-record')) return null"
+    },
+    {
+      "from": "toolsLimited && !def.groups.includes('agents')",
+      "to": "!def.groups.includes('agents')"
+    },
+    {
+      "from": "p.tools.length > 0 && p.model !== 'inherit'",
+      "to": "p.tools.length > 0"
+    }
+  ]
+}

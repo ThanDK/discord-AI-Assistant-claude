@@ -99,6 +99,23 @@ describe('a person saved', () => {
     expect(readRoles().users[NEW].topics).toEqual([])
   })
 
+  // ADR-020 C2: the bot reads a person's own list before the role's. Moved to another role here, the person gets
+  // that role's commands; saved on the same role, the list stays until "ใช้ตาม role" sends none.
+  test('a person moved to another role loses a list of their own; on the same role it stays until none is sent', () => {
+    start({ roles: { [DEV]: { role: 'viewer', commands: ['chat'], topics: ['api'] } } })
+    saveUser(DEV, { role: 'dev', commands: ['chat'], topics: ['api'] })
+    expect(readRoles().users[DEV]).toEqual({ role: 'dev', commands: null, topics: ['api'] })
+    start({ roles: { [DEV]: { role: 'dev', commands: ['chat'], topics: [] } } })
+    saveUser(DEV, { role: 'dev', commands: ['chat'], dm: true })
+    expect(readRoles().users[DEV].commands).toEqual(['chat'])
+    saveUser(DEV, { role: 'dev', commands: null, dm: true })
+    expect(readRoles().users[DEV]).toEqual({ role: 'dev', commands: null, topics: [] })
+    // A role from the Roles page that this page keeps is no move either.
+    start({ roles: { [DEV]: { role: 'reviewer', commands: [], topics: [] } } })
+    saveUser(DEV, { role: 'dev', commands: [] })
+    expect(readRoles().users[DEV]).toEqual({ role: 'reviewer', commands: [], topics: [] })
+  })
+
   test('a role given on the Roles page stays when this page saves the person, unless they lose owner rights', () => {
     start({ roles: { [DEV]: { role: 'reviewer', commands: null, topics: [] } } })
     saveUser(DEV, { role: 'dev', topics: ['api'] })

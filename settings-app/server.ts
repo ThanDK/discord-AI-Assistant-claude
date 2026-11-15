@@ -10,7 +10,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import {
   APP_DIR, HttpError, PRESETS, autostartEnabled, customRules, ensureLockdown, lockdownState, presetState, readAccess,
-  readBotSettings, writeBotSettings, readConfig, readRoles, syncOwners, SAFE, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
+  readBotSettings, writeBotSettings, readConfig, readRoles, syncOwners, mirrorPeople, SAFE, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
   readCache, syncHooks, writeJson, remoteEmails, RESTART_FILE, markRestartNeeded, workspaceProfiles, CONFIG_FILE,
   ACCESS_FILE, rolesFile, botSettingsFile, CODE_ROOT, RELEASE, quietActive,
 } from './lib/store'
@@ -28,6 +28,7 @@ import { registerAppRoutes } from './routes/app'
 import { registerAccessRoutes } from './routes/access'
 import { registerRemoteRoutes } from './routes/remote'
 import { registerWorkspaceRoutes } from './routes/workspaces'
+import { syncActiveSteps } from './lib/workspaces'
 import type { ApiReq, Ctx, Effects } from './routes/types'
 import { oneOf } from './lib/requests'
 import { refreshAfterRoles } from './lib/roles/service'
@@ -79,6 +80,14 @@ const settingsBefore = JSON.stringify(readBotSettings())
 ensureLockdown()
 syncHooks()
 syncOwners()
+// Every workspace's copy of the one list of people, and the steps of a round in a copy of the coordinator that
+// is in use (docs/ADR-020 E9, E1). A copy that cannot be written is said in the log and stops nothing here: what
+// the guard enforces is its policy, written by syncHooks and by every change of the list.
+try {
+  const unwritten = mirrorPeople()
+  if (unwritten.length) console.error(`people list: no copy written for workspace ${unwritten.join(', ')}`)
+  syncActiveSteps()
+} catch (e) { console.error(`people list or round steps: ${(e as Error).message}`) }
 // A switch or move this app was in the middle of when it stopped waits for an owner (never resumed).
 recoverJournal()
 // A memory clone set up for another repository than the setting now names is no longer trusted.

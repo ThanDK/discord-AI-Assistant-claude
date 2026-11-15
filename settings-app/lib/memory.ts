@@ -215,7 +215,24 @@ export async function setupMemory(): Promise<MemoryStatus> {
       if (!sameRemote(origin, remote)) moved = setAside(dir, origin)
     }
     if (!existsSync(dir)) {
-      await git('clone', ['-c', 'credential.helper=', '-c', `credential.helper=${CREDENTIAL_HELPER}`, ...NO_LFS.flatMap(([k, v]) => ['-c', `${k}=${v}`]), 'clone', '--no-hardlinks', '--', remote, dir])
+      try {
+        await git('clone', ['-c', 'credential.helper=', '-c', `credential.helper=${CREDENTIAL_HELPER}`, ...NO_LFS.flatMap(([k, v]) => ['-c', `${k}=${v}`]), 'clone', '--no-hardlinks', '--', remote, dir])
+      } catch (e) {
+        // The new repository could not be cloned (a token made for the old one only, a name typed wrong). The
+        // clone that was just moved aside goes back where it was, so a failed press changes nothing; before
+        // 2026-11-15 it stayed moved and the answer said only that GitHub refused (the audit, A1).
+        if (!moved) throw e
+        const why = (e as Error).message
+        const status = e instanceof HttpError ? e.status : 502
+        try {
+          rmSync(dir, { recursive: true, force: true })
+          renameSync(moved, dir)
+        } catch {
+          throw new HttpError(status, `${why} · clone ของ repo เดิมถูกย้ายไปที่ ${moved} และย้ายกลับไม่ได้: ย้ายโฟลเดอร์นั้นกลับมาที่ ${dir} เอง`)
+        }
+        devlog.warn('memory.setAside', { result: 'moved back' })
+        throw new HttpError(status, `${why} · clone ของ repo เดิมยังอยู่ที่เดิม ไม่มีอะไรเปลี่ยน`)
+      }
     }
     await git('config', ['config', '--local', '--replace-all', 'credential.helper', ''], dir)
     await git('config', ['config', '--local', '--add', 'credential.helper', CREDENTIAL_HELPER], dir)

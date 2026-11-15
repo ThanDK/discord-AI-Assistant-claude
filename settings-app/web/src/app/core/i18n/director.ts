@@ -82,6 +82,7 @@ export const PROGRESS = {
   readCommit: 'รุ่นของเกมที่รอบล่าสุดอ่าน',
   repoState: { ready: 'พร้อม', missing: 'ยังไม่ได้ดึง', other: 'โฟลเดอร์เป็นของ repo อื่น', 'not-a-clone': 'โฟลเดอร์ไม่ใช่ clone' } as Record<string, string>,
   reposSetup: 'เตรียม repo ของเกม',
+  readyMore: (n: number) => `อีก ${n} ข้อ`,
   roomsTitle: 'ห้องที่อ่านทุกรอบ',
   roomsHelp: 'ห้องที่ติ๊กจะถูกอ่านทุกรอบโดยไม่ต้องมีใครสั่ง /on · ห้องข้อความที่เพิ่มใหม่ได้ข้อความแจ้งหนึ่งครั้ง ฟอรัมไม่มีโพสต์แจ้ง เว้นแต่ติ๊กไว้ · ฟอรัมเลือกได้ว่าอ่านทุกโพสต์ ตามแท็ก หรือเฉพาะโพสต์ที่เลือก · รูปในโพสต์ บอตได้แค่ชื่อไฟล์ ยังไม่ได้ดูรูปจริง · ห้องที่ไม่ติ๊กยังอ่านได้แบบเดิม คือสั่ง /progress-record จากห้องนั้น',
   forum: 'ฟอรัม', told: 'แจ้งแล้ว', untold: 'ยังไม่ได้แจ้ง', roomsSave: 'บันทึกรายการห้อง', roomsSaved: 'บันทึกรายการห้องแล้ว',
@@ -106,6 +107,11 @@ export const PROGRESS = {
   forumNewPostsWait: 'โพสต์ที่ตั้งใหม่ภายหลังจะยังไม่ถูกอ่าน จนกว่าจะเลือก',
   archived: 'เก็บถาวร', loadingPosts: 'กำลังดึงรายการโพสต์จาก Discord…',
   postsFailed: (e: string) => `ดึงรายการโพสต์ไม่ได้: ${e}`,
+  // ADR-020 A5: picking a few posts out of hundreds.
+  postsFilter: 'ค้นจากชื่อโพสต์', postsShown: (n: number, all: number) => `แสดง ${n} จาก ${all} โพสต์`, postsNone: 'ไม่มีโพสต์ที่ชื่อตรงกับที่ค้น',
+  pickShown: 'เลือกทั้งหมดที่แสดง', pickNone: 'ล้างที่เลือก', lastActive: (when: string) => `ล่าสุด ${when}`,
+  // ADR-020 E8: the cards of a long page, one press away on a phone.
+  jumpTo: 'ไปที่การ์ด',
   roomRead: (when: string, n: number) => `อ่านล่าสุด ${when} · ${n} ข้อความ`,
   // With the time of the try: an owner who has just put the permission right must be able to tell whether
   // the line is from before or after.

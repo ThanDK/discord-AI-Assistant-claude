@@ -53,6 +53,14 @@
     {
       "from": "${state === 'unreachable' ? ` · git บอกว่า: ${short(point(scrub(r)), 160)}` : ''}",
       "to": ""
+    },
+    {
+      "from": "          renameSync(moved, dir)\n        } catch {",
+      "to": "        } catch {"
+    },
+    {
+      "from": "        throw new HttpError(status, `${why} · clone ของ repo เดิมยังอยู่ที่เดิม ไม่มีอะไรเปลี่ยน`)",
+      "to": "        throw e"
     }
   ]
 }

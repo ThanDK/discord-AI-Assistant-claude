@@ -14,10 +14,11 @@ import { basename, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import {
   HttpError, LOCAL_DIR, LOG_DIR, QUIET_FILE, SAFE, WORKSPACES_ROOT, ensureLockdown, lockdownState, readConfig,
-  readJson, samePath, syncHooks, syncOwners, validWorkspaceDir, validWorkspaceHome, workspaceHomePath, workspaceProfiles,
+  mirrorPeople, readJson, samePath, syncHooks, syncOwners, validWorkspaceDir, validWorkspaceHome, workspaceHomePath, workspaceProfiles,
   writeConfig, writeGuardPolicy, writeJson,
 } from './store'
 import { runScript } from './script'
+import { syncActiveSteps } from './workspaces'
 import { settings } from './settings/service'
 import { lastTurn, latestTranscript } from './transcripts'
 import { devlog } from './devlog'
@@ -208,6 +209,12 @@ function generate(): string {
   ensureLockdown()
   syncHooks()
   syncOwners()
+  // The workspace now in use reads the one list of people, and a copy of the coordinator the coordinator's
+  // steps of a round (docs/ADR-020 E9, E1): both are written again here, so a switch never leaves a folder on
+  // what it held the last time it was used.
+  const unwritten = mirrorPeople()
+  if (unwritten.length) throw new HttpError(409, `เขียนรายชื่อคนให้ workspace ${unwritten.join(', ')} ไม่ได้`)
+  syncActiveSteps()
   const missing = Object.entries(lockdownState()).filter(([, ok]) => !ok).map(([k]) => k)
   if (missing.length) throw new HttpError(409, `lockdown ไม่ครบ: ${missing.join(', ')}`)
   return 'lockdown ครบ'

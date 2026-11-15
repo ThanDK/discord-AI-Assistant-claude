@@ -1,0 +1,18 @@
+{
+  "source": "settings-app/web/src/app/features/people/people-draft.ts",
+  "test": "./tests/settings/people-draft.test.ts",
+  "changes": [
+    {
+      "from": "userBody({ commands: null, topics: u.topics }, baseRole(u), u.dm || u.owner)",
+      "to": "userBody({ commands: ['chat'], topics: u.topics }, baseRole(u), u.dm || u.owner)"
+    },
+    {
+      "from": "userBody({ commands: null, topics: u.topics }, baseRole(u), u.dm || u.owner)",
+      "to": "userBody({ commands: null, topics: [] }, baseRole(u), u.dm || u.owner)"
+    },
+    {
+      "from": "userBody({ commands: null, topics: u.topics }, baseRole(u), u.dm || u.owner)",
+      "to": "userBody({ commands: null, topics: u.topics }, baseRole(u), false)"
+    }
+  ]
+}

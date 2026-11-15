@@ -99,6 +99,8 @@ export const SHELL = {
   needsRestart: 'มีการตั้งค่าที่จะมีผลหลังรีสตาร์ตบอต', restartNow: 'รีสตาร์ตเพื่อใช้ค่าใหม่',
   start: 'เปิดบอต', restart: 'รีสตาร์ต', stop: 'ปิดบอต', theme: 'สลับโหมดสี', logout: 'ออกจากระบบ', menu: 'เมนู',
   stopTitle: 'ปิดบอต?', stopText: 'บอตจะออฟไลน์ใน Discord จนกว่าจะกดเปิดอีกครั้ง',
+  restartTitle: 'รีสตาร์ตบอต?', restartText: 'บอตจะหยุดแล้วเปิดใหม่ งานที่บอตทำค้างอยู่จะหยุดกลางคัน · owner ที่เปิดการแจ้งเตือนไว้จะได้ DM ว่าบอตออฟไลน์และออนไลน์',
+  roundTitle: 'รอบ /progress-record กำลังทำอยู่',
   doing: { start: 'กำลังเปิดบอต…', stop: 'กำลังปิดบอต…', restart: 'กำลังรีสตาร์ตบอต…' },
   stopped: 'ปิดบอตแล้ว', started: 'สั่งเปิดบอตแล้ว รอเชื่อม Discord สักครู่',
   door: (m: { local: boolean; door?: string }) => (m.local ? 'บนคอมที่รันบอต' : m.door === 'funnel' ? 'ผ่าน Funnel' : 'ผ่าน Cloudflare'),

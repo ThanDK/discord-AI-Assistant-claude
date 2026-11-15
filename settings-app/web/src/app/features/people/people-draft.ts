@@ -21,6 +21,10 @@ export function userBody(prev: Pick<Person, 'commands' | 'topics'> | undefined, 
   return { role, dm: role === 'owner' ? true : dm, commands: role === 'owner' ? null : (prev?.commands ?? null), topics: prev?.topics ?? [] };
 }
 
+// The people page's "use the role's commands" (ADR-020 C2): the person as they are, with no list of their own, so the bot reads the role's
+// commands. Their role, DM and topics go back unchanged; the server keeps a role set on the Roles page.
+export const roleCommandsBody = (u: Pick<Person, 'role' | 'owner' | 'dm' | 'topics'>) => userBody({ commands: null, topics: u.topics }, baseRole(u), u.dm || u.owner);
+
 // Leaving owner: DM was forced on, and DM means approval buttons, so it starts off.
 export function dmAfterRole(role: BaseRole, previous: BaseRole, dm: boolean): boolean {
   if (role === 'owner') return true;

@@ -3,7 +3,7 @@ import { API_PATHS, PeopleState, RightsCheck, RolesView } from '../../../../../l
 import type { RoleDef } from '../../../../../lib/settings/schema/roles';
 import { ApiClient, ApiError } from '../../core/api/api-client';
 import { AppStore } from '../../core/state/app.store';
-import { Draft, blankRole, copyOf, problemsOf, sameRole, strongGroups } from './role-draft';
+import { Draft, blankRole, copyOf, problemsOf, sameRole, strongGroups, withoutPlanned } from './role-draft';
 
 // One place that holds the page's state, so what is shown, what is being edited and what the server
 // last said can never disagree. A failed save keeps what the owner typed.
@@ -26,7 +26,8 @@ export class RolesStore {
   readonly peopleDrawn = signal(0);
   readonly checked = signal<RightsCheck | null>(null);
 
-  private readonly original = computed<RoleDef | null>(() => {
+  // The role as saved: what may still be ticked of the commands the bot does not have yet (commandOpen).
+  readonly original = computed<RoleDef | null>(() => {
     const d = this.draft();
     const v = this.view();
     return d && v && !d.isNew && Object.hasOwn(v.roles, d.id) ? v.roles[d.id] : null;
@@ -73,7 +74,7 @@ export class RolesStore {
     if (!d) return;
     this.error.set(null);
     this.conflict.set(false);
-    this.draft.set({ id: '', isNew: true, def: { ...copyOf(d.def), label } });
+    this.draft.set({ id: '', isNew: true, def: withoutPlanned({ ...copyOf(d.def), label }) });
   }
 
   // Asks the guard what it would say to this person. The answer is for the saved roles, not the draft.

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { API, PermissionsSaved } from '../../../../../lib/contract/app';
-import { ApiClient } from '../../core/api/api-client';
+import { ApiClient, ApiError } from '../../core/api/api-client';
 import { PERMISSIONS } from '../../core/i18n/permissions';
 import { AppStore } from '../../core/state/app.store';
 import { Notify } from '../../core/ui/notify';
@@ -35,7 +35,7 @@ import { ListId, PermissionDraft, draftOf, sameDraft, withRule, withoutRule } fr
 
     <section class="card">
       <div class="card-head"><h2>{{ t.custom }}</h2><app-help #h2 /></div>
-      @if (h2.open()) { <p class="help-text">{{ t.customLead }} · {{ t.afterRestart }}</p> }
+      @if (h2.open()) { <p class="help-text">{{ t.customLead }} · {{ t.everyRole }} · {{ t.afterRestart }}</p> }
       @if (draft(); as d) {
         <div class="grid cols-3">
           @for (l of t.lists; track l.id) {
@@ -75,11 +75,17 @@ import { ListId, PermissionDraft, draftOf, sameDraft, withRule, withoutRule } fr
     </section>
 
     <!-- The same bar as every other page: it shows once something here differs from what is saved. -->
+    <!-- Another owner saved first (409): the bar says so where the owner just pressed, and offers the latest. -->
     @if (dirty()) {
       <div class="savebar sticky" role="status">
-        <b class="grow">{{ t.unsaved }}</b>
-        <button matButton type="button" (click)="discard()">{{ t.discard }}</button>
-        <button matButton="filled" type="button" (click)="save()">{{ t.save }}</button>
+        @if (conflict(); as said) {
+          <b class="grow">{{ said }}</b>
+          <button matButton="filled" type="button" (click)="loadLatest()">{{ t.reload }}</button>
+        } @else {
+          <b class="grow">{{ t.unsaved }}</b>
+          <button matButton type="button" (click)="discard()">{{ t.discard }}</button>
+          <button matButton="filled" type="button" (click)="save()">{{ t.save }}</button>
+        }
       </div>
     }
   `,
@@ -92,6 +98,11 @@ export class PermissionsPage {
   protected readonly s = computed(() => this.app.state()!);
   protected readonly draft = signal<PermissionDraft | null>(null);
   private seen: PermissionDraft | null = null;
+  // What the draft was started from, sent as `from` (ADR-020 C1). Not `seen`: that follows every reload of the
+  // state, also under edits kept here, and would then hide a save another owner made meanwhile.
+  private base: PermissionDraft | null = null;
+  // The server's sentence when another owner saved first, or null.
+  protected readonly conflict = signal<string | null>(null);
   // What the server has, to tell whether this page holds an edit of its own.
   private readonly saved = computed(() => draftOf(this.s().permissions));
   protected readonly dirty = computed(() => {
@@ -111,7 +122,11 @@ export class PermissionsPage {
       // Untracked: this effect sets the draft, so depending on it would run it for ever.
       untracked(() => {
         const current = this.draft();
-        if (!current || !this.seen || sameDraft(current, this.seen)) this.draft.set(saved);
+        if (!current || !this.seen || sameDraft(current, this.seen)) {
+          this.draft.set(saved);
+          this.base = saved;
+          this.conflict.set(null);
+        }
         this.seen = saved;
       });
     });
@@ -144,13 +159,29 @@ export class PermissionsPage {
 
   protected discard(): void {
     this.draft.set(this.saved());
+    this.base = this.saved();
+  }
+
+  // The rules as they are now, this page's own edits dropped: the owner makes them again on what the other saved.
+  protected loadLatest(): Promise<void> {
+    return this.notify.run('load-permissions', async () => {
+      await this.app.reload();
+      this.conflict.set(null);
+      this.discard();
+      this.seen = this.saved();
+    });
   }
 
   protected save(): Promise<void> {
     return this.notify.run('save-permissions', async () => {
       const d = this.draft();
       if (!d) return;
-      const r = await this.api.withConfirm('PUT', API.permissions, PermissionsSaved, { presets: d.presets, custom: d.custom });
+      const r = await this.api.withConfirm('PUT', API.permissions, PermissionsSaved, { presets: d.presets, custom: d.custom, from: this.base ?? undefined })
+        .catch((e: unknown) => {
+          if (!(e instanceof ApiError) || e.status !== 409) throw e;
+          this.conflict.set(e.message);
+          return null;
+        });
       if (!r) return;
       this.notify.ok(!r.restart ? PERMISSIONS.noChange : this.s().status.running ? PERMISSIONS.savedOn : PERMISSIONS.savedOff);
       this.seen = null;

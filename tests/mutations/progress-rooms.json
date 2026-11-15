@@ -341,6 +341,14 @@
     {
       "from": "  if (!servers.includes(guild) || !(ch?.type === 15 || ch?.type === 16)) return null",
       "to": "  if (!(ch?.type === 15 || ch?.type === 16)) return null"
+    },
+    {
+      "from": "lastAt: snowflakeTime(p.last ?? p.id)",
+      "to": "lastAt: snowflakeTime(p.id)"
+    },
+    {
+      "from": "lastAt: snowflakeTime(p.last ?? p.id)",
+      "to": "lastAt: Number(p.last ?? p.id)"
     }
   ]
 }

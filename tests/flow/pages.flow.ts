@@ -173,6 +173,30 @@ test.describe('people', () => {
     await expect(popup(page)).toBeVisible() // it stays open: nothing was saved
     expect((await api<State>(page, '/api/state')).users.length).toBe(before)
   })
+
+  // ADR-020 C2: a list of commands of a person's own wins over the role, so the page shows it and goes back to the role.
+  test('a list of commands of a person\'s own is shown, and goes back to the role\'s only after a yes', async ({ page }) => {
+    await signIn(page, 'people')
+    expect((await send(page, 'PUT', `/api/users/${NEW_PERSON}`, { role: 'viewer', dm: false, commands: ['chat'], topics: [] })).status()).toBe(200)
+    const own = async () => (await api<{ users: { id: string; commands?: string[] | null; topics: string[] }[] }>(page, '/api/state')).users.find(u => u.id === NEW_PERSON)
+    try {
+      await page.reload()
+      const row = page.locator('main .row').filter({ hasText: NEW_PERSON })
+      // No topics: the list of the person's own is the only thing under the row, so it alone opens it.
+      await row.locator('summary').filter({ hasText: PEOPLE.ownCommands }).click()
+      await row.getByRole('button', { name: PEOPLE.useRole, exact: true }).click()
+      // "No": the list stays.
+      await popup(page).getByRole('button', { name: SHELL.cancel }).click()
+      await expect(popup(page)).toHaveCount(0)
+      expect((await own())?.commands).toEqual(['chat'])
+      await row.getByRole('button', { name: PEOPLE.useRole, exact: true }).click()
+      await popup(page).getByRole('button', { name: PEOPLE.useRole, exact: true }).click()
+      await expect(row.locator('summary').filter({ hasText: PEOPLE.ownCommands })).toHaveCount(0)
+      expect(await own()).toMatchObject({ commands: null, topics: [] })
+    } finally {
+      await send(page, 'DELETE', `/api/users/${NEW_PERSON}`)
+    }
+  })
 })
 
 test.describe('permissions', () => {
@@ -206,6 +230,36 @@ test.describe('permissions', () => {
     await expect(popup(page)).toHaveCount(0)
     await expect(bar).toBeVisible() // still waiting on the page
     expect(JSON.stringify((await api<State>(page, '/api/state')).permissions)).toBe(before)
+  })
+
+  // ADR-020 C1: before, the second save wiped out the first one without a word.
+  test('another owner saved first: the save is refused, nothing of theirs is lost, and the latest is one press away', async ({ page }) => {
+    await signIn(page, 'permissions')
+    type Perms = { presets: Record<string, { mode: string }>; custom: Record<'allow' | 'ask' | 'deny', string[]> }
+    const before = (await api<{ permissions: Perms }>(page, '/api/state')).permissions
+    const presets = Object.fromEntries(Object.entries(before.presets).map(([k, p]) => [k, p.mode]))
+    // Rules of "deny" and of a tool that is not a shell: no question on either side.
+    const mine = 'Read(./flow-mine/**)', theirs = 'Read(./flow-theirs/**)'
+    const deny = page.locator('main .grid.cols-3 > div').nth(2)
+    await deny.locator('input.plain-input').fill(mine)
+    await deny.getByRole('button', { name: PERMISSIONS.add }).click()
+    try {
+      expect((await send(page, 'PUT', '/api/permissions', { presets, custom: { ...before.custom, deny: [...before.custom.deny, theirs] } })).status()).toBe(200)
+      const bar = page.locator('.savebar.sticky')
+      await bar.getByRole('button', { name: PERMISSIONS.save }).click()
+      const latest = bar.getByRole('button', { name: PERMISSIONS.reload })
+      await expect(latest).toBeVisible()
+      let held = (await api<{ permissions: Perms }>(page, '/api/state')).permissions.custom.deny
+      expect(held).toContain(theirs)
+      expect(held).not.toContain(mine)
+      await latest.click()
+      await expect(bar).toHaveCount(0)
+      await expect(page.locator('main .grid.cols-3 > div').nth(2)).toContainText(theirs)
+      held = (await api<{ permissions: Perms }>(page, '/api/state')).permissions.custom.deny
+      expect(held).not.toContain(mine)
+    } finally {
+      expect((await send(page, 'PUT', '/api/permissions', { presets, custom: before.custom })).status()).toBe(200)
+    }
   })
 
   test('cancel puts the page back to what is saved', async ({ page }) => {

@@ -3,12 +3,12 @@
   "test": "./tests/settings/progress-app.test.ts",
   "changes": [
     {
-      "from": "    const lacks = [...(def.groups.includes('git.projects') ? [] : ['git.projects']), ...(toolsLimited && !def.groups.includes('agents') ? ['agents'] : [])]",
-      "to": "    const lacks = [...(toolsLimited && !def.groups.includes('agents') ? ['agents'] : [])]"
+      "from": "    const lacks = recordLacks(def, toolsLimited)",
+      "to": "    const lacks = recordLacks(def, false)"
     },
     {
-      "from": "    if (!def.commands.includes('*') && !def.commands.includes('/progress-record')) continue",
-      "to": "    if (!def.commands.includes('/progress-record')) continue"
+      "from": "    if (lacks === null) continue",
+      "to": "    if (lacks === null) { order.push(def.label); continue }"
     },
     {
       "from": "    toolsIgnored: p.tools.length > 0 && p.model === 'inherit',",

@@ -1,6 +1,6 @@
 // Every file the settings app reads or writes, and the rules that keep them consistent.
 import { PERSONAL_KINDS, type NotifyFor, type PersonalKind } from './notices'
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { spawnSync } from 'node:child_process'
@@ -355,7 +355,13 @@ export const botDir = () => {
 }
 export const botSettingsFile = () => join(botDir(), '.claude', 'settings.json')
 export const botLocalSettingsFile = () => join(botDir(), '.claude', 'settings.local.json')
-export const rolesFile = () => join(botDir(), 'roles.json')
+// Who may use the bot is one list for the whole bot (docs/ADR-020 E9): the roles.json of this checkout's bot
+// folder, whichever workspace is in use. Until 2026-11-15 it was the file of the workspace in use, so a switch
+// showed another folder's list, compiled every guard policy from it, and could bring back a person an owner
+// had removed. Each workspace still gets a copy of the list (mirrorPeople), because the bot's CLAUDE.md tells
+// it to look in its own folder.
+export const rolesFile = () => join(ROOT, 'bot', 'roles.json')
+const PEOPLE_MARK = join(LOCAL_DIR, 'people-list.json')
 
 // W2 (ADR-002 §3): while lib/botctl.ts stops and starts the bot for a switch, the online/offline
 // notices stay quiet (hooks/notify.ts, /internal/notify). The file holds an expiry, so a crash
@@ -405,13 +411,49 @@ const roleDefaults = (): Record<string, string[]> => Object.fromEntries(Object.e
 export type RoleEntry = { role: string; commands: string[] | null; topics: string[] }
 export type Roles = { roleDefaults: Record<string, string[]>; users: Record<string, RoleEntry> }
 
+// The move to one list, made once: the file of the workspace in use at that moment is the one taken, because
+// it is the list the guard enforces today. Taking the bot folder's own instead could bring back a person who was
+// removed while another workspace was in use. The file it replaces is kept under .local/backups.
+export function adoptActivePeople(): void {
+  if (existsSync(PEOPLE_MARK)) return
+  const active = join(botDir(), 'roles.json')
+  let from = 'bot'
+  if (!samePath(active, rolesFile()) && existsSync(active)) {
+    if (existsSync(rolesFile())) {
+      mkdirSync(join(LOCAL_DIR, 'backups'), { recursive: true })
+      copyFileSync(rolesFile(), join(LOCAL_DIR, 'backups', `roles.${Date.now()}.json`))
+    }
+    mkdirSync(dirname(rolesFile()), { recursive: true })
+    copyFileSync(active, rolesFile())
+    from = active
+  }
+  writeJson(PEOPLE_MARK, { v: 1, at: new Date().toISOString(), from })
+}
 export function readRoles(): Roles {
+  adoptActivePeople()
   const r = readJson<any>(rolesFile(), {})
   return { roleDefaults: roleDefaults(), users: r.users ?? {} }
 }
-// Who holds which role is also what the guard enforces, so its policy follows every write.
+// The copy of the list in every workspace folder but the bot folder's own, which holds the list itself. What
+// the guard enforces is its policy, compiled from the list by this app; the copy is what the bot reads to
+// answer "your role does not include that". Returns the workspaces whose copy could not be written.
+export function mirrorPeople(): string[] {
+  const list = { roleDefaults: roleDefaults(), users: readRoles().users }
+  const failed: string[] = []
+  for (const [id, p] of Object.entries(workspaceProfiles().profiles)) {
+    if (!p.valid) continue
+    const home = workspaceHomePath(p.home)
+    if (samePath(join(home, 'roles.json'), rolesFile()) || !existsSync(home)) continue
+    try { writeJson(join(home, 'roles.json'), list) } catch { failed.push(id) }
+  }
+  return failed
+}
+// Who holds which role is also what the guard enforces, so its policy follows every write, and so does every
+// workspace's copy.
 export function writeRoles(r: Roles): void {
+  adoptActivePeople()
   writeJson(rolesFile(), { roleDefaults: roleDefaults(), users: r.users })
+  mirrorPeople()
   refreshGuardPolicies()
 }
 

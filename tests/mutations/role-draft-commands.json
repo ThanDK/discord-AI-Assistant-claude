@@ -1,0 +1,18 @@
+{
+  "source": "settings-app/web/src/app/features/roles/role-draft.ts",
+  "test": "./tests/settings/role-draft.test.ts",
+  "changes": [
+    {
+      "from": "isBuilt(command) || (saved?.commands",
+      "to": "true || (saved?.commands"
+    },
+    {
+      "from": "(saved?.commands as readonly string[] | undefined)?.includes(command) === true",
+      "to": "false"
+    },
+    {
+      "from": "commands: def.commands.filter(isBuilt)",
+      "to": "commands: def.commands"
+    }
+  ]
+}

@@ -26,6 +26,7 @@ export const ACCESS = {
   funnelTitleOn: 'เปิด Tailscale Funnel?', funnelText: (u: string) => `แอปจะเข้าได้จาก internet ที่ ${u || 'ที่อยู่ ts.net ของเครื่องนี้'} ผ่าน "เข้าสู่ระบบด้วย Discord" เท่านั้น · ถ้าที่อยู่ที่บันทึกไว้ไม่ตรง แอปจะถามก่อนแทนด้วยที่อยู่นี้ · อย่าลืมเพิ่ม redirect ของที่อยู่นี้ใน Discord Developer Portal`, funnelOkOn: 'เปิด',
   funnelCutOn: 'ใช้ที่อยู่ Funnel ใหม่?', funnelCutOff: 'ปิด Tailscale Funnel?', funnelDoneOn: 'เปิด Funnel แล้ว', funnelDoneOff: 'ปิด Funnel แล้ว', goOn: 'ทำต่อ',
   revokeTitle: 'ถอนสิทธิ์อุปกรณ์นี้?', revokeText: 'อุปกรณ์นั้นต้องเข้าสู่ระบบใหม่ (ด้วย Discord หรือลิงก์จาก DM)', revoked: 'ถอนสิทธิ์แล้ว',
-  othersTitle: 'ออกจากทุกอุปกรณ์อื่น?', othersText: 'ทุกอุปกรณ์ยกเว้นเครื่องนี้ต้องเข้าสู่ระบบใหม่', othersOk: 'ออกจากระบบทั้งหมด', othersDone: (n: unknown) => `ออกจากระบบแล้ว ${n} อุปกรณ์`,
+  othersTitle: 'ออกจากทุกอุปกรณ์อื่น?', // Whose devices go: this button signs out every session but this one, the other owners' too (docs/ADR-020 D5).
+  othersText: (others: string[]) => `ทุกอุปกรณ์ยกเว้นเครื่องนี้ต้องเข้าสู่ระบบใหม่${others.length ? ` · รวมอุปกรณ์ของ ${others.join(', ')} ด้วย: ถ้าต้องการออกเฉพาะอุปกรณ์ของคุณ ให้กดออกทีละเครื่องในรายการ` : ''}`, othersOk: 'ออกจากระบบทั้งหมด', othersDone: (n: unknown) => `ออกจากระบบแล้ว ${n} อุปกรณ์`,
   keyTitleAsk: 'เปลี่ยน key ของคอมนี้?', keyText: 'key เดิมจะใช้ไม่ได้ทันที ครั้งหน้าที่เปิดแอปบนคอมให้ใช้ settings.cmd', keyDone: 'เปลี่ยน key แล้ว',
 } as const;

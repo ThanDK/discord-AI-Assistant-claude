@@ -11,6 +11,7 @@ import { cutoffText } from '../../settings-app/lib/settings/cutoff'
 import { broadRules, broadWhy } from '../../settings-app/lib/rules'
 import { NAV, saveMessage } from '../../settings-app/web/src/app/core/i18n/text'
 import { PEOPLE } from '../../settings-app/web/src/app/core/i18n/people'
+import { GROUP_TEXT } from '../../settings-app/web/src/app/core/i18n/roles'
 import { SettingsDraft } from '../../settings-app/web/src/app/core/settings/draft'
 import { PAGE_OF_GROUP, leavesOf, widgetOf } from '../../settings-app/web/src/app/core/settings/schema'
 import { userBody } from '../../settings-app/web/src/app/features/people/people-draft'
@@ -240,9 +241,19 @@ describe('dialogs that lost a field keep the values it held', () => {
 })
 
 describe('texts say what is enforced (R-22, D-4, D-7)', () => {
-  test('roles are AI-followed instructions, team commands are marked as not built', () => {
+  // ADR-020 C3: /progress-record is built; what stops a Dev's round is the guard, without the git group. The
+  // help said "not enabled yet", left over from a list of planned commands that is gone.
+  test('roles are AI-followed instructions, and Dev\'s help names the group /progress-record needs', () => {
     expect(PEOPLE.roleHelp.dev).toContain('คุมด้วย AI')
-    expect(PEOPLE.roleHelp.dev).toContain('ยังไม่เปิดใช้')
+    expect(PEOPLE.roleHelp.dev).toContain(`/progress-record ต้องมีหมวด "${GROUP_TEXT['git.projects'].label}"`)
+    expect(PEOPLE.roleHelp.dev).not.toContain('ยังไม่เปิดใช้')
     expect(PEOPLE.roleHelp.viewer).toContain('คุมด้วย AI')
+  })
+  // The owner's word rule (2026-11-11): "guard" for the guard; "การ์ด" only for a box on a page.
+  test('the people and role words call the guard "guard"', () => {
+    const words = (f: string) => readFileSync(join(import.meta.dir, '../../settings-app/web/src/app/core/i18n', f), 'utf8')
+    expect(words('people.ts')).not.toContain('การ์ด')
+    expect(words('roles.ts')).not.toContain('การ์ด')
+    expect(PEOPLE.rolesPage).toContain('guard')
   })
 })

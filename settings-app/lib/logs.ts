@@ -11,21 +11,33 @@ export function adminLog(actor: string, action: string, detail?: string): void {
   appendFileSync(join(LOG_DIR, `admin-${entry.ts.slice(0, 7)}.jsonl`), JSON.stringify(entry) + '\n')
 }
 
-function tail(prefix: string, limit: number): any[] {
+// The newest rows first, across every file of that kind, newest file first. With `keep`, only the rows it
+// takes count toward the limit, so a filter looks through the whole log and not only its newest lines: before
+// 2026-11-15 a filter was applied to the newest 600 lines, and a git push of last week was "not there" (the
+// audit, D6). SCAN_LINES bounds one request: a log longer than that is searched as far as that, newest first.
+export const SCAN_LINES = 200_000
+function tail(prefix: string, limit: number, keep?: (row: any) => boolean): any[] {
   if (!existsSync(LOG_DIR)) return []
   const files = readdirSync(LOG_DIR).filter(f => f.startsWith(prefix) && f.endsWith('.jsonl')).sort().reverse()
   const out: any[] = []
+  let scanned = 0
   for (const f of files) {
     const lines = readFileSync(join(LOG_DIR, f), 'utf8').split('\n').filter(Boolean).reverse()
     for (const line of lines) {
-      try { out.push(JSON.parse(line)) } catch {}
+      if (++scanned > SCAN_LINES) return out
+      let row: any
+      try { row = JSON.parse(line) } catch { continue }
+      if (keep && !keep(row)) continue
+      out.push(row)
       if (out.length >= limit) return out
     }
   }
   return out
 }
+// Does a row say this text anywhere a person would look for it: case does not matter.
+const says = (text: string, ...fields: unknown[]) => { const q = text.toLowerCase(); return fields.some(f => String(f ?? '').toLowerCase().includes(q)) }
 
-export const readAdminLog = (limit = 100): AdminEntry[] => tail('admin-', limit)
+export const readAdminLog = (limit = 100, q?: string): AdminEntry[] => tail('admin-', limit, q ? r => says(q, r.action, r.detail, r.actor) : undefined)
 
 // Deletes the daily audit files (hooks/audit.ts, hooks/guard.ts: audit-YYYY-MM-DD.jsonl, UTC)
 // whose day is more than `days` before today; 0 keeps everything. Only names of exactly that
@@ -66,6 +78,6 @@ export function pruneAuditPerSettings(r: RetentionRead, now = new Date()): { rem
 
 export function readAuditLog(limit = 100, tool?: string): any[] {
   // Entries written by the hook test run carry session "test"; hide them.
-  const rows = tail('audit-', limit * 3).filter(r => r.session !== 'test')
-  return (tool ? rows.filter(r => String(r.tool).toLowerCase().includes(tool.toLowerCase())) : rows).slice(0, limit)
+  // The filter takes a tool's name or anything in what it was given ("push" finds the git push).
+  return tail('audit-', limit, r => r.session !== 'test' && (!tool || says(tool, r.tool, r.input)))
 }

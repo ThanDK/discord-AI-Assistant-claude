@@ -22,6 +22,8 @@ export const RolesView = z.object({
   groups: z.array(z.object({ id: z.enum(GROUP_IDS), risk: z.enum(['low', 'medium', 'high', 'critical']), rules: z.array(z.string()) })),
   commands: z.array(z.string()),
   folders: z.object({ inbox: z.string(), missing: z.array(z.string()) }),
+  // A round's tools are limited, so /progress-record needs the agents group too (ADR-020 C3, recordLacks).
+  recordToolsLimited: z.boolean(),
 })
 export type RolesView = z.output<typeof RolesView>
 

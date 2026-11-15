@@ -53,6 +53,74 @@
     {
       "from": "    deny: validateRules(body.custom?.deny ?? [], 'ห้าม'),",
       "to": "    deny: body.custom?.deny ?? [],"
+    },
+    {
+      "from": "checkFrom({ presets: presetState(perms), custom: was }, body?.from, 'กฎสิทธิ์')",
+      "to": "checkFrom({ presets: presetState(perms), custom: was }, undefined, 'กฎสิทธิ์')"
+    },
+    {
+      "from": "checkFrom({ presets: presetState(perms), custom: was }, body?.from, 'กฎสิทธิ์')",
+      "to": "checkFrom({ presets: presetState(perms), custom: was }, body?.from && { ...body.from, presets: presetState(perms) }, 'กฎสิทธิ์')"
+    },
+    {
+      "from": "  checkFrom({ presets: presetState(perms), custom: was }, body?.from, 'กฎสิทธิ์')\n  // The rules a preset brings count too: the git and gh presets are shell rules, and one switched from \"deny\"\n  // to \"ask\" or \"allow\" reaches every role exactly as a rule typed by hand does. A preset that was not on \"deny\"\n  // already reached them, so its move between \"ask\" and \"allow\" is not asked about here.\n  const modeWas = presetState(perms)\n  const fromPresets = Object.entries(PRESETS)\n    .filter(([k]) => modeWas[k] === 'deny' && (body.presets?.[k] ?? PRESET_DEFAULTS[k]) !== 'deny')\n    .flatMap(([, p]) => p.rules.filter(isShellRule))\n  gateNewRules(custom, was, o, fromPresets)\n",
+      "to": "  // The rules a preset brings count too: the git and gh presets are shell rules, and one switched from \"deny\"\n  // to \"ask\" or \"allow\" reaches every role exactly as a rule typed by hand does. A preset that was not on \"deny\"\n  // already reached them, so its move between \"ask\" and \"allow\" is not asked about here.\n  const modeWas = presetState(perms)\n  const fromPresets = Object.entries(PRESETS)\n    .filter(([k]) => modeWas[k] === 'deny' && (body.presets?.[k] ?? PRESET_DEFAULTS[k]) !== 'deny')\n    .flatMap(([, p]) => p.rules.filter(isShellRule))\n  gateNewRules(custom, was, o, fromPresets)\n  checkFrom({ presets: presetState(perms), custom: was }, body?.from, 'กฎสิทธิ์')\n"
+    },
+    {
+      "from": "  gateNewRules(custom, was, o, fromPresets)\n  savePermissions(",
+      "to": "  savePermissions("
+    },
+    {
+      "from": "const reached = new Set([...was.allow, ...was.ask])",
+      "to": "const reached = new Set([...was.allow])"
+    },
+    {
+      "from": ".filter(r => isShellRule(r) && !reached.has(r) && !named.has(r))",
+      "to": ".filter(r => !reached.has(r) && !named.has(r))"
+    },
+    {
+      "from": ".filter(r => isShellRule(r) && !reached.has(r) && !named.has(r))",
+      "to": ".filter(r => isShellRule(r) && !named.has(r))"
+    },
+    {
+      "from": "[...[...next.allow, ...next.ask].filter(r => isShellRule(r)",
+      "to": "[...[...next.allow].filter(r => isShellRule(r)"
+    },
+    {
+      "from": "  if (broad.length) {\n    const why",
+      "to": "  if (false) {\n    const why"
+    },
+    {
+      "from": "  const path = o.path ?? 'permissions'",
+      "to": "  const path = 'permissions'"
+    },
+    {
+      "from": "ใช้ได้กับทุกคนทุก role ที่สั่งบอตได้ ไม่ใช่เฉพาะ owner",
+      "to": "ใช้ได้ ไม่ใช่เฉพาะ owner"
+    },
+    {
+      "from": "const plain = shell.length ? [`กฎ shell ใหม่: ${shell.join(', ')}`] : []",
+      "to": "const plain: string[] = []"
+    },
+    {
+      "from": "`กฎ ${broad.map(b => b.rule).join(', ')} ให้ทุกคนที่คุยกับบอตได้รันอะไรก็ได้`",
+      "to": "'กฎกว้างมาก'"
+    },
+    {
+      "from": "const broad = broadRules(next).filter(b => !(b.list === 'allow' ? was.allow.includes(b.rule) : reached.has(b.rule)))",
+      "to": "const broad = broadRules(next).filter(b => !reached.has(b.rule))"
+    },
+    {
+      "from": "const broad = broadRules(next).filter(b => !(b.list === 'allow' ? was.allow.includes(b.rule) : reached.has(b.rule)))",
+      "to": "const broad = broadRules(next).filter(b => !was[b.list].includes(b.rule))"
+    },
+    {
+      "from": "    .filter(([k]) => modeWas[k] === 'deny' && (body.presets?.[k] ?? PRESET_DEFAULTS[k]) !== 'deny')",
+      "to": "    .filter(() => false)"
+    },
+    {
+      "from": "    .filter(([k]) => modeWas[k] === 'deny' && (body.presets?.[k] ?? PRESET_DEFAULTS[k]) !== 'deny')",
+      "to": "    .filter(([k]) => (body.presets?.[k] ?? PRESET_DEFAULTS[k]) !== 'deny')"
     }
   ]
 }

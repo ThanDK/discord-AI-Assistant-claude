@@ -3,8 +3,8 @@
 // the web framework, so a later change of framework stops at lib/roles/routes.ts.
 import { GROUP_IDS, GUARD_GROUPS } from '../../hooks/guard-rules'
 import type { RolesView } from '../contract/roles'
-import { applyChanges } from '../settings/service'
-import { BUILTIN_ROLES, OWNER_ROLES, ROLE_COMMANDS, ROLE_ID, Role, type RoleDef } from '../settings/schema/roles'
+import { applyChanges, settings } from '../settings/service'
+import { BUILTIN_ROLES, OWNER_ROLES, ROLE_COMMANDS, ROLE_ID, Role, isBuilt, roundToolsLimited, type RoleDef } from '../settings/schema/roles'
 import { HttpError, readBotSettings, readConfig, readRoles, refreshGuardPolicies, roleDefs, snowflake, writeBotSettings, writeRoles } from '../store'
 import { addedRisk } from './compile'
 import { foldersRoleMayNotList, foldersView } from './folders'
@@ -23,12 +23,15 @@ export function rolesView(): RolesView {
     groups: GROUP_IDS.map(id => ({ id, risk: GUARD_GROUPS[id].risk, rules: [...GUARD_GROUPS[id].rules] })),
     commands: [...ROLE_COMMANDS],
     folders: foldersView(),
+    // Whether a round needs the agents group too: the Roles editor says what a role lacks for /progress-record.
+    recordToolsLimited: roundToolsLimited(settings().director.progress),
   }
 }
 
 // Same rule as a critical setting: only from this PC, because from the internet a stolen login could
-// otherwise run programs here. High risk asks first, through the same 428 the settings use.
-function gate(risk: Risk, path: string, title: string, text: string, o: RoleOptions): void {
+// otherwise run programs here. High risk asks first, through the same 428 the settings use. The permissions
+// page's rules go through it too (lib/requests.ts, ADR-020 C9).
+export function gate(risk: Risk, path: string, title: string, text: string, o: RoleOptions): void {
   if (risk === 'critical' && !o.local) throw new HttpError(403, `${title}: แก้ได้เฉพาะบนคอมที่รันบอต`)
   if ((risk === 'high' || risk === 'critical') && !o.confirm?.includes(path)) {
     throw new HttpError(428, 'ค่าบางอย่างต้องยืนยันก่อนบันทึก', { confirm: [{ path, title, text }] })
@@ -54,7 +57,7 @@ export function gateRoleGain(userId: string, from: string | undefined, to: strin
 const canon = (v: unknown): unknown => Array.isArray(v) ? v.map(canon)
   : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon((v as Record<string, unknown>)[k])])) : v
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(canon(a)) === JSON.stringify(canon(b))
-function checkFrom(current: unknown, from: unknown, what: string): void {
+export function checkFrom(current: unknown, from: unknown, what: string): void {
   if (from !== undefined && !sameJson(current ?? null, from ?? null)) throw new HttpError(409, `มีคนแก้${what}ไปก่อนแล้ว โหลดค่าล่าสุดแล้วลองใหม่`, { current: current ?? null })
 }
 
@@ -80,6 +83,10 @@ export function saveRole(id: string, body: unknown, from: unknown, o: RoleOption
   const defs = roleDefs()
   const before = Object.hasOwn(defs, id) ? defs[id] : null
   checkFrom(before, from, ` role ${id} `)
+  // A command the bot does not have yet gives nothing (ADR-020 C10). One a role already holds stays, so saving a
+  // built-in role is not refused for what it shipped with.
+  const planned = parsed.data.commands.filter(c => !isBuilt(c) && !before?.commands.includes(c))
+  if (planned.length) throw new HttpError(400, `บอตยังไม่มีคำสั่ง ${planned.join(', ')} ใส่ใน role ไม่ได้`)
   const strength = addedRisk(before, parsed.data)
   gate(strength, `roles.defs.${id}`, `Role ${parsed.data.label}`, strength === 'critical'
     ? 'สิทธิ์นี้แรงเท่า Admin: AI รันอะไรก็ได้บนเครื่องนี้เมื่อคนที่มี role นี้สั่ง ยืนยันหรือไม่'
@@ -111,7 +118,9 @@ export function assignRole(userId: string, roleId: unknown, from: unknown, o: Ro
   checkFrom(entry?.role, from, 'role ของคนนี้')
   if (entry?.role === roleId) return rolesView()
   gateRoleGain(userId, entry?.role, roleId, o)
-  r.users[userId] = { role: roleId, commands: entry?.commands ?? null, topics: entry?.topics ?? [] }
+  // The bot reads a person's own list before the role's: moved to another role, the person gets that role's
+  // commands, not a list kept from before (ADR-020 C2). Topics stay.
+  r.users[userId] = { role: roleId, commands: null, topics: entry?.topics ?? [] }
   writeRoles(r) // writes the guard's policy too
   writeBotSettings(readBotSettings())
   return rolesView()

@@ -4,7 +4,7 @@
       @for (x of t.tabs; track x.id) { <mat-button-toggle [value]="x.id">{{ x.label }}</mat-button-toggle> }
     </mat-button-toggle-group>
     <span class="grow"></span>
-    @if (active() === 'audit') {
+    @if (active() !== 'devlog') {
       <input #box class="plain-input filter" type="text" [placeholder]="t.filterTool" [attr.aria-label]="t.filterTool" [value]="toolFilter()" (keydown.enter)="filterTool(box.value)" />
     }
     @if (active() === 'devlog') {
@@ -30,7 +30,7 @@
           </table>
         </div>
       } @else if (!loading()) {
-        <app-empty [title]="t.none" [hint]="t.noneHint" />
+        <app-empty [title]="toolFilter() ? t.noneFiltered : t.none" [hint]="toolFilter() ? t.noneFilteredHint : t.noneHint" />
       }
     }
     @case ('devlog') {
@@ -81,7 +81,7 @@
           </table>
         </div>
       } @else if (!loading()) {
-        <app-empty [title]="t.none" [hint]="t.noneHint" />
+        <app-empty [title]="toolFilter() ? t.noneFiltered : t.none" [hint]="toolFilter() ? t.noneFilteredHint : t.noneHint" />
       }
     }
   }

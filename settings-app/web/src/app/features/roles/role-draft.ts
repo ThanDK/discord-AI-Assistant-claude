@@ -1,6 +1,6 @@
 // What the role form does to its data, with no Angular in it, so tests/settings/role-draft.test.ts can
 // run it directly. The server still checks everything: this is for telling the owner early.
-import { ROLE_ID, type RoleDef } from '../../../../../lib/settings/schema/roles';
+import { ROLE_ID, isBuilt, type RoleDef } from '../../../../../lib/settings/schema/roles';
 
 export type Draft = { id: string; isNew: boolean; def: RoleDef };
 type GroupInfo = { id: RoleDef['groups'][number]; risk: string; rules: string[] };
@@ -8,6 +8,13 @@ type GroupInfo = { id: RoleDef['groups'][number]; risk: string; rules: string[] 
 export const blankRole = (): RoleDef => ({ label: '', commands: ['chat'], groups: [], rules: [], tools: [], read: [], write: [], approval: 'ask' });
 
 export const copyOf = <T>(value: T): T => structuredClone(value);
+
+// A command the bot does not have yet can be ticked only where the saved role already holds it, so a role keeps
+// what it has and nothing new that does nothing is added (ADR-020 C10; the server refuses it too).
+export const commandOpen = (command: string, saved: Pick<RoleDef, 'commands'> | null): boolean =>
+  isBuilt(command) || (saved?.commands as readonly string[] | undefined)?.includes(command) === true;
+// A copy is a new role: what the bot does not have yet would be refused on its first save.
+export const withoutPlanned = (def: RoleDef): RoleDef => ({ ...def, commands: def.commands.filter(isBuilt) });
 
 export const sameRole = (a: RoleDef, b: RoleDef) => JSON.stringify(a) === JSON.stringify(b);
 

@@ -1,10 +1,11 @@
 // What the role form does to its data (settings-app/web). No Angular in it, so it runs here.
+import './setup'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BUILTIN_ROLES } from '../../settings-app/lib/settings/schema/roles'
 import { GROUP_IDS, GUARD_GROUPS } from '../../settings-app/hooks/guard-rules'
-import { blankModes, blankRole, folderKey, folderRows, foldersFrom, holdersOf, linesOf, problemsOf, rolesFor, sameRole, strongGroups, toggled } from '../../settings-app/web/src/app/features/roles/role-draft'
+import { blankModes, blankRole, commandOpen, withoutPlanned, folderKey, folderRows, foldersFrom, holdersOf, linesOf, problemsOf, rolesFor, sameRole, strongGroups, toggled } from '../../settings-app/web/src/app/features/roles/role-draft'
 
 const groups = GROUP_IDS.map(id => ({ id, risk: GUARD_GROUPS[id].risk, rules: [...GUARD_GROUPS[id].rules] as string[] }))
 
@@ -83,5 +84,28 @@ describe('folders as rows', () => {
     const select = html.match(/<select class="plain-input folder-mode"[^>]*>/)?.[0] ?? ''
     expect(select).toContain('(change)="setFolderMode($index, $event)"')
     expect(select).not.toContain('disabled')
+  })
+})
+
+// ADR-020 C10: a command the bot does not have yet is shown, marked, and cannot be newly ticked.
+describe('commands the bot does not have yet', () => {
+  test('one the bot has can always be ticked; a planned one only where the saved role holds it', () => {
+    expect(commandOpen('/status', null)).toBe(true)
+    expect(commandOpen('/replan', null)).toBe(false)
+    expect(commandOpen('/replan', { commands: ['chat'] })).toBe(false)
+    expect(commandOpen('/next', BUILTIN_ROLES.dev)).toBe(true)
+    expect(commandOpen('*', null)).toBe(true)
+  })
+  test('a copy keeps only what the bot has, so its first save is not refused', () => {
+    expect(withoutPlanned({ ...BUILTIN_ROLES.dev, label: 'Dev (สำเนา)' }).commands).toEqual(['chat', '/help', '/status', '/progress-record'])
+    expect(withoutPlanned(BUILTIN_ROLES.owner).commands).toEqual(['*'])
+  })
+  // A box that is ticked can always be unticked: a draft can hold a planned command the saved role no longer has
+  // (another owner saved meanwhile), and the save would refuse it.
+  test('the page marks a planned command and keeps it from being ticked, and says what a role lacks for /progress-record', () => {
+    const html = readFileSync(join(import.meta.dir, '../../settings-app/web/src/app/features/roles/roles-page.html'), 'utf8')
+    expect(html).toContain(`[disabled]="hasCommand('*') || (!canTick(command) && !hasCommand(command))"`)
+    expect(html).toContain('@if (!built(command)) { <span class="badge">{{ t.planned }}</span> }')
+    expect(html).toContain('@if (recordNeeds(); as g)')
   })
 })

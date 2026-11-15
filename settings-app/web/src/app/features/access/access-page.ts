@@ -7,6 +7,7 @@ import { PERSONAL_KINDS, type PersonalKind } from '../../../../../lib/notices';
 import { ApiClient } from '../../core/api/api-client';
 import { SHELL, ago, device } from '../../core/i18n/text';
 import { ACCESS } from '../../core/i18n/access';
+import { othersSignedIn } from './sessions-view';
 import { SettingsGroup } from '../../core/settings/settings-group';
 import { AppStore } from '../../core/state/app.store';
 import { Dialogs } from '../../core/ui/dialogs';
@@ -128,7 +129,7 @@ export class AccessPage implements OnInit {
 
   protected revokeOthers(): Promise<void> {
     return this.notify.run('revoke-others', async () => {
-      if (!(await this.dialogs.ask({ title: ACCESS.othersTitle, text: ACCESS.othersText, okLabel: ACCESS.othersOk, danger: true }))) return;
+      if (!(await this.dialogs.ask({ title: ACCESS.othersTitle, text: ACCESS.othersText(othersSignedIn(this.sessions(), this.app.state()!.me.id)), okLabel: ACCESS.othersOk, danger: true }))) return;
       const r = await this.api.send('DELETE', API.sessions, Revoked);
       this.notify.ok(ACCESS.othersDone(r.revoked));
       await this.app.reload();

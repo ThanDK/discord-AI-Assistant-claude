@@ -80,6 +80,7 @@
             }
           </div>
         }
+        @if (recordNeeds(); as g) { <div class="notice warn" role="status">{{ t.recordNeeds(g) }}</div> }
         @if (store.strong().length && !isAdmin()) { <div class="notice warn" role="alert">{{ t.warnStrong(strongNames()) }}</div> }
 
         <div class="field-head sub-head"><h3>{{ t.folders }}</h3><app-help #fh /></div>
@@ -127,7 +128,7 @@
           <h3>{{ t.commands }}</h3>
           <div class="check-grid">
             @for (command of view.commands; track command) {
-              <mat-checkbox [checked]="hasCommand(command) || hasCommand('*')" [disabled]="hasCommand('*')" (change)="toggleCommand(command, $event.checked)"><span class="mono">{{ command }}</span></mat-checkbox>
+              <mat-checkbox [checked]="hasCommand(command) || hasCommand('*')" [disabled]="hasCommand('*') || (!canTick(command) && !hasCommand(command))" (change)="toggleCommand(command, $event.checked)"><span class="mono">{{ command }}</span>@if (!built(command)) { <span class="badge">{{ t.planned }}</span> }</mat-checkbox>
             }
           </div>
         </details>

@@ -16,7 +16,7 @@ import { settings } from './settings/service'
 import { DiscordError, discord } from './discord'
 import { card, type CardMessage } from './notices'
 import { devlog } from './devlog'
-import { MAX_FILE_BYTES } from './progress'
+import { MAX_FILE_BYTES, snowflakeTime } from './progress'
 import { wantsNotice } from './contract/app'
 
 export const ROOMS_FILE = '.claude/progress-rooms.md'
@@ -317,7 +317,9 @@ export function chosenPosts<P extends { id: string; tags: string[] }>(list: P[],
 
 // The posts and tags of one forum for the director page, where the owner picks what is read. Asked when the
 // owner opens a forum there, not with every room (each archived page is one request to Discord).
-export type ForumPosts = { posts: { id: string; name: string; tags: string[]; archived: boolean }[]; tags: { id: string; name: string }[]; deep: boolean }
+// lastAt: when someone last wrote in the post, read from the id of its last message (a Discord id holds its time),
+// or from the post's own id when there is none; the same order the list is sorted in (ADR-020 A5).
+export type ForumPosts = { posts: { id: string; name: string; tags: string[]; archived: boolean; lastAt: number }[]; tags: { id: string; name: string }[]; deep: boolean }
 export async function forumPosts(id: string, deps: RoomsDeps = {}): Promise<ForumPosts | null> {
   const get = deps.get ?? discord
   const servers = deps.guildIds ?? readConfig().guildIds
@@ -326,7 +328,7 @@ export async function forumPosts(id: string, deps: RoomsDeps = {}): Promise<Foru
   if (!servers.includes(guild) || !(ch?.type === 15 || ch?.type === 16)) return null
   const tags = (Array.isArray(ch.available_tags) ? ch.available_tags : []).filter((t: any) => SNOW.test(String(t?.id))).map((t: any) => ({ id: String(t.id), name: line(t.name, 50) }))
   const { list, deep } = await postsOf(get, guild, id)
-  return { posts: list.map(p => ({ id: p.id, name: p.name, tags: p.tags, archived: p.archived })), tags, deep }
+  return { posts: list.map(p => ({ id: p.id, name: p.name, tags: p.tags, archived: p.archived, lastAt: snowflakeTime(p.last ?? p.id) })), tags, deep }
 }
 
 const why = (e: unknown): string => {

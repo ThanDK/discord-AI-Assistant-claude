@@ -1,0 +1,34 @@
+{
+  "source": "settings-app/lib/logs.ts",
+  "test": "./tests/settings/logs.test.ts",
+  "changes": [
+    {
+      "from": "      if (keep && !keep(row)) continue\n",
+      "to": ""
+    },
+    {
+      "from": "(!tool || says(tool, r.tool, r.input))",
+      "to": "(!tool || says(tool, r.tool))"
+    },
+    {
+      "from": "(!tool || says(tool, r.tool, r.input))",
+      "to": "(!tool || says(tool, r.input))"
+    },
+    {
+      "from": "r => r.session !== 'test' && (",
+      "to": "r => ("
+    },
+    {
+      "from": "says(q, r.action, r.detail, r.actor)",
+      "to": "says(q, r.action)"
+    },
+    {
+      "from": "const q = text.toLowerCase(); return fields.some(f => String(f ?? '').toLowerCase().includes(q))",
+      "to": "const q = text; return fields.some(f => String(f ?? '').includes(q))"
+    },
+    {
+      "from": "      if (out.length >= limit) return out\n    }\n  }\n  return out\n}\n// Does a row say",
+      "to": "    }\n  }\n  return out\n}\n// Does a row say"
+    }
+  ]
+}

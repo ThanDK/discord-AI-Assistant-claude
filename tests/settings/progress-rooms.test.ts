@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { LOCAL, ROOT, seed, withinDiscordLimits } from './setup'
 import { applyChanges } from '../../settings-app/lib/settings/service'
 import { DiscordError } from '../../settings-app/lib/discord'
+import { ForumPosts as ForumPostsShape } from '../../settings-app/lib/contract/app'
 import { ARCHIVE_PAGES, KEEP_MS, MAX_BYTES, MAX_FAILED, MAX_MESSAGE, MAX_MESSAGES, MAX_POSTS, MAX_TEXT, ROOMS_FILE, commitRead, dropRoomsFile, chosenPosts, forumPosts, isNotified, noticeCard, notifyRooms, readRooms, roomNotes, wantsNotice } from '../../settings-app/lib/progress-rooms'
 
 const GUILD = '900000000000000001'
@@ -922,10 +923,20 @@ describe('the owner chooses what is read and who is told', () => {
     const old = post(2, 'GitHub', [msg(21)], true)
     const r = await forumPosts(FORUM, deps)
     expect(r!.tags).toEqual([{ id: TAG, name: 'Document' }])
-    expect(r!.posts).toEqual([{ id: old, name: 'GitHub', tags: [], archived: true }, { id: open, name: 'ตัวละคร', tags: [TAG], archived: false }])
+    // lastAt: when someone last wrote in the post, from the id of its last message (a Discord id holds its time).
+    const at = (snowflake: string) => Number(BigInt(snowflake) >> 22n) + 1_420_070_400_000
+    expect(r!.posts).toEqual([{ id: old, name: 'GitHub', tags: [], archived: true, lastAt: at(id(21)) }, { id: open, name: 'ตัวละคร', tags: [TAG], archived: false, lastAt: at(id(11)) }])
     expect(r!.deep).toBe(false)
     expect(await forumPosts(TEXT, deps)).toBe(null)
     expect(await forumPosts(ELSEWHERE, deps)).toBe(null)
+  })
+
+  test('a post with no message id of its last one is dated by its own id, when it was made (ADR-020 A5)', async () => {
+    const quiet = post(3, 'ยังไม่มีใครตอบ', [])
+    threads.active.find(t => t.id === quiet)!.last_message_id = undefined as never
+    const r = await forumPosts(FORUM, deps)
+    expect(r!.posts.find(p => p.id === quiet)!.lastAt).toBe(Number(BigInt(quiet) >> 22n) + 1_420_070_400_000)
+    expect(ForumPostsShape.safeParse(r).success).toBe(true)
   })
 })
 

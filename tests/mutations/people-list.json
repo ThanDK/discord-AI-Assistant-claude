@@ -1,0 +1,42 @@
+{
+  "source": "settings-app/lib/store.ts",
+  "test": "./tests/settings/people-list.test.ts",
+  "changes": [
+    {
+      "from": "export const rolesFile = () => join(ROOT, 'bot', 'roles.json')",
+      "to": "export const rolesFile = () => join(botDir(), 'roles.json')"
+    },
+    {
+      "from": "  if (existsSync(PEOPLE_MARK)) return\n",
+      "to": ""
+    },
+    {
+      "from": "  if (!samePath(active, rolesFile()) && existsSync(active)) {",
+      "to": "  if (false) {"
+    },
+    {
+      "from": "      copyFileSync(rolesFile(), join(LOCAL_DIR, 'backups', `roles.${Date.now()}.json`))",
+      "to": "      void 0"
+    },
+    {
+      "from": "    copyFileSync(active, rolesFile())\n    from = active",
+      "to": "    from = active"
+    },
+    {
+      "from": "  writeJson(PEOPLE_MARK, { v: 1, at: new Date().toISOString(), from })",
+      "to": "  void from"
+    },
+    {
+      "from": "  writeJson(rolesFile(), { roleDefaults: roleDefaults(), users: r.users })\n  mirrorPeople()\n",
+      "to": "  writeJson(rolesFile(), { roleDefaults: roleDefaults(), users: r.users })\n"
+    },
+    {
+      "from": "    try { writeJson(join(home, 'roles.json'), list) } catch { failed.push(id) }",
+      "to": "    try { writeJson(join(home, 'roles.json'), list) } catch { /* not said */ }"
+    },
+    {
+      "from": "    if (samePath(join(home, 'roles.json'), rolesFile()) || !existsSync(home)) continue\n    try {",
+      "to": "    if (samePath(join(home, 'roles.json'), rolesFile()) || !existsSync(home)) break\n    try {"
+    }
+  ]
+}

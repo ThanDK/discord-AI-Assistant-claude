@@ -157,6 +157,14 @@
     {
       "from": "  removeRoom(snowflake(id, 'Channel ID'))",
       "to": "  removeRoom(id)"
+    },
+    {
+      "from": "const moved = held !== undefined && next !== held",
+      "to": "const moved = false"
+    },
+    {
+      "from": "const moved = held !== undefined && next !== held",
+      "to": "const moved = next !== held"
     }
   ]
 }

@@ -68,9 +68,9 @@ test.beforeAll(async ({ browser }, info) => {
   await page.route('**/api/progress/forum/**', route => route.fulfill({ json: { deep: true,
     tags: [{ id: '500000000000000001', name: 'Document' }, { id: '500000000000000002', name: 'รูปภาพ' }, { id: '500000000000000003', name: 'ได้รับคำตอบแล้ว' }],
     posts: [
-      { id: '600000000000000001', name: 'ตัวละครหลักและชุดเกราะทั้งหมดของภาคแรก รวมแบบร่างที่ยังไม่ผ่าน', tags: ['500000000000000002'], archived: false },
-      { id: '600000000000000002', name: 'Card info', tags: ['500000000000000001'], archived: false },
-      { id: '600000000000000003', name: 'BG', tags: ['500000000000000002'], archived: true },
+      { id: '600000000000000001', name: 'ตัวละครหลักและชุดเกราะทั้งหมดของภาคแรก รวมแบบร่างที่ยังไม่ผ่าน', tags: ['500000000000000002'], archived: false, lastAt: Date.now() - 3 * 86_400_000 },
+      { id: '600000000000000002', name: 'Card info', tags: ['500000000000000001'], archived: false, lastAt: Date.now() - 3 * 86_400_000 },
+      { id: '600000000000000003', name: 'BG', tags: ['500000000000000002'], archived: true, lastAt: Date.now() - 40 * 86_400_000 },
     ],
   } }))
   // The memory card at its longest once the clone is set up: GitHub refused the token, and the two steps that

@@ -20,12 +20,19 @@ const ALWAYS = new Set(['npx', 'bunx', 'pnpx', 'uvx', 'pipx', 'sh', 'bash', 'zsh
   'regsvr32', 'cscript', 'wscript', 'certutil', 'bitsadmin'])
 const WILD = /^(\*|\*\*|\*:\*|)$/
 
+// A tool name, then what it may do in brackets (or nothing): Bash(npm test:*), Write, WebFetch(domain:x).
+const SHAPE = /^([A-Za-z]+)(?:\((.*)\))?$/s
+
 export type BroadRule = { rule: string; list: 'allow' | 'ask'; why: string }
+
+// A rule of a shell (Bash, PowerShell), told by its tool. The guard hands every such rule of "allow" and "ask"
+// to every person, whatever their role (hooks/guard.ts checkShell; ADR-020 C9).
+export const isShellRule = (rule: string): boolean => SHELLS.has(String(rule).trim().match(SHAPE)?.[1] ?? '')
 
 // Why a rule is too broad, or null. `Bash(npm test:*)` is fine; `Bash(npm:*)` is not.
 export function broadWhy(rule: string): string | null {
   const r = String(rule).trim()
-  const m = r.match(/^([A-Za-z]+)(?:\((.*)\))?$/s)
+  const m = r.match(SHAPE)
   if (!m) {
     if (/^mcp__.*\*/.test(r)) return 'wildcard ของเครื่องมือ MCP ให้ทุกเครื่องมือของ server นั้น'
     return null

@@ -34,7 +34,7 @@
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'guard-check', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'game-token', 'claude-login', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check', 'auth-status', 'dm-clean', 'slash-remove')]
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'guard-check', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'game-token', 'claude-login', 'trust-folder', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check', 'auth-status', 'dm-clean', 'slash-remove')]
   [string]$Command = 'status',
   # stop: no offline notice (the settings app's workspace switch, lib/botctl.ts).
   [switch]$Quiet,
@@ -665,6 +665,51 @@ function Set-ClaudeLogin {
   if (-not $after -or -not $after.loggedIn) { Write-Host 'Not signed in: run setup-claude-login.cmd again.' -ForegroundColor Red }
   elseif ("$($after.authMethod)" -cne 'claude.ai') { Write-Host 'This account is not a claude.ai subscription: the bot will not start on it.' -ForegroundColor Red }
   else { Write-Host 'Done. Start the bot from the settings app.' -ForegroundColor Green }
+}
+
+# ADR-020 E3: accept Claude Code's "trust this folder" for a workspace, here at the PC, before the bot is
+# switched to it. The settings app used to say "open claude in the folder": that folder's settings turn the
+# Discord plugin on, and a plugin's server connects in every session (docs, channels: "the MCP server still
+# connects"), so a second connection was made on the bot's token; and with a Claude folder of the bot's own
+# (bot.claudeConfigDir) plain claude wrote the trust into the person's own folder, where the bot never looks.
+# Here: refused while the bot runs, the bot's clean environment (its Claude folder with it), and
+# --strict-mcp-config, which the CLI reference gives for skipping "the MCP servers configured in places such
+# as .mcp.json, ~/.claude.json, or a plugin". Trust is kept by Claude Code itself; this script reads and
+# writes none of its files. The folders offered are the ones the app made, checked by the same rule as a start.
+function Get-TrustFolders {
+  $out = @()
+  if ($Config.workspaces -is [pscustomobject]) {
+    foreach ($p in @($Config.workspaces.PSObject.Properties | Where-Object { $_.Name -cmatch $WorkspaceIdRule -and $_.Value -is [pscustomobject] })) {
+      $dir = $p.Value.home
+      # The bot folder of this checkout has been the bot's from the start: nothing to accept there.
+      if ((Test-WorkspaceDir $dir) -or -not (Test-WorkspaceHome $p.Name $dir)) { continue }
+      $full = [IO.Path]::GetFullPath($dir).TrimEnd('\')
+      if (-not (Test-Path -LiteralPath $full -PathType Container)) { continue }
+      $out += [pscustomobject]@{ Id = $p.Name; Label = "$($p.Value.label)"; Dir = $full }
+    }
+  }
+  , $out
+}
+function Set-FolderTrust {
+  $procs = Get-BotProcesses
+  if ($procs.Roots.Count) { throw 'The bot is running: stop it first (the stop button of the settings app), then run this again.' }
+  $folders = Get-TrustFolders
+  if (-not $folders.Count) { Write-Host 'No workspace folder needs this: the bot folder of this checkout is the only one.'; return }
+  Update-SessionPath
+  $claude = (Get-Command claude -ErrorAction Stop).Source
+  $botEnv = Get-BotEnv
+  Write-Host 'Workspaces:'
+  for ($i = 0; $i -lt $folders.Count; $i++) { Write-Host ("  {0}. {1} ({2})  {3}" -f ($i + 1), $folders[$i].Id, $folders[$i].Label, $folders[$i].Dir) }
+  $answer = Read-Host 'Number of the workspace to trust (empty: none)'
+  $n = 0
+  if (-not [int]::TryParse("$answer", [ref]$n) -or $n -lt 1 -or $n -gt $folders.Count) { Write-Host 'Nothing was changed.'; return }
+  $w = $folders[$n - 1]
+  Write-Host "Claude Code opens in $($w.Dir) with no plugin server started." -ForegroundColor Yellow
+  Write-Host 'If it asks whether you trust this folder, accept. Then type /exit and press Enter.' -ForegroundColor Yellow
+  if (-not $botEnv.Count) { Write-Host 'The bot has no Claude Code folder of its own: the answer is kept in this Windows user''s own Claude Code.' }
+  $p = [Diagnostics.Process]::Start((New-CleanStartInfo $claude '--strict-mcp-config' $w.Dir $botEnv)); $p.WaitForExit()
+  if ($p.ExitCode -ne 0) { Write-Host "Claude Code ended with exit code $($p.ExitCode): the folder may not be trusted yet." -ForegroundColor Red }
+  else { Write-Host 'Done. Switch the bot to this workspace from the settings app.' -ForegroundColor Green }
 }
 
 function Get-BotProcesses {
@@ -1786,6 +1831,7 @@ switch ($Command) {
   'settings-start' { Start-SettingsApp } # app only: never starts the bot, opens no browser
   'oauth-setup'    { Set-OAuthSecret }
   'game-token'     { Set-GameToken } # /progress-record: the app's token for the game's private repositories (setup-game-token.cmd)
+  'trust-folder'   { Set-FolderTrust } # ADR-020 E3: trust a workspace folder at the PC, with no plugin server and in the bot's Claude folder (setup-trust.cmd)
   'claude-login'   { Set-ClaudeLogin } # ADR-018: the Claude account the bot runs on, changed at the PC (setup-claude-login.cmd)
   'memory-token'   { Set-MemoryToken } # ROADMAP 2.2: the director's token for the memory repository (setup-memory-token.cmd)
   'settings-stop' { if (-not (Stop-SettingsApp)) { exit 1 } }

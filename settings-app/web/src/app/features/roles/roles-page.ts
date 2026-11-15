@@ -5,12 +5,12 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import type { GroupId } from '../../../../../hooks/guard-rules';
-import type { RoleDef } from '../../../../../lib/settings/schema/roles';
+import { isBuilt, recordLacks, type RoleDef } from '../../../../../lib/settings/schema/roles';
 import { CHECK_ACTIONS } from '../../../../../lib/contract/roles';
 import { GROUP_TEXT, RISK_TEXT, ROLES, RULE_TEXT } from '../../core/i18n/roles';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Empty, Help, Icon } from '../../core/ui/pieces';
-import { blankModes, folderKey, folderRows, foldersFrom, holdersOf, linesOf, rightsOf, rolesFor, toggled, type FolderMode, type FolderRow } from './role-draft';
+import { blankModes, commandOpen, folderKey, folderRows, foldersFrom, holdersOf, linesOf, rightsOf, rolesFor, toggled, type FolderMode, type FolderRow } from './role-draft';
 import { RolesStore } from './roles.store';
 
 type Command = RoleDef['commands'][number];
@@ -37,6 +37,13 @@ export class RolesPage implements OnInit {
     return !!d && (this.store.view()?.builtin ?? []).includes(d.id);
   });
   protected readonly strongNames = computed(() => this.store.strong().map(g => GROUP_TEXT[g].label).join(', '));
+  // The groups this draft lacks for a round of /progress-record, by the rule the director page uses (ADR-020 C3).
+  protected readonly recordNeeds = computed(() => {
+    const d = this.store.draft();
+    const v = this.store.view();
+    const lacks = d && v ? recordLacks(d.def, v.recordToolsLimited) : null;
+    return lacks?.length ? lacks.map(g => `"${GROUP_TEXT[g].label}"`).join(', ') : '';
+  });
   protected readonly rows = computed(() => {
     const v = this.store.view();
     const p = this.store.people();
@@ -163,6 +170,15 @@ export class RolesPage implements OnInit {
 
   protected hasRule(id: string): boolean {
     return (this.store.draft()?.def.rules as string[] | undefined)?.includes(id) ?? false;
+  }
+
+  // ADR-020 C10: a command the bot does not have yet stays on the list, marked, and only the role that holds it may keep it.
+  protected built(id: string): boolean {
+    return isBuilt(id);
+  }
+
+  protected canTick(id: string): boolean {
+    return commandOpen(id, this.store.original());
   }
 
   protected hasCommand(id: string): boolean {

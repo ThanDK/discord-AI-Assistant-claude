@@ -76,7 +76,7 @@
               <thead><tr>@for (h of t.dailyHead; track h) { <th>{{ h }}</th> }</tr></thead>
               <tbody>
                 @for (d of newestFirst(); track d.day) {
-                  <tr><td>{{ dayLabel(d.day) }}</td><td>{{ n0(d.turns) }}</td><td>{{ n0(d.subagentTurns) }}</td><td>{{ compact(d.input) }}</td><td>{{ compact(d.cacheRead) }}</td><td>{{ compact(d.cacheWrite) }}</td><td>{{ compact(d.output) }}</td><td>{{ usd(d.usd) }}</td><td>{{ n0(d.tools) }}</td><td>{{ n0(d.blocked) }}</td></tr>
+                  <tr><td>{{ dayLabel(d.day) }}</td><td>{{ usd(d.usd) }}</td><td>{{ n0(d.turns) }}</td><td>{{ n0(d.subagentTurns) }}</td><td>{{ compact(d.input) }}</td><td>{{ compact(d.cacheRead) }}</td><td>{{ compact(d.cacheWrite) }}</td><td>{{ compact(d.output) }}</td><td>{{ n0(d.tools) }}</td><td>{{ n0(d.blocked) }}</td></tr>
                 }
               </tbody>
             </table>

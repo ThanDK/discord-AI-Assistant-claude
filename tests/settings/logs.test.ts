@@ -76,6 +76,28 @@ describe('who changed what, and what the bot did', () => {
     expect(readAuditLog(2).map(r => r.ts)).toEqual([5, 4])
     expect(readAuditLog(10, 'no-such-tool')).toEqual([])
   })
+  // The audit of 2026-11-15, D6: the filter was applied to the newest 600 lines only, so an owner who looked for
+  // last week's git push found nothing and read "nothing yet".
+  test('a filter looks through the whole log, in a tool\'s name and in what it was given, across days', () => {
+    const LOG_DIR = join(ROOT, 'logs')
+    const day = (d: string, rows: unknown[]) => writeFileSync(join(LOG_DIR, `audit-${d}.jsonl`), rows.map(r => JSON.stringify(r)).join('\n') + '\n')
+    mkdirSync(LOG_DIR, { recursive: true })
+    day('2026-11-01', [{ ts: 1, tool: 'Bash', input: 'git push origin main' }])
+    day('2026-11-08', Array.from({ length: 900 }, (_, n) => ({ ts: 100 + n, tool: 'Read', input: `docs/file-${n}.md` })))
+    expect(readAuditLog(200, 'push').map(r => r.ts)).toEqual([1])
+    expect(readAuditLog(200, 'BASH').map(r => r.ts)).toEqual([1])
+    expect(readAuditLog(3, 'read').map(r => r.ts)).toEqual([999, 998, 997])
+    expect(readAuditLog(5).length).toBe(5)
+  })
+  test('who changed what can be searched too: by what was done, its detail, or who', () => {
+    adminLog('100000000000000001', 'บันทึกห้อง', 'general')
+    adminLog('local', 'แก้สิทธิ์เครื่องมือ')
+    expect(readAdminLog(10, 'ห้อง').map(r => r.action)).toEqual(['บันทึกห้อง'])
+    expect(readAdminLog(10, 'GENERAL').map(r => r.action)).toEqual(['บันทึกห้อง'])
+    expect(readAdminLog(10, 'local').map(r => r.action)).toEqual(['แก้สิทธิ์เครื่องมือ'])
+    expect(readAdminLog(10, 'no such thing')).toEqual([])
+    expect(readAdminLog(10).length).toBe(2)
+  })
 
   test('no logs folder reads as nothing, not as an error', () => {
     rmSync(LOGS, { recursive: true, force: true })

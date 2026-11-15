@@ -83,7 +83,7 @@ export class LogsPage {
     try {
       const tab = this.active();
       if (tab === 'devlog') this.dev.set(await this.api.send('GET', API.devlog(300, this.level(), this.devFilter()), Devlog));
-      else if (tab === 'admin') this.admin.set(await this.api.send('GET', API.logs('admin', 200), AdminRows));
+      else if (tab === 'admin') this.admin.set(await this.api.send('GET', API.logs('admin', 200, this.toolFilter()), AdminRows));
       else this.audit.set(await this.api.send('GET', API.logs('audit', 200, this.toolFilter()), AuditRows));
     } catch (e) {
       this.notify.error(e);

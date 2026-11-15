@@ -5,6 +5,8 @@ export const LOGIN = {
   title: 'แอปตั้งค่าบอต', lead: 'สำหรับ owner ของบอตเท่านั้น', discord: 'เข้าสู่ระบบด้วย Discord',
   discordHelp: 'Discord ยืนยันว่าเป็นบัญชีของคุณ แอปตรวจแค่ว่าเป็น owner หรือไม่',
   dmTitle: 'หรือขอลิงก์เข้าสู่ระบบทาง DM', who: 'ชื่อผู้ใช้ Discord หรือ User ID', send: 'ส่งลิงก์ไปที่ DM',
+  // docs/ADR-020 D4: through the public door with Login with Discord not set for that address, the page showed no way in and no word of why.
+  noWay: 'จากที่อยู่นี้เข้าสู่ระบบไม่ได้ตอนนี้: Login with Discord ยังไม่ได้ตั้งไว้สำหรับที่อยู่นี้ · ใช้ลิงก์เข้าสู่ระบบที่บอตส่งให้ใน DM หรือเปิดแอปนี้บนคอมที่รันบอต',
   dmHelp: 'บอตจะส่งลิงก์ไปที่ DM ของคุณใน Discord · ใช้ได้ครั้งเดียว ภายในเวลาที่ตั้งไว้ (ค่าเริ่มต้น 15 นาที)',
   sent: 'ถ้าบัญชีนี้เป็น owner บอตจะส่งลิงก์ไปที่ DM ภายในไม่กี่วินาที เปิด Discord แล้วกดลิงก์นั้นได้เลย',
   sentHelp: 'ไม่ได้รับ DM? ตรวจว่าพิมพ์ชื่อถูก และเปิด Direct Messages จากสมาชิกเซิร์ฟเวอร์ไว้ใน Privacy Settings',
