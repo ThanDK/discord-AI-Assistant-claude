@@ -3,16 +3,18 @@ import { BOT } from '../../core/i18n/bot';
 import { SettingsGroup } from '../../core/settings/settings-group';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { AppStore } from '../../core/state/app.store';
+import { AccountCard } from './account-card';
 
 // The persona part is a preview of who the bot could be (docs/ADR-004, docs/research/bot-persona.md). It
 // is connected to nothing: every box is disabled, and it has no field, action or stored value. Building it
 // for real is the creator's (ROADMAP).
 @Component({
   selector: 'app-bot-page',
-  imports: [SettingsGroup],
+  imports: [SettingsGroup, AccountCard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-settings-group group="bot" [title]="t.groupTitle" [closed]="closed()" />
+    <app-account-card />
     <section class="card">
       <details>
         <summary><b>{{ t.personaTitle }}</b> <span class="badge warn">{{ t.preview }}</span></summary>

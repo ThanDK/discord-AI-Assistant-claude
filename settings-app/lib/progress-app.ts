@@ -7,7 +7,7 @@ import { settings } from './settings/service'
 import { guildRooms, type RoomInfo } from './discord'
 import { roomNotes, type NoticeFailure, type RoomReading } from './progress-rooms'
 import { missingRoundRules } from './contract/round-rules'
-import { REPORT_FILE, SETTINGS_FILE, activeHome, type ProgressSettingsFile } from './progress-files'
+import { REPORT_FILE, SETTINGS_FILE, activeHome, workerModel, type ProgressSettingsFile } from './progress-files'
 import { reportHead } from './progress'
 import type { RoleDef } from './settings/schema/roles'
 
@@ -67,8 +67,16 @@ export type ProgressSetup = {
   commits: Record<string, string>
   // A round that is written and not on GitHub (lib/memory-git.ts): the next order finishes it first.
   unfinished: { round: number; committed: boolean } | null
+  // The round's model is dearer than the bot's, which the guard does not let a subagent use: the round runs on
+  // `runs` instead. The setting's own help said so in one line, and the page let the choice stand (ADR-018 case 5).
+  capped: { asked: string; runs: string } | null
 }
-export type ProgressStateAnswer = { state: 'no-memory' | 'no-data' | 'built' | 'not-built'; round: number | null; problems: string[]; worker: string | null; today: { rounds: number; left: number } | null; page: string | null; setup: ProgressSetup }
+// What the round asks for and what it will run on, when the two differ.
+export function cappedOf(setting: string, botModel: unknown): { asked: string; runs: string } | null {
+  const runs = workerModel(setting, botModel)
+  return runs !== null && runs !== setting ? { asked: setting, runs } : null
+}
+export type ProgressStateAnswer ={ state: 'no-memory' | 'no-data' | 'built' | 'not-built'; round: number | null; problems: string[]; worker: string | null; today: { rounds: number; left: number } | null; page: string | null; setup: ProgressSetup }
 export function progressState(): ProgressStateAnswer {
   const home = activeHome()
   const p = settings().director.progress
@@ -84,6 +92,7 @@ export function progressState(): ProgressStateAnswer {
     toolsIgnored: p.tools.length > 0 && p.model === 'inherit',
     commits: {},
     unfinished: null,
+    capped: cappedOf(p.model, settings().bot.model),
   }
   const none = { round: null, problems: [], worker: null, today: null, page: null, setup }
   if (!home || !existsSync(join(home, 'repos', 'memory', '.git'))) return { state: 'no-memory', ...none }

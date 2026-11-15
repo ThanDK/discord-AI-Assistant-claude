@@ -148,8 +148,15 @@ describe('saving into the settings.json of the bot', () => {
     let saved = JSON.parse(readFileSync(FILE, 'utf8'))
     expect(saved.advisorModel).toBe('opus')
     expect(saved.env).toEqual({ A_SETTING: '1' })
-    // Fable is never the bot's advisor: on some plans it is billed outside the subscription.
+    // Fable is offered as the advisor since 2026-11-15 (ADR-018 D2): until then it was never written.
     seed({ config: { $schemaVersion: 6, owners: ['100000000000000001'], bot: { advisor: 'fable' } } })
+    writeJson(FILE, { permissions: {} })
+    savePermissions({}, { allow: [], ask: [], deny: [] })
+    saved = JSON.parse(readFileSync(FILE, 'utf8'))
+    expect(saved.advisorModel).toBe('fable')
+    expect(saved.env).toBeUndefined()
+    // A name Claude Code's advisor does not take is off, and the switch that silences every advisor is set.
+    seed({ config: { $schemaVersion: 6, owners: ['100000000000000001'], bot: { advisor: 'haiku' } } })
     writeJson(FILE, { permissions: {} })
     savePermissions({}, { allow: [], ask: [], deny: [] })
     saved = JSON.parse(readFileSync(FILE, 'utf8'))

@@ -24,7 +24,9 @@ export type ReadyLine =
   | { id: 'waiting'; round: number; expired: boolean }
   | { id: 'unfinished'; round: number; committed: boolean }
   | { id: 'none-left' }
-  | { id: 'tools-ignored' };
+  | { id: 'tools-ignored' }
+  // The round's model is dearer than the bot's, so the round runs on `runs` (ADR-018 case 5). Not a stop.
+  | { id: 'model-capped'; asked: string; runs: string };
 
 // The bot as the app last saw it: whether it runs and since when, and whether a setting was saved that it
 // takes only when it starts (the app's one sign for that, also shown in the frame of every page).
@@ -75,6 +77,7 @@ export function readyLines(m: Memory | null, g: GameRepos | null, s: ProgressSta
     if (setup.question) out.push({ id: 'waiting', round: setup.question.round, expired: setup.question.expired });
     if (setup.unfinished) out.push({ id: 'unfinished', round: setup.unfinished.round, committed: setup.unfinished.committed });
     if (setup.toolsIgnored) out.push({ id: 'tools-ignored' });
+    if (setup.capped) out.push({ id: 'model-capped', asked: setup.capped.asked, runs: setup.capped.runs });
   }
   if (s?.today && s.today.left <= 0) out.push({ id: 'none-left' });
   return out;

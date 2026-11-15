@@ -2,6 +2,7 @@
 // tests/settings/web-settings.test.ts runs it. It lives with the words because it is mostly words; each
 // check says what its button does, and the page does it.
 import type { AppChannel, AppState, ClaudeAccount } from '../../../../../lib/contract/app';
+import { EXPENSIVE } from '../../../../../lib/contract/models';
 import type { SettingsDraft } from '../settings/draft';
 import { PAGE_OF_GROUP } from '../settings/schema';
 import { clock, timeLeft } from './text';
@@ -81,7 +82,7 @@ export function settingsChecks(draft: SettingsDraft): Check[] {
   return w;
 }
 
-const EXPENSIVE_MODELS = ['opus', 'fable'];
+const EXPENSIVE_MODELS: readonly string[] = EXPENSIVE;
 const EXPENSIVE_EFFORTS = ['xhigh', 'max'];
 const ORDER: Record<Check['kind'], number> = { danger: 0, warn: 1, ok: 2, info: 3 };
 

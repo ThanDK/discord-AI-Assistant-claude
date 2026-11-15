@@ -10,6 +10,7 @@ import { CLAUDE_CONFIG_DIR } from './settings/schema/bot'
 import { EMAIL_RE } from './settings/schema/remote'
 import { WORKSPACE_ID } from './settings/schema/workspace'
 import { guardPolicy, hookCommands, subagentEfforts, subagentModels } from './project'
+import { isAdvisor, type AdvisorId } from './contract/models'
 import { addedRisk, compilePeople, settingsNeeds } from './roles/compile'
 import { OWNER_ROLES, ROLE_COMMANDS, parseRoleDefs, type RoleDef } from './settings/schema/roles'
 export { EMAIL_RE }
@@ -489,8 +490,9 @@ const DENIED_SERVERS = ['claude-in-chrome']
 // Anchored on the bot folder's own name: a checkout that itself sits under a folder named repos
 // (C:\Users\x\source\repos\project) must not have the bot's own CLAUDE.md and .claude excluded.
 export const repoInstructions = (home: string): string[] => ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', '.claude/**'].map(f => `**/${basename(home)}/repos/**/${f}`)
-// The advisor the settings name, or null for off. Anything else in the file (a hand edit, fable) is off.
-export const advisorOf = (config: any): 'sonnet' | 'opus' | null => (config?.bot?.advisor === 'sonnet' || config?.bot?.advisor === 'opus' ? config.bot.advisor : null)
+// The advisor the settings name, or null for off. Anything else in the file (a hand edit, a name Claude Code's
+// advisor does not take) is off. Fable is one of them since 2026-11-15 (ADR-018 D2).
+export const advisorOf = (config: any): AdvisorId | null => (isAdvisor(config?.bot?.advisor) ? config.bot.advisor : null)
 export function applyLockdown(s: any): any {
   s.disableClaudeAiConnectors = true
   // A project setting overrides the user's own settings file, so a disableAllHooks: true there

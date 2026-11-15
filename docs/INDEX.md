@@ -59,6 +59,7 @@ ADR แต่ละฉบับบันทึกว่าตัดสินอ�
 | [ADR-015](ADR-015-game-repo-for-progress.md) | repo ของเกมใน `/progress-record` |
 | [ADR-016](ADR-016-test-speed.md) | ทำให้เทสต์เร็วขึ้น |
 | [ADR-017](ADR-017-fresh-start.md) | เริ่มเอกสารและ `.claude` ใหม่ทั้งชุด เพื่อให้ AI คิดเผื่อกรณีแทนการทำตามกฎ |
+| [ADR-018](ADR-018-settings-for-real-cases.md) | ค่าตั้งที่คนจริงต้องใช้ได้ครบ: ตารางกรณี คำตัดสินของ Fable แทน owner และค่าที่เขียนตายตัวใน `/progress-record` |
 
 ## บันทึกที่โค้ดอ้างถึง
 

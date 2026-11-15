@@ -110,7 +110,9 @@ export const Conflicts = z.looseObject({ conflicts: z.array(z.looseObject({ path
 export const Issues = z.looseObject({ issues: z.array(z.looseObject({ path: z.string(), message: z.string() })) })
 
 export const AuthMethods = z.looseObject({ discord: z.boolean().optional(), dm: z.boolean().optional() })
-export const ClaudeAccount = z.looseObject({ installed: z.boolean().optional(), readable: z.boolean().optional(), loggedIn: z.boolean().optional(), subscription: z.boolean().optional(), authMethod: text })
+export const ClaudeAccount = z.looseObject({ installed: z.boolean().optional(), readable: z.boolean().optional(), loggedIn: z.boolean().optional(), subscription: z.boolean().optional(), authMethod: text,
+  // The plan as `claude auth status` names it, and whether the bot has a Claude Code folder of its own (ADR-018 case 1).
+  subscriptionType: z.string().optional(), folder: z.enum(['own', 'shared']).optional() })
 export type ClaudeAccount = z.output<typeof ClaudeAccount>
 
 export const AdminRows = z.array(z.looseObject({ ts: z.union([z.number(), z.string()]), actorName: text, action: z.string(), detail: text }))
@@ -215,6 +217,8 @@ export const ProgressState = z.looseObject({
     advisor: z.string(), toolsIgnored: z.boolean(), commits: z.record(z.string(), z.string()),
     // A round that is written and not on GitHub yet: the next order finishes it before any new round.
     unfinished: z.looseObject({ round: z.number(), committed: z.boolean() }).nullable().optional(),
+    // The round's model is dearer than the bot's, so the round runs on `runs` (ADR-018 case 5).
+    capped: z.looseObject({ asked: z.string(), runs: z.string() }).nullable().optional(),
   }).optional(),
 })
 export type ProgressState = z.output<typeof ProgressState>

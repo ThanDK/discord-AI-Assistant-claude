@@ -48,6 +48,13 @@ describe('the readiness card', () => {
     expect(lines).toEqual([{ id: 'rooms-untold', n: 1 }, { id: 'who', role: 'Owner', groups: ['git.projects'] }, { id: 'waiting', round: 3, expired: true }, { id: 'tools-ignored' }, { id: 'none-left' }])
     expect(lines.filter(blocking).map(l => l.id)).toEqual(['waiting', 'none-left'])
   })
+  // ADR-018 case 5: the round's model dearer than the bot's ran as the bot's, and only the setting's help said so.
+  test('a round model dearer than the bot\'s is a line that names both, and does not stop a round', () => {
+    const lines = readyLines(memory(), { repos: [], token: true }, state({}, { capped: { asked: 'fable', runs: 'sonnet' } }))
+    expect(lines).toEqual([{ id: 'model-capped', asked: 'fable', runs: 'sonnet' }])
+    expect(lines.filter(blocking)).toEqual([])
+    expect(readyLines(memory(), { repos: [], token: true }, state({}, { capped: null }))).toEqual([])
+  })
   // The use audit of 2026-11-14, finding 21: the next order only finishes that round, so it stops a new one.
   test('a round that is written and not on GitHub is a line that stops a new round', () => {
     const lines = readyLines(memory(), { repos: [], token: true }, state({}, { unfinished: { round: 7, committed: false } }))

@@ -5,6 +5,7 @@
 import { z } from 'zod'
 import { m } from '../meta'
 import { DEFAULT_RULES, RULE_PATTERN } from '../../game-files'
+import { MODELS, MODEL_COST, costWords } from '../../contract/models'
 
 // An owner or user name as GitHub allows it: up to 39 letters, digits and single hyphens, not
 // starting or ending with a hyphen.
@@ -25,8 +26,9 @@ export const Worker = z.object({
 
 // The model a round of /progress-record runs on. `inherit`: the bot does the round itself, as it did
 // before this setting. Any other: the bot hands the reading and writing to a subagent on that model.
-// Never fable: the guard lets a subagent use the bot's model or a cheaper one (lib/project.ts).
-export const PROGRESS_MODELS = ['inherit', 'haiku', 'sonnet', 'opus'] as const
+// The guard lets a subagent use the bot's model or a cheaper one (lib/project.ts): a model dearer than the
+// bot's runs as the bot's, and the director page says so (setup.capped, ADR-018 case 5).
+export const PROGRESS_MODELS = ['inherit', ...MODELS] as const
 // A Discord id of a room. A forum's posts are read through the forum's own id.
 const ROOM_ID = /^\d{17,20}$/
 // A tool as Claude Code names it in a subagent's `tools`: a built-in (Read, WebSearch) or an MCP
@@ -43,9 +45,10 @@ export const Progress = z.object({
     group: 'progress', scope: 'app', restart: 'live', risk: 'medium', store: 'config', since: '0.7.0',
     options: {
       inherit: { label: 'ตามบอต', help: 'บอตทำรอบเองด้วยโมเดลของบอต (แบบเดิม) · ใช้เมื่อรอบที่ส่งให้ผู้ช่วยย่อยมีปัญหา', cost: 3 },
-      haiku: { label: 'Haiku', help: 'ประหยัดที่สุด · เหมาะกับโปรเจกต์เล็ก อาจถามมากขึ้น', cost: 0.05 },
-      sonnet: { label: 'Sonnet', help: 'สมดุล (แนะนำ)', cost: 1 },
-      opus: { label: 'Opus', help: 'ละเอียดกว่า · กินโควตาประมาณ 2× ของ Sonnet', cost: 2, risk: 'high', confirm: 'ทุกรอบของ /progress-record จะใช้โมเดลนี้ ซึ่งกินโควตามากกว่า Sonnet ประมาณสองเท่า ยืนยันหรือไม่' },
+      haiku: { label: 'Haiku', help: `ประหยัดที่สุด · ${costWords('haiku')} · เหมาะกับโปรเจกต์เล็ก อาจถามมากขึ้น`, cost: MODEL_COST.haiku },
+      sonnet: { label: 'Sonnet', help: 'สมดุล (แนะนำ)', cost: MODEL_COST.sonnet },
+      opus: { label: 'Opus', help: `ละเอียดกว่า · กินโควตา${costWords('opus')}`, cost: MODEL_COST.opus, risk: 'high', confirm: `ทุกรอบของ /progress-record จะใช้โมเดลนี้ ซึ่งกินโควตา${costWords('opus')} ยืนยันหรือไม่` },
+      fable: { label: 'Fable', help: `ละเอียดที่สุด · กินโควตา${costWords('fable')} · ใช้ได้เมื่อบอตใช้ Fable ด้วย`, cost: MODEL_COST.fable, risk: 'high', confirm: `ทุกรอบของ /progress-record จะใช้ Fable ซึ่งกินโควตา${costWords('fable')} และใช้โควตารายสัปดาห์ของ Fable · ใช้ได้จริงเมื่อโมเดลของบอตเป็น Fable ด้วย ยืนยันหรือไม่` },
     },
   })),
   // Claude Code gives a subagent the session's effort only when it runs on the session's own model

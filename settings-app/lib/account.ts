@@ -4,7 +4,7 @@
 // in use) and prints only the fields below, never the e-mail or the organization. Switching
 // accounts waits until it is checked against the official docs and a real bot restart.
 import { runScript } from './script'
-import { HttpError } from './store'
+import { HttpError, botConfigDir } from './store'
 
 export type ClaudeAccount = {
   installed: boolean // the claude command was found
@@ -15,6 +15,9 @@ export type ClaudeAccount = {
   subscriptionType: string
   subscription: boolean // what discord-bot.ps1 requires before it starts the bot
   checkedAt: number
+  // 'shared': the bot has no Claude Code folder of its own (bot.claudeConfigDir is empty), so it is signed in
+  // as this Windows user's own Claude Code, and changing its account changes that one too (ADR-018 case 2).
+  folder?: 'own' | 'shared'
 }
 
 // One short word or nothing: these values are shown as they are.
@@ -48,7 +51,7 @@ export function claudeAccount(now = Date.now(), run: (command: string) => Promis
   const p = run('auth-status').then(out => {
     let raw: unknown
     try { raw = JSON.parse(out) } catch { throw new HttpError(502, 'อ่านสถานะบัญชี Claude ไม่ได้') }
-    return accountFrom(raw)
+    return { ...accountFrom(raw), folder: botConfigDir() ? 'own' as const : 'shared' as const }
   })
   const entry = { at: now, p }
   cached = entry

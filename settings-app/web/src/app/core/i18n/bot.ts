@@ -21,4 +21,19 @@ export const BOT = {
   mineFor: (name: string) => `ตั้งค่าของ: ${name}`,
   mineHint: 'ตอนนี้มีเฉพาะ owner ที่ login ได้ · คนบทบาท dev และ viewer ต้องมีวิธีอื่น ซึ่งยังไม่ได้ออกแบบ',
   rulesHint: 'กฎความปลอดภัยและการตรวจของระบบชนะการตั้งค่าด้านบนเสมอ',
+  // The Claude account the bot runs on (ADR-018 cases 1 to 3). There is no button that signs out: a sign-in needs a
+  // browser on the PC that runs the bot, and a sign-out from a phone would leave the bot signed out with nobody there.
+  accountTitle: 'บัญชี Claude ของบอต',
+  accountLogin: 'วิธี login', accountPlan: 'แพ็กเกจ', accountFolder: 'โฟลเดอร์ Claude Code',
+  loginSubscription: 'subscription (claude.ai)',
+  loginOther: (m: string) => `${m || '?'}: ไม่ใช่ subscription บอตจะไม่เริ่ม`,
+  notLoggedIn: 'ยังไม่ได้ login',
+  planWords: (p: string) => (p ? `${p} (ตามที่ Claude Code บอก)` : 'Claude Code ไม่บอก'),
+  folderShared: 'ใช้ login เดียวกับ Claude Code ของผู้ใช้ Windows บนคอมนี้',
+  folderOwn: 'โฟลเดอร์ของบอตเอง',
+  accountError: (e: string) => `ตรวจบัญชีไม่ได้: ${e}`,
+  switchTitle: 'เปลี่ยนบัญชี',
+  switchSteps: ['ปิดบอต (ปุ่มปิดบอตด้านบน)', 'ที่คอมที่รันบอต ดับเบิลคลิก setup-claude-login.cmd แล้ว login ด้วยบัญชีใหม่ในเบราว์เซอร์ที่เปิดขึ้น', 'เปิดบอต แล้วดูว่าการ์ดนี้แสดงบัญชีใหม่'],
+  switchShared: 'บอตใช้ login เดียวกับ Claude Code บนคอมนี้ เปลี่ยนบัญชีของบอตแล้ว Claude Code ที่คุณใช้บนคอมนี้ก็เปลี่ยนตามด้วย',
+  switchPhone: 'เปลี่ยนจากมือถือไม่ได้: การ login ต้องเปิดเบราว์เซอร์บนคอมที่รันบอต',
 } as const;

@@ -2,6 +2,7 @@
 // functions of the settings and the folders involved. lib/store.ts writes them and is their only
 // writer; tests/settings/s3.test.ts holds them to golden values.
 import type { GuardPerson } from './roles/compile'
+import { notDearer } from './contract/models'
 
 // The guard's view of one workspace (hooks/guard.ts --policy, stored at
 // .local/workspaces/<id>/guard.json): the bot's home folder, the log folder its refusals go to,
@@ -31,13 +32,9 @@ export function subagentEfforts(botEffort: unknown, roundEffort: unknown): strin
   return EFFORT_ORDER.slice(0, Math.max(bot, rank(roundEffort)) + 1)
 }
 
-// Cheapest first, by the relative API price per token (settings schema bot.ts).
-const MODEL_COST: Record<string, number> = { haiku: 0.05, sonnet: 1, opus: 2, fable: 5 }
-// The models a subagent may use when the bot runs on `model`: that one and every cheaper one.
-export function subagentModels(model: unknown): string[] {
-  const cap = MODEL_COST[typeof model === 'string' ? model : 'sonnet'] ?? MODEL_COST.sonnet
-  return Object.keys(MODEL_COST).filter(m => MODEL_COST[m] <= cap)
-}
+// The models a subagent may use when the bot runs on `model`: that one and every cheaper one
+// (lib/contract/models.ts, the one list of models).
+export const subagentModels = (model: unknown): string[] => notDearer(model)
 
 // The hook commands Claude Code runs through its shell: quoted, forward slashes. The guard gets
 // the policy file of the workspace whose settings.json holds the command. A character that bash,

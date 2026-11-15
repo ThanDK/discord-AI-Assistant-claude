@@ -78,6 +78,7 @@ export class ProgressReadyCard {
       case 'unfinished': return r.unfinished(l.round, l.committed);
       case 'none-left': return r.noneLeft;
       case 'tools-ignored': return r.toolsIgnored;
+      case 'model-capped': return r.modelCapped(l.asked, l.runs);
     }
   }
 }

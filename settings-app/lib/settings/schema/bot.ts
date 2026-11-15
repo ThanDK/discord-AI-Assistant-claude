@@ -2,10 +2,8 @@
 // which discord-bot.ps1 reads when it starts the bot (and re-checks against its own fixed lists).
 import { z } from 'zod'
 import { m } from '../meta'
+import { ADVISOR_MODELS, MODELS, MODEL_COST, costWords } from '../../contract/models'
 
-// Relative cost per token from the API list prices (2026-10); subscription quota is used up in
-// roughly the same proportion. The same hints the page has shown since v0.4.0.
-export const MODELS = ['sonnet', 'haiku', 'opus', 'fable'] as const
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 // bypassPermissions, acceptEdits and plan are never offered for a Discord-facing session.
 export const PERMISSION_MODES = ['manual', 'dontAsk', 'auto'] as const
@@ -21,8 +19,13 @@ export const SESSION_NAME = /^[A-Za-z0-9._-]{1,40}$/
 // eslint-disable-next-line no-control-regex
 export const CLAUDE_CONFIG_DIR = /^(?!.*[. ]([\\/]|$))[A-Za-z]:[\\/][^"%$`!<>|?*:\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffd]{0,240}$/
 
-export const ADVISORS = ['off', 'sonnet', 'opus'] as const
+export const ADVISORS = ['off', ...ADVISOR_MODELS] as const
 const ADVISOR_CONFIRM = 'ที่ปรึกษาเป็นฟีเจอร์ทดลองของ Claude Code และกินโควตาเพิ่มทุกครั้งที่บอตถาม มีผลกับทุกข้อความ ไม่ใช่เฉพาะ /progress-record ยืนยันหรือไม่'
+// Fable as the advisor: on some plans Fable bills to usage credits, and then Claude Code does not attach it
+// until someone accepts that once with /model fable (docs: advisor, "Fable advisor and usage credits"). This
+// account's plan shows a weekly Fable limit of its own (2026-11-15, ADR-018 D2), so the choice is offered with
+// what it costs and what to do if the plan turns out to bill it apart.
+const ADVISOR_FABLE_CONFIRM = 'ที่ปรึกษา Fable ใช้โควตารายสัปดาห์ของ Fable ทุกครั้งที่บอตถาม มีผลกับทุกข้อความ · ถ้าแพ็กเกจคิดค่า Fable จาก usage credits แยกต่างหาก Claude Code จะยังไม่ใช้ Fable เป็นที่ปรึกษาจนกว่าจะมีคนยืนยันด้วย /model fable บนคอมที่รันบอต ยืนยันหรือไม่'
 const COST_CONFIRM ='ค่านี้กินโควตามากกว่าปกติหลายเท่า ทุกข้อความที่ปลุกบอตจะใช้ค่านี้ ยืนยันหรือไม่'
 
 export const Bot = z.object({
@@ -30,10 +33,10 @@ export const Bot = z.object({
     title: 'โมเดล', description: 'โมเดลที่บอตใช้ทำงาน (มีผลเมื่อเริ่มบอตใหม่)',
     scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'model', legacy: true, since: '0.1.0',
     options: {
-      sonnet: { label: 'Sonnet', help: 'สมดุลระหว่างความเร็วกับความฉลาด · กินโควตา 1× (แนะนำ)', cost: 1 },
-      haiku: { label: 'Haiku', help: 'เร็วและประหยัดที่สุด · ประมาณ 1/20 ของ Sonnet (เมื่อ context ไม่เกิน 100K token · เกินแล้วประมาณ 1/4)', cost: 0.05 },
-      opus: { label: 'Opus', help: 'ฉลาดกว่า เหมาะกับงานวางแผนและวิเคราะห์ · ประมาณ 2× ของ Sonnet', cost: 2, risk: 'high', confirm: COST_CONFIRM },
-      fable: { label: 'Fable', help: 'รุ่นสูงสุด คิดตลอดเวลาปิดไม่ได้ · ประมาณ 5× ของ Sonnet', cost: 5, risk: 'high', confirm: COST_CONFIRM },
+      haiku: { label: 'Haiku', help: `เร็วและประหยัดที่สุด · ${costWords('haiku')} (เมื่อ context ไม่เกิน 100K token · เกินแล้วประมาณ 1/4)`, cost: MODEL_COST.haiku },
+      sonnet: { label: 'Sonnet', help: `สมดุลระหว่างความเร็วกับความฉลาด · กินโควตา ${costWords('sonnet')} (แนะนำ)`, cost: MODEL_COST.sonnet },
+      opus: { label: 'Opus', help: `ฉลาดกว่า เหมาะกับงานวางแผนและวิเคราะห์ · ${costWords('opus')}`, cost: MODEL_COST.opus, risk: 'high', confirm: COST_CONFIRM },
+      fable: { label: 'Fable', help: `รุ่นสูงสุด คิดตลอดเวลาปิดไม่ได้ · ${costWords('fable')} · ใช้โควตารายสัปดาห์ของ Fable`, cost: MODEL_COST.fable, risk: 'high', confirm: COST_CONFIRM },
     },
   })),
   effort: z.enum(EFFORTS).default('medium').meta(m({
@@ -50,7 +53,7 @@ export const Bot = z.object({
   // The advisor tool of Claude Code (code.claude.com/docs/en/advisor, read 2026-11-11): one setting
   // for the whole session, `advisorModel` in the bot's settings.json, read when the bot starts. It
   // cannot be set for one command. Claude Code attaches it only when it ranks at or above the model
-  // that calls it. Fable is never offered: on some plans it is billed outside the subscription.
+  // that calls it. Fable: see ADVISOR_FABLE_CONFIRM above.
   advisor: z.enum(ADVISORS).default('off').meta(m({
     title: 'ที่ปรึกษา (advisor)', description: 'ให้บอตถามโมเดลอีกตัวก่อนตัดสินใจเรื่องยาก · มีผลทั้งบอต ไม่ใช่เฉพาะคำสั่งเดียว (Claude Code ตั้งรายคำสั่งไม่ได้) · เป็นฟีเจอร์ทดลองของ Claude Code และกินโควตาเพิ่ม · ใช้ได้เมื่อที่ปรึกษาไม่ต่ำกว่าโมเดลที่ถาม (มีผลเมื่อเริ่มบอตใหม่)',
     scope: 'app', restart: 'bot', risk: 'medium', store: 'config', since: '0.7.0',
@@ -58,6 +61,7 @@ export const Bot = z.object({
       off: { label: 'ปิด', help: 'ไม่ใช้ที่ปรึกษา (แนะนำ)', rank: 0 },
       sonnet: { label: 'Sonnet', help: 'ได้ผลเมื่อบอตหรือผู้ช่วยย่อยใช้ Haiku หรือ Sonnet', rank: 1, risk: 'high', confirm: ADVISOR_CONFIRM },
       opus: { label: 'Opus', help: 'ได้ผลเมื่อบอตหรือผู้ช่วยย่อยใช้ Opus หรือต่ำกว่า · กินโควตามากกว่า', rank: 2, risk: 'high', confirm: ADVISOR_CONFIRM },
+      fable: { label: 'Fable', help: 'ได้ผลกับทุกโมเดลของบอตและผู้ช่วยย่อย · ใช้โควตารายสัปดาห์ของ Fable', rank: 3, risk: 'high', confirm: ADVISOR_FABLE_CONFIRM },
     },
   })),
   permissionMode: z.enum(PERMISSION_MODES).default('manual').meta(m({
