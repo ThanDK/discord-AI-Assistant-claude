@@ -108,14 +108,16 @@ export async function switchAccount(d: SwitchDeps): Promise<{ ok: true; opened: 
 // app's own console is hidden, and a child would share it. The command line is written out whole
 // (windowsVerbatimArguments) because `start` reads its first quoted word as the window's title. The window
 // runs the file through `cmd /c`, so it closes after the file's own pause (`start` alone would keep a prompt
-// open). `file` is for a test's stand-in; the app always opens the real one.
-export function openLoginWindow(file = join(CODE_ROOT, LOGIN_CMD)): void {
+// open). `file` is for a test's stand-in; the app always opens the real one. `start` is what starts the
+// program: a test passes its own and reads the command line, so no window opens during a test run.
+export type Starter = (cmd: string[], opts: { cwd: string; stdin: 'ignore'; stdout: 'ignore'; stderr: 'ignore'; env: Record<string, string>; windowsVerbatimArguments: true }) => { unref(): void }
+export function openLoginWindow(file = join(CODE_ROOT, LOGIN_CMD), start: Starter = (cmd, opts) => Bun.spawn(cmd, opts)): void {
   if (!existsSync(file)) throw new HttpError(500, `ไม่พบ ${LOGIN_CMD} ในโฟลเดอร์ของบอต`)
   // ComSpec is Windows' own path to cmd.exe (found on Path without it); /d skips any AutoRun command of the user.
   const cmd = process.env.ComSpec || 'cmd.exe'
   // A quote or % in a path would end the quoted path early or be expanded by cmd.
   if (/["%]/.test(file + cmd)) throw new HttpError(500, `เปิด ${LOGIN_CMD} จากโฟลเดอร์นี้ไม่ได้: ชื่อโฟลเดอร์มี " หรือ %`)
-  const proc = Bun.spawn([cmd, `/d /c start "Claude login" "${cmd}" /d /c "${file}"`], {
+  const proc = start([cmd, `/d /c start "Claude login" "${cmd}" /d /c "${file}"`], {
     cwd: dirname(file), stdin: 'ignore', stdout: 'ignore', stderr: 'ignore', env: childEnv(), windowsVerbatimArguments: true,
   })
   proc.unref()

@@ -4,7 +4,10 @@
 // fresh ask when wanted, and the switch button's rules (ADR-019 A2).
 import './setup'
 import { describe, expect, test } from 'bun:test'
-import { claudeAccount, forgetAccount, switchAccount, type SwitchDeps } from '../../settings-app/lib/account'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { TMP } from './setup'
+import { claudeAccount, forgetAccount, openLoginWindow, switchAccount, type Starter, type SwitchDeps } from '../../settings-app/lib/account'
 import { HttpError } from '../../settings-app/lib/store'
 
 const good = JSON.stringify({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' })
@@ -141,5 +144,41 @@ describe('switchAccount', () => {
     expect(await switchAccount(d)).toEqual({ ok: true, opened: true })
     expect(seen.opened).toBe(1)
     expect((await claudeAccount(now + 1000, async () => after)).account).toBe('b***y@example.com')
+  })
+})
+
+// The window itself (ADR-019 A2). Nothing is started here: a stand-in takes the command line, which is the part
+// that can go wrong (cmd reads the first quoted word after "start" as the window's title, and a quote or a
+// percent sign in a path would end the quoting or be expanded).
+describe('the login window', () => {
+  const folder = join(TMP, 'a folder with a space')
+  mkdirSync(folder, { recursive: true })
+  const file = join(folder, 'setup-claude-login.cmd')
+  writeFileSync(file, '@echo off\r\n')
+  const record = () => {
+    const seen: { cmd: string[]; cwd: string; verbatim: boolean; unref: number }[] = []
+    const start: Starter = (cmd, opts) => { const row = { cmd, cwd: opts.cwd, verbatim: opts.windowsVerbatimArguments, unref: 0 }; seen.push(row); return { unref: () => { row.unref++ } } }
+    return { seen, start }
+  }
+
+  test('a window of its own, titled, running the file from its own folder, and not waited for', () => {
+    const { seen, start } = record()
+    openLoginWindow(file, start)
+    expect(seen.length).toBe(1)
+    const [shell, line] = seen[0].cmd
+    expect(shell.toLowerCase()).toContain('cmd')
+    // The title comes first after "start", then cmd /c with the file in quotes: its folder has a space.
+    expect(line).toBe(`/d /c start "Claude login" "${shell}" /d /c "${file}"`)
+    expect(seen[0]).toMatchObject({ cwd: folder, verbatim: true, unref: 1 })
+  })
+
+  test('no file, or a path cmd would read wrongly: nothing is started, and the reason is said', () => {
+    const { seen, start } = record()
+    expect(() => openLoginWindow(join(folder, 'missing.cmd'), start)).toThrow(/ไม่พบ/)
+    const odd = join(TMP, 'odd%name')
+    mkdirSync(odd, { recursive: true })
+    writeFileSync(join(odd, 'setup-claude-login.cmd'), '@echo off\r\n')
+    expect(() => openLoginWindow(join(odd, 'setup-claude-login.cmd'), start)).toThrow(/%/)
+    expect(seen).toEqual([])
   })
 })
