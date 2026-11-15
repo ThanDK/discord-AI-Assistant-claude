@@ -1,6 +1,6 @@
 # ปัญหาที่รู้แล้วและยังไม่ได้แก้
 
-รายการนี้คือสิ่งที่เคยพบและจดไว้ระหว่าง 2026-11-04 ถึง 2026-11-14 รวมจาก 11 ไฟล์ใน `docs/gaps/` เมื่อ 2026-11-15 โดยไม่แก้เนื้อหา · หลายข้อ**ยังไม่ได้ตรวจซ้ำ**ว่ายังเป็นจริงอยู่ไหม ก่อนแก้ข้อไหนให้ตรวจกับโค้ดตอนนี้ก่อน · งานที่ตัดสินแล้วว่าจะทำอยู่ที่ [ROADMAP](ROADMAP.md)
+รายการนี้คือสิ่งที่เคยพบและจดไว้ระหว่าง 2026-11-04 ถึง 2026-11-14 รวมจาก 11 ไฟล์ใน `docs/gaps/` และสองหัวข้อของ GAPS.md เดิม (ข้อที่ปิดแล้ว และคำถามที่ยังไม่ได้ตรวจ) เมื่อ 2026-11-15 โดยไม่แก้เนื้อหา นอกจากคำถามข้อ 1 และข้อ 6 · หลายข้อ**ยังไม่ได้ตรวจซ้ำ**ว่ายังเป็นจริงอยู่ไหม ก่อนแก้ข้อไหนให้ตรวจกับโค้ดตอนนี้ก่อน · งานที่ตัดสินแล้วว่าจะทำอยู่ที่ [ROADMAP](ROADMAP.md)
 
 ## ความปลอดภัย
 
@@ -258,3 +258,28 @@
    - **ห้ามรัน `graphify install` ที่ root ของ repo** เพราะจะเขียนไฟล์ที่บอตโหลด
 3. GitHub MCP แบบ read-only ด้วย token สิทธิ์เฉพาะ repo โปรเจกต์
 4. clone repo โปรเจกต์ไว้ใน `bot/repos/` (guard อนุญาต git/gh เฉพาะในนั้น)
+
+## คำถามที่ยังไม่ได้ตรวจ
+
+อย่าเดา ตรวจจากเอกสารทางการหรือของจริง
+
+1. ~~**แพ็กเกจจริงคือ Max หรือไม่**~~ **ตอบแล้ว 2026-11-15:** เครื่องมือ usage ของ Claude Code บอกว่าแพ็กเกจของบัญชีคือ **Ultra** · ป้ายของ `claude auth status` ยังไม่ใช่สิ่งที่ใช้ตัดสิน และ ps1 ตรวจแค่ `authMethod == claude.ai`
+2. **แอปตั้งค่าหยุดตอน 13:24:** ผลตรวจ 2026-11-04 ท้ายข้อ (น่าจะถูกหยุด ไม่ใช่ crash พิสูจน์ย้อนหลังไม่ได้) · **มี devlog แล้ว (2026-11-04):** ครั้งหน้าดู `app.previous-run` · ตรวจแล้ว: แอปที่ deploy จาก shell ของ Claude อยู่ใน job object เดียวกับ shell (IsProcessInJob = True, explorer = False) แต่ job นั้นมีแค่ `BREAKAWAY_OK` (0x800) **ไม่มี KILL_ON_JOB_CLOSE** การปิด Claude จึงไม่น่าใช่ต้นเหตุ (ตรวจเฉพาะ job ของ session นี้) · · ตรวจแล้วว่าไม่ใช่ S2 และไม่ใช่ workflow guard · ทางที่เป็นไปได้ (ยังไม่ยืนยัน): `settings-stop` จาก session อื่นซึ่งฆ่าทุก bun ของแอป (R-19) · ทางแก้เชิงโครงสร้าง = ROADMAP 1.1 (release copy + rollback → แก้ R-19 → supervisor) · **ผลตรวจ 2026-11-04:** ไม่มีการหยุดหรือ crash ตั้งแต่เริ่ม devlog · Windows Application log ไม่มี bun crash ใน 2 วัน · วันนี้ไม่มี reboot/sleep (boot 07:31, 3 พ.ย. 17:31 = owner ปิดเครื่องปกติ) · แอปรันแบบซ่อน (ไม่มีหน้าต่างให้ปิดพลาด) · autostart ตอน login มีแล้วและเปิดอยู่ (shortcut ใน Startup folder จาก `discord-bot.ps1 autostart-on` รัน `boot`, สลับในแอป) ไม่ต้องใช้ Task Scheduler → ต้นเหตุที่น่าเป็นที่สุด = มีอะไรหยุดมัน: owner กดทดสอบเอง (owner ยืนยันบางครั้ง), deploy (`tests\restart-check.ps1` เรียก `settings-stop`), หรือ `settings-stop` ฆ่าทุก bun ของแอปรวม staging (R-19) · พิสูจน์ย้อนหลังไม่ได้ (ตอนนั้นไม่มี log) · ตอนนี้ทุกการหยุดลง devlog: `app.stop` + เหตุผล, `app.killed` + process ผู้เรียกเมื่อ `settings-stop` ฆ่า
+3. **guard ยังไม่เคยโดนโจมตีแบบอิสระ:** agent ที่ตั้งเป็นผู้โจมตีถูก classifier หยุดก่อน probe รายการ bypass ที่ว่างจึงแปลว่า "ยังไม่ได้ทดสอบ" · owner รับผลเทสต์ไว้ก่อนและจะรัน `/code-review ultra` ตอนปิด v0.5 (ROADMAP 1.7)
+4. **`memory` repo:** ออกแบบและสร้างฝั่ง director แล้ว (ADR-003, ROADMAP 2.1-2.2) · ที่ยังไม่รู้คือการทำงานกับ GitHub จริง เพราะ repo และ token ยังไม่มี (PRODUCTION-CHECK G1-G4)
+5. **ช่องทาง director ↔ worker:** ตัดสินแล้วว่าใช้ GitHub Issues ใน `ThanDK/memory` (ADR-003 ข้อ 1) · ฝั่งสั่งงานจาก Discord ยังไม่มี และ plugin ไม่ส่ง slash ให้ Claude จึงต้องออกแบบทางเข้าใหม่ (ROADMAP Stage 3) · backend แบบ "Claude API + Agent SDK" ในภาพร่าง ChatGPT **ไม่ใช่แผน** (คิดเงินต่อ token)
+6. ~~บอต (cwd `bot/`) โหลด `.claude/skills/` ที่ root ของ repo หรือไม่~~ **ตอบแล้วจากเอกสารทางการ (2026-11-11): โหลด** · Claude Code โหลด skill "in the directory where you start it and in every parent directory up to the repository root" ([skills](https://code.claude.com/docs/en/skills)) · บอตจึงเห็นคำอธิบายของ skill ที่รากทั้ง 8 ตัว (รวมราว 2,800 ตัวอักษร) guard ปฏิเสธเครื่องมือ Skill อยู่แล้ว บอตจึงเรียกไม่ได้ · ยังไม่ได้ดูกับบอตจริง ([ADR-012](ADR-012-skills-and-docs-for-agents.md)) · **2026-11-15:** skill ที่รากเหลือ 2 ตัว (`think-ahead`, `find-cause`) คำอธิบายเป็นภาษาไทย บอตจึงเห็นสองบรรทัดนั้นแทน 8 ตัวเดิม ยังไม่ได้ดูกับบอตจริง
+   - skill ของ coordinator ไม่ลับแต่เปลือง token ของบอต
+   - ทางแก้ระยะยาว = ย้าย workspace ของบอตออกนอก repo (W2, ROADMAP 1.4)
+7. Discord รองรับ public client (PKCE ไม่ใช้ secret) สำหรับแอปนี้หรือไม่ (ตอนนี้ใช้ `client_secret_basic` ตาม metadata)
+8. hook `UserPromptSubmit` ใช้นับหรือจำกัดข้อความที่มาจาก channel ได้หรือไม่ (คุมค่าใช้จ่าย C2/C3)
+9. **ยืนยันแล้ว (ไม่ต้องตรวจซ้ำ):** Funnel ใส่ `X-Forwarded-For` จริง (IP จริงใน admin log) · `csrf()` ของ Hono 4.13.13 ตรวจเฉพาะ content type แบบฟอร์ม · zod 4.6.7 `toJSONSchema` คง `title` + `x-*` และใส่ `default` ให้ · `z.locales.th()` มีจริง · `.trim()`/`.toLowerCase()` แปลงก่อนตรวจ regex · Bun 1.4.4 ปฏิเสธ body แบบมี length ก่อนเรียก fetch แต่แบบ chunked throw ระหว่างอ่าน
+
+## ปิดแล้วตั้งแต่ v0.4.0
+
+- ANKIDUN เปิด DM ต่อได้: owner ตัดสินใจคงไว้ "เป็นเพื่อนไว้ใจกัน"
+- ด่าน OTP อีเมลเปิดแล้ว
+- Graphify ติดตั้งแล้ว
+- คำเรียก "นาย": owner เคยขอคงไว้ · ระบบคำเรียกเอาออกทั้งหมดแล้ว (ANKIDUN 2026-11-05, [ADR-004](ADR-004-slash-commands-and-system-dms.md))
+- Login with Discord + Funnel: ใช้ได้จริงแล้ว (secret ตั้งแล้ว, Funnel เปิด) และ Cloudflare ปิดอยู่ (`remoteAccess: false`)
+- router/secure headers ย้ายไป Hono แล้ว (P2) · ค่าเริ่มต้นและการตรวจค่าของ setting ส่วนใหญ่อยู่ใน schema เดียวแล้ว (S1)

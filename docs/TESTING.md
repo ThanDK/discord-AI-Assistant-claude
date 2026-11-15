@@ -22,6 +22,13 @@
 | `bun scripts/ci/scan.ts` | OSV และ gitleaks | |
 | `.\discord-bot.ps1 guard-check` | guard พร้อมให้เปิดบอตไหม | อ่านอย่างเดียว · การเปิดบอตทุกครั้งตรวจข้อนี้ |
 | `tests\no-people-check.ps1 -Real` | กรณีที่ปกติต้องมีคนใน Discord ทดสอบโดยไม่ต้องมีคน | |
+| `bun run lint` | ESLint | เป็นด่านใน `checks.ps1` · กฎที่ผ่อนมีเหตุผลเขียนไว้ใน `eslint.config.mjs` |
+| `bun scripts/ci/coverage.ts <lcov.info>` | ด่านความครอบคลุมของเทสต์ | อยู่ในด่าน settings ของ `checks.ps1` · เกณฑ์อยู่ใน `tests/coverage.json` |
+| `tests\bundle-attack-test.ps1` | zip ย้ายเครื่องที่ถูกดัดแปลง ส่งให้ `machine.ps1` import บนเครื่องจำลอง | 15/15 · เป็นด่าน zip ของ `checks.ps1` |
+| `tests\launcher-test.ps1` | `Start-Clean` ที่เก็บ output ต้องคืนทันที | 5/5 · ไม่แตะแอปหรือบอต |
+| `.\discord-bot.ps1 env-check` | ชื่อ env ที่บอตและแอปได้รับ (ไม่มีค่า) | ชื่อนอก allowlist ทำให้ exit 1 |
+| `scripts\check-toolchain.ps1` | รุ่นของเครื่องมือบนเครื่อง | |
+| `tests\public-test.ps1 -Base <url>` | ทางเข้าจากนอกบ้าน | ไม่ส่ง DM · เขียนไว้สำหรับ URL ของ tunnel ต้องปรับก่อนใช้กับ Funnel |
 
 ## ชุดบน staging
 
