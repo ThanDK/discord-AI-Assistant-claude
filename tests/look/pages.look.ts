@@ -6,6 +6,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DIRECTOR, PROGRESS } from '../../settings-app/web/src/app/core/i18n/director'
 import { NAV } from '../../settings-app/web/src/app/core/i18n/text'
 import { lookPrint, lookProblems } from './lint'
 
@@ -170,6 +171,25 @@ test('the director page while the bot runs since before the token was saved', as
   await settle()
   // Steps 4 and 5 of the memory card, each under its own number.
   await expect(page.locator('app-memory-card ol.steps li')).toHaveCount(2)
+  // What a picture cannot hold: that the lines are there at all (the use audit, findings 2, 6 and 34). The
+  // readiness card has one line for each thing the stand-in data leaves to do, the restart among them; the
+  // memory card says what GitHub answered; each room that could not be told or read has its reason under
+  // its name, and the room that was read says how much.
+  const ready = page.locator('app-progress-ready-card .notice')
+  await expect(ready).toHaveCount(10)
+  await expect(ready.filter({ hasText: PROGRESS.ready.restart })).toHaveCount(1)
+  await expect(ready.filter({ hasText: PROGRESS.ready.rulesMissing(3) })).toHaveCount(1)
+  await expect(ready.filter({ hasText: PROGRESS.ready.memoryRemote('refused') })).toHaveCount(1)
+  await expect(ready.filter({ hasText: PROGRESS.ready.roomsFailing(1) })).toHaveCount(1)
+  await expect(page.locator('app-memory-card .notice.warn')).toHaveCount(1)
+  await expect(page.locator('app-memory-card .notice.warn')).toContainText('setup-memory-token.cmd')
+  await expect(page.locator('app-memory-card ol.steps li').last()).toHaveText(DIRECTOR.stepRestart)
+  const reasons = page.locator('app-progress-rooms-card .pick-rows .hint')
+  await expect(reasons).toHaveCount(3)
+  await expect(reasons.nth(0)).toContainText('tag ที่ผู้ดูแลเท่านั้นใช้ได้')
+  await expect(reasons.nth(1)).toContainText('บอตไม่มีสิทธิ์เห็นห้องนี้หรืออ่านประวัติข้อความ')
+  await expect(reasons.nth(2)).toContainText('ถึงเพดาน 400 ข้อความของห้อง')
+  await expect(page.locator('app-progress-rooms-card mat-checkbox').first()).toContainText('142')
   await check('director-bot-running', info)
 })
 

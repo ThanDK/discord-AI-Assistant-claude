@@ -28,6 +28,70 @@
     {
       "from": "    this.picked.set(toggled(this.picked(), id));",
       "to": "    this.picked.set(this.picked());"
+    },
+    {
+      "from": "                @if (r.notice; as n) { <div class=\"hint\">{{ t.roomNotice(n.error, when(n.at)) }}</div> }\n",
+      "to": ""
+    },
+    {
+      "from": "                @if (r.reading; as rd) { @if (rd.error; as e) { <div class=\"hint\">{{ t.roomReadFailed(e, when(rd.at)) }}</div> } }\n",
+      "to": ""
+    },
+    {
+      "from": "                @if (!r.reading?.error && r.reading?.cut; as c) { <div class=\"hint\">{{ t.roomReadCut(c) }}</div> }\n",
+      "to": ""
+    },
+    {
+      "from": "t.roomNotice(n.error, when(n.at))",
+      "to": "t.roomNotice(n.error, '')"
+    },
+    {
+      "from": "t.roomReadFailed(e, when(rd.at))",
+      "to": "t.roomReadFailed(e, '')"
+    },
+    {
+      "from": "@if (r.reading; as rd) { @if (!rd.error) { · {{ t.roomRead(when(rd.at), rd.messages) }} } }",
+      "to": "@if (r.reading; as rd) { · {{ t.roomRead(when(rd.at), rd.messages) }} }"
+    },
+    {
+      "from": "      case 'restart': return r.restart;",
+      "to": "      case 'restart': return '';"
+    },
+    {
+      "from": "      case 'memory-remote': return r.memoryRemote(l.state);",
+      "to": "      case 'memory-remote': return '';"
+    },
+    {
+      "from": "      case 'rules-missing': return r.rulesMissing(l.rules.length);",
+      "to": "      case 'rules-missing': return '';"
+    },
+    {
+      "from": "      case 'rooms-failing': return r.roomsFailing(l.n);",
+      "to": "      case 'rooms-failing': return '';"
+    },
+    {
+      "from": "        @if (remote(); as r) { <div class=\"notice warn\">{{ t.remote(r.state, r.error, when(r.at)) }}</div> }\n",
+      "to": ""
+    },
+    {
+      "from": "  protected done(m: Memory): boolean { return !!m.ready && !this.store.memoryNeeds().length; }",
+      "to": "  protected done(m: Memory): boolean { return !!m.ready; }"
+    },
+    {
+      "from": "      if (l.id === 'rules-missing') out.push({ n: 4, text: DIRECTOR.stepRules(l.rules.join(', ')) });\n",
+      "to": ""
+    },
+    {
+      "from": "      if (l.id === 'restart') out.push({ n: 5, text: DIRECTOR.stepRestart });\n",
+      "to": ""
+    },
+    {
+      "from": "<li [value]=\"step.n\">",
+      "to": "<li>"
+    },
+    {
+      "from": "[class]=\"stops().length ? 'off' : lines().length ? 'mid' : 'on'\">{{ stops().length ? t.readyTodo(stops().length) :",
+      "to": "[class]=\"stops().length ? 'off' : lines().length ? 'mid' : 'on'\">{{ stops().length ? t.readyTodo(lines().length) :"
     }
   ]
 }

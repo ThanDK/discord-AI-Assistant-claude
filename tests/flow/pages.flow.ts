@@ -3,7 +3,7 @@
 // signs in on a fresh browser and reads the result back from the app itself, not from the page.
 // The words on the buttons come from the pages' own word lists, so a renamed button does not need a change here.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { PROGRESS } from '../../settings-app/web/src/app/core/i18n/director'
+import { DIRECTOR, PROGRESS } from '../../settings-app/web/src/app/core/i18n/director'
 import { LOGS } from '../../settings-app/web/src/app/core/i18n/log-pages'
 import { PEOPLE } from '../../settings-app/web/src/app/core/i18n/people'
 import { PERMISSIONS } from '../../settings-app/web/src/app/core/i18n/permissions'
@@ -450,6 +450,60 @@ test.describe('/progress-record on the director page', () => {
     expect(await listed(page)).toEqual([FORUM])
     expect((await send(page, 'PUT', '/api/progress/rooms', { channels: [], confirm: ['director.progress.channels'] })).status()).toBe(200)
     expect(await listed(page)).toEqual([])
+  })
+
+  // The use audit of 2026-11-14, findings 2, 6 and 34: what the cards say while a round cannot work yet. The
+  // preview's memory is not set up, its bot is off and it has no Discord, so each answer is stood in for
+  // here: a memory that is set up and that GitHub refused, one rule missing, a bot that runs since before the
+  // token was saved, and three listed rooms (one not told, one that could not be read, one read in part).
+  test('what stands in a round\'s way is on the page: the memory\'s last steps, what GitHub answered, and why a room could not be told or read', async ({ page }) => {
+    const NOW = Date.now()
+    const WHY = { github: 'refused-by-github', notice: 'no-right-to-post-here', read: 'no-right-to-read-here', cut: 'cut-at-the-limit' }
+    const running = { running: true, since: NOW - 2 * 86_400_000 }
+    await page.route('**/api/state', async route => {
+      const answer = await route.fetch()
+      const s = await answer.json()
+      await route.fulfill({ response: answer, json: { ...s, status: { ...s.status, ...running } } })
+    })
+    // The frame asks for the bot's status as soon as it opens, and takes that answer over the state's.
+    await page.route('**/api/status', async route => {
+      const answer = await route.fetch()
+      const s = await answer.json()
+      await route.fulfill({ response: answer, json: { ...s, bot: { ...s.bot, ...running } } })
+    })
+    await page.route('**/api/memory', route => route.fulfill({ json: { repo: 'ThanDK/memory', workspace: 'coordinator', dir: 'C:\\bot\\repos\\memory', cloned: true, ready: true, token: true, safe: true, tokenAt: NOW, remote: { state: 'refused', at: NOW - 3_600_000, error: WHY.github } } }))
+    await page.route('**/api/progress', route => route.fulfill({ json: {
+      state: 'no-data', round: null, problems: [], worker: 'sonnet', today: { rounds: 0, left: 5 }, page: null,
+      setup: { question: null, unfinished: null, rooms: { listed: 3, untold: 1, failing: 1 }, rules: ['Bash(git push)'], who: { order: ['Admin'], missing: [] }, advisor: 'off', toolsIgnored: false, commits: {} },
+    } }))
+    await page.route('**/api/progress/rooms', route => route.fulfill({ json: { error: null, rooms: [
+      { id: '200000000000000011', name: 'untold-room', category: 'Text', kind: 'text', listed: true, told: false, reading: null, notice: { at: NOW, status: 403, error: WHY.notice } },
+      { id: '200000000000000012', name: 'unread-room', category: 'Text', kind: 'text', listed: true, told: true, notice: null, reading: { at: NOW, messages: 0, posts: 0, error: WHY.read, cut: null } },
+      { id: '200000000000000013', name: 'cut-room', category: 'Text', kind: 'text', listed: true, told: true, notice: null, reading: { at: NOW, messages: 400, posts: 0, error: null, cut: WHY.cut } },
+    ] } }))
+    await signIn(page, 'director')
+
+    // The readiness card: one line for each, in the order of the memory card's steps, then the rooms.
+    await expect(page.locator('app-progress-ready-card .notice')).toContainText([
+      PROGRESS.ready.memoryRemote('refused'), PROGRESS.ready.rulesMissing(1), PROGRESS.ready.restart, PROGRESS.ready.roomsUntold(1), PROGRESS.ready.roomsFailing(1),
+    ])
+    await expect(page.locator('app-progress-ready-card .pill')).toHaveText(PROGRESS.readyTodo(3))
+    // The memory card is not "ready" while a step is owed: what GitHub said, then steps 4 and 5 by their numbers.
+    const memory = page.locator('app-memory-card')
+    await expect(memory.locator('.pill')).toHaveText(DIRECTOR.statusPartly)
+    await expect(memory.locator('.notice.warn')).toContainText([WHY.github])
+    await expect(memory.locator('ol.steps li')).toContainText([DIRECTOR.stepRules('Bash(git push)'), DIRECTOR.stepRestart])
+    expect(await memory.locator('ol.steps li').evaluateAll(els => els.map(e => (e as HTMLLIElement).value))).toEqual([4, 5])
+    // The rooms card: the reason under each room's name, with the time of the try where the app keeps one.
+    const text = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const withTime = (make: (why: string, when: string) => string, why: string) => new RegExp(`^${text(make(why, '\u0001')).replace('\u0001', '\\S.*')}$`)
+    await expect(page.locator('app-progress-rooms-card .pick-rows .hint')).toHaveText([
+      withTime(PROGRESS.roomNotice, WHY.notice), withTime(PROGRESS.roomReadFailed, WHY.read), PROGRESS.roomReadCut(WHY.cut),
+    ])
+    // A reading that worked is said beside the name, and one that failed is not said as "read".
+    const rows = page.locator('app-progress-rooms-card mat-checkbox')
+    await expect(rows.nth(2)).toContainText(PROGRESS.roomRead('', 400).split(' · ')[1])
+    await expect(rows.nth(1)).not.toContainText(PROGRESS.roomRead('', 0).split(' · ')[1])
   })
 })
 
