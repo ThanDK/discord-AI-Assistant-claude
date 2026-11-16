@@ -10,6 +10,7 @@ import { CLAUDE_CONFIG_DIR } from './settings/schema/bot'
 import { EMAIL_RE } from './settings/schema/remote'
 import { WORKSPACE_ID } from './settings/schema/workspace'
 import { guardPolicy, hookCommands, subagentEfforts, subagentModels } from './project'
+import { knownModels } from './claude-models'
 import { isAdvisor, type AdvisorId } from './contract/models'
 import { addedRisk, compilePeople, settingsNeeds } from './roles/compile'
 import { OWNER_ROLES, ROLE_COMMANDS, parseRoleDefs, type RoleDef } from './settings/schema/roles'
@@ -535,7 +536,7 @@ export function writeGuardPolicy(id?: string, home: string = botDir()): void {
   mkdirSync(LOG_DIR, { recursive: true })
   const rec = readJson<{ config?: unknown } | null>(memoryRecordFile(id), null)
   const memory = typeof rec?.config === 'string' && /^[0-9a-f]{64}$/.test(rec.config) ? { config: rec.config } : undefined
-  writeJson(guardPolicyFile(id), guardPolicy(home, LOG_DIR, [], subagentModels(readConfig().model), memory, botConfigDir(), compilePeople(roleDefs(), readRoles().users), subagentEfforts(readConfig().effort, (readConfig() as { director?: { progress?: { effort?: unknown } } }).director?.progress?.effort)))
+  writeJson(guardPolicyFile(id), guardPolicy(home, LOG_DIR, [], subagentModels(readConfig().model, knownModels()), memory, botConfigDir(), compilePeople(roleDefs(), readRoles().users), subagentEfforts(readConfig().effort, (readConfig() as { director?: { progress?: { effort?: unknown } } }).director?.progress?.effort)))
 }
 // Every workspace's policy, after roles change: the guard reads its own on every call, so this is live.
 export function refreshGuardPolicies(): void {

@@ -6,6 +6,8 @@ export type Option = { label?: string; help?: string; cost?: number; costFrom?: 
 export type LeafMeta = {
   title: string; description: string; group?: string; restart?: string; risk?: string; store?: string; at?: string; unit?: string;
   widget?: string; options?: Record<string, Option>; locked?: string; internal?: boolean; tightenOnly?: boolean;
+  // ADR-021: choices that are Claude Code's own (live), and those that fit another setting's value (each model's levels).
+  live?: string; optionsBy?: { path: string; values: Record<string, string[]> };
 };
 export type JsonNode = {
   title?: string; description?: string; type?: string; enum?: string[]; minimum?: number; maximum?: number; exclusiveMinimum?: number; exclusiveMaximum?: number;
@@ -98,14 +100,34 @@ export function changeNotes(meta: LeafMeta, local: boolean): { text: string; kin
 
 // The choices of a setting, as the page shows them.
 // "other": another setting and its value now, for an option whose cost is that of the value another setting
-// holds (costFrom: the round's "as the bot" costs what the bot's model costs).
+// holds (costFrom: the round's "as the bot" costs what the bot's model costs), and for choices that fit its value
+// (optionsBy: the effort levels the chosen model takes, ADR-021).
+// "current": the value now. One that is not among the choices (a model Claude Code no longer lists, a level the
+// chosen model does not take) is shown as its own choice, said as such, so the field never shows blank.
 export type OtherSetting = (path: string) => { leaf: Pick<Leaf, 'meta'>; value: unknown } | undefined;
-export const optionsOf = (leaf: Pick<Leaf, 'node' | 'meta'>, other?: OtherSetting) => (leaf.node.enum ?? []).map(id => {
-  const o = leaf.meta.options?.[id] ?? {};
-  const from = o.costFrom ? other?.(o.costFrom) : undefined;
-  const cost = from ? from.leaf.meta.options?.[String(from.value)]?.cost : o.cost;
-  return { id, label: o.label ?? id, help: o.help, cost, risky: o.risk === 'high' || o.risk === 'critical' };
-});
+export type Choice = { id: string; label: string; help?: string; cost?: number; risky: boolean; missing?: boolean };
+export const optionsOf = (leaf: Pick<Leaf, 'node' | 'meta'>, other?: OtherSetting, current?: unknown): Choice[] => {
+  const by = leaf.meta.optionsBy;
+  const fits = by ? by.values?.[String(other?.(by.path)?.value)] : undefined;
+  const ids = (leaf.node.enum ?? []).filter(id => !fits || fits.includes(id));
+  const out: Choice[] = ids.map(id => {
+    const o = leaf.meta.options?.[id] ?? {};
+    const from = o.costFrom ? other?.(o.costFrom) : undefined;
+    const cost = from ? from.leaf.meta.options?.[String(from.value)]?.cost : o.cost;
+    return { id, label: o.label ?? id, help: o.help, cost, risky: o.risk === 'high' || o.risk === 'critical' };
+  });
+  if (leaf.meta.live && typeof current === 'string' && current && !ids.includes(current)) {
+    const o = leaf.meta.options?.[current];
+    out.push({ id: current, label: o?.label ?? current, help: (leaf.node.enum ?? []).length ? FIELD_TEXT.notOffered : FIELD_TEXT.noList, risky: false, missing: true });
+  }
+  return out;
+};
+// True when another setting's value leaves this one nothing to choose (a model with no effort levels).
+export const noChoice = (leaf: Pick<Leaf, 'meta'>, other?: OtherSetting): boolean => {
+  const by = leaf.meta.optionsBy;
+  const fits = by ? by.values?.[String(other?.(by.path)?.value)] : undefined;
+  return !!fits && fits.length === 0;
+};
 
 // A number's limits with its unit, or nothing when it has none.
 export function rangeText(min: number | undefined, max: number | undefined, meta: LeafMeta): string {

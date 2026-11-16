@@ -68,7 +68,9 @@ describe('cost (API-equivalent estimate)', () => {
   // be an estimate; only a model of no known family has no price.
   test('a version the table does not name is priced as the newest of its family, as an estimate', () => {
     expect(costOf(turn({ model: 'claude-fable-5-3', input: 1_000_000 }))).toBeCloseTo(8, 10)
-    expect(costOf(turn({ model: 'claude-sonnet-4-6', input: 1_000_000 }))).toBeCloseTo(2, 10)
+    // Sonnet 4.6 is in the table since 2026-11-16 ($3); a version it does not name is priced as the newest.
+    expect(costOf(turn({ model: 'claude-sonnet-4-6', input: 1_000_000 }))).toBeCloseTo(3, 10)
+    expect(costOf(turn({ model: 'claude-sonnet-4-9', input: 1_000_000 }))).toBeCloseTo(2, 10)
     expect(priceOf('claude-fable-5-3')).toMatchObject({ estimated: true })
     expect(priceOf('claude-fable-5-2')).toMatchObject({ estimated: false })
   })

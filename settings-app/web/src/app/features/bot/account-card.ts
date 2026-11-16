@@ -8,6 +8,7 @@ import { AppStore } from '../../core/state/app.store';
 import { Dialogs } from '../../core/ui/dialogs';
 import { Notify } from '../../core/ui/notify';
 import { Help } from '../../core/ui/pieces';
+import { SettingsStore } from '../../core/settings/settings.store';
 
 // The Claude account the bot runs on, always in view (ADR-018 cases 1 to 3, ADR-019 A1 and A2): which account
 // (masked by discord-bot.ps1), how it is signed in, the plan and Claude Code's version as Claude Code itself says
@@ -54,6 +55,7 @@ export class AccountCard {
   private readonly app = inject(AppStore);
   private readonly dialogs = inject(Dialogs);
   private readonly notify = inject(Notify);
+  private readonly settings = inject(SettingsStore);
   protected readonly t = BOT;
   protected readonly time = clock;
   protected readonly account = signal<ClaudeAccount | null>(null);
@@ -113,7 +115,10 @@ export class AccountCard {
     if (fresh) this.info.set(null);
     this.infoError.set('');
     try {
-      this.info.set(await this.api.send('GET', fresh ? API.claudeInfoFresh : API.claudeInfo, ClaudeInfo));
+      const info = await this.api.send('GET', fresh ? API.claudeInfoFresh : API.claudeInfo, ClaudeInfo);
+      this.info.set(info);
+      // A new answer may be a new list of models: the bot's choices of model are made from it (ADR-021).
+      if (fresh && info.answered) void this.settings.reloadSchema().catch(() => {});
     } catch (e) {
       this.info.set(null);
       this.infoError.set(e instanceof Error ? e.message : String(e));

@@ -2,6 +2,7 @@
 // field, what the page's draft does with them, and the server rules the pages rely on. How the pieces of a
 // page behave on made-up data is in web-settings.test.ts, and what the real app sends in web-contract.test.ts.
 import { CONFIG, seed } from './setup'
+import { liveOptions } from '../../settings-app/lib/settings/live-options'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -212,7 +213,8 @@ describe('what people read', () => {
     for (const tab of ['บอตใช้เครื่องมือ', 'การแก้ไขในแอป', 'devlog ของแอป']) expect(NAV.find(n => n.id === 'logs')!.lead).toContain(tab)
   })
   test('each thinking level says what it suits', () => {
-    for (const o of Object.values(LEAF.get('bot.effort')!.meta.options!)) expect(o.help).toMatch(THAI)
+    // ADR-021: the levels are Claude Code's; the words for the ones it names today are the app's (lib/settings/live-options.ts).
+    for (const o of Object.values(liveOptions('bot.effort')!.options)) expect(o.help).toMatch(THAI)
   })
   test('no field or notice points at something that is gone', () => {
     const GONE = /ค่าด้านล่าง|เวลาด้านล่าง|ค่าที่ตั้งไว้|ต้องเปิด hook|หน้าระบบ|หน้า ระบบ/

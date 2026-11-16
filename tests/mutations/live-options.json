@@ -1,0 +1,50 @@
+{
+  "source": "settings-app/lib/settings/live-options.ts",
+  "test": "./tests/settings/models.test.ts",
+  "changes": [
+    {
+      "from": "ratio >= 2 ? { risk: 'high', confirm: COST_CONFIRM }",
+      "to": "ratio > 2 ? { risk: 'high', confirm: COST_CONFIRM }"
+    },
+    {
+      "from": "ratio === undefined ? { risk: 'high', confirm: UNKNOWN_PRICE_CONFIRM }",
+      "to": "ratio === undefined ? {}"
+    },
+    {
+      "from": "const risky = !known || i >= levels.length - 2",
+      "to": "const risky = i >= levels.length - 2"
+    },
+    {
+      "from": "rank: i + 1,",
+      "to": "rank: 1,"
+    },
+    {
+      "from": "if (!list) out.push({ path: 'bot.model',",
+      "to": "if (false) out.push({ path: 'bot.model',"
+    },
+    {
+      "from": "else if (!list.some(m => m.value === model))",
+      "to": "else if (false)"
+    },
+    {
+      "from": "if (m && m.effort && !m.levels.includes(effort))",
+      "to": "if (m && !m.levels.includes(effort))"
+    },
+    {
+      "from": "if (changed.has('bot.model') || changed.has('bot.effort')) {",
+      "to": "if (changed.has('bot.model')) {"
+    },
+    {
+      "from": "const unitOf = (list: ClaudeModel[]) => list.find(m => m.value === 'sonnet')?.resolved",
+      "to": "const unitOf = (list: ClaudeModel[]) => list.find(m => m.value === 'opus')?.resolved"
+    },
+    {
+      "from": "return [id, { ...o, label: m.name,",
+      "to": "return [id, { ...o, label: o.label,"
+    },
+    {
+      "from": "return { enum: list.map(m => m.value), options:",
+      "to": "return { enum: list.map(m => m.value).reverse(), options:"
+    }
+  ]
+}

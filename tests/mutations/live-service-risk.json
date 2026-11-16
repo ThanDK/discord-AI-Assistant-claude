@@ -1,0 +1,10 @@
+{
+  "source": "settings-app/lib/settings/service.ts",
+  "test": "./tests/settings/settings-fields.test.ts",
+  "changes": [
+    {
+      "from": "    const options = optionsFor(a.leaf)\n",
+      "to": "    const options = a.leaf.meta.options\n"
+    }
+  ]
+}

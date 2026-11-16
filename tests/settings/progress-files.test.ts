@@ -55,7 +55,10 @@ describe('the model of a round', () => {
     expect(workerModel('opus', 'sonnet')).toBe('sonnet')
     expect(workerModel('sonnet', 'haiku')).toBe('haiku')
     expect(workerModel('opus', 'fable')).toBe('opus')
-    expect(workerModel('opus', undefined)).toBe('sonnet')
+    // ADR-021: a bot model that no name means and whose price is unknown: only the cheapest is let through, and a
+    // dearer setting is done by the bot itself, never a guess.
+    expect(workerModel('opus', undefined)).toBe(null)
+    expect(workerModel('haiku', undefined)).toBe('haiku')
   })
   test('inherit means the bot does the round itself', () => {
     expect(workerModel('inherit', 'opus')).toBe(null)

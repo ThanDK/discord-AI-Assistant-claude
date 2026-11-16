@@ -1,0 +1,10 @@
+{
+  "source": "settings-app/lib/settings/service.ts",
+  "test": "./tests/settings/service.test.ts",
+  "changes": [
+    {
+      "from": "const issues = [...after.invalid, ...liveIssues(seen, after.values)]",
+      "to": "const issues = [...after.invalid]"
+    }
+  ]
+}

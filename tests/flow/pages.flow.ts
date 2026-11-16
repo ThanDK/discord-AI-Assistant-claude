@@ -610,3 +610,63 @@ test.describe('the logs', () => {
     await expect(page.locator('main table thead th')).toHaveText([...LOGS.headAudit])
   })
 })
+
+// ADR-021: the bot's model and effort are what Claude Code lists (the made-up preview has its answer of 2026-11-16,
+// tests/claude-models-fixture.ts): every model in its order with its own names, each model's own effort levels, and
+// a stored value that is no longer offered said as such. Each test puts the settings back through the app's route.
+test.describe('the bot\'s model, from Claude Code\'s list', () => {
+  const patch = (page: Page, changes: { path: string; from: unknown; to: unknown }[], confirm: string[] = []) =>
+    page.request.fetch('/api/settings', { method: 'PATCH', data: { changes, confirm }, headers: { 'x-requested-with': 'settings-app', origin: new URL(page.url()).origin } })
+
+  test('the dropdown lists every model Claude Code lists, in its order, with its names', async ({ page }) => {
+    await signIn(page, 'bot')
+    await page.locator('main mat-select').nth(0).click()
+    const names = await page.locator('mat-option b').allInnerTexts()
+    expect(names.slice(0, 6)).toEqual(['Default (recommended)', 'Opus 5.5', 'Fable 5.2', 'Sonnet 5.5', 'Haiku 5.5', 'Fable 5.1'])
+    expect(names).toContain('Haiku 4.5')
+    expect(names.length).toBe(14)
+    await page.keyboard.press('Escape')
+  })
+
+  test('a model that takes no effort level: the effort field says so, and the save keeps the model', async ({ page }) => {
+    await signIn(page, 'bot')
+    const before = await api<Settings>(page, '/api/settings')
+    const bot = before.values.bot as { model: string; effort: string }
+    try {
+      await page.locator('main mat-select').nth(0).click()
+      await page.locator('mat-option').filter({ hasText: 'Haiku 4.5' }).click()
+      await expect(page.locator('main')).toContainText(FIELD_TEXT.noLevels)
+      await saveBar(page).getByRole('button', { name: FIELD_TEXT.save, exact: true }).click()
+      await expect(saveBar(page)).toHaveCount(0)
+      expect(changed(before, await api<Settings>(page, '/api/settings'))).toEqual(['bot.model = "claude-haiku-4-5-20251001"'])
+    } finally {
+      const now = (await api<Settings>(page, '/api/settings')).values.bot as { model: string }
+      if (now.model !== bot.model) expect((await patch(page, [{ path: 'bot.model', from: now.model, to: bot.model }], ['bot.model'])).status()).toBe(200)
+    }
+  })
+
+  test('a model without the stored effort level: the level is marked, and the save is refused until another is chosen', async ({ page }) => {
+    await signIn(page, 'bot')
+    const start = (await api<Settings>(page, '/api/settings')).values.bot as { model: string; effort: string }
+    expect((await patch(page, [{ path: 'bot.effort', from: start.effort, to: 'xhigh' }], ['bot.effort'])).status()).toBe(200)
+    try {
+      await page.reload()
+      await page.waitForLoadState('networkidle')
+      await page.locator('main mat-select').nth(0).click()
+      await page.locator('mat-option').filter({ hasText: 'Opus 4.6' }).click()
+      // Opus 4.6 takes low, medium, high and max: the stored "xhigh" is shown as no longer offered.
+      await page.locator('main mat-select').nth(1).click()
+      await expect(page.locator('mat-option').filter({ hasText: 'สูงมาก' }).locator('.badge.warn')).toContainText(FIELD_TEXT.notOfferedBadge)
+      expect(await page.locator('mat-option b').allInnerTexts()).toEqual(['ต่ำ', 'กลาง', 'สูง', 'สูงสุด', 'สูงมาก'])
+      await page.keyboard.press('Escape')
+      const held = await api<Settings>(page, '/api/settings')
+      await saveBar(page).getByRole('button', { name: FIELD_TEXT.save, exact: true }).click()
+      if (await popup(page).count()) await popup(page).getByRole('button', { name: TH.confirm.ok }).click()
+      await expect(page.locator('main')).toContainText('Opus 4.6 ไม่มีระดับความคิด "สูงมาก"')
+      expect(changed(held, await api<Settings>(page, '/api/settings'))).toEqual([])
+    } finally {
+      const now = (await api<Settings>(page, '/api/settings')).values.bot as { model: string; effort: string }
+      expect((await patch(page, [{ path: 'bot.model', from: now.model, to: start.model }, { path: 'bot.effort', from: now.effort, to: start.effort }], ['bot.model', 'bot.effort'])).status()).toBe(200)
+    }
+  })
+})

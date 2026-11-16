@@ -1,0 +1,22 @@
+{
+  "source": "settings-app/lib/project.ts",
+  "test": "./tests/settings/models.test.ts",
+  "changes": [
+    {
+      "from": "  if (!list) return []\n",
+      "to": "  if (!list) return [...GUARD_MODELS]\n"
+    },
+    {
+      "from": "  const limit = cap ?? Math.min(...usable.map(a => priceOf(a)!))",
+      "to": "  const limit = cap ?? Infinity"
+    },
+    {
+      "from": "  return usable.filter(a => priceOf(a)! <= limit)",
+      "to": "  return usable.filter(a => priceOf(a)! < limit)"
+    },
+    {
+      "from": "const m = list.find(x => x.value === v); return m ? inputPrice(m.resolved || m.value) : undefined",
+      "to": "const m = list.find(x => x.value === v); return m ? inputPrice(m.value) : undefined"
+    }
+  ]
+}

@@ -33,6 +33,7 @@ import type { ApiReq, Ctx, Effects } from './routes/types'
 import { oneOf } from './lib/requests'
 import { refreshAfterRoles } from './lib/roles/service'
 import { ROOMS_FILE, drainingRooms, openRooms, startRooms, suspendRooms } from './lib/rooms'
+import { claudeInfo } from './lib/account'
 import { slashStatus, startSlash } from './lib/slash'
 import * as auth from './lib/auth'
 import { botUser, sendDM, usersInfo } from './lib/discord'
@@ -792,6 +793,9 @@ const server = Bun.serve({ ...SERVE_OPTIONS, port: PORT, fetch: (req, srv) => ap
 
 if (readConfig().remoteAccess) enableTunnel(onTunnelUrl)
 startRooms()
+// ADR-021: Claude Code's own list of models, plan and version, asked once at the start (no prompt, no quota),
+// so the bot page's choices are this PC's Claude Code's from the first visit. A failure only leaves the last list.
+void claudeInfo().catch(() => {})
 startSlash({ botRunning: botRunningNow })
 startDmSweep()
 startPairingWatch(who => notifyOwners('request', undefined, undefined, who))

@@ -4,11 +4,13 @@
 // fresh ask when wanted, and the switch button's rules (ADR-019 A2).
 import './setup'
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { TMP } from './setup'
 import { accountFrom, claudeAccount, claudeInfo, forgetAccount, infoFrom, openLoginWindow, switchAccount, type Starter, type SwitchDeps } from '../../settings-app/lib/account'
-import { HttpError } from '../../settings-app/lib/store'
+import { HttpError, guardPolicyFile } from '../../settings-app/lib/store'
+import { forgetModels } from '../../settings-app/lib/claude-models'
+import { seed, seedModels } from './setup'
 
 const good = JSON.stringify({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty' })
 // The module remembers across calls, as it does in the app, so each test works in a time of its own.
@@ -202,7 +204,7 @@ describe('claudeInfo', () => {
   const said = JSON.stringify(ok)
 
   test('an answer: the plan and the version as they are', () => {
-    expect(infoFrom(ok, 7)).toEqual({ ...ok, checkedAt: 7 })
+    expect(infoFrom(ok, 7)).toEqual({ ...ok, models: [], checkedAt: 7 })
     expect(infoFrom({ ...ok, plan: 'Claude Max (5x)', version: '2.2.0-beta.1' })).toMatchObject({ plan: 'Claude Max (5x)', version: '2.2.0-beta.1' })
   })
 
@@ -275,4 +277,23 @@ describe('claudeInfo', () => {
     expect((await claudeInfo(now + 2000, async () => { calls++; return said })).plan).toBe('Claude Ultra')
     expect(calls).toBe(2)
   })
+})
+
+// ADR-021: which models a subagent may use is worked out from Claude Code's list, so a new list writes the guard's
+// policy again at once: the one written at the app's start may predate the first answer.
+test('a new list of models writes the guard\'s policy again', async () => {
+  seed({ config: { owners: ['100000000000000001'], model: 'opus' } })
+  forgetModels()
+  const answer = (models: unknown[]) => JSON.stringify({ installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.999', problem: '', models })
+  const opus = { value: 'opus', resolved: 'claude-opus-5-5', name: 'Opus 5.5', about: '', effort: true, levels: ['low'] }
+  const haiku = { value: 'haiku', resolved: 'claude-haiku-5-5', name: 'Haiku 5.5', about: '', effort: true, levels: ['low'] }
+  const sonnet = { value: 'sonnet', resolved: 'claude-sonnet-5-5', name: 'Sonnet 5.5', about: '', effort: true, levels: ['low'] }
+  await claudeInfo(later(60 * 60_000), async () => answer([opus, haiku]), true)
+  await Bun.sleep(1)
+  expect(JSON.parse(readFileSync(guardPolicyFile(), 'utf8')).models).toEqual(['haiku', 'opus'])
+  await claudeInfo(later(60 * 60_000), async () => answer([opus, haiku, sonnet]), true)
+  await Bun.sleep(1)
+  expect(JSON.parse(readFileSync(guardPolicyFile(), 'utf8')).models).toEqual(['haiku', 'opus', 'sonnet'])
+  forgetModels()
+  seedModels()
 })

@@ -2,7 +2,6 @@
 // tests/settings/web-settings.test.ts runs it. It lives with the words because it is mostly words; each
 // check says what its button does, and the page does it.
 import type { AppChannel, AppState, ClaudeAccount, ServerRow } from '../../../../../lib/contract/app';
-import { EXPENSIVE } from '../../../../../lib/contract/models';
 import type { SettingsDraft } from '../settings/draft';
 import { PAGE_OF_GROUP } from '../settings/schema';
 import { CLAUDE_LOGIN } from './claude-login';
@@ -100,8 +99,22 @@ export function settingsChecks(draft: SettingsDraft): Check[] {
   return w;
 }
 
-const EXPENSIVE_MODELS: readonly string[] = EXPENSIVE;
-const EXPENSIVE_EFFORTS = ['xhigh', 'max'];
+// ADR-021: what the bot's model and effort cost, from the choices the schema has from Claude Code (lib/settings/
+// live-options.ts): a model at twice the cost of Sonnet or more, or of a price the app does not know, with an effort
+// that asks first. A model Claude Code no longer lists is said too: the bot would start and fail at the first message.
+export function modelChecks(S: Pick<AppState, 'config'>, draft: SettingsDraft | null): Check[] {
+  const w: Check[] = [];
+  const model = draft?.leaf('bot.model');
+  const effort = draft?.leaf('bot.effort');
+  if (!model || !draft?.loaded) return w;
+  const listed = model.node.enum ?? [];
+  if (listed.length && !listed.includes(S.config.model)) w.push({ kind: 'danger', text: `โมเดลที่ตั้งไว้ (${S.config.model}) ไม่อยู่ในรายการของ Claude Code แล้ว`, more: 'บอตจะเปิดได้แต่ตอบข้อความไม่ได้ · เลือกโมเดลใหม่ที่หน้าบอต', action: { type: 'route', to: 'bot', label: 'เลือกใหม่' } });
+  const m = model.meta.options?.[S.config.model];
+  const e = effort?.meta.options?.[S.config.effort];
+  const dear = !!m && (m.cost === undefined || m.cost >= 2);
+  if (dear && e && (e.risk === 'high' || e.risk === 'critical')) w.push({ kind: 'warn', text: `บอตใช้ ${m.label ?? S.config.model} ระดับ ${e.label ?? S.config.effort}`, more: 'ค่านี้กินโควตามากที่สุด', action: { type: 'route', to: 'bot', label: 'เปลี่ยน' } });
+  return w;
+}
 const ORDER: Record<Check['kind'], number> = { danger: 0, warn: 1, ok: 2, info: 3 };
 
 export function allChecks(S: AppState, botClass: 'on' | 'mid' | 'off', draft: SettingsDraft | null, account: Check | null | undefined, now = Date.now()): Check[] {
@@ -121,7 +134,7 @@ export function allChecks(S: AppState, botClass: 'on' | 'mid' | 'off', draft: Se
   const approvers = S.users.filter(u => u.dm && !u.owner);
   if (approvers.length && S.config.permissionMode !== 'dontAsk') w.push({ kind: 'danger', text: `คนที่ไม่ใช่ owner ${approvers.length} คนกดอนุมัติคำสั่งของบอตได้`, more: `${approvers.map(u => u.name || u.id).join(', ')} เปิด DM อยู่ จึงได้ปุ่มอนุมัติด้วย (กดให้บอตใช้เครื่องมือบนคอมคุณได้) · ปิด DM ของคนนั้น หรือใช้โหมด "ทำเฉพาะที่อนุญาต"`, action: { type: 'route', to: 'people', label: 'แก้ไข', query: { edit: approvers[0].id } } });
   for (const u of S.users.filter(u => u.unset)) w.push({ kind: 'warn', text: `${u.name || u.id} ยังไม่มีบทบาท`, more: 'บอตจะไม่ทำตามคำขอของคนนี้ กดบันทึกผู้ใช้ครั้งหนึ่งเพื่อกำหนดบทบาท', action: { type: 'route', to: 'people', label: 'ตั้งบทบาท', query: { edit: u.id } } });
-  if (EXPENSIVE_MODELS.includes(S.config.model) && EXPENSIVE_EFFORTS.includes(S.config.effort)) w.push({ kind: 'warn', text: `บอตใช้ ${S.config.model} ระดับ ${S.config.effort}`, more: 'ค่านี้กินโควตามากที่สุด', action: { type: 'route', to: 'bot', label: 'เปลี่ยน' } });
+  w.push(...modelChecks(S, draft));
   const broad = S.permissions.broad ?? [];
   if (broad.length) w.push({ kind: 'danger', text: 'มีกฎสิทธิ์ที่กว้างเกินไป', more: `${broad.map(b => `${b.rule} (${b.list === 'allow' ? 'อนุญาต' : 'ถามก่อน'})`).join(', ')} · ใครที่สั่งบอตหรือกดปุ่มอนุมัติได้ก็ใช้สิทธิ์นี้ได้`, action: { type: 'route', to: 'permissions', label: 'ตรวจ' } });
   if (draft?.loaded) w.push(...settingsChecks(draft));

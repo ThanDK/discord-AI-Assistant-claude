@@ -8,7 +8,7 @@ import { FIELD_TEXT } from '../i18n/text';
 import { AppStore } from '../state/app.store';
 import { Notify } from '../ui/notify';
 import { Help, Icon, LiveValue } from '../ui/pieces';
-import { addListItem, addRecord, changeNotes, costLabel, optionsOf, rangeText, recordColumns, recordKeyTitle, recordRows, show, widgetOf } from './schema';
+import { addListItem, addRecord, changeNotes, costLabel, noChoice, optionsOf, rangeText, recordColumns, recordKeyTitle, recordRows, show, widgetOf } from './schema';
 import { SettingsStore } from './settings.store';
 
 // One setting, drawn from its schema, with its name and control on one line. What it can do or will ask
@@ -44,14 +44,15 @@ export class SettingField {
     const items = Array.isArray(value) ? (value as string[]) : [];
     const min = n.minimum ?? (n.exclusiveMinimum !== undefined ? n.exclusiveMinimum + 1 : undefined);
     const max = n.maximum ?? (n.exclusiveMaximum !== undefined ? n.exclusiveMaximum - 1 : undefined);
-    const options = optionsOf(leaf, path => { const l = d.leaf(path); return l ? { leaf: l, value: d.value(path) } : undefined; });
+    const other = (p: string) => { const l = d.leaf(p); return l ? { leaf: l, value: d.value(p) } : undefined; };
+    const options = optionsOf(leaf, other, value);
     return {
       leaf, kind, value, n, m: leaf.meta, id: `f-${path.replace(/[^A-Za-z0-9_-]/g, '-')}`,
       text: kind === 'json' ? JSON.stringify(value ?? null, null, 2) : value === undefined || value === null ? '' : String(value),
       dirty: d.isDirty(path), canReset: d.canReset(path), disabled: !!this.why() || d.readOnly,
       error: d.errorOf(path), bad: d.invalidOf(path), meanwhile: d.savedMeanwhile(path), saved: show(d.saved(path), leaf),
       defaultText: show(d.defaultOf(path), leaf), shown: show(value, leaf), notes: changeNotes(leaf.meta, !!this.app.state()?.me.local),
-      options, picked: options.find(o => o.id === value), min, max, range: rangeText(min, max, leaf.meta),
+      options, picked: options.find(o => o.id === value), none: noChoice(leaf, other), min, max, range: rangeText(min, max, leaf.meta),
       helpText: [leaf.meta.description, kind === 'number' ? rangeText(min, max, leaf.meta) : '', kind === 'locked' ? FIELD_TEXT.locked(leaf.meta.locked ?? '') : ''].filter(Boolean).join(' · '),
       items, full: n.maxItems !== undefined && items.length >= n.maxItems,
       rows: kind === 'records' ? recordRows(value) : [], columns: kind === 'records' ? recordColumns(leaf) : [], keyTitle: recordKeyTitle(leaf),

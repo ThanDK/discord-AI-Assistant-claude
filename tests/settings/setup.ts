@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { madeTemp, remove } from './temp'
+import { infoFileText } from '../claude-models-fixture'
 
 // The real path: where the user name is long, as on a GitHub runner, TEMP is spelled with an 8.3 name
 // (RUNNER~1), and validWorkspaceHome refuses a home whose real path is spelled differently.
@@ -21,6 +22,13 @@ export const CONFIG = join(ROOT, 'bot.config.json')
 export const ACCESS = join(STATE, 'access.json')
 export const ROLES = join(ROOT, 'bot', 'roles.json')
 export const LOCAL = join(ROOT, '.local')
+// ADR-021: the list of models Claude Code gave (tests/claude-models-fixture.ts), where the app keeps it: every test
+// starts with it, as the real app has it from its first start. A test of "no list" removes the file.
+export function seedModels(): void {
+  mkdirSync(LOCAL, { recursive: true })
+  writeFileSync(join(LOCAL, 'claude-info.json'), infoFileText())
+}
+seedModels()
 
 // A fresh copy of the files a test starts from (objects are written as JSON).
 export function seed(files: { config?: unknown; access?: unknown; roles?: unknown }): void {
@@ -34,6 +42,7 @@ export function seed(files: { config?: unknown; access?: unknown; roles?: unknow
   put(CONFIG, files.config)
   put(ACCESS, files.access)
   put(ROLES, files.roles)
+  seedModels()
 }
 
 // Work of the app a test started. A test that is cut off at its time limit is not stopped: bun reports it and

@@ -29,6 +29,9 @@
           <div class="field-control"><mat-slide-toggle [checked]="!!v.value" [disabled]="v.disabled" [aria-label]="v.m.title" (change)="set($event.checked)" /></div>
         }
         @case ('choice') {
+          @if (v.none) {
+          <div class="field-control"><span class="hint">{{ t.noLevels }}</span></div>
+          } @else {
           <div class="field-control">
             <mat-select class="plain-select" panelClass="option-panel" panelWidth="" hideSingleSelectionIndicator [value]="v.value" [disabled]="v.disabled" [aria-label]="v.m.title" (selectionChange)="set($event.value)">
               <mat-select-trigger>{{ v.picked?.label ?? v.value }}</mat-select-trigger>
@@ -37,11 +40,13 @@
                   <b>{{ c.label }}</b>
                   @if (c.cost !== undefined) { <span class="badge">{{ t.quota(costLabel(c.cost)) }}</span> }
                   @if (c.risky) { <span class="badge warn">{{ t.needsConfirm }}</span> }
+                  @if (c.missing) { <span class="badge warn">{{ t.notOfferedBadge }}</span> }
                   @if (c.help) { <span class="hint">{{ c.help }}</span> }
                 </mat-option>
               }
             </mat-select>
           </div>
+          }
         }
         @case ('seg') {
           <div class="field-control">

@@ -11,6 +11,10 @@ export const FIELD_TEXT = {
   readOnly: 'ไฟล์ตั้งค่ามาจากแอปเวอร์ชันใหม่กว่า จึงแสดงอย่างเดียว',
   locked: (why: string) => `ล็อกไว้: ${why}`,
   quota: (c: string) => `โควตา ~${c}`, needsConfirm: 'ต้องยืนยัน',
+  // ADR-021: a stored value Claude Code no longer offers, no list from Claude Code yet, and a model with no effort levels.
+  notOffered: 'Claude Code ไม่มีตัวเลือกนี้แล้ว · เลือกใหม่', notOfferedBadge: 'ไม่มีในรายการแล้ว',
+  noList: 'ยังไม่ได้รายการจาก Claude Code · กด "ตรวจใหม่" ที่การ์ดบัญชีในหน้าบอต',
+  noLevels: 'รุ่นนี้ปรับระดับความคิดไม่ได้ (Claude Code บอก) · บอตจะเริ่มโดยไม่ส่งระดับความคิด',
   tighten: ' · ปรับได้แค่ให้เข้มขึ้น',
   listAdd: 'พิมพ์แล้วกด เพิ่ม', listFull: (n: number) => `ครบ ${n} รายการแล้ว`, add: 'เพิ่ม', remove: 'ลบ',
   listCount: (n: number, max: number) => `${n}/${max} รายการ`,

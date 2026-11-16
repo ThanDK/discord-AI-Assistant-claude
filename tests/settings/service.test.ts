@@ -38,7 +38,7 @@ test('reads every file into one document with defaults filled in', () => {
 })
 
 test('a hand-edited bad value falls back to its default and is reported; the rest still loads', () => {
-  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt-5', listen: { defaultMinutes: 0 } }))
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt 5!', listen: { defaultMinutes: 0 } }))
   const r = readSettings()
   expect(r.values.bot.model).toBe('sonnet')
   expect(r.values.listen.defaultMinutes).toBe(60)
@@ -68,12 +68,12 @@ test('a repair never loosens a tighten-only limit: idle is clamped to the sessio
 })
 
 test('an invalid stored value can be repaired: saving the default or a reset writes the file (SETTINGS-3)', () => {
-  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt-5' }))
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt 5!' }))
   expect(readSettings().values.bot.model).toBe('sonnet') // what the page shows
   expect(applyChanges([{ path: 'bot.model', from: 'sonnet', to: 'sonnet' }], LOCAL).map(a => a.path)).toEqual(['bot.model'])
   expect(file(CONFIG).model).toBe('sonnet')
   expect(readSettings().invalid).toEqual([])
-  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt-5' }))
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt 5!' }))
   expect(applyChanges([{ path: 'bot.model', from: 'sonnet', to: null }], LOCAL).length).toBe(1)
   expect(file(CONFIG).model).toBe('sonnet') // a key discord-bot.ps1 reads: the reset writes the default
   writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), listen: { defaultMinutes: 0 } }))
@@ -82,7 +82,7 @@ test('an invalid stored value can be repaired: saving the default or a reset wri
 })
 
 test('a save into a section the file still holds wrongly is refused and lists the stored field', () => {
-  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt-5' }))
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt 5!' }))
   const before = readFileSync(CONFIG, 'utf8')
   const e = fails(() => applyChanges([{ path: 'bot.effort', from: 'medium', to: 'high' }], LOCAL))
   expect(e.status).toBe(400)
@@ -95,9 +95,9 @@ test('a save into a section the file still holds wrongly is refused and lists th
   expect(readSettings().values.bot.effort).toBe('high')
   expect(readSettings().invalid).toEqual([])
   // A bad stored value in another section does not block this one.
-  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt-5' }))
+  writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt 5!' }))
   expect(applyChanges([{ path: 'listen.defaultMinutes', from: 60, to: 5 }], LOCAL).length).toBe(1)
-  expect(file(CONFIG).model).toBe('gpt-5')
+  expect(file(CONFIG).model).toBe('gpt 5!')
 })
 
 test('an internal setting the file holds wrongly has no field to fix it in, so it holds up no other save', () => {

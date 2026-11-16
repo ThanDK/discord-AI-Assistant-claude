@@ -1,0 +1,10 @@
+{
+  "source": "settings-app/lib/claude-models.ts",
+  "test": "./tests/settings/account.test.ts",
+  "changes": [
+    {
+      "from": "  writeJson(infoFile(), { at, models })\n  return true\n}",
+      "to": "  writeJson(infoFile(), { at, models })\n  return false\n}"
+    }
+  ]
+}

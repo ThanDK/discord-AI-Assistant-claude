@@ -10,6 +10,7 @@ import { roomNotes, type ForumChoice, type NoticeFailure, type RoomReading } fro
 import { missingRoundRules } from './contract/round-rules'
 import { REPORT_FILE, SETTINGS_FILE, activeHome, workerModel, type ProgressSettingsFile } from './progress-files'
 import { reportHead } from './progress'
+import { modelOf } from './claude-models'
 import { recordLacks, roundToolsLimited, type RoleDef } from './settings/schema/roles'
 
 // Who can run a round, from the same role settings the guard reads (bot/roles.json through the app). What a
@@ -82,10 +83,14 @@ export type ProgressSetup = {
   // `runs` instead. The setting's own help said so in one line, and the page let the choice stand (ADR-018 case 5).
   capped: { asked: string; runs: string } | null
 }
-// What the round asks for and what it will run on, when the two differ.
+// What the round asks for and what it will run on, when the two differ, by Claude Code's names (ADR-021). With no
+// name that means the bot's own model, the bot does the round itself.
 export function cappedOf(setting: string, botModel: unknown): { asked: string; runs: string } | null {
+  if (setting === 'inherit') return null
   const runs = workerModel(setting, botModel)
-  return runs !== null && runs !== setting ? { asked: setting, runs } : null
+  if (runs === setting) return null
+  const name = (v: string) => modelOf(v)?.name ?? v
+  return { asked: name(setting), runs: runs === null ? `${name(String(botModel))} (บอตทำรอบเอง)` : name(runs) }
 }
 export type ProgressStateAnswer ={ state: 'no-memory' | 'no-data' | 'built' | 'not-built'; round: number | null; problems: string[]; worker: string | null; today: { rounds: number; left: number } | null; page: string | null; setup: ProgressSetup }
 export function progressState(): ProgressStateAnswer {

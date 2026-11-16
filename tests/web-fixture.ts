@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSy
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { remove } from './settings/temp'
+import { infoFileText, standInText } from './claude-models-fixture'
 
 const REPO = resolve(import.meta.dir, '..')
 const OWNER = '100000000000000001'
@@ -95,6 +96,10 @@ export function startFixture(port: number, output: 'inherit' | 'ignore' = 'inher
     workspaces: { coordinator: { label: 'Coordinator', home: 'bot' } }, activeWorkspace: 'coordinator', ...config,
   }))
   writeFileSync(join(root, '.local', 'discord-stand-in.json'), JSON.stringify(DISCORD))
+  // ADR-021: Claude Code's answer, made up the same way: the bot page's choices of model, the plan and the version.
+  // The app is never let ask this PC's Claude Code from a test.
+  writeFileSync(join(root, '.local', 'claude-stand-in.json'), standInText())
+  writeFileSync(join(root, '.local', 'claude-info.json'), infoFileText())
   writeFileSync(join(root, 'bot', 'roles.json'), JSON.stringify({ users: { [OWNER]: { role: 'owner', commands: null, topics: [] }, [FRIEND]: { role: 'dev', commands: ['chat', '/status'], topics: ['art'] } } }))
   writeFileSync(join(root, 'bot', 'CLAUDE.md'), '# Made-up instructions for the preview\n')
   writeFileSync(join(state, 'access.json'), JSON.stringify({

@@ -2,7 +2,8 @@
 // functions of the settings and the folders involved. lib/store.ts writes them and is their only
 // writer; tests/settings/s3.test.ts holds them to golden values.
 import type { GuardPerson } from './roles/compile'
-import { notDearer } from './contract/models'
+import type { ClaudeModel } from './claude-models'
+import { GUARD_MODELS, inputPrice } from './contract/models'
 
 // The guard's view of one workspace (hooks/guard.ts --policy, stored at
 // .local/workspaces/<id>/guard.json): the bot's home folder, the log folder its refusals go to,
@@ -32,9 +33,21 @@ export function subagentEfforts(botEffort: unknown, roundEffort: unknown): strin
   return EFFORT_ORDER.slice(0, Math.max(bot, rank(roundEffort)) + 1)
 }
 
-// The models a subagent may use when the bot runs on `model`: that one and every cheaper one
-// (lib/contract/models.ts, the one list of models).
-export const subagentModels = (model: unknown): string[] => notDearer(model)
+// The models a subagent may use when the bot runs on `model` (audit v0.5.0 security-4), ADR-021: the guard's names
+// (it takes no other, and Claude Code's Agent tool takes an alias only) whose model today, by Claude Code's list,
+// costs no more than the bot's own by the price table. A bot model whose price the table does not know allows the
+// cheapest only. With no list at all, none: a subagent then runs on the bot's own model. A name is never let
+// through on a guess. `list`: Claude Code's last list (lib/claude-models.ts knownModels), handed in, so this file
+// stays free of files.
+export function subagentModels(model: unknown, list: ClaudeModel[] | null): string[] {
+  if (!list) return []
+  const priceOf = (v: unknown) => { const m = list.find(x => x.value === v); return m ? inputPrice(m.resolved || m.value) : undefined }
+  const usable = GUARD_MODELS.filter(a => priceOf(a) !== undefined)
+  if (!usable.length) return []
+  const cap = priceOf(model)
+  const limit = cap ?? Math.min(...usable.map(a => priceOf(a)!))
+  return usable.filter(a => priceOf(a)! <= limit)
+}
 
 // The hook commands Claude Code runs through its shell: quoted, forward slashes. The guard gets
 // the policy file of the workspace whose settings.json holds the command. A character that bash,

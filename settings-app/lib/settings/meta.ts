@@ -49,6 +49,8 @@ export type Meta = {
   // No field on the page (ADR-002, owner ANKIDUN 2026-11-05: only what an owner decides in normal
   // use). Its default, validation, the API and the file it is stored in work like any setting's.
   internal?: boolean
+  // ADR-021: the choices are Claude Code's own, made when the schema is asked (lib/settings/live-options.ts).
+  live?: string
   since: string
 }
 

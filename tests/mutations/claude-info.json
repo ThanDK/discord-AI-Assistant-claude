@@ -62,6 +62,38 @@
     {
       "from": "$(if ($A.loggedIn) { (Get-ClaudeInit).plan } else { '' }) }",
       "to": "\"$($A.subscriptionType)\" }"
+    },
+    {
+      "from": "@($x.supportedEffortLevels) | Where-Object { \"$_\" -cmatch $EffortNameRule } |",
+      "to": "@($x.supportedEffortLevels) |"
+    },
+    {
+      "from": "effort = ($x.supportsEffort -eq $true);",
+      "to": "effort = $true;"
+    },
+    {
+      "from": "if ($value -cnotmatch $ModelNameRule -or @($models | Where-Object { $_.value -ceq $value }).Count) { continue }",
+      "to": "if ($value -cnotmatch $ModelNameRule) { continue }"
+    },
+    {
+      "from": "about = (Get-PlainLine \"$($x.description)\" 200);",
+      "to": "about = \"$($x.description)\";"
+    },
+    {
+      "from": "ConvertTo-Json -Compress -Depth 6 -InputObject @{ installed = $i.installed;",
+      "to": "ConvertTo-Json -Compress -Depth 2 -InputObject @{ installed = $i.installed;"
+    },
+    {
+      "from": "  if ($known -and -not $known.effort) { $warnings += \"Claude Code says model $($Config.model) takes no effort level: --effort is left out\"; $effort = '' }\n",
+      "to": ""
+    },
+    {
+      "from": "  if ($Config.model -and \"$($Config.model)\" -cnotmatch $ModelNameRule) { throw",
+      "to": "  if ($false) { throw"
+    },
+    {
+      "from": "  if ($Config.effort -and \"$($Config.effort)\" -cnotmatch $EffortNameRule) { throw",
+      "to": "  if ($false) { throw"
     }
   ]
 }

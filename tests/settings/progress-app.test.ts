@@ -11,6 +11,7 @@ import { pageAddress, progressRooms, progressState, whoCanRecord } from '../../s
 import { BUILTIN_ROLES } from '../../settings-app/lib/settings/schema/roles'
 import { REPORT_FILE, buildReport, writeSettingsFiles } from '../../settings-app/lib/progress-files'
 import { notifyRooms } from '../../settings-app/lib/progress-rooms'
+import { botServers } from '../../settings-app/lib/discord'
 import { EVERY_POST, readCount, toggled, withMode, withPost, withTag } from '../../settings-app/web/src/app/features/director/progress-rooms-draft'
 import { wantsNotice } from '../../settings-app/lib/contract/app'
 import { readFileSync } from 'node:fs'
@@ -61,6 +62,9 @@ describe('the rooms the page can list', () => {
       { id: ROOM, type: 0, name: 'general', position: 0 }, { id: '200000000000000002', type: 15, name: 'share-zone', position: 1 }, { id: '200000000000000003', type: 2, name: 'voice', position: 2 },
     ])) : String(url).includes('/users/@me/guilds') ? new Response(JSON.stringify([{ id: GUILD, name: 'IT LEARNING', icon: null }])) : new Response('{}', { status: 404 }))) as unknown as typeof fetch
     try {
+      // The list of servers is kept a while (lib/discord.ts): asked afresh here, so another test file run before this
+      // one in the same process (discord.test.ts) cannot leave its own servers in it.
+      await botServers(true)
       set('director.progress.channels', [ROOM, GONE])
       await notifyRooms()
       set('director.progress.channels', [ROOM, GONE])

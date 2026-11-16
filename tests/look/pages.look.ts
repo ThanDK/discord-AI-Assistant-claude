@@ -167,6 +167,31 @@ test('the usage page shows its chart, and a day pointed at is read out', async (
   await check('usage-90-days', info)
 })
 
+// ADR-021: the bot's choices of model open, at their longest: every model Claude Code lists (14 in the made-up
+// answer), each with its line and cost, and the effort levels of the model chosen. An open list lies over the page
+// by design, which the page rules above would call words over words, so here: the list inside the screen, each
+// choice inside the list, and a picture to look at.
+test('the bot\x27s model and effort open for choosing', async ({}, info) => {
+  await page.locator('.nav-item[href$="/bot"]').dispatchEvent('click')
+  await settle()
+  const opened = async (n: number, count: number, name: string) => {
+    await page.locator('main mat-select').nth(n).click()
+    await expect(page.locator('mat-option')).toHaveCount(count)
+    const width = page.viewportSize()!.width
+    const panel = (await page.locator('.option-panel').boundingBox())!
+    expect(panel.x).toBeGreaterThanOrEqual(0)
+    expect(panel.x + panel.width).toBeLessThanOrEqual(width + 1)
+    // Each choice's words wrap inside the list: none is cut off at its right edge.
+    const cut = await page.locator('mat-option .mdc-list-item__primary-text').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent?.slice(0, 30)))
+    expect(cut, `${name} at ${info.project.name}`).toEqual([])
+    await page.screenshot({ path: join(SHOTS, info.project.name, `${name}.png`), fullPage: true })
+    await page.keyboard.press('Escape')
+    await expect(page.locator('mat-option')).toHaveCount(0)
+  }
+  await opened(0, 14, 'bot-models-open')
+  await opened(1, 5, 'bot-efforts-open')
+})
+
 test('pop-ups: adding a person, and a room', async ({}, info) => {
   await page.locator('.nav-item[href$="/people"]').dispatchEvent('click')
   await settle()

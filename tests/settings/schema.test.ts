@@ -140,7 +140,7 @@ test('value rules carried over from the old endpoints', () => {
 })
 
 test('error messages are Thai (service.ts sets the locale when it loads)', () => {
-  const r = Root.shape.bot.shape.model.safeParse('gpt-5')
+  const r = Root.shape.bot.shape.model.safeParse('gpt 5!')
   expect(r.success).toBe(false)
   expect(r.error!.issues[0].message).toMatch(THAI)
 })

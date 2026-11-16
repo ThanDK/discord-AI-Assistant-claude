@@ -9,8 +9,9 @@
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { runScript, childEnv } from './script'
-import { CODE_ROOT, HttpError, botConfigDir } from './store'
+import { CODE_ROOT, HttpError, botConfigDir, refreshGuardPolicies } from './store'
 import { LOGIN_CMD } from './contract/app'
+import { modelsFrom, rememberModels, standInAnswer, type ClaudeModel } from './claude-models'
 
 export { LOGIN_CMD }
 
@@ -91,6 +92,7 @@ export type ClaudeInfo = {
   plan: string // e.g. "Claude Ultra", or '' when it did not say
   version: string // e.g. "2.1.302"
   problem: string // why there is no answer: 'timeout', 'no answer', 'refused', 'failed', or ''
+  models: ClaudeModel[] // the models as `/model` lists them (lib/claude-models.ts)
   checkedAt: number
 }
 // The same rules as the script's, again here: anything else is dropped rather than shown.
@@ -107,6 +109,7 @@ export function infoFrom(raw: any, now = Date.now()): ClaudeInfo {
     plan: answered ? fits(raw?.plan, PLAN) : '',
     version: answered ? fits(raw?.version, VERSION) : '',
     problem: installed && !answered ? (PROBLEMS.has(raw?.problem) ? raw.problem : 'no answer') : '',
+    models: answered ? modelsFrom(raw?.models) : [],
     checkedAt: now,
   }
 }
@@ -121,7 +124,9 @@ let infoGood: ClaudeInfo | null = null
 
 export function claudeInfo(now = Date.now(), run: (command: string) => Promise<string> = runScript, fresh = false): Promise<ClaudeInfo> {
   if (!fresh && infoCached && now - infoCached.at < INFO_TTL_MS) return infoCached.p
-  const p = run('claude-info').then(out => {
+  // A test instance answers from its made-up file when there is one (lib/claude-models.ts), never this PC's Claude Code.
+  const made = standInAnswer()
+  const p = (made !== null ? Promise.resolve(made) : run('claude-info')).then(out => {
     let raw: unknown
     try { raw = JSON.parse(out) } catch { throw new HttpError(502, 'อ่านคำตอบของ Claude Code ไม่ได้') }
     return infoFrom(raw, now)
@@ -129,7 +134,10 @@ export function claudeInfo(now = Date.now(), run: (command: string) => Promise<s
   const entry = { at: now, p }
   infoCached = entry
   // An answer without the plan is not a good one to fall back on: the next ask waits and shows what happened.
-  p.then(i => { if (infoCached === entry) { if (i.answered) infoGood = i; else { infoGood = null; infoCached = null } } }, () => { if (infoCached === entry) { infoGood = null; infoCached = null } })
+  // A good one also becomes the bot page's choices of model (an empty list never replaces a good one).
+  // A new list also writes the guard's policies again: which models a subagent may use is worked out from it
+  // (lib/project.ts subagentModels), and the policy written at the app's start may predate the first answer.
+  p.then(i => { if (infoCached === entry) { if (i.answered) { infoGood = i; if (rememberModels(i.models, now)) refreshGuardPolicies() } else { infoGood = null; infoCached = null } } }, () => { if (infoCached === entry) { infoGood = null; infoCached = null } })
   return infoGood && !fresh ? Promise.resolve(infoGood) : p
 }
 

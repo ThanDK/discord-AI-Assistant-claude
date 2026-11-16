@@ -153,7 +153,16 @@ else {
   say({ type: 'system', subtype: 'hook_response', output: account.email })
   say({ type: 'control_response', response: { subtype: 'success', request_id: 'claude-info', response: {
     account: mode === 'weird' ? { ...account, subscriptionType: '<b>' + account.email + '</b>' } : account,
-    claude_code_version: mode === 'weird' ? '2.1.302; rm -rf' : '2.1.999', models: [{ value: 'opus', displayName: 'Opus' }],
+    claude_code_version: mode === 'weird' ? '2.1.302; rm -rf' : '2.1.999',
+    // ADR-021: the models as /model lists them. One level, none, a name that is no name, a name twice, an address
+    // in a line, and a level of the wrong shape: what PowerShell 5.1 and a careless answer get wrong.
+    models: [
+      { value: 'opus', resolvedModel: 'claude-opus-5-5', displayName: 'Opus 5.5', description: 'Best for everyday', supportsEffort: true, supportedEffortLevels: ['low', 'High', 'max'] },
+      { value: 'one', resolvedModel: 'one', displayName: 'One Level', description: 'Only low', supportsEffort: true, supportedEffortLevels: ['low'] },
+      { value: 'none', resolvedModel: 'none', displayName: 'No Levels', description: 'mail ' + account.email, supportsEffort: false },
+      { value: 'bad name', displayName: 'Bad' },
+      { value: 'opus', displayName: 'Twice' },
+    ],
   } } })
 }
 `
@@ -179,6 +188,12 @@ const claudeInfoRun = (mode: string, bot: Record<string, unknown> = {}) => jobs.
   if (seen) { await Bun.sleep(500); try { process.kill(seen.pid, 0); alive = true } catch { alive = false } }
   return { ...r, root, seen, folderLeft: seen ? existsSync(seen.cwd) : false, alive }
 })
+// What the script keeps of the models above.
+const KEPT = [
+  { value: 'opus', resolved: 'claude-opus-5-5', name: 'Opus 5.5', about: 'Best for everyday', effort: true, levels: ['low', 'max'] },
+  { value: 'one', resolved: 'one', name: 'One Level', about: 'Only low', effort: true, levels: ['low'] },
+  { value: 'none', resolved: 'none', name: 'No Levels', about: '', effort: false, levels: [] },
+]
 const answered = claudeInfoRun('ok', { claudeConfigDir: 'C:/bot-claude' })
 const sharedFolder = claudeInfoRun('ok')
 const hung = claudeInfoRun('hang')
@@ -198,7 +213,7 @@ describe('claude-info, really run', () => {
   test('the plan and the version, and nothing else of the answer', () => {
     const r = answered()
     expect(r.code).toBe(0)
-    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.999', problem: '' })
+    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.999', problem: '', models: KEPT })
     leaks(r)
   })
   test('one line on the input: the initialize request, and no prompt', () => {
@@ -228,27 +243,75 @@ describe('claude-info, really run', () => {
   test('a Claude Code that never answers is ended, and said as such', () => {
     const r = hung()
     expect(r.code).toBe(0)
-    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'timeout' })
+    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'timeout', models: [] })
     expect(r.alive).toBe(false)
     expect(r.folderLeft).toBe(false)
   })
   test('an answer that is not one: no plan, and nothing of what it printed', () => {
     const g = garbage()
-    expect(JSON.parse(g.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'no answer' })
+    expect(JSON.parse(g.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'no answer', models: [] })
     leaks(g)
     const f = refused()
-    expect(JSON.parse(f.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'refused' })
+    expect(JSON.parse(f.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'refused', models: [] })
     leaks(f)
   })
   test('a wrong Claude Code folder setting: not asked, and said as a failure without the error\'s own text', () => {
     const r = badFolder()
-    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'failed' })
+    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'failed', models: [] })
     expect(r.seen).toBeNull()
   })
   test('a plan or a version that is not plain short text is dropped, also in the script', () => {
     const r = weird()
-    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: true, plan: '', version: '', problem: '' })
+    expect(JSON.parse(r.out)).toMatchObject({ installed: true, answered: true, plan: '', version: '', problem: '' })
     leaks(r)
+  })
+  test('the models: each field by its rule, one level still a list, none an empty one, nothing of an address', () => {
+    expect(JSON.parse(answered().out).models).toEqual(KEPT)
+  })
+})
+
+// ADR-021: what `start` would run, with the list the app kept. A model Claude Code says takes no effort level gets
+// no --effort; any other gets the stored one; with no list, the effort is passed as before. Safe mode, a throwaway
+// data folder: nothing is started.
+const launchArgs = (model: string, effort: string, list: unknown[] | null) => jobs.add(async () => {
+  const root = tempDir('launch-effort-')
+  for (const d of ['bot', '.local', 'state']) mkdirSync(join(root, d), { recursive: true })
+  writeFileSync(join(root, 'bot.config.json'), JSON.stringify({ $schemaVersion: 6, workspace: 'bot', model, effort, permissionMode: 'manual', sessionName: 'x' }))
+  if (list) writeFileSync(join(root, '.local', 'claude-info.json'), JSON.stringify({ at: 1, models: list }))
+  return run([...ps, '-File', join(REPO, 'discord-bot.ps1'), 'launch-args'], { env: { ...process.env, SETTINGS_SAFE: '1', SETTINGS_ROOT: root, DISCORD_STATE_DIR: join(root, 'state') } })
+})
+const noLevels = launchArgs('none', 'xhigh', KEPT)
+const withLevels = launchArgs('opus', 'max', KEPT)
+const noList = launchArgs('none', 'high', null)
+const fullId = launchArgs('claude-fable-5-2', 'medium', null)
+const notAName = launchArgs('opus --dangerously-skip-permissions', 'medium', KEPT)
+const notALevel = launchArgs('opus', 'MAX;', KEPT)
+const argsOf = (r: { out: string }) => JSON.parse(r.out) as { args: string[]; warnings: string[] }
+
+describe('launch-args with Claude Code\'s list', () => {
+  test('a model with no effort levels: no --effort, and said', () => {
+    const a = argsOf(noLevels())
+    expect(a.args).not.toContain('--effort')
+    expect(a.args.slice(a.args.indexOf('--model'), a.args.indexOf('--model') + 2)).toEqual(['--model', 'none'])
+    expect(a.warnings.join(' ')).toContain('takes no effort level')
+  })
+  test('a model with levels, or no list at all: the stored effort, as before', () => {
+    const a = argsOf(withLevels())
+    expect(a.args.slice(a.args.indexOf('--effort'), a.args.indexOf('--effort') + 2)).toEqual(['--effort', 'max'])
+    const b = argsOf(noList())
+    expect(b.args.slice(b.args.indexOf('--effort'), b.args.indexOf('--effort') + 2)).toEqual(['--effort', 'high'])
+  })
+  test('a full model id starts: no list of four names any more', () => {
+    const a = argsOf(fullId())
+    expect(a.args.slice(a.args.indexOf('--model'), a.args.indexOf('--model') + 2)).toEqual(['--model', 'claude-fable-5-2'])
+  })
+  test('a model or an effort that is not a name never reaches a command line', () => {
+    const a = notAName()
+    expect(a.code).not.toBe(0)
+    expect(a.out + a.err).toContain('is not a model name')
+    const b = notALevel()
+    expect(b.code).not.toBe(0)
+    expect(b.out + b.err).toContain('is not an effort level')
   })
 })
 

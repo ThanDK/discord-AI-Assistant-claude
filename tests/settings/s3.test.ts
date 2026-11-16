@@ -7,6 +7,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOCAL, ROOT, seed } from './setup'
 import { guardPolicy, hookCommands, subagentModels } from '../../settings-app/lib/project'
+import { CLAUDE_MODELS } from '../claude-models-fixture'
 import {
   HOOKS, LOG_DIR, ensureLockdown, guardPolicyFile, hookCommand, hookEntries, lockdownState,
   readBotSettings, syncHooks, writeJson,
@@ -23,13 +24,17 @@ describe('projectors (lib/project.ts)', () => {
     expect(guardPolicy('C:\\w', 'C:\\l')).toMatchObject({ tools: [], models: [] })
   })
 
-  test('subagent models: the bot model and every cheaper one; anything unknown counts as sonnet', () => {
-    expect(subagentModels('haiku')).toEqual(['haiku'])
-    expect(subagentModels('sonnet')).toEqual(['haiku', 'sonnet'])
-    expect(subagentModels('opus')).toEqual(['haiku', 'sonnet', 'opus'])
-    expect(subagentModels('fable')).toEqual(['haiku', 'sonnet', 'opus', 'fable'])
-    expect(subagentModels('gpt')).toEqual(['haiku', 'sonnet'])
-    expect(subagentModels(undefined)).toEqual(['haiku', 'sonnet'])
+  // ADR-021: by the price of what each name means today in Claude Code's list (tests/claude-models-fixture.ts);
+  // tests/settings/models.test.ts holds the rest of the rule.
+  test('subagent models: the bot model and every cheaper one; a model of no known price, the cheapest only', () => {
+    const list = structuredClone(CLAUDE_MODELS)
+    expect(subagentModels('haiku', list)).toEqual(['haiku'])
+    expect(subagentModels('sonnet', list)).toEqual(['haiku', 'sonnet'])
+    expect(subagentModels('opus', list)).toEqual(['haiku', 'sonnet', 'opus'])
+    expect(subagentModels('fable', list)).toEqual(['haiku', 'sonnet', 'opus', 'fable'])
+    expect(subagentModels('gpt', list)).toEqual(['haiku'])
+    expect(subagentModels(undefined, list)).toEqual(['haiku'])
+    expect(subagentModels('opus', null)).toEqual([])
   })
 
   test('hook paths a shell would expand are refused (a mangled guard path fails open)', () => {

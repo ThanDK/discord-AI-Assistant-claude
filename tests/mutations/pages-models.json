@@ -1,0 +1,33 @@
+{
+  "source": "settings-app/web/src/app/core/settings/schema.ts",
+  "test": "./tests/flow/pages.flow.ts",
+  "build": {
+    "cmd": [
+      "node",
+      "node_modules/@angular/cli/bin/ng.js",
+      "build"
+    ],
+    "cwd": "settings-app/web"
+  },
+  "run": {
+    "cmd": [
+      "bun",
+      "run",
+      "flow"
+    ]
+  },
+  "changes": [
+    {
+      "from": "  const ids = (leaf.node.enum ?? []).filter(id => !fits || fits.includes(id));",
+      "to": "  const ids = leaf.node.enum ?? [];"
+    },
+    {
+      "from": "  if (leaf.meta.live && typeof current === 'string' && current && !ids.includes(current)) {",
+      "to": "  if (false) {"
+    },
+    {
+      "from": "  return !!fits && fits.length === 0;",
+      "to": "  return false;"
+    }
+  ]
+}

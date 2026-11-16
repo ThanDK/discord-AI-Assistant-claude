@@ -103,12 +103,12 @@
       "to": "const INFO_TTL_MS = 30_000"
     },
     {
-      "from": "  const p = run('claude-info').then(out => {",
-      "to": "  const p = run('auth-status').then(out => {"
+      "from": ": run('claude-info')).then(out => {",
+      "to": ": run('auth-status')).then(out => {"
     },
     {
-      "from": "if (i.answered) infoGood = i; else { infoGood = null; infoCached = null }",
-      "to": "infoGood = i"
+      "from": "if (i.answered) { infoGood = i; if (rememberModels(i.models, now)) refreshGuardPolicies() } else { infoGood = null; infoCached = null }",
+      "to": "infoGood = i; if (rememberModels(i.models, now)) refreshGuardPolicies()"
     },
     {
       "from": "  return infoGood && !fresh ? Promise.resolve(infoGood) : p",
@@ -117,6 +117,10 @@
     {
       "from": "    try { raw = JSON.parse(out) } catch { throw new HttpError(502, 'อ่านคำตอบของ Claude Code ไม่ได้') }",
       "to": "    try { raw = JSON.parse(out) } catch { raw = null }"
+    },
+    {
+      "from": "if (rememberModels(i.models, now)) refreshGuardPolicies()",
+      "to": "rememberModels(i.models, now)"
     }
   ]
 }

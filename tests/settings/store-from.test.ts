@@ -97,7 +97,7 @@ describe('an unsaved edit keeps the value it was made against (FRONTEND-1)', () 
 
 describe('a stored value that failed validation can be reset (SETTINGS-3, page side)', () => {
   test('the reset shows even though the value shown is the default', () => {
-    seed({ config: { owners: [OWNER], model: 'gpt-5' }, access: { dmPolicy: 'allowlist', allowFrom: [], groups: {}, pending: {} } })
+    seed({ config: { owners: [OWNER], model: 'gpt 5!' }, access: { dmPolicy: 'allowlist', allowFrom: [], groups: {}, pending: {} } })
     const d = page()
     expect(d.invalidOf('bot.model')).toBeTruthy()
     expect(d.value('bot.model')).toBe(defaults().bot.model)

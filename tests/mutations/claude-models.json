@@ -1,0 +1,34 @@
+{
+  "source": "settings-app/lib/claude-models.ts",
+  "test": "./tests/settings/models.test.ts",
+  "changes": [
+    {
+      "from": "for (const x of raw.slice(0, 50)) {",
+      "to": "for (const x of raw) {"
+    },
+    {
+      "from": "if (!value || out.some(m => m.value === value)) continue",
+      "to": "if (!value) continue"
+    },
+    {
+      "from": "typeof l === 'string' && EFFORT_NAME.test(l)",
+      "to": "typeof l === 'string'"
+    },
+    {
+      "from": "effort: x?.effort === true && levels.length > 0,",
+      "to": "effort: x?.effort === true,"
+    },
+    {
+      "from": "return /[^\\s@]+@[^\\s@]+/.test(t) ? '' : t }",
+      "to": "return t }"
+    },
+    {
+      "from": "  if (!models.length) return false\n",
+      "to": ""
+    },
+    {
+      "from": "resolved: typeof x?.resolved === 'string' && MODEL_NAME.test(x.resolved) ? x.resolved : '',",
+      "to": "resolved: typeof x?.resolved === 'string' ? x.resolved : '',"
+    }
+  ]
+}

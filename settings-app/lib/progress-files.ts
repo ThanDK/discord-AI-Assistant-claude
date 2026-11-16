@@ -14,7 +14,8 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync } from
 import { dirname, join } from 'node:path'
 import { readConfig, workspaceHomePath, workspaceProfiles, writeFileAtomic } from './store'
 import { subagentModels } from './project'
-import { isModel, type ModelId } from './contract/models'
+import { isGuardModel, type GuardModel } from './contract/models'
+import { knownModels, modelOf } from './claude-models'
 import { settings } from './settings/service'
 import { repoFolder } from './settings/schema/director'
 import { devlog } from './devlog'
@@ -82,7 +83,7 @@ export type ProgressSettingsFile = {
   // named only for the built-in type (the project's own type carries its model in its file).
   // effort: the level the lead names in the call, when the owner set one (the project's own subagent
   // carries it in its file instead).
-  subagent: { type: 'general-purpose'; model: ModelId; effort?: string } | { type: typeof AGENT_NAME } | null
+  subagent: { type: 'general-purpose'; model: GuardModel; effort?: string } | { type: typeof AGENT_NAME } | null
   waitHours: number
   roundsPerDay: number
   today: { date: string; rounds: number; left: number }
@@ -112,14 +113,16 @@ export type ProgressSettingsFile = {
 const localDay = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 // The model a round's worker runs on: what the setting names, never dearer than the bot's own, since
-// the guard refuses a subagent on a dearer model and a refusal ends the round. The director page says when
-// the two differ (lib/progress-app.ts, setup.capped). Until 2026-11-15 a bot on Fable turned every setting
-// that came out as Fable into "the bot does the round itself", because the list here had no Fable.
-export function workerModel(setting: string, botModel: unknown): ModelId | null {
+// the guard refuses a subagent on a dearer model and a refusal ends the round. A dearer setting runs on the
+// bot's own model through the name that means it today in Claude Code's list (ADR-021); with no such name, the
+// bot does the round itself (null). The director page says when the two differ (lib/progress-app.ts, setup.capped).
+export function workerModel(setting: string, botModel: unknown): GuardModel | null {
   if (setting === 'inherit') return null
-  const allowed = subagentModels(botModel)
-  const pick = allowed.includes(setting) ? setting : isModel(botModel) && allowed.includes(botModel) ? botModel : 'sonnet'
-  return isModel(pick) ? pick : null
+  const allowed = subagentModels(botModel, knownModels())
+  if (isGuardModel(setting) && allowed.includes(setting)) return setting
+  const own = modelOf(botModel)?.resolved
+  const same = own ? allowed.find(a => modelOf(a)?.resolved === own) : undefined
+  return isGuardModel(same) ? same : null
 }
 
 // Pure but for the two texts handed in: history.json and questions.md of the clone, null when missing.

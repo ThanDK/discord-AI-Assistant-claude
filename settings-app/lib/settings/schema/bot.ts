@@ -2,8 +2,10 @@
 // which discord-bot.ps1 reads when it starts the bot (and re-checks against its own fixed lists).
 import { z } from 'zod'
 import { m } from '../meta'
-import { ADVISOR_MODELS, MODELS, MODEL_COST, costWords } from '../../contract/models'
+import { ADVISOR_MODELS, EFFORT_NAME, MODEL_NAME } from '../../contract/models'
 
+// The effort levels the guard takes for a subagent (hooks/guard.ts SUBAGENT_EFFORTS, parked): the round's choices
+// until its own point of ADR-021. The bot's own model and effort are Claude Code's choices (lib/settings/live-options.ts).
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 // bypassPermissions, acceptEdits and plan are never offered for a Discord-facing session.
 export const PERMISSION_MODES = ['manual', 'dontAsk', 'auto'] as const
@@ -26,29 +28,18 @@ const ADVISOR_CONFIRM = 'ที่ปรึกษาเป็นฟีเจอ�
 // account's plan shows a weekly Fable limit of its own (2026-11-15, ADR-018 D2), so the choice is offered with
 // what it costs and what to do if the plan turns out to bill it apart.
 const ADVISOR_FABLE_CONFIRM = 'ที่ปรึกษา Fable ใช้โควตารายสัปดาห์ของ Fable ทุกครั้งที่บอตถาม มีผลกับทุกข้อความ · ถ้าแพ็กเกจคิดค่า Fable จาก usage credits แยกต่างหาก Claude Code จะยังไม่ใช้ Fable เป็นที่ปรึกษาจนกว่าจะมีคนยืนยันด้วย /model fable บนคอมที่รันบอต ยืนยันหรือไม่'
-const COST_CONFIRM ='ค่านี้กินโควตามากกว่าปกติหลายเท่า ทุกข้อความที่ปลุกบอตจะใช้ค่านี้ ยืนยันหรือไม่'
 
 export const Bot = z.object({
-  model: z.enum(MODELS).default('sonnet').meta(m({
-    title: 'โมเดล', description: 'โมเดลที่บอตใช้ทำงาน (มีผลเมื่อเริ่มบอตใหม่)',
-    scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'model', legacy: true, since: '0.1.0',
-    options: {
-      haiku: { label: 'Haiku', help: `เร็วและประหยัดที่สุด · ${costWords('haiku')} (เมื่อ context ไม่เกิน 100K token · เกินแล้วประมาณ 1/4)`, cost: MODEL_COST.haiku },
-      sonnet: { label: 'Sonnet', help: `สมดุลระหว่างความเร็วกับความฉลาด · กินโควตา ${costWords('sonnet')} (แนะนำ)`, cost: MODEL_COST.sonnet },
-      opus: { label: 'Opus', help: `ฉลาดกว่า เหมาะกับงานวางแผนและวิเคราะห์ · ${costWords('opus')}`, cost: MODEL_COST.opus, risk: 'high', confirm: COST_CONFIRM },
-      fable: { label: 'Fable', help: `รุ่นสูงสุด คิดตลอดเวลาปิดไม่ได้ · ${costWords('fable')} · ใช้โควตารายสัปดาห์ของ Fable`, cost: MODEL_COST.fable, risk: 'high', confirm: COST_CONFIRM },
-    },
+  // ADR-021: the choices are the models Claude Code lists (`/model`), with its own names, lines and the levels each
+  // takes; lib/settings/live-options.ts makes them, and checks a saved value against them. Here only the shape of a
+  // name, so a stored value stays valid when the list is missing or changes. The default is the one this app had.
+  model: z.string().regex(MODEL_NAME, { error: 'ชื่อโมเดลใช้ได้เฉพาะตัวอักษร ตัวเลข และ . _ - [ ] (ไม่เกิน 80 ตัว)' }).default('sonnet').meta(m({
+    title: 'โมเดล', description: 'โมเดลที่บอตใช้ทำงาน รายการมาจาก Claude Code บนคอมที่รันบอต (มีผลเมื่อเริ่มบอตใหม่)',
+    scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'model', legacy: true, live: 'models', since: '0.1.0',
   })),
-  effort: z.enum(EFFORTS).default('medium').meta(m({
-    title: 'ระดับความคิด', description: 'ยิ่งสูงยิ่งคิดนานและกินโควตามากขึ้น (มีผลเมื่อเริ่มบอตใหม่)',
-    scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'effort', legacy: true, since: '0.1.0',
-    options: {
-      low: { label: 'ต่ำ', help: 'งานสั้นและง่าย เช่น ตอบคำถามทั่วไป ประหยัดโควตาที่สุด', rank: 1 },
-      medium: { label: 'กลาง', help: 'งานทั่วไป เช่น สรุปเรื่อง แก้โค้ดเล็ก ๆ (แนะนำ)', rank: 2 },
-      high: { label: 'สูง', help: 'งานที่ต้องคิดหลายขั้น เช่น หาสาเหตุบั๊ก วางแผนงาน', rank: 3 },
-      xhigh: { label: 'สูงมาก', help: 'งานยากที่พลาดไม่ได้ เช่น ออกแบบระบบ กินโควตามาก', rank: 4, risk: 'high', confirm: COST_CONFIRM },
-      max: { label: 'สูงสุด', help: 'งานที่ยากที่สุดเท่านั้น ไม่ควรเปิดทิ้งไว้ กินโควตามากที่สุด', rank: 5, risk: 'high', confirm: COST_CONFIRM },
-    },
+  effort: z.string().regex(EFFORT_NAME, { error: 'ระดับความคิดใช้ได้เฉพาะตัวอักษรเล็ก 2 ถึง 12 ตัว' }).default('medium').meta(m({
+    title: 'ระดับความคิด', description: 'ยิ่งสูงยิ่งคิดนานและกินโควตามากขึ้น มีเฉพาะระดับที่ Claude Code บอกว่าโมเดลนั้นรับ (มีผลเมื่อเริ่มบอตใหม่)',
+    scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'effort', legacy: true, live: 'efforts', since: '0.1.0',
   })),
   // The advisor tool of Claude Code (code.claude.com/docs/en/advisor, read 2026-11-11): one setting
   // for the whole session, `advisorModel` in the bot's settings.json, read when the bot starts. It

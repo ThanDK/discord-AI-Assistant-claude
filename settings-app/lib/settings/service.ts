@@ -9,6 +9,8 @@ import { GROUPS, Root, type Settings } from './schema'
 import { LEAF, LEAVES, defaults, deleteAt, getAt, leafFor, setAt, skeleton, type Leaf } from './leaves'
 import { SCHEMA_VERSION, maxRisk, newerLayout, type OptionMeta, type Restart, type Store } from './meta'
 import { devlog } from '../devlog'
+import { modelsVersion } from '../claude-models'
+import { LIVE_PATHS, liveIssues, liveOptions } from './live-options'
 
 z.config(z.locales.th())
 
@@ -157,18 +159,31 @@ export function readSettings() {
 }
 
 // Everything the page needs to render a form: JSON Schema (with the x-* metadata), defaults and
-// groups. Fixed for the life of the process.
-let schemaCache: Record<string, unknown> | null = null
+// groups. Fixed while Claude Code's list of models is the same (ADR-021): the live settings get their
+// choices from it here, so a new list is a new schema and a new hash (the page's ETag).
+let baseSchema: unknown = null
+let schemaCache: { version: string; info: Record<string, unknown> } | null = null
 export function schemaInfo(): Record<string, unknown> {
-  if (schemaCache) return schemaCache
-  const body = {
-    schemaVersion: SCHEMA_VERSION,
-    jsonSchema: z.toJSONSchema(Root, { io: 'input', unrepresentable: 'any' }),
-    defaults: defaults(),
-    groups: GROUPS,
+  const version = modelsVersion()
+  if (schemaCache?.version === version) return schemaCache.info
+  baseSchema ??= z.toJSONSchema(Root, { io: 'input', unrepresentable: 'any' })
+  const jsonSchema = structuredClone(baseSchema) as Record<string, any>
+  for (const path of LIVE_PATHS) {
+    let node: Record<string, any> | undefined = jsonSchema
+    for (const key of path.split('.')) node = node?.properties?.[key]
+    const live = node && liveOptions(path, LEAF.get(path)?.meta.options)
+    if (!node || !live) continue
+    node.enum = live.enum
+    node['x-options'] = live.options
+    if (live.optionsBy) node['x-optionsBy'] = live.optionsBy
   }
-  return (schemaCache = { ...body, hash: hash(body) })
+  const body = { schemaVersion: SCHEMA_VERSION, jsonSchema, defaults: defaults(), groups: GROUPS }
+  schemaCache = { version, info: { ...body, hash: hash(body) } }
+  return schemaCache.info
 }
+
+// A setting's choices as the page sees them: Claude Code's for a live one, the schema's for any other.
+export const optionsFor = (leaf: Leaf): Record<string, OptionMeta> | undefined => liveOptions(leaf.path, leaf.meta.options)?.options ?? leaf.meta.options
 
 export type Change = { path: string; to: unknown; from?: unknown }
 export type Applied = { path: string; from: unknown; to: unknown; leaf: Leaf }
@@ -243,7 +258,7 @@ function prepare(changes: Change[], seen: Set<string>, opts: ApplyOptions): { st
   const after = read(next)
   const sections = new Set(changes.map(c => c.path.split('.')[0]))
   const storedInternal = (i: Invalid) => !seen.has(i.path) && !!LEAF.get(i.path)?.meta.internal && cur.invalid.some(x => x.path === i.path)
-  const issues = after.invalid
+  const issues = [...after.invalid, ...liveIssues(seen, after.values)]
     .filter(i => !i.path || (sections.has(i.path.split('.')[0]) && !storedInternal(i)))
     .sort((a, b) => Number(!seen.has(a.path)) - Number(!seen.has(b.path))) // the fields this save sets first
   if (issues.length) {
@@ -269,10 +284,11 @@ function prepare(changes: Change[], seen: Set<string>, opts: ApplyOptions): { st
 export function riskGate(applied: Applied[], opts: Pick<ApplyOptions, 'gate' | 'local' | 'confirm' | 'cutoff'>): void {
   const need: { path: string; title: string; text: string }[] = []
   for (const a of applied) {
-    const option = a.leaf.meta.options?.[String(a.to)]
+    const options = optionsFor(a.leaf)
+    const option = options?.[String(a.to)]
     // A cheaper value than before (fable → opus, max → xhigh) is not the risk its option names.
     const rankOf = (o?: OptionMeta) => o?.rank ?? o?.cost
-    const was = rankOf(a.leaf.meta.options?.[String(a.from)])
+    const was = rankOf(options?.[String(a.from)])
     const downgrade = rankOf(option) !== undefined && was !== undefined && rankOf(option)! <= was
     const risk = maxRisk(a.leaf.meta.risk, downgrade ? undefined : option?.risk)
     if (risk === 'critical' && !opts.local) throw new HttpError(403, `${a.leaf.meta.title}: แก้ได้เฉพาะบนคอมที่รันบอต`)

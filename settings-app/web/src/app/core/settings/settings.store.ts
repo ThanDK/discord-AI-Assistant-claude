@@ -29,6 +29,13 @@ export class SettingsStore {
     this.touch();
   }
 
+  // ADR-021: the schema again, after Claude Code was asked afresh: its list of models may have changed, and the
+  // choices of the bot's model come from it. An unchanged schema costs a 304 (its ETag).
+  async reloadSchema(): Promise<void> {
+    this.draft.setSchema(await this.api.send('GET', API.schema, SchemaInfo));
+    this.touch();
+  }
+
   // Changes the draft and tells the pages.
   change(work: (d: SettingsDraft) => void): void {
     work(this.draft);

@@ -399,8 +399,20 @@ function Get-AuthStatus {
 # The answer holds the account's e-mail: nothing of it is kept or printed, only the fields returned below.
 $ClaudeInitArgs = '-p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --no-session-persistence --settings "{\"disableAllHooks\":true}"'
 $ClaudeInitLine = '{"type":"control_request","request_id":"claude-info","request":{"subtype":"initialize"}}'
+# A model's name and an effort's, the one rule here, in the settings app (lib/claude-models.ts) and in the check
+# before the bot starts: letters, digits and . _ - [ ], nothing a command line could read another way.
+$ModelNameRule = '^[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,79}\z'
+$EffortNameRule = '^[a-z]{2,12}\z'
+# The settings app keeps Claude Code's last list of models here (lib/claude-models.ts INFO_FILE).
+$ClaudeInfoFile = Join-Path $Root '.local\claude-info.json'
+# One plain line of Claude Code's text, cut to $Max, with no control character; nothing when it holds an address.
+function Get-PlainLine([string]$Text, [int]$Max) {
+  $t = ([regex]::Replace($Text, '[\x00-\x1f\x7f-\x9f\u2028\u2029]', ' ')).Trim()
+  if ($t.Length -gt $Max) { $t = $t.Substring(0, $Max) }
+  $(if ($t -match '[^\s@]+@[^\s@]+') { '' } else { $t })
+}
 function Get-ClaudeInit([int]$LimitMs = 25000) {
-  $r = [ordered]@{ installed = $false; answered = $false; plan = ''; version = ''; problem = '' }
+  $r = [ordered]@{ installed = $false; answered = $false; plan = ''; version = ''; problem = ''; models = @() }
   $claude = Get-Command claude -ErrorAction SilentlyContinue
   if (-not $claude) { return [pscustomobject]$r }
   $r.installed = $true
@@ -440,6 +452,20 @@ function Get-ClaudeInit([int]$LimitMs = 25000) {
       if ($plan -cmatch '^[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,39}\z') { $r.plan = $plan }
       $version = "$($answer.claude_code_version)".Trim()
       if ($version -cmatch '^\d{1,4}(\.\d{1,6}){1,3}([.+-][0-9A-Za-z.-]{1,30})?\z') { $r.version = $version }
+      # The models as `/model` lists them, each field by its own rule, at most 50 of 10 levels. Each list is
+      # made an array of strings here: PowerShell 5.1 would turn one level into a string and none into null.
+      $models = New-Object Collections.ArrayList
+      foreach ($x in @($answer.models)) {
+        if ($models.Count -ge 50) { break }
+        if ($null -eq $x) { continue }
+        $value = "$($x.value)"
+        if ($value -cnotmatch $ModelNameRule -or @($models | Where-Object { $_.value -ceq $value }).Count) { continue }
+        $resolved = "$($x.resolvedModel)"
+        if ($resolved -cnotmatch $ModelNameRule) { $resolved = '' }
+        [string[]]$levels = @(@($x.supportedEffortLevels) | Where-Object { "$_" -cmatch $EffortNameRule } | ForEach-Object { "$_" } | Select-Object -Unique -First 10)
+        $null = $models.Add([ordered]@{ value = $value; resolved = $resolved; name = (Get-PlainLine "$($x.displayName)" 60); about = (Get-PlainLine "$($x.description)" 200); effort = ($x.supportsEffort -eq $true); levels = $levels })
+      }
+      $r.models = $models.ToArray()
       break
     }
     if (-not $r.answered -and -not $r.problem) { $r.problem = 'no answer' }
@@ -451,12 +477,19 @@ function Get-ClaudeInit([int]$LimitMs = 25000) {
   }
   [pscustomobject]$r
 }
+# A model of the list the settings app kept from Claude Code's last answer, or nothing (no list, or not in it).
+function Get-KnownModel([string]$Value) {
+  $i = $null
+  try { $i = [IO.File]::ReadAllText($ClaudeInfoFile) | ConvertFrom-Json } catch { return $null }
+  @(@($i.models) | Where-Object { $_ -and "$($_.value)" -ceq $Value }) | Select-Object -First 1
+}
 function Get-ClaudeInfo {
   # A test instance (safe mode) may wait less, so a Claude Code that never answers is tested in seconds.
   $limit = 25000
   if ($Safe -and "$env:CLAUDE_INFO_LIMIT_MS" -match '^\d{3,5}\z') { $limit = [int]$env:CLAUDE_INFO_LIMIT_MS }
   $i = Get-ClaudeInit $limit
-  ConvertTo-Json -Compress -InputObject @{ installed = $i.installed; answered = $i.answered; plan = $i.plan; version = $i.version; problem = $i.problem }
+  # -Depth: the answer, the list, a model, its levels.
+  ConvertTo-Json -Compress -Depth 6 -InputObject @{ installed = $i.installed; answered = $i.answered; plan = $i.plan; version = $i.version; problem = $i.problem; models = @($i.models) }
 }
 
 # The commands that act on Discord through the app's own code (settings-app/cli): in this console,
@@ -1012,16 +1045,24 @@ function Get-LaunchSpec([string]$File = $LaunchJson, [switch]$Consume) {
   $mode   = $(if ($Config.permissionMode) { "$($Config.permissionMode)" } else { 'manual' })
   if ($plugin -cne 'plugin:discord@claude-plugins-official') { throw "bot.config.json: channelPlugin must be plugin:discord@claude-plugins-official" }
   if ($mode -cnotin 'manual', 'dontAsk', 'auto') { throw "bot.config.json: permissionMode '$mode' is not allowed (manual, dontAsk or auto)" }
-  if ($Config.model -and "$($Config.model)" -cnotin 'opus', 'sonnet', 'haiku', 'fable') { throw "bot.config.json: model '$($Config.model)' is not allowed" }
-  if ($Config.effort -and "$($Config.effort)" -cnotin 'low', 'medium', 'high', 'xhigh', 'max') { throw "bot.config.json: effort '$($Config.effort)' is not allowed" }
+  # ADR-021: which model and effort are Claude Code's own choices, checked by the settings app against its list
+  # when they are saved. Here only their shape: Claude Code itself starts with a name it does not know and fails
+  # at the first message instead (measured 2026-11-16), so a hand edit that is not a name never gets that far.
+  if ($Config.model -and "$($Config.model)" -cnotmatch $ModelNameRule) { throw "bot.config.json: model '$($Config.model)' is not a model name (letters, digits and . _ - [ ], at most 80)" }
+  if ($Config.effort -and "$($Config.effort)" -cnotmatch $EffortNameRule) { throw "bot.config.json: effort '$($Config.effort)' is not an effort level (2 to 12 small letters)" }
   if ($Config.sessionName -and "$($Config.sessionName)" -cnotmatch '^[A-Za-z0-9._-]{1,40}\z') { throw "bot.config.json: sessionName must be 1-40 of A-Z a-z 0-9 . _ -" }
-  # The values in $botArgs are checked against fixed lists above, so none holds a space or quote.
+  $warnings = @()
+  # A model Claude Code says takes no effort level gets none: what it does with one was not tried (a message
+  # spends quota). Known from the list the settings app kept; with no list, the effort is passed as before.
+  $effort = "$($Config.effort)"
+  $known = $(if ($effort -and $Config.model) { Get-KnownModel "$($Config.model)" })
+  if ($known -and -not $known.effort) { $warnings += "Claude Code says model $($Config.model) takes no effort level: --effort is left out"; $effort = '' }
+  # The values in $botArgs are checked above (fixed lists and the two name rules), so none holds a space or quote.
   $botArgs = @('--channels', $plugin, '--no-chrome', '--permission-mode', $mode)
   if ($Config.model) { $botArgs += '--model', $Config.model }
-  if ($Config.effort) { $botArgs += '--effort', $Config.effort }
+  if ($effort) { $botArgs += '--effort', $effort }
   if ($Config.sessionName) { $botArgs += '-n', $Config.sessionName }
   $resume = $null
-  $warnings = @()
   # The file tools' own read limit (permissions.blockReadsOutsideWorkingDirectories) does not count
   # permissions.additionalDirectories from the folder's settings.json, so no Discord attachment could
   # be read (measured on Claude Code 2.1.302 and seen on the real bot:

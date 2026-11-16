@@ -1,0 +1,14 @@
+{
+  "source": "settings-app/lib/settings/service.ts",
+  "test": "./tests/settings/models.test.ts",
+  "changes": [
+    {
+      "from": "    node.enum = live.enum\n",
+      "to": ""
+    },
+    {
+      "from": "  if (schemaCache?.version === version) return schemaCache.info",
+      "to": "  if (schemaCache) return schemaCache.info"
+    }
+  ]
+}
