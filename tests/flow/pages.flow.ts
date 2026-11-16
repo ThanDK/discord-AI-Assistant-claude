@@ -3,6 +3,10 @@
 // signs in on a fresh browser and reads the result back from the app itself, not from the page.
 // The words on the buttons come from the pages' own word lists, so a renamed button does not need a change here.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { spawn, type ChildProcessByStdio } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { join, resolve } from 'node:path'
+import type { Readable, Writable } from 'node:stream'
 import { DIRECTOR, PROGRESS } from '../../settings-app/web/src/app/core/i18n/director'
 import { LOGS } from '../../settings-app/web/src/app/core/i18n/log-pages'
 import { PEOPLE } from '../../settings-app/web/src/app/core/i18n/people'
@@ -15,13 +19,68 @@ import { WORKSPACES } from '../../settings-app/web/src/app/core/i18n/workspaces'
 
 const NEW_PERSON = '100000000000000009'
 
-// One sign-in with the key serves the whole run: the app takes 20 tries of the key from one address in ten
+// Each group of tests (a test.describe) has a made-up app of its own, made from tests/web-fixture.ts's files
+// before its first test and ended after its last (tests/flow/app.ts). A group starts from the same data whatever
+// ran before it, so a test passes alone, again, or in another order. One app used to serve the whole run: a test
+// that took the one waiting pairing request, the one gone room or the one risky choice could not pass a second
+// time, and each group passed only because no group before it had touched what it used.
+// A room kept for one person, which the made-up Discord does not have: the rooms page lists it as gone.
+const APP_CONFIG = { roomAccess: { '300000000000000001': { allowFrom: ['100000000000000002'], guild: '900000000000000001' } } }
+const READY = 'flow app ready'
+let key = ''
+const answering = async (base: string): Promise<boolean> => {
+  try { await fetch(`${base}/health`); return true } catch { return false }
+}
+function freshApp(): void {
+  // stderr is passed through to the run's own output (stdio 'inherit' below), so the handle has none.
+  let app: ChildProcessByStdio<Writable, Readable, null> | null = null
+  test.beforeAll(async () => {
+    const base = test.info().project.use.baseURL!
+    // An app still on the port (another run's, or one that did not end) would be asked in place of this group's.
+    if (await answering(base)) throw new Error(`something already answers on ${base}: end it, then run the check again`)
+    key = randomBytes(24).toString('hex')
+    session = null
+    const started = spawn('bun', [join(__dirname, 'app.ts')], {
+      cwd: resolve(__dirname, '..', '..'),
+      env: { ...process.env, PREVIEW_PORT: new URL(base).port, PREVIEW_KEY: key, PREVIEW_CONFIG: JSON.stringify(APP_CONFIG), FLOW_READY: READY },
+      stdio: ['pipe', 'pipe', 'inherit'],
+    })
+    app = started
+    await new Promise<void>((done, fail) => {
+      // The app's own lines are read and dropped after this one: a pipe nobody reads would stall it when full.
+      let out = ''
+      let ready = false
+      started.stdout.on('data', (d: Buffer) => {
+        if (ready) return
+        out += d.toString()
+        if (out.includes(READY)) { ready = true; done() }
+      })
+      started.once('exit', code => fail(new Error(`the made-up app ended before it answered (code ${code})`)))
+      started.once('error', fail)
+    })
+  })
+  test.afterAll(async () => {
+    const started = app
+    app = null
+    if (!started) return
+    if (started.exitCode === null && started.signalCode === null) {
+      const gone = new Promise(done => started.once('exit', done))
+      started.stdin.end() // tests/flow/app.ts ends the app, and removes its folder, when its input closes
+      await gone
+    }
+    // The next group's app takes the same port.
+    const base = test.info().project.use.baseURL!
+    for (let tries = 0; tries < 50 && (await answering(base)); tries++) await new Promise(done => setTimeout(done, 100))
+  })
+}
+
+// One sign-in with the key serves a group's app: the app takes 20 tries of the key from one address in ten
 // minutes, and a sign-in per test used them up at the 21st test. `own` is for a test that ends its session.
 let session: Awaited<ReturnType<BrowserContext['cookies']>> | null = null
 async function signIn(page: Page, to = 'overview', own = false): Promise<void> {
   const shared = session !== null && !own
   if (shared) await page.context().addCookies(session!)
-  await page.goto(shared ? '/app/' : `/app/#k=${process.env.LOOK_KEY}`)
+  await page.goto(shared ? '/app/' : `/app/#k=${key}`)
   await expect(page.locator('.nav-item').first()).toBeAttached()
   if (!own) session ??= await page.context().cookies()
   if (to !== 'overview') await page.locator(`.nav-item[href$="/${to}"]`).dispatchEvent('click')
@@ -31,14 +90,25 @@ async function signIn(page: Page, to = 'overview', own = false): Promise<void> {
 const api = async <T>(page: Page, path: string): Promise<T> => (await page.request.get(path)).json() as Promise<T>
 type Settings = { values: Record<string, unknown> }
 type State = { users: { id: string; role: string }[]; permissions: { presets: Record<string, { mode: string }> }; notifyFor?: Record<string, Record<string, boolean>>; sessions: unknown[] }
-// Every setting as "path = value", to say exactly which ones a save changed.
-const flat = (v: unknown, at = ''): string[] => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).flatMap(([k, x]) => flat(x, at ? `${at}.${k}` : k)) : [`${at} = ${JSON.stringify(v)}`])
+// Every setting as [path, value], and as "path = value" to say exactly which ones a save changed.
+const leaves = (v: unknown, at = ''): [string, unknown][] => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).flatMap(([k, x]) => leaves(x, at ? `${at}.${k}` : k)) : [[at, v]])
+const flat = (v: unknown): string[] => leaves(v).map(([at, x]) => `${at} = ${JSON.stringify(x)}`)
 const changed = (a: Settings, b: Settings) => { const before = new Set(flat(a.values)); return flat(b.values).filter(x => !before.has(x)) }
 const saveBar = (page: Page) => page.locator('app-save-bar .savebar')
 const popup = (page: Page) => page.locator('mat-dialog-container')
 // A change made through the app's own routes, to set a test up or tidy after it: not the thing under test.
 const send = (page: Page, method: 'PUT' | 'DELETE', path: string, data?: unknown) =>
   page.request.fetch(path, { method, data, headers: { 'x-requested-with': 'settings-app', origin: new URL(page.url()).origin } })
+const patch = (page: Page, changes: { path: string; from: unknown; to: unknown }[], confirm: string[] = []) =>
+  page.request.fetch('/api/settings', { method: 'PATCH', data: { changes, confirm }, headers: { 'x-requested-with': 'settings-app', origin: new URL(page.url()).origin } })
+// Puts every setting a test saved back to what it was, so the next test of the group starts where this one did.
+async function putBack(page: Page, before: Settings): Promise<void> {
+  const was = new Map(leaves(before.values))
+  const changes = leaves((await api<Settings>(page, '/api/settings')).values)
+    .filter(([path, now]) => was.has(path) && JSON.stringify(now) !== JSON.stringify(was.get(path)))
+    .map(([path, now]) => ({ path, from: now, to: was.get(path) }))
+  if (changes.length) expect((await patch(page, changes, changes.map(c => c.path))).status()).toBe(200)
+}
 // While `work` runs, the Viewer role unlocks one part of the guard, so giving it to someone adds rights.
 // The app's own question about that is titled with these words (lib/roles/service.ts gateRoleGain).
 const GAIN_QUESTION = 'ให้ role'
@@ -60,20 +130,26 @@ async function pickAnother(page: Page, n: number, risky = false): Promise<string
 }
 
 test.describe('a setting', () => {
+  freshApp()
+
   test('changed and saved is the one thing that changed, and is still there after a reload', async ({ page }) => {
     await signIn(page, 'bot')
     const before = await api<Settings>(page, '/api/settings')
-    await pickAnother(page, 1)
-    await expect(saveBar(page)).toContainText(FIELD_TEXT.saveCount(1))
-    await saveBar(page).getByRole('button', { name: FIELD_TEXT.save, exact: true }).click()
-    await expect(saveBar(page)).toHaveCount(0)
-    const after = await api<Settings>(page, '/api/settings')
-    expect(changed(before, after).length).toBe(1)
+    try {
+      await pickAnother(page, 1)
+      await expect(saveBar(page)).toContainText(FIELD_TEXT.saveCount(1))
+      await saveBar(page).getByRole('button', { name: FIELD_TEXT.save, exact: true }).click()
+      await expect(saveBar(page)).toHaveCount(0)
+      const after = await api<Settings>(page, '/api/settings')
+      expect(changed(before, after).length).toBe(1)
 
-    const shown = (await page.locator('main mat-select').nth(1).innerText()).trim()
-    await page.reload()
-    await expect(page.locator('main mat-select').nth(1)).toHaveText(shown)
-    expect(changed(after, await api<Settings>(page, '/api/settings'))).toEqual([])
+      const shown = (await page.locator('main mat-select').nth(1).innerText()).trim()
+      await page.reload()
+      await expect(page.locator('main mat-select').nth(1)).toHaveText(shown)
+      expect(changed(after, await api<Settings>(page, '/api/settings'))).toEqual([])
+    } finally {
+      await putBack(page, before)
+    }
   })
 
   test('changed and cancelled leaves the app and the page as they were', async ({ page }) => {
@@ -89,19 +165,23 @@ test.describe('a setting', () => {
   test('a risky choice is not saved until the person says yes', async ({ page }) => {
     await signIn(page, 'bot')
     const before = await api<Settings>(page, '/api/settings')
-    await pickAnother(page, 2, true)
-    await saveBar(page).getByRole('button', { name: FIELD_TEXT.save, exact: true }).click()
-    await expect(popup(page)).toBeVisible()
-    // "Cancel": nothing is saved, and the change is still waiting on the page.
-    await popup(page).getByRole('button', { name: TH.confirm.cancel }).click()
-    await expect(popup(page)).toHaveCount(0)
-    await expect(saveBar(page)).toBeVisible()
-    expect(changed(before, await api<Settings>(page, '/api/settings'))).toEqual([])
-    // "Yes": now it is.
-    await saveBar(page).getByRole('button', { name: FIELD_TEXT.save, exact: true }).click()
-    await popup(page).getByRole('button', { name: TH.confirm.ok }).click()
-    await expect(saveBar(page)).toHaveCount(0)
-    expect(changed(before, await api<Settings>(page, '/api/settings')).length).toBe(1)
+    try {
+      await pickAnother(page, 2, true)
+      await saveBar(page).getByRole('button', { name: FIELD_TEXT.save, exact: true }).click()
+      await expect(popup(page)).toBeVisible()
+      // "Cancel": nothing is saved, and the change is still waiting on the page.
+      await popup(page).getByRole('button', { name: TH.confirm.cancel }).click()
+      await expect(popup(page)).toHaveCount(0)
+      await expect(saveBar(page)).toBeVisible()
+      expect(changed(before, await api<Settings>(page, '/api/settings'))).toEqual([])
+      // "Yes": now it is.
+      await saveBar(page).getByRole('button', { name: FIELD_TEXT.save, exact: true }).click()
+      await popup(page).getByRole('button', { name: TH.confirm.ok }).click()
+      await expect(saveBar(page)).toHaveCount(0)
+      expect(changed(before, await api<Settings>(page, '/api/settings')).length).toBe(1)
+    } finally {
+      await putBack(page, before)
+    }
   })
 
   test('leaving the page with a change waiting does not lose it or save it', async ({ page }) => {
@@ -118,6 +198,8 @@ test.describe('a setting', () => {
 })
 
 test.describe('people', () => {
+  freshApp()
+
   test('a person is added, shown, and removed after a yes', async ({ page }) => {
     await signIn(page, 'people')
     await page.getByRole('button', { name: PEOPLE.add, exact: true }).click()
@@ -200,21 +282,32 @@ test.describe('people', () => {
 })
 
 test.describe('permissions', () => {
+  freshApp()
+
   test('a preset changed and saved is what the app holds', async ({ page }) => {
     await signIn(page, 'permissions')
-    const before = (await api<State>(page, '/api/state')).permissions.presets
-    const group = page.locator('main mat-button-toggle-group').first()
-    await group.locator('mat-button-toggle:not(.mat-button-toggle-checked) button').first().click()
-    const bar = page.locator('.savebar.sticky')
-    await expect(bar).toContainText(PERMISSIONS.unsaved)
-    await bar.getByRole('button', { name: PERMISSIONS.save }).click()
-    // A wider permission asks first; a narrower one does not.
-    const ask = popup(page).getByRole('button', { name: TH.confirm.ok })
-    await Promise.race([expect(bar).toHaveCount(0), ask.waitFor()])
-    if (await ask.isVisible()) await ask.click()
-    await expect(bar).toHaveCount(0)
-    const after = (await api<State>(page, '/api/state')).permissions.presets
-    expect(Object.keys(after).filter(k => after[k].mode !== before[k].mode).length).toBe(1)
+    type Perms = { presets: Record<string, { mode: string }>; custom: unknown }
+    const before = (await api<{ permissions: Perms }>(page, '/api/state')).permissions
+    try {
+      const group = page.locator('main mat-button-toggle-group').first()
+      await group.locator('mat-button-toggle:not(.mat-button-toggle-checked) button').first().click()
+      const bar = page.locator('.savebar.sticky')
+      await expect(bar).toContainText(PERMISSIONS.unsaved)
+      await bar.getByRole('button', { name: PERMISSIONS.save }).click()
+      // A wider permission asks first; a narrower one does not.
+      const ask = popup(page).getByRole('button', { name: TH.confirm.ok })
+      await Promise.race([expect(bar).toHaveCount(0), ask.waitFor()])
+      if (await ask.isVisible()) await ask.click()
+      await expect(bar).toHaveCount(0)
+      const after = (await api<State>(page, '/api/state')).permissions.presets
+      expect(Object.keys(after).filter(k => after[k].mode !== before.presets[k].mode).length).toBe(1)
+    } finally {
+      // Back to the presets it found. Going back may widen one, so the app's own question about that gets a yes.
+      const body = { presets: Object.fromEntries(Object.entries(before.presets).map(([k, p]) => [k, p.mode])), custom: before.custom }
+      let back = await send(page, 'PUT', '/api/permissions', body)
+      if (back.status() === 428) back = await send(page, 'PUT', '/api/permissions', { ...body, confirm: ((await back.json()) as { confirm: { path: string }[] }).confirm.map(c => c.path) })
+      expect(back.status()).toBe(200)
+    }
   })
 
   test('a rule that allows any command asks first, and a "no" saves nothing', async ({ page }) => {
@@ -273,6 +366,8 @@ test.describe('permissions', () => {
 })
 
 test.describe('workspaces', () => {
+  freshApp()
+
   test('a workspace is made, listed, and taken off the list after a yes', async ({ page }) => {
     await signIn(page, 'workspaces')
     await page.locator('main details summary').first().click()
@@ -293,6 +388,8 @@ test.describe('workspaces', () => {
 })
 
 test.describe('the frame', () => {
+  freshApp()
+
   test('the colour switch changes the page and is remembered on this browser', async ({ page }) => {
     await signIn(page)
     const html = page.locator('html')
@@ -340,14 +437,21 @@ test.describe('the frame', () => {
   })
 })
 
-test('a per-person notice switch is saved the moment it is flipped', async ({ page }) => {
-  await signIn(page, 'access')
-  const before = JSON.stringify((await api<State>(page, '/api/state')).notifyFor ?? {})
-  await page.locator('.notify-table mat-slide-toggle button').first().click()
-  await expect.poll(async () => JSON.stringify((await api<State>(page, '/api/state')).notifyFor ?? {})).not.toBe(before)
+// A group of its own, so it has an app of its own: the switch it flips is not put back.
+test.describe('a person\'s notices', () => {
+  freshApp()
+
+  test('a per-person notice switch is saved the moment it is flipped', async ({ page }) => {
+    await signIn(page, 'access')
+    const before = JSON.stringify((await api<State>(page, '/api/state')).notifyFor ?? {})
+    await page.locator('.notify-table mat-slide-toggle button').first().click()
+    await expect.poll(async () => JSON.stringify((await api<State>(page, '/api/state')).notifyFor ?? {})).not.toBe(before)
+  })
 })
 
 test.describe('a pairing request', () => {
+  freshApp()
+
   const ASKING = '100000000000000004'
   type Pending = { pending: { code: string; senderId: string }[] } & State
 
@@ -384,6 +488,8 @@ test.describe('a pairing request', () => {
 })
 
 test.describe('rooms', () => {
+  freshApp()
+
   const ROOM = '300000000000000001'
   type Rooms = { channels: { id: string; enabled: boolean; missing: boolean }[] }
   const kept = async (page: Page) => (await api<Rooms>(page, '/api/state')).channels.filter(c => c.enabled).map(c => c.id)
@@ -430,6 +536,8 @@ test.describe('rooms', () => {
 })
 
 test.describe('roles', () => {
+  freshApp()
+
   const roles = async (page: Page) => JSON.stringify(await api<unknown>(page, '/api/roles'))
 
   test('a role is made, kept by the app, and removed after a yes', async ({ page }) => {
@@ -507,6 +615,8 @@ test.describe('roles', () => {
 // Discord (tests/web-fixture.ts): the forum of its first server. The save goes to the real app too, and the
 // result is read back from it.
 test.describe('/progress-record on the director page', () => {
+  freshApp()
+
   const FORUM = '320000000000000004'
   const listed = async (page: Page) => ((await api<Settings>(page, '/api/settings')).values as { director: { progress: { channels: string[] } } }).director.progress.channels
 
@@ -588,6 +698,8 @@ test.describe('/progress-record on the director page', () => {
 })
 
 test.describe('the logs', () => {
+  freshApp()
+
   type AdminRow = { action: string; actorName: string }
 
   test('what was changed in the app is on the page, newest first, with who did it', async ({ page }) => {
@@ -615,8 +727,7 @@ test.describe('the logs', () => {
 // tests/claude-models-fixture.ts): every model in its order with its own names, each model's own effort levels, and
 // a stored value that is no longer offered said as such. Each test puts the settings back through the app's route.
 test.describe('the bot\'s model, from Claude Code\'s list', () => {
-  const patch = (page: Page, changes: { path: string; from: unknown; to: unknown }[], confirm: string[] = []) =>
-    page.request.fetch('/api/settings', { method: 'PATCH', data: { changes, confirm }, headers: { 'x-requested-with': 'settings-app', origin: new URL(page.url()).origin } })
+  freshApp()
 
   test('the dropdown lists every model Claude Code lists, in its order, with its names', async ({ page }) => {
     await signIn(page, 'bot')

@@ -27,7 +27,7 @@
     "settings-app/web/**": "the pages in a browser: build them (cd settings-app/web, node node_modules/@angular/cli/bin/ng.js build), then bun run look and bun run flow",
     "tests/look/**": "bun run look, after a build of the pages",
     "tests/flow/**": "bun run flow, after a build of the pages",
-    "tests/web-preview.ts": "bun run look and bun run flow, after a build of the pages",
+    "tests/web-preview.ts": "bun run look (and tests/flow/app.ts in bun run flow), after a build of the pages",
     "settings-app/hooks/guard*.ts": "bun tests/guard-test.ts (the guard's 497 cases)",
     "tests/guard-test.ts": "bun tests/guard-test.ts",
     "tests/guard-attack-vectors.ts": "bun tests/guard-test.ts",
@@ -43,6 +43,9 @@
     "tests/bundle-attack-test.ps1": "scripts\\ci\\checks.ps1 -Gate zip (the settings zip made to do harm)"
   },
   "reads": {
+    "tests/arch/graph-lib.ts": ["settings-app/hooks/**", "settings-app/lib/**", "settings-app/routes/**", "settings-app/server.ts", "settings-app/web/src/**", "tests/arch/baseline.graph.json"],
+    "tests/arch/literals-lib.ts": ["settings-app/cli/**", "settings-app/hooks/**", "settings-app/lib/**", "settings-app/routes/**", "settings-app/server.ts", "settings-app/web/src/app/**", "tests/arch/baseline.literals.json", "tests/claude-models-fixture.ts"],
+    "tests/arch/strict.test.ts": ["tests/arch/baseline.strict.json", "settings-app/**"],
     "scripts/mutate.ts": ["tests/mutations/**"],
     "settings-app/cli/machine.ts": ["discord-bot.ps1"],
     "settings-app/lib/account.ts": ["setup-claude-login.cmd", "discord-bot.ps1"],

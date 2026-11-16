@@ -16,8 +16,9 @@ export default defineConfig({
   outputDir: 'results',
   // A line a test for a person; for an AI agent or CI a dot a test, and what failed in full (docs/ADR-016).
   reporter: process.env.CLAUDECODE || process.env.AGENT || process.env.CI ? [['dot']] : [['list']],
-  // One browser at a time: every test talks to the same preview, and a pop-up left open would be in the way.
-  workers: 1,
+  // One worker for each screen size (the projects below): each test has a browser page of its own (pages.look.ts)
+  // and no test changes what the preview holds, so the sizes do not see each other. One sign-in a worker.
+  workers: 3,
   fullyParallel: false,
   retries: 0,
   timeout: 90_000,

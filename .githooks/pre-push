@@ -3,6 +3,8 @@
 # Enabled once per clone with: git config core.hooksPath .githooks
 # Full path to Windows PowerShell, never a "powershell" found in the current folder (audit R-21).
 # Skip only knowingly: git push --no-verify
+# A gate this PC cannot run (no Playwright browser, say) fails the push; to accept that knowingly for one push:
+# CI_CHECKS_ALLOW_SKIP=1 git push (docs/TESTING.md says more).
 root="$(git rev-parse --show-toplevel)" || exit 1
 ps="${SYSTEMROOT:-C:/Windows}/System32/WindowsPowerShell/v1.0/powershell.exe"
 # git hands this hook one line for each ref being pushed: <local ref> <local commit> <remote ref> <remote commit>.

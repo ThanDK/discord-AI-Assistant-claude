@@ -1,0 +1,10 @@
+{
+  "settings-app/lib/progress-app.ts": 1,
+  "settings-app/routes/app.ts": 1,
+  "tests/progress-dry-run.ts": 2,
+  "tests/settings/game-prepare/copy.test.ts": 1,
+  "tests/settings/oauth.test.ts": 1,
+  "tests/settings/roles-routes.test.ts": 1,
+  "tests/settings/system-dm.test.ts": 2,
+  "tests/tools/claude-settings.test.ts": 1
+}

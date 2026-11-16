@@ -1,0 +1,75 @@
+{
+  "//": [
+    "The arch-literals gate (tests/arch/literals.test.ts, docs/review/architecture-2026-11-16/PLAN.md section 5, rule R2).",
+    "Per rule: the files allowed to hold its values today (owners, not counted) and, for every other file, how many literals it holds.",
+    "The test fails when a count differs in either direction. A fix that removes literals lowers the number here in the same commit; a file at 0 is deleted from counts.",
+    "Only code counts, never comments. Read: settings-app/lib, routes, cli, hooks, web/src/app and server.ts, without tests.",
+    "model-names: a full model id Claude Code lists (tests/claude-models-fixture.ts) or any string shaped claude-<family>-<digit>...; an alias in an array, union type, object keys, comparison or regular expression. \"default\" counts only beside another model name, or compared with something named for a model.",
+    "effort-sets: one array, union type, set of object keys or regular expression with two or more effort levels. The risk scale (lib/settings/meta.ts RISKS) is not counted.",
+    "discord-channel-types: a number compared with or assigned to a .type, a case of a switch on one, or a list checked against one; a constant of the same file counts where its number is written.",
+    "discord-plugin-prefix: any string, template or regular expression holding mcp__plugin_discord. No owner yet: sources/discord-plugin/ will be it (PLAN section 2).",
+    "command-ids: a string that starts with a bot command (lib/settings/schema/roles.ts ROLE_COMMANDS and the slash commands of lib/slash.ts)."
+  ],
+  "rules": {
+    "model-names": {
+      "owners": [
+        "settings-app/lib/claude-models.ts",
+        "settings-app/lib/contract/models.ts"
+      ],
+      "counts": {
+        "settings-app/hooks/guard.ts": 4,
+        "settings-app/lib/settings/live-options.ts": 1,
+        "settings-app/lib/settings/schema/bot.ts": 3,
+        "settings-app/lib/settings/schema/director.ts": 4
+      }
+    },
+    "effort-sets": {
+      "owners": [
+        "settings-app/lib/claude-models.ts",
+        "settings-app/lib/contract/models.ts"
+      ],
+      "counts": {
+        "settings-app/hooks/guard.ts": 1,
+        "settings-app/lib/project.ts": 1,
+        "settings-app/lib/settings/live-options.ts": 1,
+        "settings-app/lib/settings/schema/bot.ts": 1,
+        "settings-app/lib/settings/schema/director.ts": 1
+      }
+    },
+    "discord-channel-types": {
+      "owners": [
+        "settings-app/lib/discord.ts"
+      ],
+      "counts": {
+        "settings-app/lib/discord-perms.ts": 2,
+        "settings-app/lib/progress-rooms.ts": 8,
+        "settings-app/lib/slash.ts": 5
+      }
+    },
+    "discord-plugin-prefix": {
+      "owners": [],
+      "counts": {
+        "settings-app/hooks/guard.ts": 6,
+        "settings-app/lib/roles/check.ts": 1,
+        "settings-app/lib/settings/schema/director.ts": 1,
+        "settings-app/lib/settings/schema/roles.ts": 1,
+        "settings-app/lib/store.ts": 1,
+        "settings-app/web/src/app/core/i18n/text.ts": 1
+      }
+    },
+    "command-ids": {
+      "owners": [
+        "settings-app/lib/settings/schema/roles.ts",
+        "settings-app/lib/slash.ts"
+      ],
+      "counts": {
+        "settings-app/lib/progress-announce.ts": 1,
+        "settings-app/lib/settings/schema/index.ts": 1,
+        "settings-app/web/src/app/core/i18n/checks.ts": 1,
+        "settings-app/web/src/app/core/i18n/director.ts": 1,
+        "settings-app/web/src/app/core/i18n/roles.ts": 1,
+        "settings-app/web/src/app/core/i18n/rooms.ts": 7
+      }
+    }
+  }
+}

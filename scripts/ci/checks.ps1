@@ -14,8 +14,9 @@
   production (restart-check, public-test, adopt-test, dm-peek) are deliberately not here.
 
   Gates that do not need each other run at the same time, in three waves (docs/ADR-016): the build of the
-  pages beside every short gate; then the two browser checks, which need that build; then the two test
-  gates, which together are the whole test suite and share the PC's places for programs (tests/pool.ts).
+  pages beside every short gate, the architecture tests of tests/arch among them; then the two browser
+  checks, which need that build; then the two test gates of tests/settings and tests/tools, which share the
+  PC's places for programs (tests/pool.ts).
   Each gate is this script started again with -Gate, writing to a log file of its own. What is printed is
   one table, the log of each gate that failed, and where the logs are.
 
@@ -28,9 +29,15 @@
                                          documentation (scripts/ci/docs-only.ts), only the gates documents
                                          can break are run
     -Install                             bun install --frozen-lockfile first, and the test browser, for CI
-  Exit code 1 when any gate fails. A gate that could not start, or was ended, has failed.
+    -AllowSkip                           a gate this PC cannot run (a tool or the test browser missing) is
+                                         skipped and does not fail the run. The pre-push hook takes no
+                                         switches: CI_CHECKS_ALLOW_SKIP=1 in the push's environment does the
+                                         same, for as long as it is set
+  Exit code 1 when any gate fails. A gate that could not start, or was ended, has failed. So has a gate that
+  was skipped, unless -AllowSkip: before ADR-022 a skip passed, and a PC or a CI runner without the test
+  browser showed green without ever opening a page.
 #>
-param([switch]$Install, [switch]$Sequential, [string]$Gate = '', [string]$Base = '', [string]$Head = 'HEAD')
+param([switch]$Install, [switch]$Sequential, [switch]$AllowSkip, [string]$Gate = '', [string]$Base = '', [string]$Head = 'HEAD')
 
 $ErrorActionPreference = 'Continue'
 $Root = Split-Path (Split-Path $PSScriptRoot)
@@ -45,6 +52,10 @@ $child = [bool]$env:CI_CHECKS_OUT
 if ($child) { $Out = $env:CI_CHECKS_OUT } else { $Out = Join-Path ([IO.Path]::GetTempPath()) "ci-checks-$PID"; $env:CI_CHECKS_OUT = $Out }
 if ($Install) { $env:CI_CHECKS_INSTALL = '1' }
 $installing = $env:CI_CHECKS_INSTALL -eq '1'
+# Only the person sets CI_CHECKS_ALLOW_SKIP, never this script: one that set it and was stopped half way would
+# leave it in the session, and every later run there would accept skips without being asked.
+$skipsAccepted = $AllowSkip -or $env:CI_CHECKS_ALLOW_SKIP -eq '1'
+$skipHelp = 'a skipped gate fails the run: set up what it needs, or run again with -AllowSkip to accept the skip knowingly'
 $browserHelp = 'set it up once with "bun install" at the repo root, then "node node_modules/@playwright/test/cli.js install --only-shell chromium"'
 function Test-Browser {
   if (-not (Test-Path node_modules/@playwright/test)) { return $false }
@@ -65,6 +76,62 @@ $gates = @(
      Skip = { if (-not (Test-Path node_modules/eslint)) { 'the developer tools are not installed: bun install at the repo root' } }
      Run = { node node_modules/eslint/bin/eslint.js . } }
   @{ Id = 'guard'; Wave = 1; Name = 'guard tests'; Run = { bun tests/guard-test.ts } }
+  # The structure rules of ADR-022 (docs/review/architecture-2026-11-16/PLAN.md, section 5), each against a
+  # baseline file in tests/arch: the import graph (cycles, forbidden edges, how many files load store.ts), an
+  # outside owner's values written outside its owner, and strict TypeScript errors per file. A number that differs
+  # from its baseline in either direction fails, so the commit that fixes something also lowers its number
+  # (docs/TESTING.md). bun run test runs these files too; this gate is where CI and the pre-push hook run them.
+  @{ Id = 'arch'; Wave = 1; Name = 'structure rules against their baselines (tests/arch)'
+     Skip = { if (-not (Test-Path node_modules/typescript)) { 'the developer tools are not installed: bun install at the repo root' } }
+     Run = { bun test ./tests/arch } }
+  # knip: files nothing loads and exports nothing imports, in the app, the developer tools and the pages
+  # (settings-app/web is one of knip.json's workspaces since ADR-022 S0). That is what a move leaves behind
+  # as a dead copy. Import cycles are tests/arch's. What is there today is held as a count of each kind in
+  # $knipBaseline: a count that differs in either direction fails, so the commit that removes an unused
+  # export also lowers its number here. Unlisted dependencies and configuration hints are left to bun run knip.
+  @{ Id = 'knip'; Wave = 1; Name = 'unused files and exports (knip) against their counts'
+     Skip = { if (-not (Test-Path node_modules/knip)) { 'the developer tools are not installed: bun install at the repo root' } }
+     Run = {
+       # Measured on 2026-11-16. Only ever lowered, in the commit that makes the fix.
+       $knipBaseline = [ordered]@{ files = 0; exports = 60; types = 17; duplicates = 1; enumMembers = 0; namespaceMembers = 0 }
+       # Not 0 before knip runs: if node could not be started, the 0 an earlier program left behind would pass.
+       $global:LASTEXITCODE = 2
+       $text = @(node node_modules/knip/bin/knip.js --files --exports --reporter json --no-progress) -join "`n"
+       # knip ends with 1 when it finds anything, as it does today. Above 1 it could not do its work.
+       if ($LASTEXITCODE -gt 1) { throw "knip could not run (exit $LASTEXITCODE)" }
+       try { $report = $text | ConvertFrom-Json } catch { throw "knip's report is not JSON: $_" }
+       if (-not $report -or $report.PSObject.Properties.Name -notcontains 'issues') { throw 'knip gave no list of issues' }
+       $found = [ordered]@{}
+       $items = @{}
+       foreach ($k in $knipBaseline.Keys) { $found[$k] = 0; $items[$k] = @() }
+       foreach ($issue in @($report.issues)) {
+         foreach ($p in $issue.PSObject.Properties) {
+           if ($p.Value -isnot [array] -or -not $p.Value.Count) { continue }
+           if (-not $found.Contains($p.Name)) { $found[$p.Name] = 0; $items[$p.Name] = @() }
+           foreach ($x in $p.Value) {
+             $found[$p.Name]++
+             # A duplicate is a group of names for one export; anything else is one name at one line.
+             if ($x -is [array]) { $items[$p.Name] += "$($issue.file): $(($x | ForEach-Object { $_.name }) -join ' = ')" }
+             elseif ($p.Name -eq 'files') { $items[$p.Name] += $issue.file }
+             else { $items[$p.Name] += "$($issue.file):$($x.line) $($x.name)" }
+           }
+         }
+       }
+       $bad = @()
+       foreach ($k in @($found.Keys)) {
+         $want = 0
+         if ($knipBaseline.Contains($k)) { $want = $knipBaseline[$k] }
+         if ($found[$k] -gt $want) {
+           $bad += "knip $k is $($found[$k]), the baseline holds $want. Use or remove what is new; the number is not raised. All of them now:"
+           $bad += @($items[$k] | ForEach-Object { "  $_" })
+         } elseif ($found[$k] -lt $want) {
+           $bad += "knip $k is $($found[$k]), below the baseline's $want. Write $($found[$k]) for $k into `$knipBaseline in scripts/ci/checks.ps1 in this commit."
+         }
+       }
+       if ($bad.Count) { throw ($bad -join "`n") }
+       Write-Host ('knip, as the baseline holds: ' + (@($found.Keys | ForEach-Object { "$_ $($found[$_])" }) -join ', '))
+       $global:LASTEXITCODE = 0
+     } }
   # The Angular pages: this build is what checks their strict templates and the contract with the server.
   # The browser checks and web-contract.test.ts read what it builds, so they are in later waves.
   @{ Id = 'web'; Wave = 1; Name = 'web pages build'
@@ -83,8 +150,8 @@ $gates = @(
   # (docs/ADR-010): the same browser uses the pages the way a person does (changes a setting and saves,
   # cancels, confirms a risky choice, adds and removes a person) and reads the result back from the app.
   # Each has a preview and a port of its own, so the two run beside each other. Both need the developer
-  # tools at the repo root and Playwright's own browser; -Install sets them up, and a PC without them
-  # skips both, which the table says.
+  # tools at the repo root and Playwright's own browser; -Install sets them up. A PC without them skips
+  # both, and that fails the run unless -AllowSkip.
   @{ Id = 'look'; Wave = 2; Name = 'look check (every page, three screen sizes)'
      Skip = { if (-not (Test-Browser)) { $browserHelp } }
      Run = { bun run look } }
@@ -166,7 +233,11 @@ if ($Gate) {
   # Its output goes to a log file when the whole run started it: keep what the programs print as it is.
   try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
   $why = Get-SkipReason $one
-  if ($why) { Write-Host "skipped: $why" -ForegroundColor Yellow; $script:gateOk = $true } else { Invoke-Gate $one }
+  if ($why) {
+    Write-Host "skipped: $why" -ForegroundColor Yellow
+    if ($skipsAccepted) { Write-Host 'the skip is accepted (-AllowSkip, or CI_CHECKS_ALLOW_SKIP=1)' -ForegroundColor Yellow } else { Write-Host $skipHelp -ForegroundColor Red }
+    $script:gateOk = $skipsAccepted
+  } else { Invoke-Gate $one }
   if (-not $child) {
     Remove-Item -Recurse -Force $Out -ErrorAction SilentlyContinue
     Remove-Item Env:CI_CHECKS_OUT, Env:CI_CHECKS_INSTALL -ErrorAction SilentlyContinue
@@ -189,6 +260,7 @@ if ($docsOnly) {
 } else { $gates = @($gates | Where-Object { -not $_.OnlyDocs }) }
 
 $results = New-Object System.Collections.Generic.List[object]
+$skipWhy = [ordered]@{}
 function Add-Result($g, [string]$result, [double]$seconds) {
   $results.Add([pscustomobject]@{ Result = $result; Gate = $g.Id; Seconds = [math]::Round($seconds, 1); Check = $g.Name })
 }
@@ -220,7 +292,7 @@ if ($Sequential) {
   foreach ($g in $gates) {
     Write-Host "`n=== $($g.Name)" -ForegroundColor Cyan
     $why = Get-SkipReason $g
-    if ($why) { Write-Host "skipped: $why" -ForegroundColor Yellow; Add-Result $g 'SKIP' 0; continue }
+    if ($why) { Write-Host "skipped: $why" -ForegroundColor Yellow; $skipWhy[$g.Id] = $why; Add-Result $g 'SKIP' 0; continue }
     $sw = [Diagnostics.Stopwatch]::StartNew()
     Invoke-Gate $g
     Add-Result $g $(if ($script:gateOk) { 'PASS' } else { 'FAIL' }) $sw.Elapsed.TotalSeconds
@@ -234,10 +306,10 @@ if ($Sequential) {
     $running = @()
     foreach ($g in @($gates | Where-Object { $_.Wave -eq $wave })) {
       $why = Get-SkipReason $g
-      if ($why) { Add-Result $g 'SKIP' 0; Set-Content -Path (Join-Path $Logs "$($g.Id).log") -Value "skipped: $why" -Encoding UTF8; continue }
+      if ($why) { $skipWhy[$g.Id] = $why; Add-Result $g 'SKIP' 0; Set-Content -Path (Join-Path $Logs "$($g.Id).log") -Value "skipped: $why" -Encoding UTF8; continue }
       $log = Join-Path $Logs "$($g.Id).log"
       try {
-        $p = Start-Process -FilePath $PowerShellExe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Gate $($g.Id)" -RedirectStandardOutput $log -RedirectStandardError "$log.err" -NoNewWindow -PassThru
+        $p = Start-Process -FilePath $PowerShellExe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Gate $($g.Id)$(if ($AllowSkip) { ' -AllowSkip' })" -RedirectStandardOutput $log -RedirectStandardError "$log.err" -NoNewWindow -PassThru
         $null = $p.Handle # without this Windows PowerShell 5.1 cannot read the exit code later
         $running += @{ Gate = $g; Process = $p; Clock = [Diagnostics.Stopwatch]::StartNew() }
       } catch {
@@ -274,6 +346,11 @@ if (-not $Sequential) {
   }
   Write-Host "the output of every gate: $Logs"
 }
+# A skip is a gate that did not look: said in every mode, and a failure unless the run was told to accept it.
+foreach ($id in $skipWhy.Keys) {
+  Write-Host "=== SKIPPED: $id ($($skipWhy[$id]))" -ForegroundColor $(if ($skipsAccepted) { 'Yellow' } else { 'Red' })
+}
+if ($skipped -and -not $skipsAccepted) { Write-Host $skipHelp -ForegroundColor Red }
 # A gate that takes half again as long as it did when scripts/ci/gate-seconds.json was written is said, not
 # failed: slowness is seen when it comes back. The numbers are the owner's PC's, so CI does not compare.
 $budget = Join-Path $PSScriptRoot 'gate-seconds.json'
@@ -290,5 +367,5 @@ if (-not $env:CI -and -not $Sequential -and -not $docsOnly -and (Test-Path $budg
     if ($slow.Count) { Write-Host "slower than scripts/ci/gate-seconds.json: $($slow -join '; ')" -ForegroundColor Yellow }
   } catch { Write-Host "scripts/ci/gate-seconds.json could not be read: $_" -ForegroundColor Yellow }
 }
-Write-Host "pass: $($results.Count - $failedGates.Count - $skipped) / $($results.Count - $skipped)$(if ($skipped) { " (skipped: $skipped)" })  in $([math]::Round($whole.Elapsed.TotalSeconds, 1)) s"
-if ($failedGates.Count) { exit 1 }
+Write-Host "pass: $($results.Count - $failedGates.Count - $skipped) / $($results.Count - $skipped)$(if ($skipped) { " (skipped: $skipped$(if ($skipsAccepted) { ', accepted' } else { ', which fails the run' }))" })  in $([math]::Round($whole.Elapsed.TotalSeconds, 1)) s"
+if ($failedGates.Count -or ($skipped -and -not $skipsAccepted)) { exit 1 }

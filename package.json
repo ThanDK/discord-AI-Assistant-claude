@@ -9,6 +9,7 @@
     "test:serial": "bun test ./tests/",
     "quick": "bun scripts/quick.ts",
     "knip": "knip",
+    "arch": "bun test ./tests/arch",
     "look": "playwright test -c tests/look/playwright.config.ts",
     "flow": "playwright test -c tests/flow/playwright.config.ts",
     "mutate": "bun scripts/mutate.ts",

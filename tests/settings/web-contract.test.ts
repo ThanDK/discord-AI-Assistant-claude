@@ -63,19 +63,48 @@ describe('what the pages read', () => {
   for (const [path, schema] of cases) test(path, () => fits(path, schema), 90_000)
 })
 
+// Each test starts from what the app holds when it runs and puts back what it saved. They used to take the value
+// one before them had saved (60, then 61): run alone or in another order, two of them failed.
 describe('what the pages get back from a change', () => {
-  test('saving a setting', () => fits(C.API.settings, C.SettingsValues, 'PATCH', { changes: [{ path: 'listen.defaultMinutes', from: 60, to: 61 }], confirm: [] }), 30_000)
+  const minutes = async () => (C.SettingsValues.parse(await (await call('GET', C.API.settings)).json()).values as { listen: { defaultMinutes: number } }).listen.defaultMinutes
+  const change = (from: number, to: number) => ({ changes: [{ path: 'listen.defaultMinutes', from, to }], confirm: [] })
+  test('saving a setting', async () => {
+    const now = await minutes()
+    try {
+      await fits(C.API.settings, C.SettingsValues, 'PATCH', change(now, now + 1))
+    } finally {
+      const held = await minutes()
+      if (held !== now) expect((await call('PATCH', C.API.settings, change(held, now))).status).toBe(200)
+    }
+  }, 30_000)
   test('a refused value says which field', async () => {
-    const r = await call('PATCH', C.API.settings, { changes: [{ path: 'listen.defaultMinutes', from: 61, to: -5 }], confirm: [] })
+    const r = await call('PATCH', C.API.settings, change(await minutes(), -5))
     expect(r.status).toBe(400)
     expect(C.Issues.safeParse(await r.json()).success).toBe(true)
   }, 30_000)
   test('saving over someone else names the field', async () => {
-    const r = await call('PATCH', C.API.settings, { changes: [{ path: 'listen.defaultMinutes', from: 60, to: 62 }], confirm: [] })
-    expect(r.status).toBe(409)
-    expect(C.Conflicts.safeParse(await r.json()).success).toBe(true)
+    // What the page read, then someone else's save of the same field before the page saves.
+    const read = await minutes()
+    expect((await call('PATCH', C.API.settings, change(read, read + 1))).status).toBe(200)
+    try {
+      const r = await call('PATCH', C.API.settings, change(read, read + 2))
+      expect(r.status).toBe(409)
+      expect(C.Conflicts.safeParse(await r.json()).success).toBe(true)
+    } finally {
+      const held = await minutes()
+      if (held !== read) expect((await call('PATCH', C.API.settings, change(held, read))).status).toBe(200)
+    }
   }, 30_000)
-  test('the permissions page', () => fits(C.API.permissions, C.PermissionsSaved, 'PUT', { presets: { git: 'ask', gh: 'ask', web: 'ask', edit: 'ask' }, custom: { allow: [], ask: [], deny: [] } }), 30_000)
+  test('the permissions page', async () => {
+    type Perms = { presets: Record<string, { mode: string }>; custom: Record<'allow' | 'ask' | 'deny', string[]> }
+    const before = ((await (await call('GET', C.API.state)).json()) as { permissions: Perms }).permissions
+    try {
+      await fits(C.API.permissions, C.PermissionsSaved, 'PUT', { presets: { git: 'ask', gh: 'ask', web: 'ask', edit: 'ask' }, custom: { allow: [], ask: [], deny: [] } })
+    } finally {
+      const back = await call('PUT', C.API.permissions, { presets: Object.fromEntries(Object.entries(before.presets).map(([k, p]) => [k, p.mode])), custom: before.custom })
+      expect(back.status).toBe(200)
+    }
+  }, 30_000)
 })
 
 // What a phone reaches through Tailscale Funnel: the pages, and from there only "Login with Discord".

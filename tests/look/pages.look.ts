@@ -3,7 +3,7 @@
 // tests/look/shots/<size>/, for a person or an AI to look at: a wide page shrunk into a small browser pane
 // hides exactly the kind of fault this is for.
 /* eslint-disable no-empty-pattern -- Playwright reads a test's first parameter as the list of what it wants, so "nothing" has to be written {} */
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DIRECTOR, PROGRESS } from '../../settings-app/web/src/app/core/i18n/director'
@@ -23,11 +23,24 @@ const ROOMS = [
   { id: '200000000000000003', name: 'random', category: 'Voice', enabled: false, allowFrom: [] },
 ]
 
+// Each test has a fresh browser of its own, with the stand-ins below, signed in and on the overview: what one test
+// does to its page (the stand-in of a running bot, a pop-up left open) never shows in another test's pictures, and
+// any test passes alone or in another order. The page used to be one, shared from the first test to the last: run
+// in reverse, every picture after the running-bot test showed a bot that runs. The app itself is shared: no test
+// here changes what it holds.
 let page: Page
-const errors: string[] = []
+// What the test's own page logged as an error: each test fails on its own (afterEach).
+let errors: string[] = []
+// One sign-in with the key serves every test of a worker, as in tests/flow: the app takes 20 tries of the key
+// from one address in ten minutes, and a sign-in per test would use them up.
+let session: Awaited<ReturnType<BrowserContext['cookies']>> | null = null
 
-test.beforeAll(async ({ browser }, info) => {
+test.beforeAll(async ({}, info) => {
   mkdirSync(join(SHOTS, info.project.name), { recursive: true })
+})
+
+test.beforeEach(async ({ browser }) => {
+  errors = []
   page = await browser.newPage()
   page.on('pageerror', e => errors.push(String(e)))
   page.on('console', m => {
@@ -101,13 +114,16 @@ test.beforeAll(async ({ browser }, info) => {
     worker: 'sonnet', today: { rounds: 2, left: 3 }, page: 'https://claude.ai/artifact/B2DEKP1Yr48cq2rR7FByUp',
     setup: { question: { round: 12, expired: false }, unfinished: { round: 11, committed: false }, rooms: { listed: 4, untold: 1, failing: 1 }, rules: ['Bash(git add:*)', 'Bash(git commit:*)', 'Bash(git push)'], who: { order: ['Admin'], missing: [{ role: 'Owner', groups: ['git.projects'] }] }, advisor: 'off', toolsIgnored: false, commits: { 'prototype-game': '0a1b2c3' } },
   } }))
-  await page.goto(`/app/#k=${process.env.LOOK_KEY}`)
+  if (session) await page.context().addCookies(session)
+  await page.goto(session ? '/app/' : `/app/#k=${process.env.LOOK_KEY}`)
   await expect(page.locator('.nav-item').first()).toBeAttached()
+  session ??= await page.context().cookies()
   await page.evaluate(() => document.fonts.ready)
 })
 
-test.afterAll(async () => {
+test.afterEach(async () => {
   await page.close()
+  expect(errors, 'what the test\x27s page logged as an error').toEqual([])
 })
 
 async function settle(): Promise<void> {
@@ -212,8 +228,7 @@ test('pop-ups: adding a person, and a room', async ({}, info) => {
 
 // The bot running since before the memory's token was saved: the one state in which the readiness card and
 // the memory card say "restart the bot" (step 5). The preview's bot is off, so no other picture shows it, nor
-// the frame of a page with its two buttons of a running bot. Last of the tests on the shared page: it loads
-// the app again with a bot that runs.
+// the frame of a page with its two buttons of a running bot. It loads its own page again with a bot that runs.
 test('the director page while the bot runs since before the token was saved', async ({}, info) => {
   await page.route('**/api/state', async route => {
     const answer = await route.fetch()
@@ -274,6 +289,14 @@ test('the page before signing in', async ({ browser }, info) => {
   expect(problems, `login at ${info.project.name}`).toEqual([])
 })
 
-test('no page logged an error', () => {
+// Every page one after another in one browser, through the menu as a person goes: an error a page logs only when
+// another page came before it shows here. Each test above also fails on what its own page logged (afterEach);
+// this used to read what all of them had logged, and so said nothing when it ran first or alone.
+test('no page logged an error', async () => {
+  for (const nav of NAV) {
+    await page.locator(`.nav-item[href$="/${nav.id}"]`).dispatchEvent('click')
+    await expect(page).toHaveURL(new RegExp(`/app/${nav.id}$`))
+    await settle()
+  }
   expect(errors).toEqual([])
 })

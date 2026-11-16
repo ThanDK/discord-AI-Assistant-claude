@@ -1,15 +1,17 @@
 {
-  "about": "Seconds each gate of scripts/ci/checks.ps1 took on the owner's PC (12 logical cores) in the run docs/ADR-016 cites. The script says, and does not fail, when a gate takes half again as long and more than 5 s over. To renew: run the script on a quiet PC and copy the Seconds column of its table.",
-  "measured": "2026-11-15",
+  "about": "Seconds each gate of scripts/ci/checks.ps1 took on the owner's PC (12 logical cores) in the run docs/ADR-016 cites, renewed after ADR-022 S0 gave every look test and flow group a page or app of its own. The script says, and does not fail, when a gate takes half again as long and more than 5 s over. To renew: run the script on a quiet PC and copy the Seconds column of its table.",
+  "measured": "2026-11-16",
   "seconds": {
-    "whole": 116,
-    "settings": 75,
-    "tools": 38,
-    "flow": 33,
-    "look": 19,
-    "web": 9,
-    "guard": 8,
-    "lint": 8,
-    "types": 7
+    "whole": 156,
+    "settings": 86,
+    "tools": 44,
+    "flow": 57,
+    "look": 29,
+    "arch": 12,
+    "knip": 4,
+    "web": 11,
+    "guard": 10,
+    "lint": 10,
+    "types": 10
   }
 }
