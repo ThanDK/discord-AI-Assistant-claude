@@ -11,7 +11,7 @@ import { join, resolve } from 'node:path'
 import { tempDir } from './temp'
 import { accountFrom, infoFrom } from '../../settings-app/lib/account'
 import { ADVISOR_COMMAND } from '../claude-models-fixture'
-import { RUN_LIMIT_MS, pool, run } from '../pool'
+import { JOB_LIMIT_MS, RUN_LIMIT_MS, pool, run } from '../pool'
 
 const REPO = resolve(import.meta.dir, '..', '..')
 const SRC = readFileSync(join(REPO, 'discord-bot.ps1'), 'utf8')
@@ -179,6 +179,11 @@ else {
   } } })
 }
 `
+// How long the script waits for the made-up Claude Code here (CLAUDE_INFO_LIMIT_MS, safe mode only). The script
+// itself then gets that wait and a whole program's time on top, for PowerShell to start and for the kill of one that
+// never answers: with 5 seconds in all for a 4-second wait, a busy PC cut it off (GitHub CI on 2905fc9 and the
+// pre-push run of d1f71dd, 2026-11-16).
+const INFO_WAIT_MS = 4000
 const claudeInfoRun = (mode: string, bot: Record<string, unknown> = {}) => jobs.add(async () => {
   const root = tempDir('claude-info-')
   for (const d of ['bot', '.local', 'state', 'fake']) mkdirSync(join(root, d), { recursive: true })
@@ -191,7 +196,8 @@ const claudeInfoRun = (mode: string, bot: Record<string, unknown> = {}) => jobs.
   const path = env[pathKey]
   for (const k of Object.keys(env)) if (k.toLowerCase() === 'path') delete env[k]
   const r = await run([...ps, '-File', join(REPO, 'discord-bot.ps1'), 'claude-info'], {
-    env: { ...env, Path: `${join(root, 'fake')};${path}`, SETTINGS_SAFE: '1', SETTINGS_ROOT: root, DISCORD_STATE_DIR: join(root, 'state'), CLAUDE_INFO_LIMIT_MS: '4000' },
+    env: { ...env, Path: `${join(root, 'fake')};${path}`, SETTINGS_SAFE: '1', SETTINGS_ROOT: root, DISCORD_STATE_DIR: join(root, 'state'), CLAUDE_INFO_LIMIT_MS: String(INFO_WAIT_MS) },
+    limitMs: INFO_WAIT_MS + JOB_LIMIT_MS,
   })
   // What the made-up claude wrote down, and whether the folder it ran in is still there after the script.
   let seen: { argv: string[]; cwd: string; entries: string[]; configDir: string | null; stdin: string; pid: number } | null = null
