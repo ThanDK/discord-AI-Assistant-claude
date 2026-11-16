@@ -2,7 +2,7 @@
 // answer of 2026-11-16), never a list written here. What is still written by hand is held here to its source:
 // the guard's names for a subagent's model (parked, so read and never changed), the rule for a model's name that
 // the app and discord-bot.ps1 both keep, and the price table.
-// First: the app's code reads its folders when it is first loaded, and they must be a test's own (lib/store.ts).
+// First: the app's code reads its folders when it is first loaded, and they must be a test's own (lib/infra/paths.ts).
 import './setup'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { readFileSync, rmSync } from 'node:fs'

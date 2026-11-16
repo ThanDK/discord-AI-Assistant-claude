@@ -1,9 +1,11 @@
 // Every file the settings app reads or writes, and the rules that keep them consistent.
 import { PERSONAL_KINDS, type NotifyFor, type PersonalKind } from './notices'
-import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
-import { spawnSync } from 'node:child_process'
+import { ACCESS_FILE, HOOKS_DIR, INBOX_DIR, LOCAL_DIR, LOG_DIR, ROOT, SAFE } from './infra/paths'
+import { readCache, readJson, writeJson } from './infra/json-file'
+import { HttpError } from './infra/http-error'
 import { LEAVES, defaults } from './settings/leaves'
 import { SCHEMA_VERSION, newerLayout } from './settings/meta'
 import { CLAUDE_CONFIG_DIR } from './settings/schema/bot'
@@ -16,139 +18,8 @@ import { addedRisk, compilePeople, settingsNeeds } from './roles/compile'
 import { OWNER_ROLES, ROLE_COMMANDS, parseRoleDefs, type RoleDef } from './settings/schema/roles'
 export { EMAIL_RE }
 
-// SETTINGS_ROOT points a test instance at a copy of the data; code and the helper script always
-// come from this checkout. SETTINGS_SAFE=1 makes that instance unable to reach Discord, start or
-// stop anything, or open a tunnel.
-// A release copy (ROADMAP 1.1: production runs from <releases>\<commit>, made by
-// `discord-bot.ps1 deploy`) has release.json at its root, naming the data folder it serves.
-export const CODE_ROOT = resolve(import.meta.dir, '..', '..')
-export const RELEASE = readRelease(CODE_ROOT)
-export const ROOT = process.env.SETTINGS_ROOT ?? RELEASE?.dataRoot ?? CODE_ROOT
-export const SAFE = process.env.SETTINGS_SAFE === '1'
-// Under `bun test` (which sets NODE_ENV to test) the folders must be a test's own, and the instance a safe one:
-// tests/settings/setup.ts sets both before any app module loads. On 2026-11-15 a new test file imported the
-// app's code before that setup, and its run wrote a made-up worker into the real bot.config.json and rewrote the
-// real guard policy while the bot was running. That mistake now stops here, at the import, before anything is
-// read or written.
-if (process.env.NODE_ENV === 'test' && (!process.env.SETTINGS_ROOT || !SAFE)) {
-  throw new Error("a test loaded the app's code before tests/settings/setup: import './setup' first, or the real bot.config.json is read and written")
-}
-export const APP_DIR = resolve(import.meta.dir, '..')
+// The settings file stays with the code that reads and writes it (the settings gate of ADR-022 stage S4).
 export const CONFIG_FILE = join(ROOT, 'bot.config.json')
-export const LOCAL_DIR = join(ROOT, '.local')
-export const SCRIPT = join(CODE_ROOT, 'discord-bot.ps1')
-export const HOOKS_DIR = hooksDir(RELEASE, APP_DIR)
-export const LOG_DIR = join(ROOT, 'logs')
-export const STATE_DIR = stateDirFor({ safe: SAFE, root: ROOT, own: process.env.DISCORD_STATE_DIR, home: homedir() })
-export const ACCESS_FILE = join(STATE_DIR, 'access.json')
-export const APPROVED_DIR = join(STATE_DIR, 'approved')
-export const ENV_FILE = join(STATE_DIR, '.env')
-export const INBOX_DIR = join(STATE_DIR, 'inbox')
-export const STARTUP_SHORTCUT = join(process.env.APPDATA ?? '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Discord Coordinator.lnk')
-
-// Safe mode never falls back to the plugin's real folder: it holds the production token, and
-// lib/discord.ts lets a safe-mode read through when it finds a token.
-export function stateDirFor(o: { safe: boolean; root: string; own?: string; home: string }): string {
-  return o.own || (o.safe ? join(o.root, '.local', 'safe-state') : join(o.home, '.claude', 'channels', 'discord'))
-}
-
-export type Release = { commit: string; dataRoot: string }
-// The commit a release copy was made from and the data folder it serves (bot.config.json, .local,
-// logs, bot). A release.json that is there but wrong throws: a copy that cannot say which data it
-// serves must not start, and the deploy then goes back to the copy that ran before.
-export function readRelease(codeRoot: string): Release | null {
-  const file = join(codeRoot, 'release.json')
-  if (!existsSync(file)) return null
-  const r = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
-  if (typeof r?.commit !== 'string' || !/^[0-9a-f]{40}$/.test(r.commit) || typeof r.dataRoot !== 'string'
-    || !/^[A-Za-z]:[\\/]/.test(r.dataRoot) || !existsSync(r.dataRoot)) {
-    throw new Error(`${file}: needs commit (40 hex digits) and dataRoot (an existing folder, full path)`)
-  }
-  return { commit: r.commit, dataRoot: resolve(r.dataRoot) }
-}
-
-// The bot's hooks keep running from the data folder's checkout when the app runs from a release
-// copy: guard.ts and audit.ts find bot.config.json, bot/ and logs/ next to their own folder, and a
-// new hook path would only reach the bot at its next restart (moving them is S3, ROADMAP 1.2).
-export function hooksDir(release: Release | null, appDir: string): string {
-  return release ? join(release.dataRoot, 'settings-app', 'hooks') : join(appDir, 'hooks')
-}
-
-export class HttpError extends Error {
-  // `extra` goes into the JSON answer next to `error` (e.g. the fields that conflicted).
-  constructor(public status: number, message: string, public extra?: Record<string, unknown>) { super(message) }
-}
-
-const pause = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
-
-// A missing file means "use the defaults". A file that exists but can't be read (locked by
-// the plugin or antivirus, half-written, hand-edited into invalid JSON) is an error: callers
-// write what they read back, and writing defaults over it would wipe owners and access.
-export function readJson<T>(file: string, fallback: T): T {
-  for (let attempt = 0; ; attempt++) {
-    if (!existsSync(file)) return fallback
-    try {
-      return JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
-    } catch (e) {
-      if (attempt >= 2) throw new HttpError(503, `อ่านไฟล์ ${file} ไม่ได้ (${(e as Error).message}) แก้ไฟล์ให้เป็น JSON ที่ถูกต้องแล้วลองใหม่`)
-      pause(50 * (attempt + 1))
-    }
-  }
-}
-
-// For files the app can rebuild (sessions, room times, tunnel records): a damaged one,
-// e.g. after a power cut, must not stop the app from starting.
-export function readCache<T>(file: string, fallback: T): T {
-  try { return readJson(file, fallback) } catch { return fallback }
-}
-
-// Write-then-rename: the channel server re-reads access.json on every message and moves a
-// half-written (unparseable) file aside as corrupt. The temp name is unique because the
-// plugin writes its own access.json.tmp, and Windows rename fails briefly while another
-// process has the target open, so it is retried.
-// The temp file is flushed to disk before the rename (R-17): after a power cut the rename may
-// have reached the disk while the data had not, leaving an empty or truncated file in place.
-export function writeJson(file: string, data: unknown): void { writeFileAtomic(file, JSON.stringify(data, null, 2) + '\n') }
-export function writeFileAtomic(file: string, text: string): void {
-  mkdirSync(dirname(file), { recursive: true })
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
-  const fd = openSync(tmp, 'w')
-  try {
-    writeSync(fd, text)
-    fsyncSync(fd)
-  } finally { closeSync(fd) }
-  for (let attempt = 0; ; attempt++) {
-    try {
-      renameSync(tmp, file)
-      return
-    } catch (e) {
-      const code = (e as NodeJS.ErrnoException).code
-      if (attempt >= 4 || !['EPERM', 'EBUSY', 'EACCES'].includes(code ?? '')) {
-        try { unlinkSync(tmp) } catch {}
-        throw e
-      }
-      pause(30 * (attempt + 1))
-    }
-  }
-}
-
-const ME = () => `${process.env.USERDOMAIN}\\${process.env.USERNAME}`
-
-export function restrictToOwner(file: string): void {
-  // chmod is a no-op on Windows; an ACL with only the current user is the equivalent.
-  spawnSync('icacls.exe', [file, '/inheritance:r', '/grant:r', `${ME()}:(F)`])
-}
-
-// Lock a whole folder to the current user. Files written later inherit this ACL, which
-// matters because writeJson replaces files by rename: a per-file ACL would be lost on the
-// next write, an inherited one is not.
-export function restrictDirToOwner(dir: string): void {
-  mkdirSync(dir, { recursive: true })
-  // Folder only: (OI)(CI) is meaningless on files, and /T would strip their inherited ACEs.
-  spawnSync('icacls.exe', [dir, '/inheritance:r', '/grant:r', `${ME()}:(OI)(CI)F`, '/Q'])
-  // Existing files drop explicit ACLs and inherit the folder's owner-only one.
-  spawnSync('icacls.exe', [join(dir, '*'), '/reset', '/T', '/Q'])
-}
 
 export const SNOWFLAKE = /^\d{17,20}$/
 export function snowflake(v: unknown, what = 'ID'): string {
@@ -719,5 +590,3 @@ export function syncHooks(): void {
   s.hooks = hooks
   writeBotSettings(s)
 }
-
-export const autostartEnabled = () => existsSync(STARTUP_SHORTCUT)

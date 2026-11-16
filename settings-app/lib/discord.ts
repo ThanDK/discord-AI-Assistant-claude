@@ -5,9 +5,11 @@
 // the plugin's Allow and Deny buttons working (docs/ADR-004).
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ENV_FILE, HttpError, LOCAL_DIR, SAFE, readConfig } from './store'
+import { readConfig } from './store'
+import { ENV_FILE, LOCAL_DIR, SAFE } from './infra/paths'
+import { HttpError } from './infra/http-error'
 import { settings } from './settings/service'
-import { devlog, restPath } from './devlog'
+import { devlog, restPath } from './infra/devlog'
 import type { CardMessage } from './notices'
 import { canRead, permissionsIn } from './discord-perms'
 

@@ -5,7 +5,8 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LOCAL_DIR, SAFE, writeJson } from './store'
+import { LOCAL_DIR, SAFE } from './infra/paths'
+import { writeJson } from './infra/json-file'
 
 export type ClaudeModel = {
   value: string // what --model takes: an alias ("opus"), "default", or a full id ("claude-fable-5-2")

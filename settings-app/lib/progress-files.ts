@@ -12,13 +12,14 @@
 // file here is missing, so a bot without the app still records a round.
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { readConfig, workspaceHomePath, workspaceProfiles, writeFileAtomic } from './store'
+import { readConfig, workspaceHomePath, workspaceProfiles } from './store'
+import { writeFileAtomic } from './infra/json-file'
 import { subagentModels } from './project'
 import { isGuardModel, type GuardModel } from './contract/models'
 import { knownModels, modelOf } from './claude-models'
 import { settings } from './settings/service'
 import { repoFolder } from './settings/schema/director'
-import { devlog } from './devlog'
+import { devlog } from './infra/devlog'
 import { MAX_FILE_BYTES, REPORT_FILE, deepLink, localIso, parseFile } from './progress'
 import { builtRound, deepText, disagreements, pageHtml, readData, readingOf, summaryText, type Data, type HistoryRows, type Texts } from './progress-report'
 import { ROOMS_FILE } from './progress-rooms'
@@ -367,7 +368,7 @@ export type TickHooks = { onPull?: (home: string) => void; onData?: (home: strin
 // file when the day's count or the waiting question changed, and tells `onPull` when the bot pulled
 // the memory (the start of a round: step 2 of its steps), which is when rooms and game repositories
 // are read for it.
-// Nothing here may throw: it runs on a timer, and an error out of a timer ends the app (lib/devlog.ts).
+// Nothing here may throw: it runs on a timer, and an error out of a timer ends the app (lib/infra/devlog.ts).
 // A bot.config.json that cannot be read for a moment is such an error. Said once, not once a second.
 let lastFailure = ''
 export function tick(hooks: TickHooks = {}, now = Date.now()): void {

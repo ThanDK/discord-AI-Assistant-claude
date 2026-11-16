@@ -7,9 +7,10 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  ALWAYS_DENY, DISCORD_TOOLS, PRESETS, PRESET_DEFAULTS, customRules, permissionsFor, presetState, savePermissions, snowflake, snowflakes, validateRules, writeJson,
+  ALWAYS_DENY, DISCORD_TOOLS, PRESETS, PRESET_DEFAULTS, customRules, permissionsFor, presetState, savePermissions, snowflake, snowflakes, validateRules,
   repoInstructions,
 } from '../../settings-app/lib/store'
+import { writeJson } from '../../settings-app/lib/infra/json-file'
 
 const NONE = { allow: [], ask: [], deny: [] }
 const status = (fn: () => unknown) => { try { fn() } catch (e) { return (e as { status?: number }).status } return 200 }

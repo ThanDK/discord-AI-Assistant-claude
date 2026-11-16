@@ -5,9 +5,11 @@
 // restarts (reboot, crash, "new address"), and owners are DM'd only when it actually changed.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LOCAL_DIR, SAFE, readCache, remoteEmails, writeJson } from './store'
+import { remoteEmails } from './store'
+import { LOCAL_DIR, SAFE } from './infra/paths'
+import { readCache, writeJson } from './infra/json-file'
 import { runScript } from './script'
-import { devlog } from './devlog'
+import { devlog } from './infra/devlog'
 
 const STATE_FILE = join(LOCAL_DIR, 'tunnel.json')
 const NOTIFIED_FILE = join(LOCAL_DIR, 'tunnel-notified.json')

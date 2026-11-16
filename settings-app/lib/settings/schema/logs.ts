@@ -1,7 +1,7 @@
 // How long the bot's tool audit log is kept (ADR-002 owner decision 3, accepted 2026-11-04: 90
 // days). The audit lines quote Discord messages, so they are not kept forever. The admin log
 // (who changed what in this app) is a separate file and is not touched by this setting.
-// The app's own log (devlog, lib/devlog.ts, ROADMAP 1.1): its debug mode, retention and size cap.
+// The app's own log (devlog, lib/infra/devlog.ts, ROADMAP 1.1): its debug mode, retention and size cap.
 import { z } from 'zod'
 import { m } from '../meta'
 

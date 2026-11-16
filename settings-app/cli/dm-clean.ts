@@ -2,7 +2,7 @@
 // history (docs/ADR-004). By default only counts them, per person. Deletes only with --apply.
 // --removed=<user id>: one person who is no longer in the app. The app clears a DM when it removes
 // someone; this is for the people removed before it did. Every system notice there counts as due.
-import { SAFE } from '../lib/store'
+import { SAFE } from '../lib/infra/paths'
 import { botToken, botUser, discord } from '../lib/discord'
 import { cleanDm, dmPeople } from '../lib/system-dm'
 

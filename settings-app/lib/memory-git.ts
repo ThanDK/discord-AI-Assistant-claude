@@ -6,16 +6,17 @@
 //   state       which files under notes/ are written and not committed, and which commits are not on GitHub:
 //               from these the app tells a round that was written and never committed, pushed or announced
 //
-// The bot can write in this clone, so git runs here as it does in the app's own clones (lib/game-repos.ts
-// quiet(): no hook, no fsmonitor, no LFS filter), with no token, never above the clone's own folder, and
-// with --no-optional-locks: a plain `git status` takes the index lock, and the bot's own `git add` in the
-// same second would fail on it. Nothing is fetched, written or staged. Asked on events, never every second,
-// and never of a folder that is no repository (the tests' clones are a bare `.git` folder): no program starts.
+// The bot can write in this clone, so git runs here as it does in the app's own clones (quiet() of
+// lib/sources/git/options.ts: no hook, no fsmonitor, no LFS filter), with no token, never above the clone's
+// own folder, and with --no-optional-locks: a plain `git status` takes the index lock, and the bot's own
+// `git add` in the same second would fail on it. Nothing is fetched, written or staged. Asked on events, never
+// every second, and never of a folder that is no repository (the tests' clones are a bare `.git` folder): no
+// program starts.
 import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { childEnv } from './script'
-import { devlog } from './devlog'
-import { NO_HOOKS, quiet } from './game-repos'
+import { devlog } from './infra/devlog'
+import { NO_HOOKS, quiet } from './sources/git/options'
 
 const LIMIT_MS = 10_000
 // A file the app compares is a few kilobytes; one far over that is not read back from git.

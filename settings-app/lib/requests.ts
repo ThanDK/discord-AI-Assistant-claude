@@ -1,7 +1,8 @@
 // What a route checks about a request body before it acts: the fields each old card always sends, the
 // lists it cleans, and the owner's own tool rules. Moved out of server.ts unchanged (docs/ADR-011).
 import { z } from 'zod'
-import { HttpError, PRESETS, PRESET_DEFAULTS, customRules, presetState, readBotSettings, savePermissions, validateRules } from './store'
+import { PRESETS, PRESET_DEFAULTS, customRules, presetState, readBotSettings, savePermissions, validateRules } from './store'
+import { HttpError } from './infra/http-error'
 import type { Change } from './settings/service'
 import { broadRules, isShellRule } from './rules'
 import { checkFrom, gate } from './roles/service'

@@ -11,7 +11,7 @@
 // (configureDevlog), so the settings service can log through this module.
 import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { LOG_DIR } from './store'
+import { LOG_DIR } from './paths'
 
 export type Level = 'debug' | 'info' | 'warn' | 'error'
 export const LEVELS: readonly Level[] = ['debug', 'info', 'warn', 'error']

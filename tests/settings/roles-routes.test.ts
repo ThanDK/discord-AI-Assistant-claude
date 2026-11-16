@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { Hono } from '../../settings-app/node_modules/hono/dist/index.js'
 import { API_PATHS, RightsCheck, RolesView } from '../../settings-app/lib/contract/roles'
 import { registerRoleRoutes } from '../../settings-app/lib/roles/routes'
-import { HttpError } from '../../settings-app/lib/store'
+import { HttpError } from '../../settings-app/lib/infra/http-error'
 
 const OWNER = '100000000000000001'
 const OTHER = '100000000000000002'

@@ -10,7 +10,8 @@
 import { closeSync, fstatSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { ROOT, SAFE, botConfigDir } from './store'
+import { botConfigDir } from './store'
+import { ROOT, SAFE } from './infra/paths'
 
 export const projectsDirFor = (o: { safe: boolean; root: string; configDir: string; home: string }) =>
   (o.safe ? join(o.root, 'claude-projects') : join(o.configDir || join(o.home, '.claude'), 'projects'))

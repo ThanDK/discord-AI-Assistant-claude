@@ -9,7 +9,9 @@
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { runScript, childEnv } from './script'
-import { CODE_ROOT, HttpError, botConfigDir, refreshGuardPolicies } from './store'
+import { botConfigDir, refreshGuardPolicies } from './store'
+import { CODE_ROOT } from './infra/paths'
+import { HttpError } from './infra/http-error'
 import { LOGIN_CMD } from './contract/app'
 import { modelsFrom, rememberModels, standInAnswer, type ClaudeModel } from './claude-models'
 

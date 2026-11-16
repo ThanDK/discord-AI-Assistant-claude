@@ -162,7 +162,7 @@ function Get-ActiveHome {
   [pscustomobject]@{ Id = $id; Dir = $full; Valid = $true }
 }
 # DISCORD_STATE_DIR only for a safe-mode test instance: a variable leaked into a normal shell
-# must never send `setup` (the token) or a real bot to a test copy. Safe mode never falls back to the real folder either: it holds the production token (lib/store.ts stateDirFor).
+# must never send `setup` (the token) or a real bot to a test copy. Safe mode never falls back to the real folder either: it holds the production token (lib/infra/paths.ts stateDirFor).
 $StateDir   = $(if (-not $Safe) { Join-Path $env:USERPROFILE '.claude\channels\discord' } elseif ($env:DISCORD_STATE_DIR) { $env:DISCORD_STATE_DIR } else { Join-Path $Root '.local\safe-state' })
 # What this script starts (the app, the bot, their hooks) looks in the same folder.
 if ($Safe) { $env:DISCORD_STATE_DIR = $StateDir }
@@ -170,7 +170,7 @@ $EnvFile    = Join-Path $StateDir '.env'
 $AccessFile = Join-Path $StateDir 'access.json'
 $Api        = 'https://discord.com/api/v10'
 # The bot's hooks run from the data folder's checkout, also when the app runs from a release copy
-# (settings-app/lib/store.ts hooksDir).
+# (settings-app/lib/infra/paths.ts hooksDir).
 $NotifyHook     = Join-Path $Root 'settings-app\hooks\notify.ts'
 $KeyFile        = Join-Path $Root '.local\settings.key'
 $SettingsPort   = $(if ($Config.settingsPort) { [int]$Config.settingsPort } else { 7878 })
@@ -1586,7 +1586,7 @@ function Step-AppConsoleLogs {
   }
 }
 
-# One line in the app's own log (same format as settings-app/lib/devlog.ts) for what only this
+# One line in the app's own log (same format as settings-app/lib/infra/devlog.ts) for what only this
 # script sees, e.g. settings-stop killing app processes. ASCII fields only; never fails the caller.
 function Write-AppLogLine([string]$Level, [string]$Event, [hashtable]$Fields) {
   try {
@@ -1860,7 +1860,7 @@ function Get-FileTail([string]$Path, [int]$Lines) {
 }
 
 # The words of a log line and nothing that could pass for more: control and invisible characters go. A
-# log should hold no secret, and if one slips in it travels no further: the rules of scrub() in lib/devlog.ts.
+# log should hold no secret, and if one slips in it travels no further: the rules of scrub() in lib/infra/devlog.ts.
 function Format-DigestLine([string]$Line) {
   $clean = $Line -replace '[\x00-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]', ' '
   $clean = $clean -replace '(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{20,30}\.[A-Za-z0-9_-]{5,8}\.[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])', '[token]'

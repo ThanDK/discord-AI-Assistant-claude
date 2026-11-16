@@ -3,7 +3,8 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LOCAL_DIR, readCache, restrictToOwner, writeJson } from './store'
+import { LOCAL_DIR } from './infra/paths'
+import { readCache, restrictToOwner, writeJson } from './infra/json-file'
 import { settings } from './settings/service'
 
 const KEY_FILE = join(LOCAL_DIR, 'settings.key')

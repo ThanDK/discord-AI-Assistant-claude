@@ -6,7 +6,8 @@
 // counts. Files are read incrementally: each one from where the last read stopped.
 import { closeSync, fstatSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { LOG_DIR, workspaceHomePath, workspaceProfiles } from './store'
+import { workspaceHomePath, workspaceProfiles } from './store'
+import { LOG_DIR } from './infra/paths'
 import { SESSION_FILE, projectDirOf } from './transcripts'
 import { LONG_PROMPT, PRICES, PRICES_READ, priceOf } from './contract/models'
 

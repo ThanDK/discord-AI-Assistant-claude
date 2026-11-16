@@ -16,8 +16,8 @@
 // its own ceiling far below that, kept in a file so a restart does not forget it, and it waits
 // longer after each IDENTIFY that did not last. RESUME does not count and is not limited here.
 import { WebSocketManager, WebSocketShardEvents } from '@discordjs/ws'
-import { readCache, writeJson } from './store'
-import { devlog } from './devlog'
+import { readCache, writeJson } from './infra/json-file'
+import { devlog } from './infra/devlog'
 
 export const LIMITS = {
   // Our own IDENTIFYs per 24 hours: a tenth of Discord's limit, because the plugin's count too.

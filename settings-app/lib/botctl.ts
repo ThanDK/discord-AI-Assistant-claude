@@ -13,15 +13,17 @@ import { cpSync, existsSync, lstatSync, readdirSync, rmSync, statSync } from 'no
 import { basename, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import {
-  HttpError, LOCAL_DIR, LOG_DIR, QUIET_FILE, SAFE, WORKSPACES_ROOT, ensureLockdown, lockdownState, readConfig,
-  mirrorPeople, readJson, samePath, syncHooks, syncOwners, validWorkspaceDir, validWorkspaceHome, workspaceHomePath, workspaceProfiles,
-  writeConfig, writeGuardPolicy, writeJson,
+  QUIET_FILE, WORKSPACES_ROOT, ensureLockdown, lockdownState, readConfig, mirrorPeople, samePath, syncHooks, syncOwners,
+  validWorkspaceDir, validWorkspaceHome, workspaceHomePath, workspaceProfiles, writeConfig, writeGuardPolicy,
 } from './store'
+import { LOCAL_DIR, LOG_DIR, SAFE } from './infra/paths'
+import { readJson, writeJson } from './infra/json-file'
+import { HttpError } from './infra/http-error'
 import { runScript } from './script'
 import { syncActiveSteps } from './workspaces'
 import { settings } from './settings/service'
 import { lastTurn, latestTranscript } from './transcripts'
-import { devlog } from './devlog'
+import { devlog } from './infra/devlog'
 
 export const JOURNAL_FILE = join(LOCAL_DIR, 'botctl.json')
 // Read by discord-bot.ps1 `start` (Get-LaunchSpec) and removed there: which workspace this start

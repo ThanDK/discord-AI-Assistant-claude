@@ -12,8 +12,8 @@
 // that cannot be read at all is never taken for an empty ledger without a word (devlog).
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeJson } from './store'
-import { devlog } from './devlog'
+import { writeJson } from './infra/json-file'
+import { devlog } from './infra/devlog'
 import { CLONES_DIR } from './game-repos'
 import { LEDGER_FOLDER, LEDGER_PATH_MAX, LedgerEntry, LedgerRepo, type Ledger } from './progress'
 

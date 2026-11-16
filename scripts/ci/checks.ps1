@@ -86,52 +86,15 @@ $gates = @(
      Run = { bun test ./tests/arch } }
   # knip: files nothing loads and exports nothing imports, in the app, the developer tools and the pages
   # (settings-app/web is one of knip.json's workspaces since ADR-022 S0). That is what a move leaves behind
-  # as a dead copy. Import cycles are tests/arch's. What is there today is held as a count of each kind in
-  # $knipBaseline: a count that differs in either direction fails, so the commit that removes an unused
-  # export also lowers its number here. Unlisted dependencies and configuration hints are left to bun run knip.
-  @{ Id = 'knip'; Wave = 1; Name = 'unused files and exports (knip) against their counts'
+  # as a dead copy. Import cycles are tests/arch's. What is there today is held BY NAME in
+  # tests/arch/baseline.knip.json, one list per kind (since ADR-022 S1; a count let one fix pay for one new
+  # unused export). tests/arch/knip-lib.ts runs knip, reads that file and compares: a list that differs in
+  # either direction fails, so the commit that removes an unused export also takes it off the list
+  # (bun tests/arch/knip-lib.ts --write, which refuses anything new). Exit 1: the lists differ; exit 2: knip
+  # could not run. Unlisted dependencies and configuration hints are left to bun run knip.
+  @{ Id = 'knip'; Wave = 1; Name = 'unused files and exports (knip) against their names'
      Skip = { if (-not (Test-Path node_modules/knip)) { 'the developer tools are not installed: bun install at the repo root' } }
-     Run = {
-       # Measured on 2026-11-16. Only ever lowered, in the commit that makes the fix.
-       $knipBaseline = [ordered]@{ files = 0; exports = 60; types = 17; duplicates = 1; enumMembers = 0; namespaceMembers = 0 }
-       # Not 0 before knip runs: if node could not be started, the 0 an earlier program left behind would pass.
-       $global:LASTEXITCODE = 2
-       $text = @(node node_modules/knip/bin/knip.js --files --exports --reporter json --no-progress) -join "`n"
-       # knip ends with 1 when it finds anything, as it does today. Above 1 it could not do its work.
-       if ($LASTEXITCODE -gt 1) { throw "knip could not run (exit $LASTEXITCODE)" }
-       try { $report = $text | ConvertFrom-Json } catch { throw "knip's report is not JSON: $_" }
-       if (-not $report -or $report.PSObject.Properties.Name -notcontains 'issues') { throw 'knip gave no list of issues' }
-       $found = [ordered]@{}
-       $items = @{}
-       foreach ($k in $knipBaseline.Keys) { $found[$k] = 0; $items[$k] = @() }
-       foreach ($issue in @($report.issues)) {
-         foreach ($p in $issue.PSObject.Properties) {
-           if ($p.Value -isnot [array] -or -not $p.Value.Count) { continue }
-           if (-not $found.Contains($p.Name)) { $found[$p.Name] = 0; $items[$p.Name] = @() }
-           foreach ($x in $p.Value) {
-             $found[$p.Name]++
-             # A duplicate is a group of names for one export; anything else is one name at one line.
-             if ($x -is [array]) { $items[$p.Name] += "$($issue.file): $(($x | ForEach-Object { $_.name }) -join ' = ')" }
-             elseif ($p.Name -eq 'files') { $items[$p.Name] += $issue.file }
-             else { $items[$p.Name] += "$($issue.file):$($x.line) $($x.name)" }
-           }
-         }
-       }
-       $bad = @()
-       foreach ($k in @($found.Keys)) {
-         $want = 0
-         if ($knipBaseline.Contains($k)) { $want = $knipBaseline[$k] }
-         if ($found[$k] -gt $want) {
-           $bad += "knip $k is $($found[$k]), the baseline holds $want. Use or remove what is new; the number is not raised. All of them now:"
-           $bad += @($items[$k] | ForEach-Object { "  $_" })
-         } elseif ($found[$k] -lt $want) {
-           $bad += "knip $k is $($found[$k]), below the baseline's $want. Write $($found[$k]) for $k into `$knipBaseline in scripts/ci/checks.ps1 in this commit."
-         }
-       }
-       if ($bad.Count) { throw ($bad -join "`n") }
-       Write-Host ('knip, as the baseline holds: ' + (@($found.Keys | ForEach-Object { "$_ $($found[$_])" }) -join ', '))
-       $global:LASTEXITCODE = 0
-     } }
+     Run = { bun tests/arch/knip-lib.ts } }
   # The Angular pages: this build is what checks their strict templates and the contract with the server.
   # The browser checks and web-contract.test.ts read what it builds, so they are in later waves.
   @{ Id = 'web'; Wave = 1; Name = 'web pages build'

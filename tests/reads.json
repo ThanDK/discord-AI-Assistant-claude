@@ -7,6 +7,7 @@
     "tests/tools/quick.test.ts": "the paths it names are inputs to the selection it tests",
     "scripts/ci/docs-only.ts": "it names the tests a push of documents runs; it opens none of them",
     "scripts/quick.ts": "the paths in it are examples in its own notes",
+    "settings-app/lib/infra/paths.ts": "it only says where things are; the files that open or start them have the rows",
     "settings-app/lib/store.ts": "it only says where things are; the files that open or start them have the rows"
   },
   "startsOutside": {
@@ -16,9 +17,10 @@
     "scripts/ci/docs-only.ts": "git",
     "scripts/quick.ts": "git, and the type check, the linter and bun test: it is the command for them",
     "settings-app/lib/game-repos.ts": "git, and Windows' taskkill to end a git that passed its time limit",
+    "settings-app/lib/infra/json-file.ts": "icacls, Windows' own tool for the rights on a file",
     "settings-app/lib/memory.ts": "git",
     "settings-app/lib/memory-git.ts": "git",
-    "settings-app/lib/store.ts": "icacls, Windows' own tool for the rights on a file",
+    "tests/arch/knip-lib.ts": "knip, from node_modules, over the whole project as knip.json says (only when run alone or by checks.ps1 -Gate knip; knip.test.ts gives it made-up reports)",
     "tests/pool.ts": "the program the test hands it",
     "tests/settings/game-prepare/fixture.ts": "git",
     "tests/settings/stand-in-build.ts": "bun build, of a file it wrote itself"
@@ -43,7 +45,8 @@
     "tests/bundle-attack-test.ps1": "scripts\\ci\\checks.ps1 -Gate zip (the settings zip made to do harm)"
   },
   "reads": {
-    "tests/arch/graph-lib.ts": ["settings-app/hooks/**", "settings-app/lib/**", "settings-app/routes/**", "settings-app/server.ts", "settings-app/web/src/**", "tests/arch/baseline.graph.json"],
+    "tests/arch/graph-lib.ts": ["settings-app/cli/**", "settings-app/hooks/**", "settings-app/lib/**", "settings-app/routes/**", "settings-app/server.ts", "settings-app/web/src/**", "tests/arch/baseline.graph.json"],
+    "tests/arch/knip-lib.ts": ["tests/arch/baseline.knip.json"],
     "tests/arch/literals-lib.ts": ["settings-app/cli/**", "settings-app/hooks/**", "settings-app/lib/**", "settings-app/routes/**", "settings-app/server.ts", "settings-app/web/src/app/**", "tests/arch/baseline.literals.json", "tests/claude-models-fixture.ts"],
     "tests/arch/strict.test.ts": ["tests/arch/baseline.strict.json", "settings-app/**"],
     "scripts/mutate.ts": ["tests/mutations/**"],

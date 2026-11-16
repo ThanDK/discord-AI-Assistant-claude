@@ -7,13 +7,17 @@
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { HttpError, LOCAL_DIR, ROOT, SAFE, memoryRecordFile, readJson, workspaceHomePath, workspaceProfiles, writeGuardPolicy, writeJson } from './store'
+import { memoryRecordFile, workspaceHomePath, workspaceProfiles, writeGuardPolicy } from './store'
+import { LOCAL_DIR, ROOT, SAFE } from './infra/paths'
+import { readJson, writeJson } from './infra/json-file'
+import { HttpError } from './infra/http-error'
 import { settings } from './settings/service'
 import { childEnv } from './script'
-import { devlog } from './devlog'
+import { devlog } from './infra/devlog'
 import { MAX_FILE_BYTES, QUESTIONS_FILE, REPORT_FILE, STATUS_FILE, viewOf, type StatusView } from './progress'
 import { gitCause, point, scrub, short } from './git-explain'
 import { cloneState } from './memory-git'
+import { CREDENTIAL_HELPER } from './sources/git/options'
 
 export const memoryDir = (home: string) => join(home, 'repos', 'memory')
 export function memoryRemote(repo: string): string {
@@ -37,11 +41,6 @@ function tokenTime(): number | null {
   try { return statSync(MEMORY_TOKEN_FILE).mtimeMs } catch { return null }
 }
 
-// git asks this helper for the password of the https remote, and it answers from GH_TOKEN, for
-// https://github.com only: a URL the bot can steer (an .lfsconfig it writes) gets nothing (2.2
-// security verifier, MEDIUM-2/3). The empty helper set before it drops every helper configured
-// elsewhere (Git Credential Manager, gh's github.com helper), so no other GitHub login is used.
-export const CREDENTIAL_HELPER = '!f() { test "$1" = get || return 0; p=; h=; while read -r l; do case "$l" in protocol=https) p=1;; host=github.com) h=1;; esac; done; test -n "$p" && test -n "$h" && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f'
 // Git LFS off in this clone: a .gitattributes the bot writes would otherwise run git-lfs, which
 // edits .git/config (the guard then stops every memory command until the next set up) and talks
 // to the URL an .lfsconfig names. The director only commits notes; nothing there needs LFS.

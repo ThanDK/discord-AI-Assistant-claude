@@ -9,9 +9,11 @@ import { LOCAL, ROOT, seed } from './setup'
 import { guardPolicy, hookCommands, subagentModels } from '../../settings-app/lib/project'
 import { CLAUDE_MODELS } from '../claude-models-fixture'
 import {
-  HOOKS, LOG_DIR, ensureLockdown, guardPolicyFile, hookCommand, hookEntries, lockdownState,
-  readBotSettings, syncHooks, writeJson,
+  HOOKS, ensureLockdown, guardPolicyFile, hookCommand, hookEntries, lockdownState,
+  readBotSettings, syncHooks,
 } from '../../settings-app/lib/store'
+import { LOG_DIR } from '../../settings-app/lib/infra/paths'
+import { writeJson } from '../../settings-app/lib/infra/json-file'
 
 const BOT_SETTINGS = join(ROOT, 'bot', '.claude', 'settings.json')
 const policyOnDisk = () => JSON.parse(readFileSync(guardPolicyFile(), 'utf8'))

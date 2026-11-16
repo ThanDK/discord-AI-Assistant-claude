@@ -2,13 +2,16 @@
   "//": [
     "The arch-literals gate (tests/arch/literals.test.ts, docs/review/architecture-2026-11-16/PLAN.md section 5, rule R2).",
     "Per rule: the files allowed to hold its values today (owners, not counted) and, for every other file, how many literals it holds.",
-    "The test fails when a count differs in either direction. A fix that removes literals lowers the number here in the same commit; a file at 0 is deleted from counts.",
+    "The test fails when a count differs in either direction. A count that went up is fixed in the code, never raised here. A fix that removes literals lowers the number here in the same commit (bun tests/arch/literals-lib.ts --write); a file at 0 is deleted from counts.",
+    "A rule with no entry here gets its first one from bun tests/arch/literals-lib.ts --add-missing, with the owners of the rule it splits from.",
     "Only code counts, never comments. Read: settings-app/lib, routes, cli, hooks, web/src/app and server.ts, without tests.",
     "model-names: a full model id Claude Code lists (tests/claude-models-fixture.ts) or any string shaped claude-<family>-<digit>...; an alias in an array, union type, object keys, comparison or regular expression. \"default\" counts only beside another model name, or compared with something named for a model.",
     "effort-sets: one array, union type, set of object keys or regular expression with two or more effort levels. The risk scale (lib/settings/meta.ts RISKS) is not counted.",
     "discord-channel-types: a number compared with or assigned to a .type, a case of a switch on one, or a list checked against one; a constant of the same file counts where its number is written.",
     "discord-plugin-prefix: any string, template or regular expression holding mcp__plugin_discord. No owner yet: sources/discord-plugin/ will be it (PLAN section 2).",
-    "command-ids: a string that starts with a bot command (lib/settings/schema/roles.ts ROLE_COMMANDS and the slash commands of lib/slash.ts)."
+    "command-ids: a string that starts with a bot command (lib/settings/schema/roles.ts ROLE_COMMANDS and the slash commands of lib/slash.ts).",
+    "model-defaults: a model alias as a default value, .default('sonnet') or default: 'sonnet'. \"default\" counts only where the value is named for a model.",
+    "command-ids-bare: a command id without its slash. One with a hyphen ('progress-record') counts anywhere; any other in an array, Set or union type whose two or more members are all command ids, among the keys of an object whose keys are all command ids, compared with something named for a name, a command or cmd, or as the name: or id: of an object. A set with any other member (lib/tunnel.ts 'off' | 'starting' | 'on' | 'error') is not a set of commands."
   ],
   "rules": {
     "model-names": {
@@ -21,6 +24,16 @@
         "settings-app/lib/settings/live-options.ts": 1,
         "settings-app/lib/settings/schema/bot.ts": 3,
         "settings-app/lib/settings/schema/director.ts": 4
+      }
+    },
+    "model-defaults": {
+      "owners": [
+        "settings-app/lib/claude-models.ts",
+        "settings-app/lib/contract/models.ts"
+      ],
+      "counts": {
+        "settings-app/lib/settings/schema/bot.ts": 1,
+        "settings-app/lib/settings/schema/director.ts": 1
       }
     },
     "effort-sets": {
@@ -70,6 +83,13 @@
         "settings-app/web/src/app/core/i18n/roles.ts": 1,
         "settings-app/web/src/app/core/i18n/rooms.ts": 7
       }
+    },
+    "command-ids-bare": {
+      "owners": [
+        "settings-app/lib/settings/schema/roles.ts",
+        "settings-app/lib/slash.ts"
+      ],
+      "counts": {}
     }
   }
 }

@@ -2,11 +2,13 @@
 // Tailscale Funnel and the address for Login with Discord, and the sessions and the key of this PC.
 // Moved out of server.ts unchanged (docs/ADR-011).
 import * as auth from '../lib/auth'
-import { HttpError, SAFE, readConfig, remoteEmails } from '../lib/store'
+import { readConfig, remoteEmails } from '../lib/store'
+import { SAFE } from '../lib/infra/paths'
+import { HttpError } from '../lib/infra/http-error'
 import { disableTunnel, enableTunnel, rotateTunnel, tunnelState } from '../lib/tunnel'
 import { runScript } from '../lib/script'
 import { CALLBACK_PATH, oauthReady } from '../lib/oauth'
-import { devlog } from '../lib/devlog'
+import { devlog } from '../lib/infra/devlog'
 import { ROUTE_FIELDS, cleanList, confirmOf, need } from '../lib/requests'
 import type { Api, Ctx, Json, SaveLegacy } from './types'
 

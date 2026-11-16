@@ -22,9 +22,11 @@
 //     back from a file in the bot's folder, and says in its last line that the app sent it.
 // Kept by workspace: the last round this was settled for, so a round is looked at once.
 import { join } from 'node:path'
-import { LOCAL_DIR, readJson, readRoles, writeJson } from './store'
+import { readRoles } from './store'
+import { LOCAL_DIR } from './infra/paths'
+import { readJson, writeJson } from './infra/json-file'
 import { botUser, discord, sendToChannel } from './discord'
-import { devlog } from './devlog'
+import { devlog } from './infra/devlog'
 import { examine, orderOf, replyText, type Examined } from './progress-files'
 import { snowflakeTime } from './progress'
 import { CLOCK_SLACK_MS } from './progress-report'

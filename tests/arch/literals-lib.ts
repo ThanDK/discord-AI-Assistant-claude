@@ -8,14 +8,24 @@
 // levels come from tests/claude-models-fixture.ts (what Claude Code listed), and the command ids from the files that
 // hold them today (ROLE_COMMANDS in lib/settings/schema/roles.ts, the slash commands in lib/slash.ts). The risk
 // scale, which shares three words with the effort levels, comes from lib/settings/meta.ts. Those files are read
-// as text and never imported: lib/slash.ts loads lib/store.ts, which sets up real folders when it is imported.
+// as text and never imported: lib/slash.ts loads lib/infra/paths.ts, which reads files and the environment when it
+// is imported.
+//
+// Run it alone to see today's counts against the baseline:
+//   bun tests/arch/literals-lib.ts                prints what differs, file:line of each literal
+//   bun tests/arch/literals-lib.ts --write        writes today's lower counts into baseline.literals.json; refuses while
+//                                                 a count went up, a file is new or a rule has no entry
+//   bun tests/arch/literals-lib.ts --add-missing  writes the first entry of each rule the file has none for (a rule just
+//                                                 added here), its owners taken from FIRST_OWNERS, and leaves the rest
 import ts from 'typescript'
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { CLAUDE_MODELS } from '../claude-models-fixture'
 
-export const RULES = ['model-names', 'effort-sets', 'discord-channel-types', 'discord-plugin-prefix', 'command-ids'] as const
+export const RULES = ['model-names', 'model-defaults', 'effort-sets', 'discord-channel-types', 'discord-plugin-prefix', 'command-ids', 'command-ids-bare'] as const
 export type Rule = (typeof RULES)[number]
+// A rule added after S0 starts with the owners of the rule it splits from: the same values, a different place.
+export const FIRST_OWNERS: Partial<Record<Rule, Rule>> = { 'model-defaults': 'model-names', 'command-ids-bare': 'command-ids' }
 export type Hit = { rule: Rule; file: string; line: number; col: number; text: string; why: string }
 export type RuleBaseline = { owners: string[]; counts: Record<string, number> }
 type Facts = {
@@ -26,6 +36,7 @@ type Facts = {
   riskOnly: Set<string> // risk words that are not effort levels ("critical")
   effortOnly: Set<string> // effort levels that are not risk words ("xhigh", "max")
   commands: Set<string> // "/help", "/progress-record", ...
+  bareCommands: Set<string> // the same without the slash: "help", "progress-record", ...
 }
 
 // Fable's note on the plan: a model Claude Code adds tomorrow is not in the fixture yet, so a string shaped like a
@@ -88,11 +99,13 @@ export function loadFacts(root: string): Facts {
     return p && ts.isPropertyAssignment(p) && ts.isStringLiteralLike(p.initializer) ? [`/${p.initializer.text}`] : []
   })
   const families = new Set([...ids].map(id => /^claude-([a-z]+)-/.exec(id)?.[1] ?? '').filter(Boolean))
+  const commands = new Set([...roleCommands, ...slashNames])
   const facts: Facts = {
     ids, aliases, families, efforts,
     riskOnly: new Set([...risks].filter(r => !efforts.has(r))),
     effortOnly: new Set([...efforts].filter(e => !risks.has(e))),
-    commands: new Set([...roleCommands, ...slashNames]),
+    commands,
+    bareCommands: new Set([...commands].map(c => c.slice(1))),
   }
   const empty = Object.entries({ ids, aliases, efforts, risks, 'ROLE_COMMANDS': roleCommands, 'DEFS names': slashNames }).filter(([, v]) => !(Array.isArray(v) ? v.length : v.size)).map(([k]) => k)
   if (empty.length) throw new Error(`arch-literals read no ${empty.join(', ')}: a source moved or changed shape, so the gate would count nothing.`)
@@ -154,6 +167,52 @@ export function scanSource(file: string, text: string, facts: Facts): Hit[] {
     const m = /^\/[a-z][a-z0-9-]*/.exec(t)
     if (m && facts.commands.has(m[0])) add('command-ids', node, t, `the command ${m[0]}`)
   }
+  // A command id written without its slash. One with a hyphen ("progress-record") is no common word, so it counts
+  // anywhere. One that is ("help", "on", "status") counts in a list, a Set or a union type of two or more members
+  // that are all command ids, or among the keys of an object whose keys are all command ids. A set with any other
+  // member is a set of something else, with no list of exceptions to keep: lib/tunnel.ts 'off' | 'starting' | 'on' |
+  // 'error' and the pages' 'on' | 'mid' | 'off' are states. It also counts compared with something named for a name
+  // or a command (cmd too), or as the `name:` or `id:` of an object (a command's definition: PLAN section 4 gives
+  // each command an `id`).
+  const named = /name|command|cmd/i
+  const commandSet = (words: string[]) => words.length >= 2 && words.every(w => facts.bareCommands.has(w))
+  const barePlace = (n: ts.StringLiteralLike): string => {
+    const p = n.parent
+    if (ts.isArrayLiteralExpression(p) && commandSet(p.elements.filter(ts.isStringLiteralLike).map(e => e.text))) return 'in a list of command ids'
+    if (ts.isLiteralTypeNode(p) && ts.isUnionTypeNode(p.parent)
+      && commandSet(p.parent.types.flatMap(t => (ts.isLiteralTypeNode(t) && ts.isStringLiteralLike(t.literal) ? [t.literal.text] : [])))) return 'in a union type of command ids'
+    if (ts.isBinaryExpression(p) && COMPARE.has(p.operatorToken.kind)) {
+      const other = (p.left === n ? p.right : p.left).getText(sf)
+      if (named.test(other)) return `compared with ${other}`
+    }
+    if (ts.isCaseClause(p) && p.expression === n && named.test(p.parent.parent.expression.getText(sf))) return `a case of a switch on ${p.parent.parent.expression.getText(sf)}`
+    const key = ts.isPropertyAssignment(p) && p.initializer === n && ts.isObjectLiteralExpression(p.parent) ? keyText(p.name) : undefined
+    if (key === 'name' || key === 'id') return `as the ${key}: of an object`
+    return ''
+  }
+  const bareCommand = (n: ts.StringLiteralLike) => {
+    if (!facts.bareCommands.has(n.text)) return
+    const where = n.text.includes('-') ? 'written without its slash' : barePlace(n)
+    if (where) add('command-ids-bare', n, n.text, `the command /${n.text}, ${where}`)
+  }
+  // A model alias as a default value, `.default('sonnet')` or `default: 'sonnet'`. Alone it is in no list, so
+  // model-names leaves it; the place says it is a model. An alias that is also a common word ("default") counts only
+  // where the value is named for a model (`model: z.string().default('default')`).
+  const namedForModel = (n: ts.Node): boolean => {
+    for (let p = n.parent; p && !ts.isSourceFile(p); p = p.parent) {
+      if (ts.isPropertyAssignment(p) && keyText(p.name) === 'default') continue
+      if (ts.isPropertyAssignment(p) || ts.isVariableDeclaration(p) || ts.isPropertyDeclaration(p) || ts.isParameter(p)) return /model/i.test(p.name.getText(sf))
+    }
+    return false
+  }
+  const modelDefault = (n: ts.StringLiteralLike) => {
+    if (!facts.aliases.has(n.text)) return
+    const p = n.parent
+    const call = ts.isCallExpression(p) && p.arguments[0] === n && ts.isPropertyAccessExpression(p.expression) && p.expression.name.text === 'default'
+    const prop = ts.isPropertyAssignment(p) && p.initializer === n && keyText(p.name) === 'default'
+    if (!call && !prop) return
+    if (facts.families.has(n.text) || namedForModel(n)) add('model-defaults', n, n.text, call ? 'a model alias as .default()' : 'a model alias as default:')
+  }
   const pluginPrefix = (node: ts.Node, t: string) => { if (t.includes(PLUGIN_PREFIX)) add('discord-plugin-prefix', node, t, 'the Discord plugin tool prefix') }
 
   // Discord's channel-type numbers: a number compared with or assigned to a `.type`, a case of a switch on one, or
@@ -174,8 +233,10 @@ export function scanSource(file: string, text: string, facts: Facts): Hit[] {
   const visit = (n: ts.Node) => {
     if (ts.isStringLiteralLike(n)) {
       modelName(n, n.text, aliasPlace(n))
+      modelDefault(n)
       pluginPrefix(n, n.text)
       command(n, n.text)
+      bareCommand(n)
     } else if (ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) {
       pluginPrefix(n, n.text)
       if (ts.isTemplateHead(n)) command(n, n.text)
@@ -209,6 +270,12 @@ export function scanSource(file: string, text: string, facts: Facts): Hit[] {
       }
       commonAliases(members, 'as an object key')
       effortSet(n, members.map(m => m.text), 'as object keys')
+      // A map from each command to something (a handler, a text): two or more keys, every one a command id. An
+      // object with other keys too is a record whose fields share a word with a command (the guard's git
+      // subcommands diff and status, the API's status and approve, a report's conflicts and next).
+      if (commandSet(members.map(m => m.text)) && members.every(m => facts.bareCommands.has(m.text))) {
+        for (const m of members) if (facts.bareCommands.has(m.text)) add('command-ids-bare', m.node, m.text, `the command /${m.text}, as an object key beside another command id`)
+      }
     } else if (ts.isBinaryExpression(n) && (COMPARE.has(n.operatorToken.kind) || n.operatorToken.kind === ts.SyntaxKind.EqualsToken)) {
       if (isTypeAccess(n.left)) channelNumbers(n.right, 'beside .type')
       if (isTypeAccess(n.right)) channelNumbers(n.left, 'beside .type')
@@ -253,7 +320,11 @@ function countsOf(hits: Hit[], owners: readonly string[] = []): Record<string, n
 
 // What differs between one rule's hits and its baseline, as the message a failing test prints; '' when equal.
 // Either direction fails: a fix that removes a literal lowers the number in the same commit, so the work can end.
-export function difference(rule: Rule, hits: Hit[], base: RuleBaseline, baselineFile = 'tests/arch/baseline.literals.json'): string {
+export function difference(rule: Rule, hits: Hit[], base: RuleBaseline | undefined, baselineFile = 'tests/arch/baseline.literals.json'): string {
+  if (!base) {
+    const from = FIRST_OWNERS[rule]
+    return `${rule}: ${baselineFile} has no entry for this rule; today it finds ${hits.length} literal(s), its owners' included. bun tests/arch/literals-lib.ts --add-missing writes its first entry${from ? `, with the owners of ${from}` : ''}.`
+  }
   const now = countsOf(hits, base.owners)
   const files = [...new Set([...Object.keys(now), ...Object.keys(base.counts)])].sort()
   const changed = files.filter(f => (now[f] ?? 0) !== (base.counts[f] ?? 0))
@@ -265,9 +336,77 @@ export function difference(rule: Rule, hits: Hit[], base: RuleBaseline, baseline
   }
   const up = changed.some(f => (now[f] ?? 0) > (base.counts[f] ?? 0))
   const down = changed.some(f => (now[f] ?? 0) < (base.counts[f] ?? 0))
-  if (up) lines.push(`Went up: take the value from its owner instead of writing it here. Raising the number in ${baselineFile} is the last resort, with the reason in the commit.`)
-  if (down) lines.push(`Went down: good. Lower the number in ${baselineFile} under "${rule}" "counts" in this same commit, and delete the file's entry when it reaches 0.`)
+  if (up) lines.push(`Went up: take the value from its owner instead of writing it here. Fix the code; the number in ${baselineFile} is never raised.`)
+  if (down) lines.push(`Went down: good. Lower the number in ${baselineFile} under "${rule}" "counts" in this same commit (bun tests/arch/literals-lib.ts --write), and delete the file's entry when it reaches 0.`)
   if (up && down) lines.push(`If a file only moved or was renamed, its literals moved with it: rename its key in ${baselineFile} (or its owner entry) instead.`)
   lines.push(`Measured now for these files: ${JSON.stringify(Object.fromEntries(changed.map(f => [f, now[f] ?? 0])))}`)
   return lines.join('\n')
 }
+
+// What --write must not take: a rule with no entry, a file whose count went up or that is new. --write only lowers.
+export function refusals(hits: Hit[], rules: Partial<Record<Rule, RuleBaseline>>): string[] {
+  const out: string[] = []
+  for (const rule of RULES) {
+    const base = rules[rule]
+    if (!base) { out.push(`${rule} has no entry`); continue }
+    const now = countsOf(hits.filter(h => h.rule === rule), base.owners)
+    for (const [f, n] of Object.entries(now)) if (n > (base.counts[f] ?? 0)) out.push(`${rule}: ${f} went up`)
+  }
+  return out
+}
+
+// The first entry of each rule with none: its owners from FIRST_OWNERS (none when the rule names no other), and
+// today's counts of every other file. The entries already there are kept as they are, in the order of RULES.
+export function withFirstEntries(hits: Hit[], rules: Partial<Record<Rule, RuleBaseline>>): Partial<Record<Rule, RuleBaseline>> {
+  const out: Partial<Record<Rule, RuleBaseline>> = {}
+  for (const rule of RULES) {
+    const from = FIRST_OWNERS[rule]
+    const owners = rules[rule]?.owners ?? [...(from ? rules[from]?.owners ?? [] : [])]
+    out[rule] = rules[rule] ?? { owners, counts: countsOf(hits.filter(h => h.rule === rule), owners) }
+  }
+  return out
+}
+
+const ROOT = resolve(import.meta.dir, '..', '..')
+const BASELINE_FILE = 'tests/arch/baseline.literals.json'
+type BaselineFile = { '//'?: string[]; rules: Partial<Record<Rule, RuleBaseline>> }
+
+function main(args: string[]): number {
+  const path = join(ROOT, BASELINE_FILE)
+  const text = readFileSync(path, 'utf8')
+  const baseline = JSON.parse(text) as BaselineFile
+  const hits = scanTree(ROOT, loadFacts(ROOT))
+  for (const rule of RULES) {
+    const message = difference(rule, hits.filter(h => h.rule === rule), baseline.rules[rule], BASELINE_FILE)
+    console.log(message || `${rule}: as the baseline holds`)
+  }
+  // The file keeps its own line endings.
+  const save = (rules: Partial<Record<Rule, RuleBaseline>>) => {
+    const json = `${JSON.stringify({ ...baseline, rules }, null, 2)}\n`
+    writeFileSync(path, text.includes('\r\n') ? json.replace(/\n/g, '\r\n') : json)
+  }
+  if (args.includes('--add-missing')) {
+    const missing = RULES.filter(r => !baseline.rules[r])
+    if (!missing.length) {
+      console.log(`Nothing to add: every rule has an entry in ${BASELINE_FILE}.`)
+      return 0
+    }
+    save(withFirstEntries(hits, baseline.rules))
+    console.log(`Written: the first entry of ${missing.join(', ')} in ${BASELINE_FILE}; every other entry is as it was.`)
+    return 0
+  }
+  if (!args.includes('--write')) return 0
+  const refused = refusals(hits, baseline.rules)
+  if (refused.length) {
+    console.error(`Not written (${refused.join('; ')}): ${BASELINE_FILE} only takes lower counts. A rule with no entry gets it from --add-missing.`)
+    return 1
+  }
+  save(Object.fromEntries(RULES.map(rule => {
+    const owners = baseline.rules[rule]!.owners
+    return [rule, { owners, counts: countsOf(hits.filter(h => h.rule === rule), owners) }]
+  })))
+  console.log(`Written: ${BASELINE_FILE}`)
+  return 0
+}
+
+if (import.meta.main) process.exit(main(process.argv.slice(2)))

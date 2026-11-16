@@ -2,14 +2,16 @@
 // switch and the move themselves (lib/botctl.ts), usage, the memory repository and the Claude account.
 // Moved out of server.ts unchanged (docs/ADR-011).
 import { z } from 'zod'
-import { createWorkspace, listWorkspaces, preflight, readClaudeMd, removeWorkspace, renameWorkspace, writeClaudeMd } from '../lib/workspaces'
+import { createWorkspace, listWorkspaces, readClaudeMd, removeWorkspace, renameWorkspace, writeClaudeMd } from '../lib/workspaces'
+import { preflight } from '../lib/domain/switch'
 import { botctlStatus, requestMove, requestSwitch, resolveInterrupted } from '../lib/botctl'
 import { usageReport } from '../lib/usage'
 import { memoryStatus, setupMemory } from '../lib/memory'
 import { gameRepos, syncing } from '../lib/game-repos'
 import { prepareGame, preparedOf, preparingNow } from '../lib/game-prepare'
 import { activeHome, writeSettingsFiles } from '../lib/progress-files'
-import { HttpError, SAFE } from '../lib/store'
+import { SAFE } from '../lib/infra/paths'
+import { HttpError } from '../lib/infra/http-error'
 import { runScript } from '../lib/script'
 import { progressRooms, progressState } from '../lib/progress-app'
 import { forumPosts, notifyRooms } from '../lib/progress-rooms'

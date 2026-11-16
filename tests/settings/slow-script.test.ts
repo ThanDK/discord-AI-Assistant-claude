@@ -5,7 +5,7 @@
 // The 13 seconds are the test: it must wait past the 10 of Bun's own limit to prove the answer still comes,
 // so this file cannot be made shorter. In a parallel run it costs one worker, and no time of the whole run
 // as long as another file is longer.
-// First: the app's code reads its folders when it is first loaded, and they must be a test's own (lib/store.ts).
+// First: the app's code reads its folders when it is first loaded, and they must be a test's own (lib/infra/paths.ts).
 import './setup'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'

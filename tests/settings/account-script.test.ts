@@ -3,7 +3,7 @@
 // whole `auth-status` with a fake `claude` that answers like `claude auth status`. Nothing real is signed in,
 // out or started. Also the parts of Set-ClaudeLogin, Invoke-Check and the invite link that cannot be run here
 // (they sign out this PC's Claude Code or read the bot's token), held by their text.
-// First, before any app module: lib/store.ts fixes its folders when it is first imported (./setup.ts).
+// First, before any app module: lib/infra/paths.ts fixes its folders when it is first imported (./setup.ts).
 import './setup'
 import { beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'

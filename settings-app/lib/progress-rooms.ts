@@ -11,11 +11,13 @@
 // in its folder.
 import { existsSync, lstatSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { LOCAL_DIR, SAFE, readConfig, readJson, writeFileAtomic, writeJson } from './store'
+import { readConfig } from './store'
+import { LOCAL_DIR, SAFE } from './infra/paths'
+import { readJson, writeFileAtomic, writeJson } from './infra/json-file'
 import { settings } from './settings/service'
 import { DiscordError, discord } from './discord'
 import { card, type CardMessage } from './notices'
-import { devlog } from './devlog'
+import { devlog } from './infra/devlog'
 import { MAX_FILE_BYTES, snowflakeTime } from './progress'
 import { wantsNotice } from './contract/app'
 

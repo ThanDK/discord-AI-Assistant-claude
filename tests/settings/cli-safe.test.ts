@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tempDir } from './temp'
-import { stateDirFor } from '../../settings-app/lib/store'
+import { stateDirFor } from '../../settings-app/lib/infra/paths'
 import { RUN_LIMIT_MS, pool, run } from '../pool'
 
 const REPO = resolve(import.meta.dir, '..', '..')
@@ -72,8 +72,8 @@ describe('where safe mode looks for the token', () => {
 
   const noFolder = jobs.add(() => inTemp(async root => {
     const { DISCORD_STATE_DIR: _, ...rest } = process.env
-    const store = join(APP, 'lib', 'store.ts').replaceAll('\\', '/')
-    const p = await run(['bun', '-e', `import { ENV_FILE, STATE_DIR } from '${store}'; console.log(JSON.stringify({ ENV_FILE, STATE_DIR }))`], {
+    const paths = join(APP, 'lib', 'infra', 'paths.ts').replaceAll('\\', '/')
+    const p = await run(['bun', '-e', `import { ENV_FILE, STATE_DIR } from '${paths}'; console.log(JSON.stringify({ ENV_FILE, STATE_DIR }))`], {
       cwd: APP, env: { ...rest, SETTINGS_SAFE: '1', SETTINGS_ROOT: root },
     })
     return { root, out: p.out }

@@ -37,18 +37,6 @@
     {
       "from": "const RULES = PEOPLE_RULES + '- Work only inside this folder:",
       "to": "const RULES = '- Work only inside this folder:"
-    },
-    {
-      "from": "  if (w.template !== 'coordinator' || w.legacy) return []",
-      "to": "  if (w.legacy) return []"
-    },
-    {
-      "from": "    { id: 'steps', ok: steps === 'edited' || steps === 'none' ? null : true, text: stepsText[steps] },",
-      "to": "    { id: 'steps', ok: true, text: stepsText[steps] },"
-    },
-    {
-      "from": "${memory ? '' : ' · โฟลเดอร์นี้ยังไม่มี clone ของ repo memory:",
-      "to": "${!memory ? '' : ' · โฟลเดอร์นี้ยังไม่มี clone ของ repo memory:"
     }
   ]
 }

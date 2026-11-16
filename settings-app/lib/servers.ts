@@ -5,7 +5,8 @@
 // do nothing (no command, no room, no reading).
 import { botServers, serverRooms, type RoomInfo, type ServerInfo } from './discord'
 import { runScript } from './script'
-import { HttpError, SNOWFLAKE, readConfig, writeConfig, type RoomAccess } from './store'
+import { SNOWFLAKE, readConfig, writeConfig, type RoomAccess } from './store'
+import { HttpError } from './infra/http-error'
 import { syncRooms } from './rooms'
 
 export const MAX_SERVERS = 20

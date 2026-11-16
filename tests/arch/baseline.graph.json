@@ -1,16 +1,14 @@
 {
   "//": [
     "The arch-graph gate (tests/arch/graph.test.ts, PLAN.md section 5): today's number of each rule and what is behind it.",
-    "The gate fails when a number or its list differs in either direction. A lower number is written here in the same",
-    "commit that lowers it (bun tests/arch/graph-lib.ts --write), so the numbers only shrink. A rule at 0 is absolute."
+    "The gate fails when a number or its list differs in either direction. A number that went up is fixed in the code,",
+    "never by raising it here. A lower number is written here in the same commit that lowers it",
+    "(bun tests/arch/graph-lib.ts --write), so the numbers only shrink. A rule at 0 is absolute.",
+    "importTimeIO holds a number per file. A rule new to graph-lib.ts gets its first entry from --add-missing."
   ],
   "cycles": {
-    "count": 3,
-    "items": [
-      "settings-app/lib/botctl.ts + settings-app/lib/workspaces.ts",
-      "settings-app/lib/claude-models.ts + settings-app/lib/store.ts",
-      "settings-app/lib/game-repos.ts + settings-app/lib/memory-git.ts + settings-app/lib/memory.ts"
-    ]
+    "count": 0,
+    "items": []
   },
   "rawSettingsReaders": {
     "count": 19,
@@ -36,23 +34,26 @@
       "settings-app/server.ts: CONFIG_FILE, readConfig"
     ]
   },
-  "storeFanIn": {
-    "count": 42,
+  "accessFileReaders": {
+    "count": 5,
     "items": [
-      "settings-app/cli/dm-clean.ts",
+      "settings-app/lib/pairing.ts: ACCESS_FILE",
+      "settings-app/lib/settings/migrations.ts: ACCESS_FILE",
+      "settings-app/lib/settings/service.ts: ACCESS_FILE",
+      "settings-app/lib/store.ts: ACCESS_FILE",
+      "settings-app/server.ts: ACCESS_FILE"
+    ]
+  },
+  "storeFanIn": {
+    "count": 33,
+    "items": [
       "settings-app/cli/slash-remove.ts",
       "settings-app/hooks/notify.ts",
       "settings-app/lib/account.ts",
-      "settings-app/lib/asset-ledger.ts",
-      "settings-app/lib/auth.ts",
       "settings-app/lib/botctl.ts",
-      "settings-app/lib/claude-models.ts",
-      "settings-app/lib/devlog.ts",
       "settings-app/lib/discord.ts",
-      "settings-app/lib/game-prepare.ts",
+      "settings-app/lib/domain/switch.ts",
       "settings-app/lib/game-repos.ts",
-      "settings-app/lib/gateway.ts",
-      "settings-app/lib/logs.ts",
       "settings-app/lib/memory.ts",
       "settings-app/lib/oauth.ts",
       "settings-app/lib/pairing.ts",
@@ -66,7 +67,6 @@
       "settings-app/lib/roles/folders.ts",
       "settings-app/lib/roles/service.ts",
       "settings-app/lib/rooms.ts",
-      "settings-app/lib/script.ts",
       "settings-app/lib/servers.ts",
       "settings-app/lib/settings/migrations.ts",
       "settings-app/lib/settings/service.ts",
@@ -79,7 +79,6 @@
       "settings-app/routes/access.ts",
       "settings-app/routes/app.ts",
       "settings-app/routes/remote.ts",
-      "settings-app/routes/workspaces.ts",
       "settings-app/server.ts"
     ]
   },
@@ -91,6 +90,22 @@
       "settings-app/web/src/app/features/roles/roles-page.ts: settings-app/lib/settings/schema/roles.ts"
     ]
   },
+  "webTypeOutsideContract": {
+    "count": 5,
+    "items": [
+      "settings-app/web/src/app/core/i18n/roles.ts: settings-app/hooks/guard-rules.ts",
+      "settings-app/web/src/app/features/access/access-page.ts: settings-app/lib/notices.ts",
+      "settings-app/web/src/app/features/roles/role-draft.ts: settings-app/lib/settings/schema/roles.ts",
+      "settings-app/web/src/app/features/roles/roles-page.ts: settings-app/hooks/guard-rules.ts, settings-app/lib/settings/schema/roles.ts",
+      "settings-app/web/src/app/features/roles/roles.store.ts: settings-app/lib/settings/schema/roles.ts"
+    ]
+  },
+  "contractOutside": {
+    "count": 1,
+    "items": [
+      "settings-app/lib/contract/roles.ts: settings-app/hooks/guard-rules.ts, settings-app/lib/settings/schema/roles.ts"
+    ]
+  },
   "guardImports": {
     "count": 0,
     "items": []
@@ -98,5 +113,21 @@
   "libImportsOuter": {
     "count": 0,
     "items": []
+  },
+  "infraLayer": {
+    "count": 0,
+    "items": []
+  },
+  "sourcesLayer": {
+    "count": 0,
+    "items": []
+  },
+  "importTimeIO": {
+    "count": 10,
+    "files": {
+      "settings-app/lib/auth.ts": 2,
+      "settings-app/lib/infra/paths.ts": 7,
+      "settings-app/lib/rooms.ts": 1
+    }
   }
 }

@@ -9,9 +9,11 @@ import { join } from 'node:path'
 import { LOCAL, ROLES, ROOT, seed } from './setup'
 import {
   WORKSPACES_ROOT, adoptActivePeople, guardPolicyFile, mirrorPeople, readConfig, readRoles, refreshGuardPolicies, rolesFile,
-  workspaceProfiles, writeConfig, writeJson, writeRoles,
+  workspaceProfiles, writeConfig, writeRoles,
 } from '../../settings-app/lib/store'
-import { STEPS_FILE, createWorkspace, preflight, syncActiveSteps, syncSteps } from '../../settings-app/lib/workspaces'
+import { writeJson } from '../../settings-app/lib/infra/json-file'
+import { STEPS_FILE, createWorkspace, syncActiveSteps, syncSteps } from '../../settings-app/lib/workspaces'
+import { preflight } from '../../settings-app/lib/domain/switch'
 
 const OWNER = '100000000000000001'
 const DEV = '100000000000000002'

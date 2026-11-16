@@ -2,7 +2,8 @@
 // kept or taken off the list. Each change touches bot.config.json, the plugin's access.json and roles.json
 // together, and ends the sessions of someone who lost owner rights. Moved out of server.ts unchanged
 // (docs/ADR-011), so these rules run in a unit test without a running app.
-import { COMMANDS, HttpError, readAccess, readConfig, readRoles, snowflake, snowflakes, syncOwners, writeAccess, writeConfig, writeRoles } from './store'
+import { COMMANDS, readAccess, readConfig, readRoles, snowflake, snowflakes, syncOwners, writeAccess, writeConfig, writeRoles } from './store'
+import { HttpError } from './infra/http-error'
 import * as auth from './auth'
 import { removeFromRooms, removeRoom, saveRoomAccess } from './rooms'
 import { serverOfRoom } from './servers'

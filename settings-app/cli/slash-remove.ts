@@ -1,6 +1,7 @@
 // discord-bot.ps1 slash-remove: takes the bot's slash commands off the Discord application, for after
 // a local test on a shared bot (docs/LOCAL-RUN.md): a PC still on older code cannot answer them.
-import { SAFE, discordClientId } from '../lib/store'
+import { discordClientId } from '../lib/store'
+import { SAFE } from '../lib/infra/paths'
 import { botToken, discord } from '../lib/discord'
 import { removeCommands } from '../lib/slash'
 

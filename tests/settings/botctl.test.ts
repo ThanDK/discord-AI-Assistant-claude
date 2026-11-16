@@ -8,8 +8,10 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, w
 import { join } from 'node:path'
 import { LOCAL, ROOT, seed } from './setup'
 import {
-  HttpError, QUIET_FILE, WORKSPACES_ROOT, botDir, discordClientId, guardPolicyFile, lockdownState, quietActive, readConfig, workspaceProfiles, writeJson,
+  QUIET_FILE, WORKSPACES_ROOT, botDir, discordClientId, guardPolicyFile, lockdownState, quietActive, readConfig, workspaceProfiles,
 } from '../../settings-app/lib/store'
+import { writeJson } from '../../settings-app/lib/infra/json-file'
+import { HttpError } from '../../settings-app/lib/infra/http-error'
 import { createWorkspace } from '../../settings-app/lib/workspaces'
 import {
   JOURNAL_FILE, LAUNCH_FILE, LIMIT_PER_HOUR, botctlStatus, dryRunExecutor, manual, realExecutor, recoverJournal, requestMove, requestSwitch, resolveInterrupted,

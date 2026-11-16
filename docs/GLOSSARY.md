@@ -28,7 +28,7 @@
 |---|---|---|
 | **แอปจริง** (production) | แอปตั้งค่าและบอตบนเครื่องของผู้สร้าง ใช้ข้อมูลจริงและ token จริง · แอปตั้งค่าอยู่ที่พอร์ต 7878 | TESTING |
 | **สำเนา deploy** (release copy) | โฟลเดอร์ใน `%USERPROFILE%\DiscordBotReleases\<12 ตัวอักษรของ commit>` ที่ `discord-bot.ps1 deploy` สร้างจาก commit ที่โฟลเดอร์งานชี้อยู่ · แอปจริงรันจากสำเนานี้ | `discord-bot.ps1` |
-| **โหมดทดสอบ** (safe mode) | `SETTINGS_SAFE=1`: แอปไม่เขียนอะไรเข้า Discord และไม่สั่งบอต | `lib/store.ts`, `lib/script.ts` |
+| **โหมดทดสอบ** (safe mode) | `SETTINGS_SAFE=1`: แอปไม่เขียนอะไรเข้า Discord และไม่สั่งบอต | `lib/infra/paths.ts`, `lib/script.ts` |
 | **staging** | แอปตั้งค่าในโหมดทดสอบบน **สำเนาของข้อมูลจริง** (`tests\staging.ps1`, พอร์ต 7979) | TESTING |
 | **แอปจำลอง** | แอปตั้งค่าในโหมดทดสอบบน **ข้อมูลที่แต่งขึ้น** ในโฟลเดอร์ชั่วคราว (`tests/web-fixture.ts`) · ตัวตรวจหน้าจอ เทสต์การกดใช้งาน และ unit test ใช้ตัวนี้ | `tests/web-fixture.ts` |
 | **ชุดตรวจ** | `scripts\ci\checks.ps1`: ชุดเดียวกับที่ CI และ hook ก่อน push รัน | DEVOPS |

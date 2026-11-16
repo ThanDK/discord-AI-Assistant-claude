@@ -14,11 +14,13 @@ import { randomBytes } from 'node:crypto'
 import { watch } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { approvedCard, requestCard, roomOnlyCard } from './notices'
-import { ACCESS_FILE, LOCAL_DIR, SAFE, SNOWFLAKE, readAccess, readConfig, readJson, readRoles, writeAccess, writeJson } from './store'
+import { SNOWFLAKE, readAccess, readConfig, readRoles, writeAccess } from './store'
+import { ACCESS_FILE, LOCAL_DIR, SAFE } from './infra/paths'
+import { readJson, writeJson } from './infra/json-file'
 import { settings } from './settings/service'
 import { botToken, botUser, discord, sendToChannel, userInfo } from './discord'
 import { clearRemovedDm, isPairingPrompt } from './system-dm'
-import { devlog } from './devlog'
+import { devlog } from './infra/devlog'
 
 // Everything this file reaches outside itself, in one place: tests/settings/pairing-flow.test.ts
 // swaps these for a made-up Discord and a made-up clock and runs the whole flow, so nobody has to

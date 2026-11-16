@@ -1,4 +1,4 @@
-// Import this first in every settings test: lib/store.ts reads these paths when it is first
+// Import this first in every settings test: lib/infra/paths.ts reads these paths when it is first
 // imported, so they must point at a throwaway folder before any app module loads. Never the
 // real bot.config.json, .local or the plugin's state folder.
 import { expect } from 'bun:test'
@@ -52,7 +52,7 @@ export function seed(files: { config?: unknown; access?: unknown; roles?: unknow
 // docs/research/test-speed-2026-11-15.md: one test over its limit, 25 failures). A file whose tests start git
 // through the app wraps those calls in tracked() and has `afterEach(settled)`: the next test starts only when
 // the one before has nothing going and starts nothing more.
-// The app's root is one folder for the whole test process (lib/store.ts reads SETTINGS_ROOT once, when it is
+// The app's root is one folder for the whole test process (lib/infra/paths.ts reads SETTINGS_ROOT once, when it is
 // first imported), so tests of a file cannot each have a root of their own: they have it one after another.
 const going = new Set<Promise<unknown>>()
 export function tracked<T>(work: Promise<T>): Promise<T> {

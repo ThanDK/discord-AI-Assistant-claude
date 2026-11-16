@@ -3,7 +3,9 @@
 // runMigrations() backs the file up first and never touches a file from a newer app.
 import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ACCESS_FILE, CONFIG_DEFAULTS, CONFIG_FILE, LOCAL_DIR, SNOWFLAKE, readJson, roomAccessOf, rolesFile, writeJson } from '../store'
+import { CONFIG_DEFAULTS, CONFIG_FILE, SNOWFLAKE, roomAccessOf, rolesFile } from '../store'
+import { ACCESS_FILE, LOCAL_DIR } from '../infra/paths'
+import { readJson, writeJson } from '../infra/json-file'
 import { SCHEMA_VERSION, newerLayout } from './meta'
 import { WORKSPACE_ID } from './schema/workspace'
 

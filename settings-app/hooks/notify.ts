@@ -5,7 +5,8 @@
 // Claude's context, so nothing secret is ever printed.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LOCAL_DIR, quietActive, readConfig } from '../lib/store'
+import { quietActive, readConfig } from '../lib/store'
+import { LOCAL_DIR } from '../lib/infra/paths'
 import { sendDM } from '../lib/discord'
 import { noticeAllowed, noticeRecipients, offlineCard, onlineFallbackCard } from '../lib/notices'
 

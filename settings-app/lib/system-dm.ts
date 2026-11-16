@@ -10,9 +10,10 @@
 // reply tool cannot set, so an AI repeating a notice word for word does not pass. The plugin's Allow/Deny
 // prompts have buttons. If the plugin changes its wording the form stops matching and nothing is deleted.
 import { FOOTER, HOW, NOTICE, PAIR_LINE, TEXT } from './notices'
-import { SAFE, readAccess, readConfig } from './store'
+import { readAccess, readConfig } from './store'
+import { SAFE } from './infra/paths'
 import { botToken, botUser, discord, DiscordError } from './discord'
-import { devlog } from './devlog'
+import { devlog } from './infra/devlog'
 
 export type DmKind = 'online' | 'offline' | 'url' | 'login' | 'pairing'
 export type Judged = { kind: DmKind; minutes?: number; old?: boolean }

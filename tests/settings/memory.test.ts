@@ -9,8 +9,11 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { LOCAL, ROOT, TMP, seed, settled, tracked } from './setup'
 import { keptFolders } from './temp'
-import { HttpError, guardPolicyFile, memoryRecordFile, writeJson } from '../../settings-app/lib/store'
-import { CREDENTIAL_HELPER, PREVIOUS_DIR, memoryDir, memoryRemote, memoryStatus, reconcileMemory, remoteOf, setupMemory } from '../../settings-app/lib/memory'
+import { guardPolicyFile, memoryRecordFile } from '../../settings-app/lib/store'
+import { writeJson } from '../../settings-app/lib/infra/json-file'
+import { HttpError } from '../../settings-app/lib/infra/http-error'
+import { PREVIOUS_DIR, memoryDir, memoryRemote, memoryStatus, reconcileMemory, remoteOf, setupMemory } from '../../settings-app/lib/memory'
+import { CREDENTIAL_HELPER } from '../../settings-app/lib/sources/git/options'
 import { heavy } from '../pool'
 
 // This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile

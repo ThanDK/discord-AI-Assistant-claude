@@ -6,7 +6,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tempDir } from './temp'
-import { hooksDir, readRelease } from '../../settings-app/lib/store'
+import { hooksDir, readRelease } from '../../settings-app/lib/infra/paths'
 
 const COMMIT = '0123456789abcdef0123456789abcdef01234567'
 const BASE = tempDir('release-unit-')

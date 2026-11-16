@@ -1,7 +1,9 @@
 // The routes of the people, rooms and tool-permission pages. The rules are in lib/people.ts, lib/rooms.ts
 // and lib/store.ts; a route reads the request, calls them and writes the admin log. Moved out of server.ts
 // unchanged (docs/ADR-011).
-import { HttpError, SAFE, SNOWFLAKE, customRules, markRestartNeeded, presetState, readBotSettings, readConfig, saveNotifyFor, snowflake } from '../lib/store'
+import { SNOWFLAKE, customRules, markRestartNeeded, presetState, readBotSettings, readConfig, saveNotifyFor, snowflake } from '../lib/store'
+import { SAFE } from '../lib/infra/paths'
+import { HttpError } from '../lib/infra/http-error'
 import { settings } from '../lib/settings/service'
 import { approvePairing, deleteChannel, deleteUser, denyPairing, saveChannel, saveUser } from '../lib/people'
 import { clearRemovedDm } from '../lib/system-dm'

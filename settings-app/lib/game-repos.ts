@@ -11,12 +11,15 @@
 // `discord-bot.ps1 game-token`).
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { HttpError, LOCAL_DIR, ROOT, SAFE, readJson, workspaceProfiles, writeJson } from './store'
+import { workspaceProfiles } from './store'
+import { LOCAL_DIR, ROOT, SAFE } from './infra/paths'
+import { readJson, writeJson } from './infra/json-file'
+import { HttpError } from './infra/http-error'
 import { settings } from './settings/service'
 import { repoFolder } from './settings/schema/director'
 import { childEnv } from './script'
-import { devlog } from './devlog'
-import { CREDENTIAL_HELPER } from './memory'
+import { devlog } from './infra/devlog'
+import { NO_HOOKS, quiet } from './sources/git/options'
 import { headOf } from './git-head'
 import { gitCause, point, scrub, short } from './git-explain'
 
@@ -40,23 +43,6 @@ export const gameRemote = (repo: string) => {
 }
 // GitHub names are not case-sensitive: a setting typed in other letters is the same repository (audit D10).
 const sameRemote = (a: string, b: string) => (SAFE ? a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase() : a.toLowerCase().replace(/\.git$/, '') === b.toLowerCase().replace(/\.git$/, ''))
-
-// An empty folder outside every clone, as the hooks path of the app's own git runs: a hook the
-// repository carries is never run by the app.
-export const NO_HOOKS = join(LOCAL_DIR, 'no-hooks')
-// Exported for the app's read-only look at the memory clone (lib/memory-git.ts): the same options there.
-export const quiet = () => [
-  '-c', 'credential.helper=', '-c', `credential.helper=${CREDENTIAL_HELPER}`,
-  '-c', `core.hooksPath=${NO_HOOKS.replace(/\\/g, '/')}`, '-c', 'core.fsmonitor=false',
-  '-c', 'filter.lfs.process=', '-c', 'filter.lfs.clean=', '-c', 'filter.lfs.smudge=', '-c', 'filter.lfs.required=false',
-  '-c', 'core.quotePath=false', '-c', 'diff.external=', '-c', 'log.showSignature=false',
-  // The work tree holds the commit's own bytes: a Windows git set to turn line ends into CRLF would make
-  // every text file differ from the commit the ledger and the summary name.
-  '-c', 'core.autocrlf=false',
-  // A transfer that has stopped moving ends by itself, long before the limit of a clone or a pull: under
-  // 1,000 bytes a second for two minutes (git's own http.lowSpeedLimit and http.lowSpeedTime).
-  '-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=120',
-]
 
 // A first clone of a game with its art can take minutes on a home line, and so can the pull after someone
 // pushed a few hundred megabytes of art in one go. A pull had the limit of the bot's control script (60

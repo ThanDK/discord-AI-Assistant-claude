@@ -11,7 +11,7 @@ import { CHECK_ACTIONS } from '../../settings-app/lib/contract/roles'
 import { callOf, checkRights, groupOfRule, judgeCall } from '../../settings-app/lib/roles/check'
 import { compilePeople, rulesOf } from '../../settings-app/lib/roles/compile'
 import type { RoleDef } from '../../settings-app/lib/settings/schema/roles'
-import { HttpError } from '../../settings-app/lib/store'
+import { HttpError } from '../../settings-app/lib/infra/http-error'
 import { heavy } from '../pool'
 
 // This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile

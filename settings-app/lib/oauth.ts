@@ -6,7 +6,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import * as oauth from 'oauth4webapi'
-import { HttpError, LOCAL_DIR, discordClientId } from './store'
+import { discordClientId } from './store'
+import { LOCAL_DIR } from './infra/paths'
+import { HttpError } from './infra/http-error'
 
 // Discord's published metadata (https://discord.com/.well-known/oauth-authorization-server,
 // checked 2026-11-04), pinned so a login never depends on fetching it at runtime.

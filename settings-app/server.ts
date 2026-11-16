@@ -9,11 +9,14 @@ import { secureHeaders } from 'hono/secure-headers'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import {
-  APP_DIR, HttpError, PRESETS, autostartEnabled, customRules, ensureLockdown, lockdownState, presetState, readAccess,
-  readBotSettings, writeBotSettings, readConfig, readRoles, syncOwners, mirrorPeople, SAFE, LOCAL_DIR, LOG_DIR, restrictDirToOwner, writeGuardPolicy,
-  readCache, syncHooks, writeJson, remoteEmails, RESTART_FILE, markRestartNeeded, workspaceProfiles, CONFIG_FILE,
-  ACCESS_FILE, rolesFile, botSettingsFile, CODE_ROOT, RELEASE, quietActive,
+  PRESETS, customRules, ensureLockdown, lockdownState, presetState, readAccess, readBotSettings, writeBotSettings, readConfig, readRoles, syncOwners,
+  mirrorPeople, writeGuardPolicy, syncHooks, remoteEmails, RESTART_FILE, markRestartNeeded, workspaceProfiles, CONFIG_FILE, rolesFile,
+  botSettingsFile, quietActive,
 } from './lib/store'
+import { APP_DIR, SAFE, LOCAL_DIR, LOG_DIR, ACCESS_FILE, CODE_ROOT, RELEASE } from './lib/infra/paths'
+import { restrictDirToOwner, readCache, writeJson } from './lib/infra/json-file'
+import { HttpError } from './lib/infra/http-error'
+import { autostartEnabled } from './lib/infra/windows'
 import { runMigrations } from './lib/settings/migrations'
 import { recoverJournal } from './lib/botctl'
 import { reconcileMemory } from './lib/memory'
@@ -50,9 +53,9 @@ import { routePath } from 'hono/route'
 import {
   captureConsole, configureDevlog, debugOn, decideDebug, devlog, installProcessHooks, openWindow, previousRun,
   pruneDevlogPerSettings, setStopReason, type DebugWindow,
-} from './lib/devlog'
+} from './lib/infra/devlog'
 
-// The app's own log before anything else (lib/devlog.ts, ROADMAP 1.1): a crash anywhere below,
+// The app's own log before anything else (lib/infra/devlog.ts, ROADMAP 1.1): a crash anywhere below,
 // even in the migrations, is written down, and so is how the previous run ended.
 installProcessHooks()
 const previous = previousRun()
@@ -278,7 +281,7 @@ function pruneAudit(): void {
   devlog[removed.length || skipped ? 'info' : 'debug']('audit.prune', { ms: Math.round(performance.now() - t0), result: skipped ? 'skipped' : 'ok', removed: removed.length, ...(skipped ? { skipped } : {}) })
 }
 
-// ---------- the app's own log (lib/devlog.ts, ROADMAP 1.1) ----------
+// ---------- the app's own log (lib/infra/devlog.ts, ROADMAP 1.1) ----------
 
 // Retention (logs.devlogRetentionDays) the same way as the audit log's: never on a repaired value.
 function pruneDevlog(): void {

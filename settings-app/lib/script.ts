@@ -1,8 +1,9 @@
 // Runs discord-bot.ps1 subcommands. In safe mode only read-only commands are allowed.
-import { HttpError, SAFE, SCRIPT } from './store'
+import { SAFE, SCRIPT } from './infra/paths'
+import { HttpError } from './infra/http-error'
 import { settings } from './settings/service'
 import CHILD_ENV from './child-env.json'
-import { devlog } from './devlog'
+import { devlog } from './infra/devlog'
 
 // launch-args only reads (W2: what `start` would run), so a safe-mode switch can check it;
 // auth-status only reads `claude auth status` (the overview's check of the Claude account); claude-info only reads

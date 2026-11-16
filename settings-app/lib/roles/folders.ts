@@ -3,7 +3,8 @@
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { INBOX_DIR, LOCAL_DIR, ROOT, roleDefs } from '../store'
+import { roleDefs } from '../store'
+import { INBOX_DIR, LOCAL_DIR, ROOT } from '../infra/paths'
 
 const clean = (p: string) => resolve(p).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
 const within = (p: string, dir: string) => p === dir || p.startsWith(dir + '/')

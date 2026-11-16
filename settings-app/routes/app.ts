@@ -2,12 +2,13 @@
 // their schema, and the bot's own start, stop and restart. Moved out of server.ts unchanged (docs/ADR-011);
 // what needs the running server (its state cache, what a saved setting sets in motion) is handed in.
 import * as auth from '../lib/auth'
-import { HttpError, readConfig, remoteEmails, snowflake } from '../lib/store'
+import { readConfig, remoteEmails, snowflake } from '../lib/store'
+import { HttpError } from '../lib/infra/http-error'
 import { userInfo, usersInfo } from '../lib/discord'
 import { tunnelState } from '../lib/tunnel'
 import { slashStatus } from '../lib/slash'
 import { readAdminLog, readAuditLog } from '../lib/logs'
-import { LEVELS, debugOn, devlogStats, readDevlog } from '../lib/devlog'
+import { LEVELS, debugOn, devlogStats, readDevlog } from '../lib/infra/devlog'
 import { applyChanges, readSettings, restartsOf, schemaInfo, settings, type Applied, type Change } from '../lib/settings/service'
 import { manual } from '../lib/botctl'
 import { roundRunning } from '../lib/progress-hooks'

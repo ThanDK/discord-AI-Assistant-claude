@@ -6,11 +6,11 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { RULES, difference, loadFacts, scanSource, scanTree, type Hit, type Rule, type RuleBaseline } from './literals-lib'
+import { FIRST_OWNERS, RULES, difference, loadFacts, refusals, scanSource, scanTree, withFirstEntries, type Hit, type Rule, type RuleBaseline } from './literals-lib'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const BASELINE_FILE = 'tests/arch/baseline.literals.json'
-const baseline: { rules: Record<string, RuleBaseline> } = JSON.parse(readFileSync(join(ROOT, BASELINE_FILE), 'utf8'))
+const baseline: { rules: Partial<Record<Rule, RuleBaseline>> } = JSON.parse(readFileSync(join(ROOT, BASELINE_FILE), 'utf8'))
 // Read and scanned once for the whole file, at load: about 150 files, well under a second.
 const facts = loadFacts(ROOT)
 const hits = scanTree(ROOT, facts)
@@ -33,6 +33,7 @@ describe("arch-literals: an outside owner's values only in its owner (R2)", () =
   test('every owner the baseline names is still there, none is also counted, and no count is 0', () => {
     const problems: string[] = []
     for (const [rule, b] of Object.entries(baseline.rules)) {
+      if (!b) continue
       for (const f of b.owners) {
         if (!existsSync(join(ROOT, f))) problems.push(`${rule}: the owner ${f} is gone; name the file that holds the values now`)
         if (Object.hasOwn(b.counts, f)) problems.push(`${rule}: ${f} is an owner and also counted`)
@@ -54,9 +55,11 @@ describe('the arch-literals scanner', () => {
   const effortOnly = [...facts.effortOnly][0]
   const riskOnly = [...facts.riskOnly][0]
   const command = [...facts.commands][0]
+  const hyphened = [...facts.bareCommands].find(c => c.includes('-'))!
+  const [plain1, plain2] = [...facts.bareCommands].filter(c => !c.includes('-'))
 
   test('the facts were read from their sources', () => {
-    expect([family, common, id, e1, e2, effortOnly, riskOnly, command].every(v => typeof v === 'string' && v.length > 0)).toBe(true)
+    expect([family, common, id, e1, e2, effortOnly, riskOnly, command, hyphened, plain1, plain2].every(v => typeof v === 'string' && v.length > 0)).toBe(true)
   })
 
   test('a comment never counts; the same value in code does', () => {
@@ -70,7 +73,7 @@ describe('the arch-literals scanner', () => {
   })
 
   test('an alias counts in a list, a union, object keys, a comparison or a regular expression, not alone', () => {
-    expect(scan(`const a = '${family}'; f.default('${family}')`)).toEqual([])
+    expect(scan(`const a = '${family}'; f.x('${family}')`)).toEqual([])
     expect(scan(`const a = ['${family}']`)).toEqual(['model-names 1'])
     expect(scan(`type A = '${family}' | 'x'`)).toEqual(['model-names 1'])
     expect(scan(`const a = { ${family}: 1 }`)).toEqual(['model-names 1'])
@@ -113,23 +116,96 @@ describe('the arch-literals scanner', () => {
     expect(scan(`const b = '/api${command}'; const c = 'type ${command}'; const d = '${command}er'`)).toEqual([])
   })
 
+  test('a model alias as a default value counts; "default" only where the value is named for a model', () => {
+    expect(scan(`const s = z.enum(M).default('${family}')`)).toEqual(['model-defaults 1'])
+    expect(scan(`const o = { default: '${family}' }`)).toEqual(['model-defaults 1'])
+    expect(scan(`const o = { model: z.string().default('${common}') }`)).toEqual(['model-defaults 1'])
+    expect(scan(`const o = { model: { default: '${common}' } }`)).toEqual(['model-defaults 1'])
+    expect(scan(`const o = { mode: z.string().default('${common}'), push: { default: '${common}' } }`)).toEqual([])
+    expect(scan(`const a = f('${family}'); const b = { value: '${family}' }; const c = z.string().default('x')`)).toEqual([])
+  })
+
+  test('a command id without its slash counts with a hyphen anywhere, a plain word only where it is a command', () => {
+    expect(scan(`const a = '${hyphened}'`)).toEqual(['command-ids-bare 1'])
+    expect(scan(`type A = '${hyphened}' | 'x'`)).toEqual(['command-ids-bare 1'])
+    expect(scan(`const a = ['${plain1}', '${plain2}']`)).toEqual(['command-ids-bare 1', 'command-ids-bare 1'])
+    expect(scan(`const s = new Set(['${plain1}', '${hyphened}'])`)).toEqual(['command-ids-bare 1', 'command-ids-bare 1'])
+    expect(scan(`type C = '${plain1}' | '${plain2}'`)).toEqual(['command-ids-bare 1', 'command-ids-bare 1'])
+    expect(scan(`if (i.data.name === '${plain1}') {}`)).toEqual(['command-ids-bare 1'])
+    expect(scan(`if ('${plain1}' !== commandName) {}`)).toEqual(['command-ids-bare 1'])
+    expect(scan(`switch (cmd.name) { case '${plain1}': break }`)).toEqual(['command-ids-bare 1'])
+    expect(scan(`const d = { name: '${plain1}', type: 1 }`)).toEqual(['command-ids-bare 1'])
+  })
+
+  test('a plain command word elsewhere is a word, not a command', () => {
+    expect(scan([
+      `const a = '${plain1}'`,
+      `const b = ['${plain1}', 'other']`,
+      `type T = '${plain1}' | 'other'`,
+      `if (mode === '${plain1}') {}`,
+      `switch (state) { case '${plain1}': break }`,
+      `const o = { kind: '${plain1}', label: '${plain2}' }`,
+      `type N = { name: '${plain1}' }`,
+      `const api = { ${plain1}: '/a', ${plain2}: '/b', other: '/c' }`,
+    ].join('\n'))).toEqual([])
+  })
+
+  // lib/tunnel.ts 'off' | 'starting' | 'on' | 'error' and the pages' 'on' | 'mid' | 'off' are states, not commands:
+  // a set with any member that is no command id is not a set of commands, and no list of exceptions is kept.
+  test('a set with any member that is no command id is a set of something else; a set of only command ids counts', () => {
+    expect(scan(`type S = '${plain2}' | 'starting' | '${plain1}' | 'error'; const a = ['${plain1}', 'mid', '${plain2}']`)).toEqual([])
+    expect(scan(`type C = '${plain1}' | '${plain2}' | '${hyphened}'`)).toEqual(['command-ids-bare 1', 'command-ids-bare 1', 'command-ids-bare 1'])
+    expect(scan(`if (['${plain1}', '${plain2}'].includes(x)) {}`)).toEqual(['command-ids-bare 1', 'command-ids-bare 1'])
+  })
+
+  test('a command as the id: of an object, compared with cmd, or among object keys that are all command ids counts', () => {
+    expect(scan(`const c = { id: '${plain1}', run }`)).toEqual(['command-ids-bare 1'])
+    expect(scan(`if (cmd === '${plain1}') {}`)).toEqual(['command-ids-bare 1'])
+    expect(scan(`const m = { ${plain1}: 1, ${plain2}: 2, '${hyphened}': 3 }`)).toEqual(['command-ids-bare 1', 'command-ids-bare 1', 'command-ids-bare 1'])
+    expect(scan(`type M = { ${plain1}: () => void; ${plain2}: () => void }`)).toEqual(['command-ids-bare 1', 'command-ids-bare 1'])
+  })
+
+  test('a rule with no entry says how to add it; --add-missing takes the owners of the rule it splits from', () => {
+    expect(difference('command-ids-bare', [], undefined, BASELINE_FILE)).toContain('bun tests/arch/literals-lib.ts --add-missing')
+    const hit = (rule: Rule, file: string): Hit => ({ rule, file, line: 1, col: 1, text: '"x"', why: 'made up' })
+    const hits = [hit('command-ids-bare', 'owner.ts'), hit('command-ids-bare', 'a.ts'), hit('command-ids-bare', 'a.ts'), hit('model-names', 'b.ts')]
+    const known = { 'command-ids': { owners: ['owner.ts'], counts: {} }, 'model-names': { owners: [], counts: { 'b.ts': 1 } } }
+    const first = withFirstEntries(hits, known)
+    expect(FIRST_OWNERS['command-ids-bare']).toBe('command-ids')
+    expect(first['command-ids-bare']).toEqual({ owners: ['owner.ts'], counts: { 'a.ts': 2 } })
+    expect(first['model-names']).toBe(known['model-names'])
+    expect(Object.keys(first)).toEqual([...RULES])
+  })
+
+  test('--write takes lower counts only: a rule with no entry, a new file or a higher count is refused', () => {
+    const hit = (file: string): Hit => ({ rule: 'model-names', file, line: 1, col: 1, text: '"x"', why: 'made up' })
+    const all = (counts: Record<string, number>) => Object.fromEntries(RULES.map(r => [r, { owners: ['own.ts'], counts: r === 'model-names' ? counts : {} }]))
+    expect(refusals([hit('a.ts'), hit('own.ts')], all({ 'a.ts': 2 }))).toEqual([])
+    expect(refusals([hit('a.ts'), hit('a.ts'), hit('a.ts')], all({ 'a.ts': 2 }))).toEqual(['model-names: a.ts went up'])
+    expect(refusals([hit('c.ts')], all({ 'a.ts': 2 }))).toEqual(['model-names: c.ts went up'])
+    expect(refusals([], { ...all({}), 'model-defaults': undefined })).toEqual(['model-defaults has no entry'])
+  })
+
   test('a count that goes up or down fails, with file:line of each literal and how to lower the baseline', () => {
     const hit: Hit = { rule: 'model-names', file: 'a.ts', line: 3, col: 5, text: '"x"', why: 'made up' }
     expect(difference('model-names', [hit], { owners: [], counts: { 'a.ts': 1 } })).toBe('')
     expect(difference('model-names', [hit], { owners: ['a.ts'], counts: {} })).toBe('')
     const up = difference('model-names', [hit], { owners: [], counts: {} }, BASELINE_FILE)
-    for (const part of ['a.ts: baseline 0, now 1', 'a.ts:3:5', 'Went up']) expect(up).toContain(part)
+    for (const part of ['a.ts: baseline 0, now 1', 'a.ts:3:5', 'Went up', 'never raised']) expect(up).toContain(part)
+    expect(up).not.toContain('last resort')
     const down = difference('model-names', [hit], { owners: [], counts: { 'a.ts': 2 } }, BASELINE_FILE)
     for (const part of ['a.ts: baseline 2, now 1', 'a.ts:3:5', 'Went down', BASELINE_FILE]) expect(down).toContain(part)
 
     // The same on the real scan: a baseline one above or one below what is measured fails and points at the lines.
     let checked = 0
     for (const rule of RULES) {
-      const [file, n] = Object.entries(baseline.rules[rule].counts)[0] ?? []
-      if (!file) continue
-      const first = ofRule(rule).find(h => h.file === file)!
+      const base = baseline.rules[rule]
+      const [file, n] = Object.entries(base?.counts ?? {})[0] ?? []
+      if (!base || !file || n === undefined) continue
+      const first = ofRule(rule).find(h => h.file === file)
+      if (!first) continue // that file's count went down to 0 since the baseline: the rule's own test above says so
       for (const doctored of [n + 1, n - 1]) {
-        const message = difference(rule, ofRule(rule), { ...baseline.rules[rule], counts: { ...baseline.rules[rule].counts, [file]: doctored } })
+        const message = difference(rule, ofRule(rule), { ...base, counts: { ...base.counts, [file]: doctored } })
         expect(message).toContain(`${file}:${first.line}:${first.col}`)
         checked++
       }

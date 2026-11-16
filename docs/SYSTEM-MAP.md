@@ -68,7 +68,10 @@
 | `lib/people.ts` | 108 | กฎเรื่องคนและห้อง: บันทึกและลบคน (owner คนสุดท้าย, รายชื่อ DM, ออกจากระบบเมื่อเสียสิทธิ์), อนุมัติและปฏิเสธการจับคู่, เก็บและเอาห้องออก (ADR-011) |
 | `lib/requests.ts` | 55 | สิ่งที่เส้นทางตรวจจาก body: ฟิลด์ที่การ์ดเก่าต้องส่ง, `oneOf`, `confirmOf`, กฎเครื่องมือของ owner (ADR-011) |
 | `lib/settings/` | 1,086 | **S1** schema เดียว: `meta.ts` (`m()`, `SCHEMA_VERSION`, `newerLayout()` กฎเดียวของไฟล์จากแอปที่ใหม่กว่า), `schema/*.ts` (46 ค่า 12 กลุ่ม: 14 ช่องบนเว็บ, 32 ค่า `internal`), `leaves.ts`, `migrations.ts` (v1-v6 โดยขั้น v3 และ v4 เอาออกแล้ว เพราะ v6 ลบสิ่งที่สองขั้นนั้นเพิ่ม), `service.ts` (`settings()`, `applyChanges`, `riskGate`, `schemaInfo`) |
-| `lib/store.ts` | 614 | อ่าน/เขียนไฟล์ทั้งหมด, defaults (มาจาก schema แล้ว), presets สิทธิ์, HOOKS, roles · import schema ได้ (pure) แต่ห้าม import `settings/service` (วน) |
+| `lib/store.ts` | 592 (2026-11-16) | `bot.config.json` (`CONFIG_FILE`), defaults (มาจาก schema แล้ว), presets สิทธิ์, HOOKS, roles · import schema ได้ (pure) แต่ห้าม import `settings/service` (วน) · ที่อยู่ไฟล์และตัวอ่าน/เขียน JSON ย้ายไป `lib/infra/` แล้ว (ADR-022 S1) |
+| `lib/infra/` | 506 รวม 5 ไฟล์ (2026-11-16) | **ชั้นล่างสุด** (ADR-022 S1): import ได้แค่ของ node/bun และไฟล์ใน `infra/` · `paths.ts` ที่อยู่โฟลเดอร์และไฟล์ทั้งหมด (`ROOT`, `SAFE`, `LOCAL_DIR`, `STATE_DIR`, release.json) และตัวหยุดเทสต์ที่ลืม `./setup` · `json-file.ts` `readJson`/`readCache`/`writeJson`/`writeFileAtomic`, `restrictToOwner` · `http-error.ts` `HttpError` · `windows.ts` `autostartEnabled` · `devlog.ts` ด้านล่าง |
+| `lib/sources/` | 32 รวม 1 ไฟล์ (2026-11-16) | **ตัวกลางกับเจ้าของข้างนอก** (ADR-022 S1): import ได้แค่ `infra/` และโฟลเดอร์ `sources/<เจ้าของ>` ของตัวเอง · `git/options.ts` ค่า `-c` ที่แอปใส่ให้ git ทุกครั้ง (`CREDENTIAL_HELPER`, `NO_HOOKS`, `quiet()`) ที่ `game-repos.ts` `memory-git.ts` `memory.ts` ใช้ร่วมกัน แยกออกมาเพื่อตัด import วนของสามไฟล์นั้น |
+| `lib/domain/` | 66 รวม 1 ไฟล์ (2026-11-16) | **กฎของงาน** (ADR-022 S1, ส่วนที่เหลือมาใน S5) · `switch.ts` `preflight()` ตรวจก่อนสลับ workspace แบบอ่านอย่างเดียว ย้ายมาจาก `workspaces.ts` เพื่อตัด import วนกับ `botctl.ts`: ไฟล์นี้โหลดทั้งสองไฟล์ และไม่มีไฟล์ไหนในสองไฟล์นั้นโหลดมัน |
 | `lib/auth.ts` | 179 | sessions, key, one-time link, rate limit, cookie |
 | `lib/oauth.ts` | 80 | Discord OAuth2 + PKCE (oauth4webapi 3.8.8) |
 | `lib/tunnel.ts` | 165 | คุม cloudflared ผ่านสคริปต์, adopt หลังรีสตาร์ต, backoff |
@@ -87,7 +90,7 @@
 | `lib/discord.ts` | 153 | REST ของ Discord (users, channels, DM) |
 | `lib/script.ts` | 84 | `runScript` (safe mode ยอมแค่คำสั่งที่อ่านอย่างเดียว: `state` `tunnel-status` `funnel-status` `launch-args` `auth-status`) · เวลาจำกัดส่งเข้าเป็นค่าได้เพื่อเทสต์ |
 | `lib/logs.ts` | 71 | admin log, อ่าน audit log, prune audit |
-| `lib/devlog.ts` | ~360 | **devlog** (ROADMAP 1.1): JSON lines `logs/app-YYYY-MM-DD.jsonl`, ระดับ debug/info/warn/error, `redact()`/`scrub()`, เพดานต่อวัน, retention, หน้าต่าง debug ที่ปิดเอง, `previousRun()`, process hooks, จับ `console.error/warn` · เทสต์ `tests/settings/devlog.test.ts` |
+| `lib/infra/devlog.ts` | ~360 | **devlog** (ROADMAP 1.1): JSON lines `logs/app-YYYY-MM-DD.jsonl`, ระดับ debug/info/warn/error, `redact()`/`scrub()`, เพดานต่อวัน, retention, หน้าต่าง debug ที่ปิดเอง, `previousRun()`, process hooks, จับ `console.error/warn` · เทสต์ `tests/settings/devlog.test.ts` |
 | `hooks/guard.ts` | 957 | allowlist ทุกเครื่องมือของบอต (ไม่พึ่งไฟล์อื่น) |
 | `hooks/audit.ts`, `notify.ts` | 23, 42 | log, DM online/offline |
 | `web/src/app/` | Angular ต้อง build (deploy ทำให้) | `core/` (api, i18n, settings = ฟอร์มที่สร้างจาก `GET /api/schema`, state, ui), `features/` (หน้าละโฟลเดอร์), `shell/` · กฎอยู่ใน `settings-app/web/CLAUDE.md` |

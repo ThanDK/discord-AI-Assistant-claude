@@ -1,7 +1,7 @@
 // Admin log (who changed what in this app) and reader for the bot's tool audit log.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { LOG_DIR } from './store'
+import { LOG_DIR } from './infra/paths'
 
 export type AdminEntry = { ts: string; actor: string; action: string; detail?: string }
 

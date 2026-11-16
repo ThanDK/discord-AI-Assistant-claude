@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { GROUP_IDS, GUARD_GROUPS, type GroupId } from '../../hooks/guard-rules'
 import { CHECK_ACTIONS } from '../contract/roles'
-import { HOOKS_DIR, HttpError, botDir, guardPolicyFile, snowflake } from '../store'
+import { botDir, guardPolicyFile, snowflake } from '../store'
+import { HOOKS_DIR } from '../infra/paths'
+import { HttpError } from '../infra/http-error'
 
 export type CheckAction = (typeof CHECK_ACTIONS)[number]
 export type RightsAnswer = { allowed: boolean; rule: string | null; group: GroupId | null }

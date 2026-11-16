@@ -1,4 +1,4 @@
-// The app's own log (lib/devlog.ts, ROADMAP 1.1): what it must never write (redaction), which
+// The app's own log (lib/infra/devlog.ts, ROADMAP 1.1): what it must never write (redaction), which
 // levels reach the file, the debug window that closes by itself, the per-day size cap, retention,
 // the reader behind the devlog tab, and the trace a previous run leaves. Throwaway logs/ only.
 import { ROOT, seed } from './setup'
@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import {
   MAX_DEBUG_HOURS, captureConsole, configureDevlog, decideDebug, devlog, devlogFileOf, devlogStats, openWindow,
   previousRun, pruneDevlog, pruneDevlogPerSettings, readDevlog, redact, releaseConsole, resetDevlog, restPath, scrub,
-} from '../../settings-app/lib/devlog'
+} from '../../settings-app/lib/infra/devlog'
 import { applyChanges, settings } from '../../settings-app/lib/settings/service'
 
 const LOGS = join(ROOT, 'logs')
