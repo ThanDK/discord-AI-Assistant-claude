@@ -168,12 +168,14 @@
 **คำสั่ง (หลัง commit):**
 
 ```bash
-git clone C:/Users/potat/DiscordBotRework "$TEMP/rework-fresh" && cd "$TEMP/rework-fresh" && git checkout <commit>
-bun install && (cd settings-app && bun install)
+git clone C:/Users/potat/DiscordBotRework C:/Users/potat/rework-fresh && cd C:/Users/potat/rework-fresh && git checkout <commit>
+bun install --frozen-lockfile && (cd settings-app && bun install --frozen-lockfile)
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci/checks.ps1 -Gate arch
 ```
 
-- รันซ้ำด้วย `-Gate knip`, `-Gate tools`, `-Gate settings`
+- รันซ้ำด้วย `-Gate knip`, `-Gate tools`, แล้ว `-Gate web` ก่อน `-Gate settings` (เทสต์ของ settings 13 ข้อต้องใช้หน้าเว็บที่ build แล้ว)
+- **clone ต้องอยู่นอก `%TEMP%`:** ใต้ `%TEMP%` เทสต์ที่รัน guard จริงตก 151 ข้อ แม้บนโค้ดเก่า (วัด 2026-11-16 ยังไม่ได้หาสาเหตุ)
+- ลบ clone เมื่อเสร็จ
 - ด่านเดียวไม่พิมพ์ PASS ให้ดู exit code ซึ่งต้องเป็น 0
 - ด่าน look และ flow ต้องมี browser ของ Playwright: `node node_modules/@playwright/test/cli.js install --only-shell chromium`
 
@@ -600,6 +602,7 @@ for (const [file, pairs] of byFile) {
 |---|---|---|
 | `sed -i` ใน Git Bash | เปลี่ยน CRLF เป็น LF (เกิด 3 ครั้ง) | ใช้ Edit หรือตัวช่วยในหัวข้อ 11 แล้วนับ CR เทียบ LF ด้วย bun |
 | ไฟล์ที่ผู้ช่วยเขียนเป็น LF | กลายเป็น CRLF ตอน checkout ในโฟลเดอร์อื่น เทสต์ที่อ่านเป็นไบต์จึงอาจตก | ตรวจใน clone ใหม่ (ข้อ 3.9) |
+| clone ใหม่ใต้ `%TEMP%` | เทสต์ที่รัน guard จริงตก 151 ข้อ แม้บนโค้ดเก่า | clone ไว้นอก `%TEMP%` และ build หน้าเว็บก่อนรัน settings (ข้อ 3.9) |
 | โฟลเดอร์งานหรือ clone ใหม่ | ไม่มี dependency และไม่มี browser ของ Playwright ด่านจึงถูกข้ามและชุดตก | `bun install` ทั้งที่ root และใน `settings-app` · `node node_modules/@playwright/test/cli.js install --only-shell chromium` |
 | ส่วนบนของ HANDOFF ยาวเกิน | ด่าน `tools` แดง (S0 เคยเจอ) | ส่วนบนรวมกับ `.claude/hooks/session-start.txt` ไม่เกิน 9,400 ตัวอักษร (`tests/tools/claude-settings.test.ts`) · รายละเอียดใส่ HANDOFF-rework |
 | เอกสารใหม่ไม่มีแถวใน INDEX | ด่าน `tools` แดง (`tests/tools/docs.test.ts`) | เพิ่มแถวใน commit เดียวกัน · `docs/…` ในเครื่องหมาย backtick ต้องมีไฟล์อยู่จริง |
