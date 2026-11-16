@@ -1,0 +1,120 @@
+{
+ "principles": [
+  {
+   "name": "Ports and adapters, with an anti-corruption layer for each outside owner",
+   "rule": "The application reaches each outside system only through a port. One adapter per system translates that system's model into the application's own, so no other code holds the outside system's names or values.",
+   "source": "https://alistair.cockburn.us/hexagonal-architecture/ ; https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer",
+   "appliesHere": "This is the root of the 'values written by hand' complaint. There are two outside owners, and each should get one adapter that every page and service asks.\n(a) Claude Code: models, effort levels, advisor choices, plan, version. The adapter is half built: settings-app/lib/claude-models.ts:62-89 keeps what discord-bot.ps1:404-472 parsed from Claude Code. Hand copies are still around it:\n- effort levels at settings-app/lib/settings/schema/bot.ts:9 and settings-app/lib/project.ts:29, and again with ranks at settings-app/lib/settings/schema/director.ts:61-67\n- model labels and costs at director.ts:50-53\n- advisor names at settings-app/lib/contract/models.ts:79 (its own comment says ADR-021 will replace it)\n- a family-to-model map at contract/models.ts:47\n- the Discord plugin's tool names at settings-app/lib/store.ts:489\n(b) Discord: servers, rooms, channel kinds. The adapter is settings-app/lib/discord.ts, but settings-app/lib/progress-rooms.ts:179,328,352,400 compare raw channel-type numbers (0, 5, 15, 16).\nThis prevents a new model, level or room kind from needing edits on several pages.\nException forced by the frozen guard: GUARD_MODELS (contract/models.ts:9) and EFFORTS (schema/bot.ts:7-9) mirror hooks/guard.ts. They stay as pinned copies, not adapter data."
+  },
+  {
+   "name": "The Dependency Rule (Clean Architecture)",
+   "rule": "Source-code dependencies point only inward, and code in an inner circle never names anything declared in an outer circle.",
+   "source": "https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html",
+   "appliesHere": "The proposed layers, inner to outer:\n- core: paths, JSON file input/output, the parsed settings service, the ports\n- features: one folder per bot command or page area, such as progress\n- routes, server.ts and cli: the entry points\n- the Angular web app, which may import only settings-app/lib/contract/**, as it does today (settings-app/web/src/app/core/api/api-client.ts:7)\nToday the shared core names one feature:\n- settings-app/lib/settings/schema/roles.ts:9,18,25-30 (ROLE_COMMANDS and recordLacks)\n- settings-app/lib/settings/schema/index.ts:30 (a settings group titled /progress-record)\n- settings-app/lib/requests.ts:102-106 (stop and restart confirmation text)\n- settings-app/lib/settings/schema/bot.ts:25\n- settings-app/lib/memory.ts:189\nThe frozen guard is a boundary of its own: hooks/guard.ts imports only node: modules plus a type from ./guard-rules (guard.ts:26-31). A rule can keep it that way without touching the file. Note that hooks/notify.ts:8-10 does import lib/store, lib/discord and lib/notices, which is allowed: that hook is not the guard."
+  },
+  {
+   "name": "Open-Closed Principle as a plugin architecture",
+   "rule": "Behaviour is extended by adding new code, not by editing existing code. In a plugin architecture the core does not know its plugins; the plugins know the core.",
+   "source": "https://blog.cleancoder.com/uncle-bob/2014/05/12/TheOpenClosedPrinciple.html",
+   "appliesHere": "Aimed at the '/progress-record baked into shared code' problem. Measured with grep over settings-app/{lib,routes,cli} and server.ts: 28 of 84 .ts files contain the text 'progress-record'. Most hits are comments or Thai UI strings; the real coupling is the schema, role and request lines listed under the Dependency Rule.\nThe core should expose registries, and the progress feature should register its own entries:\n- its settings group (now inside the shared schema at settings-app/lib/settings/schema/director.ts:26-73)\n- what a role needs for it (schema/roles.ts:25-30)\n- its stop-or-restart question (requests.ts:102-106)\nAfter that, a change to one command touches only that command's folder, and the fix-one-page-break-another loop has no shared file to travel through."
+  },
+  {
+   "name": "Single Responsibility Principle",
+   "rule": "Gather together the things that change for the same reasons and separate the things that change for different reasons; a module has one reason to change.",
+   "source": "https://blog.cleancoder.com/uncle-bob/2014/05/08/SingleReponsibilityPrinciple.html",
+   "appliesHere": "settings-app/lib/store.ts is 723 lines (wc -l). 42 of the 84 files import it at run time (measured with Bun.Transpiler.scanImports), so any edit to it ripples almost everywhere. It mixes at least these reasons to change:\n- environment and paths: store.ts:24-47\n- release and hooks folder: :55-75\n- HttpError: :77\n- atomic JSON file input/output and file permissions: :87-152\n- Discord ID checks: :153-164\n- the raw Config type and its read/write: :166-286\n- workspace profiles: :310-350\n- bot file paths: :352-364\n- quiet mode: :370-375\n- access.json: :386-404\n- roles and people: :408-489\n- the bot's permission presets and Discord tool names: :489-512\n- hooks and guard policy files: :512-552\n- the lockdown and permission editor: :568-707\n- autostart: :723\nSplitting it by reason to change is also what removes the claude-models cycle (see the Acyclic Dependencies Principle)."
+  },
+  {
+   "name": "Acyclic Dependencies Principle",
+   "rule": "The dependency graph of modules or components must have no cycles. A cycle is broken by moving the shared part into a new module, or by inverting one dependency (DIP).",
+   "source": "https://en.wikipedia.org/wiki/Acyclic_dependencies_principle (secondary source; it cites Martin's Clean Architecture ch. 14, and the O'Reilly copy at https://www.oreilly.com/library/view/clean-architecture-a/9780134494272/ch14.xhtml returned 403)",
+   "appliesHere": "Confirmed by two independent read-only runs: my own Bun.Transpiler.scanImports graph and the installed knip 6.43.0 with --include cycles. Both find exactly 3 run-time cycles:\n- store <-> claude-models: settings-app/lib/claude-models.ts:8 imports store; settings-app/lib/store.ts:13 imports claude-models.\n- game-repos -> memory -> memory-git -> game-repos: settings-app/lib/game-repos.ts:19, settings-app/lib/memory.ts:16, settings-app/lib/memory-git.ts:18.\n- workspaces <-> botctl: settings-app/lib/workspaces.ts:15, settings-app/lib/botctl.ts:21.\nThe cycles already force workarounds: claude-models.ts:47 says 'Functions, not constants' because of load order.\nFixes:\n- Move paths and JSON file input/output into a leaf module with no internal imports (the 'new module' method) to break cycle 1.\n- Move NO_HOOKS/quiet and CREDENTIAL_HELPER into a shared git-helpers module to break cycle 2.\n- Have botctl receive syncActiveSteps as a callback, or emit an event, instead of importing workspaces (DIP) to break cycle 3."
+  },
+  {
+   "name": "DRY: one authoritative representation of each piece of knowledge",
+   "rule": "Every piece of knowledge must have a single, unambiguous, authoritative representation within a system (Pragmatic Programmer tip 15). The authors apply this to schemas, tests and documentation too.",
+   "source": "https://pragprog.com/tips/",
+   "appliesHere": "The same list exists in several copies:\n- effort levels: settings-app/lib/settings/schema/bot.ts:9, settings-app/lib/project.ts:29 (EFFORT_ORDER), and settings-app/lib/settings/schema/director.ts:61-67 (option keys plus their own rank numbers)\n- name rules: settings-app/lib/contract/models.ts:16-17 and discord-bot.ps1:404-405 ($ModelNameRule and $EffortNameRule)\n- guard lists: copied on purpose because the guard imports nothing\nWhere a single copy is impossible (the frozen guard, the PowerShell launcher), the knowledge still gets one authority. Each other copy is then either derived from it, or pinned to it by a test. tests/settings/models.test.ts already does this for discord-bot.ps1 and hooks/guard.ts.\nWhat is missing: the copies inside lib/ itself, which no test pins and nothing forbids."
+  },
+  {
+   "name": "Parse, don't validate (parse once at the boundary)",
+   "rule": "Turn untrusted input into a precise type once, at the program's edge, and hand that type on. Checks scattered through processing code ('shotgun parsing') let code act on input that is not yet known to be valid.",
+   "source": "https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/ ; secondary, applies only partly: https://12factor.net/config",
+   "appliesHere": "This explains the 'settings read two ways' complaint.\n- The validated path is settings() at settings-app/lib/settings/service.ts:152, built from the zod schema.\n- The raw path is readConfig() at settings-app/lib/store.ts:255-276: readJson<any>, ad-hoc fixes, then 'as Config'.\nMeasured importers: 16 files import readConfig, 20 import settings/service, and 10 import both. Add hooks/notify.ts:8, which also uses readConfig.\nThe root tsconfig.json has \"strict\": false, and eslint.config.mjs:16 turns off no-explicit-any, so the type checker cannot catch a raw read. The rule has to be structural: only the settings service may read bot.config.json, and everyone else receives the parsed Settings.\nTwelve-Factor fits only the environment-variable roots (SETTINGS_ROOT and DISCORD_STATE_DIR, store.ts:26,42). Its rule is about environment variables, not config files, so it does not decide readConfig versus settings()."
+  },
+  {
+   "name": "Composition Root",
+   "rule": "Compose the application's modules in one place at the entry point; library modules declare what they need and never compose themselves.",
+   "source": "https://blog.ploeh.dk/2011/07/28/CompositionRoot/",
+   "appliesHere": "store.ts computes ROOT, STATE_DIR, the file paths and RELEASE as side effects of being imported (settings-app/lib/store.ts:24-47). As a result:\n- import order is behaviour: tests must import './setup' first (tests/settings/models.test.ts:5 says the code 'reads its folders when it is first loaded')\n- modules invent lazy workarounds (claude-models.ts:47)\nWith one composition root per entry point (settings-app/server.ts, each cli/*.ts, and each hook), paths, the parsed settings and the two ports are built once and passed in. This removes the reason modules import store.ts just to get a constant, which is how the cycles formed."
+  },
+  {
+   "name": "Architecture fitness functions",
+   "rule": "State the architecture's qualities as objective checks that run automatically and continually, so a rule that was agreed cannot silently erode.",
+   "source": "https://www.thoughtworks.com/radar/techniques/architectural-fitness-function",
+   "appliesHere": "This is what stops the loop: every principle above becomes a failing check, not a guideline.\nThe repository already has fitness functions of this kind:\n- tests/settings/models.test.ts pins the hand lists to guard.ts and discord-bot.ps1\n- tests/settings/web-contract.test.ts holds lib/contract to the real app\n- the coverage gate (scripts/ci/checks.ps1:94-101)\n- the launchers gate (checks.ps1:128-132)\nWhat is missing are checks for dependency direction, cycles, raw config reads and outside-owned literals.\nThe radar entry says 'automated, continual' but does not mention a pipeline. Running the checks in checks.ps1, which .github/workflows/ci.yml:60 runs on windows-latest, is this repository's own choice.\nBecause every new rule fails today (3 cycles, 16 raw readers), each needs a shrink-only baseline, the same way the coverage gate works."
+  },
+  {
+   "name": "Angular: feature folders, presentation-only components, one root service per shared data",
+   "rule": "Organize the app by feature area rather than by code type, and keep components on presentation with other logic moved out (style guide). Data many components need comes from an injectable service; providedIn: 'root' gives one shared instance (DI guide).",
+   "source": "https://angular.dev/style-guide ; https://angular.dev/guide/di/creating-and-using-services",
+   "appliesHere": "The web app already has core/ and features/ folders (settings-app/web/src/app/core and settings-app/web/src/app/features), and its server types come from lib/contract (for example core/state/app.store.ts:2 and core/settings/settings.store.ts:2).\nThe rule to hold: model, effort, advisor, server and room choices reach a page only through one root service in core/ that reads the server's schema. The schema already carries Claude Code's live choices (settings-app/lib/settings/service.ts:161-169). Features never hold these values as literals.\nWhat I checked: grep found no haiku/sonnet/opus/fable literals in web/src/app/**/*.ts. I did not read the .html templates or every features/* file."
+  },
+  {
+   "name": "Strangler Fig (incremental replacement behind a new boundary)",
+   "rule": "Replace an old structure by building the new one beside it, then moving behaviour over piece by piece until the old one can be removed.",
+   "source": "https://martinfowler.com/bliki/StranglerFigApplication.html",
+   "appliesHere": "This sets the order of work, not a limit on rewriting. Modules can be rewritten whole where needed, but in this order:\n1. Build the central service first: the leaf paths and JSON module, the parsed settings as the only config reader, the Claude Code port and the Discord port.\n2. Move callers to it one file at a time.\n3. Delete readConfig() and the parts of store.ts that are no longer used once their importer count reaches 0.\nEach step lowers a baseline that the fitness-function gate holds and that never rises. That gives the work a defined end, which answers 'the loop never ends'."
+  }
+ ],
+ "enforcement": [
+  {
+   "tool": "knip 6.43.0, already installed (root package.json devDependencies; script 'knip'), cycles rule",
+   "checks": "Fails on any run-time import cycle once knip.json sets rules.cycles to 'error'; cycles are off by default and only warn when enabled. I ran it read-only (node node_modules/knip/bin/knip.js --include cycles) and it reports exactly the 3 cycles. Also reports unused files and exports, which catches dead copies left behind after callers move. Not wired into any gate today: no knip line in scripts/ci/checks.ps1, .github/workflows/ci.yml, scripts/quick.ts or .githooks. It needs a gate entry plus a baseline until the 3 cycles are fixed.",
+   "newDependency": false,
+   "source": "https://knip.dev/reference/issue-types"
+  },
+  {
+   "tool": "ESLint core no-restricted-imports / @typescript-eslint/no-restricted-imports (eslint 10.13.0 and typescript-eslint 8.72.1 already installed), in per-folder `files` blocks of eslint.config.mjs",
+   "checks": "Dependency direction and single readers. Each item is a rule; a shrinking ignores list is the baseline.\n- In settings-app/lib/**, only lib/settings/** may import readConfig and writeConfig from store (importNames).\n- Core folders may not import progress-* or feature folders (patterns.group).\n- settings-app/web/src/** may import server code only from lib/contract/** (patterns with a negation).\n- settings-app/hooks/guard.ts may import only node: modules and a type from ./guard-rules. This lives in the config, so the frozen file is not touched.\n- allowTypeImports can permit type-only imports.\nRuns in the existing 'lint' gate (scripts/ci/checks.ps1:64-66). It cannot see cycles.",
+   "newDependency": false,
+   "source": "https://eslint.org/docs/latest/rules/no-restricted-imports"
+  },
+  {
+   "tool": "ESLint core no-restricted-syntax (already installed)",
+   "checks": "Outside-owned values written by hand. AST selectors with a message flag:\n- literals such as 'xhigh', 'opus' or '/progress-record'\n- channel-type comparisons with raw numbers\nThe rule applies in every file except the one adapter (or the feature's own folder) allowed to hold them. Frozen-guard mirrors (contract/models.ts:9, schema/bot.ts:9) stay allowed and pinned by tests/settings/models.test.ts. Runs in the existing 'lint' gate.",
+   "newDependency": false,
+   "source": "https://eslint.org/docs/latest/rules/no-restricted-syntax"
+  },
+  {
+   "tool": "Architecture test with Bun.Transpiler.scanImports in tests/settings/ (bun test; Bun 1.4.4 from toolchain.json, no package)",
+   "checks": "Builds the run-time import graph of settings-app/{lib,routes,cli,hooks} and server.ts, then fails on:\n- any cycle (Tarjan's algorithm)\n- forbidden edges (core to feature, web to non-contract, guard to anything)\n- fan-in above a ceiling, for example store.ts at 42 importers\nThe baseline JSON file only shrinks. I ran this read-only: 84 files, exactly the 3 known cycles. Bun's docs say type-only imports are ignored, so this covers run-time cycles only. Runs in the existing 'settings' gate (checks.ps1:96-102).",
+   "newDependency": false,
+   "source": "https://bun.com/docs/runtime/transpiler"
+  },
+  {
+   "tool": "Pin tests in the style of tests/settings/models.test.ts (existing)",
+   "checks": "Holds each unavoidable copy to its one authority by reading the other file as text:\n- discord-bot.ps1 $ModelNameRule and $EffortNameRule (discord-bot.ps1:404-405)\n- hooks/guard.ts SUBAGENT_MODELS and SUBAGENT_EFFORTS against contract/models.ts:9 and schema/bot.ts:9\nThis is the only option for the PowerShell launcher and the frozen guard. Extend it to the lib/ copies (project.ts:29, director.ts:61-67) until they are removed.",
+   "newDependency": false,
+   "source": "https://www.thoughtworks.com/radar/techniques/architectural-fitness-function"
+  },
+  {
+   "tool": "dependency-cruiser",
+   "checks": "What it checks:\n- `forbidden` rules with from/to path and pathNot\n- `circular: true`, with viaOnly plus dependencyTypesNot ['type-only'] to limit it to run-time cycles\n- `reachable`\n- capture-group rules ($1) such as 'a feature folder imports only itself or shared'\nAgainst the repo's new-dependency rule:\n- Latest is 18.7.2, published 2026-11-02T21:26:39Z, so it reaches 14 days at 2026-11-16T21:26:39Z. 18.7.1 (2026-11-01) is already past 14 days.\n- OSV (api.osv.dev) has no records for the package in any version. I did not check its 18 runtime dependencies.\n- MIT, single author's repository (github.com/sverweij). Whether that counts as 'official' is the owner's call.\n- engines node ^22 || ^24 || >=26. CI uses the windows-latest runner's Node, which toolchain.json does not pin (ci.yml:43 reads only bun).\nIt adds nothing that knip cycles, no-restricted-imports and the Bun test above don't already cover, apart from nicer rule syntax and graphs.",
+   "newDependency": true,
+   "source": "https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md"
+  },
+  {
+   "tool": "eslint-plugin-boundaries",
+   "checks": "Classifies files into element types by path and enforces allow/disallow rules between types (boundaries/dependencies), plus rules for unknown and ignored files.\nAgainst the repo's new-dependency rule:\n- Latest is 7.4.4 (2026-11-15). Releases came quickly: 7.4.1 at 2026-11-02T08:08Z, 7.4.2 on 11-05, 7.4.3 on 11-12, 7.4.4 on 11-15. Only 7.4.1 or earlier is 14 days old, and only just.\n- peer eslint >=6. ESLint 10 support is not confirmed by its documentation, and neither is cycle detection.\n- OSV has no records. MIT, single author.",
+   "newDependency": true,
+   "source": "https://github.com/javierbrea/eslint-plugin-boundaries"
+  },
+  {
+   "tool": "eslint-plugin-import-x (rule no-cycle)",
+   "checks": "Reports any import path leading back to the same module, ignoring type-only imports. Its docs call it computationally expensive.\nAgainst the repo's new-dependency rule:\n- 4.18.1 (2026-11-09) is too new; 4.17.1 (2026-06-28) qualifies.\n- Peers: eslint ^8.57||^9||^10, @typescript-eslint/utils ^8.56.0 and eslint-import-resolver-node, which are more packages to add.\n- OSV has no records.\nNot recommended: knip already finds the same cycles with no new package. madge was also checked and rejected: last release 2024-08-05, peer typescript ^5.4.4 conflicts with the repo's typescript 6.0.3.",
+   "newDependency": true,
+   "source": "https://github.com/un-ts/eslint-plugin-import-x/blob/master/docs/rules/no-cycle.md"
+  }
+ ]
+}
