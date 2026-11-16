@@ -10,7 +10,7 @@ What is true here
 The owner's standing rules (exact; the reason for each: docs/RULES.md; rules 11 and 12 bind the bot)
 1 Ask before anything that reaches people: a bot start or restart, a DM-link login, a new tunnel address, /on or /off, DM cleaning, a post, a GitHub issue or comment. Test on the made-up preview or staging. Why: tests once flooded both owners with DMs.
 2 Secrets and other people's messages stay unread: .local\, the plugin's .env, tokens, keys, the audit log, the bot's transcripts. Do not test for their existence either. Why: "ห้ามเปิดเผย Token".
-3 Push, merge into main, tags and version numbers happen on the owner's word, each time. Why: nothing else protects main.
+3 A push of develop needs the whole suite green, not a word each time (owner, 2026-11-16). A push of main, a merge into main, tags and version numbers happen on the owner's word, each time. Why: nothing else protects main.
 4 Production is deployed once, from a tested and committed state, through `tests\detached.ps1 tests\restart-check.ps1` (docs/RELEASE.md). Why: what a session starts directly dies with the desktop app.
 5 A denial is the answer: give the owner the command and the reason; do not route around it. Why: "ห้ามข้ามระบบความปลอดภัย".
 6 Free stays free: no extra usage, no dearer model, no paid service. /code-review ultra is the owner's to start. Why: one shared subscription; when it runs out, both developers stop.
