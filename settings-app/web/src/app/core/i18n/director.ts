@@ -30,7 +30,9 @@ export const PROGRESS = {
   stateHelp: 'แอปสร้างสรุป ฉบับลึก และหน้าเว็บของรอบจากไฟล์ข้อมูลที่บอตเขียน · ถ้าไฟล์ข้อมูลผิดหรือไม่ตรงกัน บอตจะเห็นข้อที่ผิดและแก้ในรอบเดียวกัน · ถ้าแก้ไม่สำเร็จ รอบนั้นถูกบันทึกไว้แต่ตัวเลขไม่ถูกเผยแพร่ บอตแจ้งในห้องว่ายังไม่ผ่านการตรวจ และ /status ไม่แสดงตัวเลขของรอบนั้น',
   state: { 'no-memory': 'ยังไม่ได้เตรียม repo memory', 'no-data': 'ยังไม่เคยบันทึก', built: 'สร้างรายงานแล้ว', 'not-built': 'ยังไม่ผ่านการตรวจ' } as Record<string, string>,
   round: (n: number) => `รอบที่ ${n}`,
-  worker: (w: string) => (w === 'inherit' ? 'บอตทำรอบเอง' : w === 'progress-recorder' ? 'ผู้ช่วยย่อยที่จำกัดเครื่องมือ' : `ผู้ช่วยย่อย ${w}`),
+  // The built-in subagent by Claude Code's name for the model it ran on (workerName, "Sonnet 5.5"); its alias when the
+  // list does not name it.
+  worker: (w: string, name?: string | null) => (w === 'inherit' ? 'บอตทำรอบเอง' : w === 'progress-recorder' ? 'ผู้ช่วยย่อยที่จำกัดเครื่องมือ' : `ผู้ช่วยย่อย ${name || w}`),
   workerLabel: 'ใครทำรอบ', todayLabel: 'วันนี้', today: (rounds: number, left: number) => `บันทึกแล้ว ${rounds} รอบ · เหลือ ${left}`,
   pageLabel: 'หน้าเว็บของรอบ', pageHint: 'เปิดได้เฉพาะบัญชี Claude ของบอต จนกว่าจะกด Share ที่หัวหน้าเว็บนั้น', noPage: 'ยังไม่มี (บอตสร้างเมื่อคนสั่งเป็น Admin)',
   readFailed: (e: string) => `อ่านไม่ได้: ${e}`,

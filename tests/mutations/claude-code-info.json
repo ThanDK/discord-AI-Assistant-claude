@@ -1,0 +1,26 @@
+{
+  "source": "settings-app/lib/sources/claude-code/info.ts",
+  "test": "./tests/settings/claude-code-source.test.ts",
+  "changes": [
+    {
+      "from": "  if (!models.length) return false\n",
+      "to": ""
+    },
+    {
+      "from": "  if (known && known.version === next.version) { known.at = at; return false }",
+      "to": "  if (known && known.listHash === next.listHash) { known.at = at; return false }"
+    },
+    {
+      "from": "  const next = keep(models, advisors ?? known?.advisors ?? unknownAdvisors(), at)",
+      "to": "  const next = keep(models, advisors ?? unknownAdvisors(), at)"
+    },
+    {
+      "from": "      if (models.length) known = keep(models, advisorsKept(f?.advisors, models), Number(f?.at) || 0)",
+      "to": "      if (models.length) known = keep(models, unknownAdvisors(), Number(f?.at) || 0)"
+    },
+    {
+      "from": "version: hash({ models, advisors })",
+      "to": "version: hash(models)"
+    }
+  ]
+}

@@ -6,7 +6,22 @@
 // when any record hit it.
 //
 // lcov: SF:<file>, then DA:<line>,<times run> for each line, LF:<lines found>, LH:<lines hit>, end_of_record.
+// Also here, for the same gate: which source files hold code at all (hasCode below).
+import ts from 'typescript'
+
 export type Covered = { lines: number; hit: number }
+
+// Whether a source file holds anything to run, so the gate wants a test to load it: a function with a body, an
+// arrow function, a method, an accessor or a class, as the TypeScript compiler reads the file. A file of types
+// and constants only has nothing a test could miss. The gate read the text with /\b(function|=>|class)\b/ until
+// 2026-11-16 (ADR-022 S1 hand-off): \b needs a letter next to it, so "() => x" never matched and a file of arrow
+// functions alone needed no test; a comment or a function type ("() => void") matched.
+const RUNS = new Set([ts.SyntaxKind.FunctionDeclaration, ts.SyntaxKind.FunctionExpression, ts.SyntaxKind.ArrowFunction, ts.SyntaxKind.MethodDeclaration, ts.SyntaxKind.Constructor, ts.SyntaxKind.GetAccessor, ts.SyntaxKind.SetAccessor, ts.SyntaxKind.ClassDeclaration, ts.SyntaxKind.ClassExpression])
+export function hasCode(path: string, text: string): boolean {
+  if (path.endsWith('.d.ts')) return false
+  const runs = (n: ts.Node): boolean => (RUNS.has(n.kind) && (ts.isClassLike(n) || (n as ts.FunctionLikeDeclaration).body !== undefined)) || ts.forEachChild(n, runs) === true
+  return runs(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS))
+}
 
 export function readLcov(text: string, nameOf: (file: string) => string = f => f): Map<string, Covered> {
   const byLine = new Map<string, Map<number, number>>()

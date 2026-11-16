@@ -47,6 +47,9 @@ mat-select.plain-select:focus { border-color: var(--mat-sys-primary); box-shadow
 .option-panel { min-width: min(88vw, 380px); max-width: min(92vw, 460px); }
 .option-panel .mdc-list-item__primary-text { padding: 6px 0; white-space: normal; }
 .option-panel .hint { font-weight: 400; }
+// A choice offered and not to be picked (a round model dearer than the bot's) says why in its own words, which
+// Material's dimming of a disabled choice (0.38) left too faint to read.
+.option-panel .mat-mdc-option.mdc-list-item--disabled .mdc-list-item__primary-text { opacity: 0.7; }
 .list-item { display: flex; align-items: center; gap: var(--app-gap-small); padding: 4px 4px 4px 12px; margin: 4px 0; border-radius: 8px; background: var(--mat-sys-surface-container); }
 .locked-value { display: flex; align-items: center; gap: 6px; color: var(--app-muted); }
 .choices { display: flex; flex-direction: column; gap: 4px; }

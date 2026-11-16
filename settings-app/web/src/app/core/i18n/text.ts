@@ -10,10 +10,11 @@ export const FIELD_TEXT = {
   meanwhile: (v: string) => `มีคนบันทึกค่านี้เป็น ${v} ระหว่างที่แก้อยู่ ตอนบันทึกจะให้เลือกว่าจะใช้ค่าไหน`,
   readOnly: 'ไฟล์ตั้งค่ามาจากแอปเวอร์ชันใหม่กว่า จึงแสดงอย่างเดียว',
   locked: (why: string) => `ล็อกไว้: ${why}`,
-  quota: (c: string) => `โควตา ~${c}`, needsConfirm: 'ต้องยืนยัน',
-  // ADR-021: a stored value Claude Code no longer offers, no list from Claude Code yet, and a model with no effort levels.
+  needsConfirm: 'ต้องยืนยัน',
+  // ADR-021: a stored value Claude Code no longer offers, no list from Claude Code yet (the stored value stays, ADR-022
+  // S3), and a model with no effort levels.
   notOffered: 'Claude Code ไม่มีตัวเลือกนี้แล้ว · เลือกใหม่', notOfferedBadge: 'ไม่มีในรายการแล้ว',
-  noList: 'ยังไม่ได้รายการจาก Claude Code · กด "ตรวจใหม่" ที่การ์ดบัญชีในหน้าบอต',
+  noList: 'ยังไม่ได้รายการจาก Claude Code ค่าที่ตั้งไว้ยังใช้อยู่ · กด "ตรวจใหม่" ที่การ์ดบัญชีในหน้าบอต',
   noLevels: 'รุ่นนี้ปรับระดับความคิดไม่ได้ (Claude Code บอก) · บอตจะเริ่มโดยไม่ส่งระดับความคิด',
   tighten: ' · ปรับได้แค่ให้เข้มขึ้น',
   listAdd: 'พิมพ์แล้วกด เพิ่ม', listFull: (n: number) => `ครบ ${n} รายการแล้ว`, add: 'เพิ่ม', remove: 'ลบ',

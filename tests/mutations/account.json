@@ -107,8 +107,8 @@
       "to": ": run('auth-status')).then(out => {"
     },
     {
-      "from": "if (i.answered) { infoGood = i; if (rememberModels(i.models, now)) refreshGuardPolicies() } else { infoGood = null; infoCached = null }",
-      "to": "infoGood = i; if (rememberModels(i.models, now)) refreshGuardPolicies()"
+      "from": "if (i.answered) { infoGood = i; if (rememberModels(i.models, now, i.advisors)) refreshGuardPolicies() } else { infoGood = null; infoCached = null }",
+      "to": "infoGood = i; if (rememberModels(i.models, now, i.advisors)) refreshGuardPolicies()"
     },
     {
       "from": "  return infoGood && !fresh ? Promise.resolve(infoGood) : p",
@@ -119,8 +119,12 @@
       "to": "    try { raw = JSON.parse(out) } catch { raw = null }"
     },
     {
-      "from": "if (rememberModels(i.models, now)) refreshGuardPolicies()",
-      "to": "rememberModels(i.models, now)"
+      "from": "if (rememberModels(i.models, now, i.advisors)) refreshGuardPolicies()",
+      "to": "rememberModels(i.models, now, i.advisors)"
+    },
+    {
+      "from": "    advisors: answered ? advisorsFrom(raw?.advisor, models) : unknownAdvisors(),",
+      "to": "    advisors: unknownAdvisors(),"
     }
   ]
 }

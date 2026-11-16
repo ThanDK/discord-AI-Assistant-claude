@@ -1,0 +1,18 @@
+{
+  "source": "settings-app/lib/settings/schema/director.ts",
+  "test": "./tests/settings/models.test.ts",
+  "changes": [
+    {
+      "from": "(ตัวอักษรเล็ก 2 ถึง 20 ตัว)' }).default('inherit')",
+      "to": "(ตัวอักษรเล็ก 2 ถึง 20 ตัว)' }).default('sonnet')"
+    },
+    {
+      "from": "หรือตัวอักษรเล็ก 2 ถึง 12 ตัว' }).default('inherit')",
+      "to": "หรือตัวอักษรเล็ก 2 ถึง 12 ตัว' }).default('medium')"
+    },
+    {
+      "from": "visibleWhen: { path: 'director.progress.model', differsFrom: 'bot.model' }",
+      "to": "visibleWhen: undefined"
+    }
+  ]
+}

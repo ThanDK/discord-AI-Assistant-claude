@@ -139,8 +139,12 @@ export const ClaudeAccount = z.looseObject({ installed: z.boolean().optional(), 
   account: z.string().optional(), org: z.string().optional(), checkedAt: z.number().optional() })
 export type ClaudeAccount = z.output<typeof ClaudeAccount>
 // ADR-021: what Claude Code itself says at the start of a session (lib/account.ts claudeInfo). `problem` says why
-// there is no answer: 'timeout', 'no answer', 'refused' or 'failed'.
-export const ClaudeInfo = z.looseObject({ installed: z.boolean(), answered: z.boolean(), plan: z.string(), version: z.string(), problem: z.string(), checkedAt: z.number() })
+// there is no answer: 'timeout', 'no answer', 'refused' or 'failed'. `models`: the list `/model` shows, each as
+// lib/sources/claude-code/models.ts keeps it. `advisors` (ADR-022 S3): what Claude Code's /advisor takes; `state`
+// is 'known' (names: the models it takes, never 'off'), 'absent' (no /advisor in its commands) or 'unknown'.
+const ClaudeModelInfo = z.looseObject({ value: z.string(), resolved: z.string(), name: z.string(), about: z.string(), effort: z.boolean(), levels: z.array(z.string()) })
+export const ClaudeInfo = z.looseObject({ installed: z.boolean(), answered: z.boolean(), plan: z.string(), version: z.string(), problem: z.string(), checkedAt: z.number(),
+  models: z.array(ClaudeModelInfo), advisors: z.looseObject({ state: z.enum(['known', 'absent', 'unknown']), names: z.array(z.string()) }) })
 export type ClaudeInfo = z.output<typeof ClaudeInfo>
 // The file beside discord-bot.ps1 that signs the bot's Claude Code out and in again: the app opens it, the pages name it.
 export const LOGIN_CMD = 'setup-claude-login.cmd'
@@ -165,7 +169,8 @@ export const Usage = z.looseObject({
   totals: z.looseObject({ ...Counts.shape, sessions: z.number(), unpriced: z.number().optional(), estimated: z.number().optional() }),
   perDay: z.array(z.looseObject({ ...Counts.shape, day: z.string(), tools: z.number(), blocked: z.number() })),
   byWorkspace: z.array(z.looseObject({ ...Counts.shape, label: z.string() })),
-  byModel: z.array(z.looseObject({ ...Counts.shape, model: z.string(), priced: z.boolean().optional() })),
+  // model: the id as the session files name it; name: Claude Code's own name for it, or the id when its list lacks it.
+  byModel: z.array(z.looseObject({ ...Counts.shape, model: z.string(), name: z.string(), priced: z.boolean().optional() })),
   topTools: z.array(z.looseObject({ tool: z.string(), calls: z.number() })),
 })
 export type Usage = z.output<typeof Usage>
@@ -263,7 +268,9 @@ export const RulesAdded = z.looseObject({ ok: z.boolean(), added: z.array(z.stri
 // Where the last round stands, as the app built it (lib/progress-files.ts).
 export const ProgressState = z.looseObject({
   state: z.enum(['no-memory', 'no-data', 'built', 'not-built']), round: z.number().nullable().optional(), problems: z.array(z.string()).optional(),
-  worker: text, today: z.looseObject({ rounds: z.number(), left: z.number() }).nullable().optional(), page: text,
+  // worker: 'inherit' (the bot did the round itself), 'progress-recorder' (the project's own subagent) or the alias the
+  // built-in subagent ran on; workerName: Claude Code's name for that alias ("Sonnet 5.5"), null for the other two.
+  worker: text, workerName: text, today: z.looseObject({ rounds: z.number(), left: z.number() }).nullable().optional(), page: text,
   // What the readiness card needs besides the memory and the game repositories (lib/progress-app.ts).
   setup: z.looseObject({
     question: z.looseObject({ round: z.number(), expired: z.boolean() }).nullable(),

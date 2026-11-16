@@ -1,5 +1,5 @@
 // What Claude Code listed on this PC on 2026-11-16 (Claude Code 2.1.302, `discord-bot.ps1 claude-info`), in the
-// shape the app keeps (lib/claude-models.ts). The tests and the made-up preview use it in place of this PC's
+// shape the app keeps (lib/sources/claude-code/models.ts). The tests and the made-up preview use it in place of this PC's
 // Claude Code, which a test never asks. No app module is imported here, so tests/settings/setup.ts can use it
 // before the app's folders are fixed.
 export type FixtureModel = { value: string; resolved: string; name: string; about: string; effort: boolean; levels: string[] }
@@ -22,8 +22,14 @@ export const CLAUDE_MODELS: FixtureModel[] = [
   { value: 'claude-sonnet-4-6', resolved: 'claude-sonnet-4-6', name: 'Sonnet 4.6', about: 'Efficient for routine tasks', effort: true, levels: ['low', 'medium', 'high', 'max'] },
 ]
 
-// The file the app keeps the list in (lib/claude-models.ts infoFile), and the safe-mode stand-in for the script's
-// answer (standInFile), as text.
-export const infoFileText = (models: FixtureModel[] = CLAUDE_MODELS) => JSON.stringify({ at: 1, models })
+// The /advisor entry of the same answer's `commands` (the Agent SDK's SlashCommand), as Claude Code 2.1.302 gave it
+// on 2026-11-16 through the worktree's `discord-bot.ps1 claude-info` (docs/ADR-022, "ที่ owner ตัดสินแล้ว" item 5),
+// and what the app keeps of it: the models of its hint that the list above holds ("off" is the app's own switch).
+export const ADVISOR_COMMAND = { name: 'advisor', description: 'Let Claude consult a stronger model at key moments', argumentHint: '[fable|opus|sonnet|off]' }
+export const KEPT_ADVISORS = { state: 'known' as const, names: ['fable', 'opus', 'sonnet'] }
+
+// The file the app keeps the list in (lib/sources/claude-code/info.ts), and the safe-mode stand-in for the script's
+// answer (its claude-stand-in.json), as text.
+export const infoFileText = (models: FixtureModel[] = CLAUDE_MODELS) => JSON.stringify({ at: 1, models, advisors: KEPT_ADVISORS })
 export const standInText = (models: FixtureModel[] = CLAUDE_MODELS) =>
-  JSON.stringify({ installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.302', problem: '', models })
+  JSON.stringify({ installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.302', problem: '', models, advisor: { command: true, hint: ADVISOR_COMMAND.argumentHint } })

@@ -8,9 +8,11 @@ import type { RoomInfo } from './discord'
 import { chosenRooms, serverRows, type RoomState } from './servers'
 import { roomNotes, type ForumChoice, type NoticeFailure, type RoomReading } from './progress-rooms'
 import { missingRoundRules } from './contract/round-rules'
-import { REPORT_FILE, SETTINGS_FILE, activeHome, workerModel, type ProgressSettingsFile } from './progress-files'
+import { REPORT_FILE, SETTINGS_FILE, activeHome, type ProgressSettingsFile } from './progress-files'
 import { reportHead } from './progress'
-import { modelOf } from './claude-models'
+import { subagentChoice } from './project'
+import { knownModels } from './sources/claude-code/info'
+import { nameOf } from './sources/claude-code/models'
 import { recordLacks, roundToolsLimited, type RoleDef } from './settings/schema/roles'
 
 // Who can run a round, from the same role settings the guard reads (bot/roles.json through the app). What a
@@ -83,16 +85,17 @@ export type ProgressSetup = {
   // `runs` instead. The setting's own help said so in one line, and the page let the choice stand (ADR-018 case 5).
   capped: { asked: string; runs: string } | null
 }
-// What the round asks for and what it will run on, when the two differ, by Claude Code's names (ADR-021). With no
-// name that means the bot's own model, the bot does the round itself.
+// What the round asks for and what it will run on, when the two differ (lib/project.ts subagentChoice), by Claude
+// Code's names (ADR-021). With no name that means the bot's own model, the bot does the round itself.
 export function cappedOf(setting: string, botModel: unknown): { asked: string; runs: string } | null {
-  if (setting === 'inherit') return null
-  const runs = workerModel(setting, botModel)
-  if (runs === setting) return null
-  const name = (v: string) => modelOf(v)?.name ?? v
-  return { asked: name(setting), runs: runs === null ? `${name(String(botModel))} (บอตทำรอบเอง)` : name(runs) }
+  const list = knownModels()
+  const { runsOn, capped } = subagentChoice(setting, botModel, list)
+  if (!capped) return null
+  return { asked: nameOf(setting, list), runs: runsOn === null ? `${nameOf(String(botModel), list)} (บอตทำรอบเอง)` : nameOf(runsOn, list) }
 }
-export type ProgressStateAnswer ={ state: 'no-memory' | 'no-data' | 'built' | 'not-built'; round: number | null; problems: string[]; worker: string | null; today: { rounds: number; left: number } | null; page: string | null; setup: ProgressSetup }
+// worker: who did the last round, as its settings file says: 'inherit' (the bot itself), the project's own subagent
+// ('progress-recorder'), or the alias of the built-in one; workerName is Claude Code's name for that alias.
+export type ProgressStateAnswer ={ state: 'no-memory' | 'no-data' | 'built' | 'not-built'; round: number | null; problems: string[]; worker: string | null; workerName: string | null; today: { rounds: number; left: number } | null; page: string | null; setup: ProgressSetup }
 export function progressState(): ProgressStateAnswer {
   const home = activeHome()
   const p = settings().director.progress
@@ -110,11 +113,12 @@ export function progressState(): ProgressStateAnswer {
     unfinished: null,
     capped: cappedOf(p.model, settings().bot.model),
   }
-  const none = { round: null, problems: [], worker: null, today: null, page: null, setup }
+  const none = { round: null, problems: [], worker: null, workerName: null, today: null, page: null, setup }
   if (!home || !existsSync(join(home, 'repos', 'memory', '.git'))) return { state: 'no-memory', ...none }
   let file: Partial<ProgressSettingsFile> = {}
   try { file = JSON.parse(small(join(home, ...SETTINGS_FILE.split('/'))) ?? '{}') } catch { /* shown as unknown */ }
   const worker = file.subagent === null ? 'inherit' : file.subagent?.type === 'general-purpose' ? file.subagent.model : file.subagent?.type ?? null
+  const workerName = file.subagent?.type === 'general-purpose' && typeof file.subagent.model === 'string' ? nameOf(file.subagent.model, knownModels()) : null
   const today = file.today ? { rounds: file.today.rounds, left: file.today.left } : null
   if (file.question && Number.isInteger(file.question.round)) setup.question = { round: file.question.round, expired: file.question.expired === true }
   if (file.unfinished && Number.isInteger(file.unfinished.round)) setup.unfinished = { round: file.unfinished.round, committed: file.unfinished.committed === true }
@@ -125,6 +129,6 @@ export function progressState(): ProgressStateAnswer {
   } catch { /* none recorded */ }
   const page = pageAddress(small(join(home, 'repos', 'memory', 'notes', 'INDEX.md')))
   const report = reportHead(small(join(home, ...REPORT_FILE.split('/'))))
-  if (report === null) return { state: 'no-data', ...none, worker, today, page }
-  return { state: report.built ? 'built' : 'not-built', round: report.round, problems: report.built ? [] : report.problems, worker, today, page, setup }
+  if (report === null) return { state: 'no-data', ...none, worker, workerName, today, page }
+  return { state: report.built ? 'built' : 'not-built', round: report.round, problems: report.built ? [] : report.problems, worker, workerName, today, page, setup }
 }

@@ -1,10 +1,10 @@
 {
-  "source": "settings-app/lib/claude-models.ts",
+  "source": "settings-app/lib/sources/claude-code/info.ts",
   "test": "./tests/settings/account.test.ts",
   "changes": [
     {
-      "from": "  writeJson(infoFile(), { at, models })\n  return true\n}",
-      "to": "  writeJson(infoFile(), { at, models })\n  return false\n}"
+      "from": "  writeJson(infoFile(), { at, models, advisors: next.advisors })\n  return newList\n}",
+      "to": "  writeJson(infoFile(), { at, models, advisors: next.advisors })\n  return false\n}"
     }
   ]
 }

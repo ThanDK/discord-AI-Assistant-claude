@@ -3,12 +3,13 @@
 // tests/look/shots/<size>/, for a person or an AI to look at: a wide page shrunk into a small browser pane
 // hides exactly the kind of fault this is for.
 /* eslint-disable no-empty-pattern -- Playwright reads a test's first parameter as the list of what it wants, so "nothing" has to be written {} */
-import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { expect, test, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DIRECTOR, PROGRESS } from '../../settings-app/web/src/app/core/i18n/director'
 import { NAV } from '../../settings-app/web/src/app/core/i18n/text'
 import { lookPrint, lookProblems } from './lint'
+import { CLAUDE_MODELS, KEPT_ADVISORS } from '../claude-models-fixture'
 
 const SHOTS = join(__dirname, 'shots')
 // LOOK_PRINT=<folder>: also write what lookPrint() measures, to compare two builds (compare.ts).
@@ -58,8 +59,9 @@ test.beforeEach(async ({ browser }) => {
     installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscription: true,
     checkedAt: Date.now(), folder: 'shared', account: 'k***h@example.com', org: 'Studio Team',
   } })))
-  // ADR-021: the plan and the version as Claude Code says them, made up the same way.
-  await page.route('**/api/claude-info**', route => route.fulfill({ json: { installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.302', problem: '', checkedAt: Date.now() } }))
+  // ADR-021: the plan, the version, the models and the advisor as Claude Code says them, made up the same way
+  // (tests/claude-models-fixture.ts).
+  await page.route('**/api/claude-info**', route => route.fulfill({ json: { installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.302', problem: '', checkedAt: Date.now(), models: CLAUDE_MODELS, advisors: KEPT_ADVISORS } }))
   // The director page's cards of /progress-record: the preview has no Discord, no game repository and no
   // round, so each card would be empty. These stand in: a forum and a room listed, one repository ready and
   // one that failed, and a round whose data file was wrong (the longest the state card gets).
@@ -111,7 +113,7 @@ test.beforeEach(async ({ browser }) => {
   // that shows whether the card holds).
   await page.route('**/api/progress', route => route.fulfill({ json: {
     state: 'not-built', round: 12, problems: ['status.json: stage.index: ต้องไม่เกินจำนวนขั้นทั้งหมด (of)', 'history.json: ยังไม่มีแถวของรอบที่ 12'],
-    worker: 'sonnet', today: { rounds: 2, left: 3 }, page: 'https://claude.ai/artifact/B2DEKP1Yr48cq2rR7FByUp',
+    worker: 'sonnet', workerName: CLAUDE_MODELS.find(m => m.value === 'sonnet')!.name, today: { rounds: 2, left: 3 }, page: 'https://claude.ai/artifact/B2DEKP1Yr48cq2rR7FByUp',
     setup: { question: { round: 12, expired: false }, unfinished: { round: 11, committed: false }, rooms: { listed: 4, untold: 1, failing: 1 }, rules: ['Bash(git add:*)', 'Bash(git commit:*)', 'Bash(git push)'], who: { order: ['Admin'], missing: [{ role: 'Owner', groups: ['git.projects'] }] }, advisor: 'off', toolsIgnored: false, commits: { 'prototype-game': '0a1b2c3' } },
   } }))
   if (session) await page.context().addCookies(session)
@@ -184,28 +186,46 @@ test('the usage page shows its chart, and a day pointed at is read out', async (
 })
 
 // ADR-021: the bot's choices of model open, at their longest: every model Claude Code lists (14 in the made-up
-// answer), each with its line and cost, and the effort levels of the model chosen. An open list lies over the page
-// by design, which the page rules above would call words over words, so here: the list inside the screen, each
-// choice inside the list, and a picture to look at.
-test('the bot\x27s model and effort open for choosing', async ({}, info) => {
+// answer), each with its line and cost, the effort levels of the model chosen ("Claude Code เลือก" first), the
+// advisors Claude Code's /advisor names, and the round's models with the dearer ones offered and not to be picked,
+// each saying why (ADR-022 S3). An open list lies over the page by design, which the page rules above would call words
+// over words, so here: the list inside the screen, each choice inside the list, and a picture to look at.
+const opened = async (select: Locator, count: number, name: string, info: TestInfo) => {
+  await select.click()
+  await expect(page.locator('mat-option')).toHaveCount(count)
+  const width = page.viewportSize()!.width
+  const panel = (await page.locator('.option-panel').boundingBox())!
+  expect(panel.x).toBeGreaterThanOrEqual(0)
+  expect(panel.x + panel.width).toBeLessThanOrEqual(width + 1)
+  // Each choice's words wrap inside the list: none is cut off at its right edge.
+  const cut = await page.locator('mat-option .mdc-list-item__primary-text').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent?.slice(0, 30)))
+  expect(cut, `${name} at ${info.project.name}`).toEqual([])
+  await page.screenshot({ path: join(SHOTS, info.project.name, `${name}.png`), fullPage: true })
+  await page.keyboard.press('Escape')
+  await expect(page.locator('mat-option')).toHaveCount(0)
+}
+
+test('the bot\x27s model, effort and advisor open for choosing', async ({}, info) => {
   await page.locator('.nav-item[href$="/bot"]').dispatchEvent('click')
   await settle()
-  const opened = async (n: number, count: number, name: string) => {
-    await page.locator('main mat-select').nth(n).click()
-    await expect(page.locator('mat-option')).toHaveCount(count)
-    const width = page.viewportSize()!.width
-    const panel = (await page.locator('.option-panel').boundingBox())!
-    expect(panel.x).toBeGreaterThanOrEqual(0)
-    expect(panel.x + panel.width).toBeLessThanOrEqual(width + 1)
-    // Each choice's words wrap inside the list: none is cut off at its right edge.
-    const cut = await page.locator('mat-option .mdc-list-item__primary-text').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent?.slice(0, 30)))
-    expect(cut, `${name} at ${info.project.name}`).toEqual([])
-    await page.screenshot({ path: join(SHOTS, info.project.name, `${name}.png`), fullPage: true })
-    await page.keyboard.press('Escape')
-    await expect(page.locator('mat-option')).toHaveCount(0)
-  }
-  await opened(0, 14, 'bot-models-open')
-  await opened(1, 5, 'bot-efforts-open')
+  const select = (n: number) => page.locator('main mat-select').nth(n)
+  await opened(select(0), CLAUDE_MODELS.length, 'bot-models-open', info)
+  // The preview's bot runs on a model that takes every level: "Claude Code เลือก" and its levels.
+  const levels = CLAUDE_MODELS.find(m => m.value === 'sonnet')!.levels
+  await opened(select(1), 1 + levels.length, 'bot-efforts-open', info)
+  await opened(select(2), 1 + KEPT_ADVISORS.names.length, 'bot-advisors-open', info)
+})
+
+test('the round\x27s models open for choosing, the dearer ones saying why they cannot be picked', async ({}, info) => {
+  await page.locator('.nav-item[href$="/director"]').dispatchEvent('click')
+  await settle()
+  const select = page.locator('#director-round mat-select').first()
+  await select.click()
+  await expect(page.locator('mat-option[aria-disabled="true"] [data-blocked]').first()).toBeVisible()
+  const count = await page.locator('mat-option').count()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('mat-option')).toHaveCount(0)
+  await opened(select, count, 'director-round-models-open', info)
 })
 
 test('pop-ups: adding a person, and a room', async ({}, info) => {

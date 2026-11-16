@@ -14,9 +14,8 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync } from
 import { dirname, join } from 'node:path'
 import { readConfig, workspaceHomePath, workspaceProfiles } from './store'
 import { writeFileAtomic } from './infra/json-file'
-import { subagentModels } from './project'
-import { isGuardModel, type GuardModel } from './contract/models'
-import { knownModels, modelOf } from './claude-models'
+import { roundLevel, subagentChoice } from './project'
+import { knownModels } from './sources/claude-code/info'
 import { settings } from './settings/service'
 import { repoFolder } from './settings/schema/director'
 import { devlog } from './infra/devlog'
@@ -84,7 +83,7 @@ export type ProgressSettingsFile = {
   // named only for the built-in type (the project's own type carries its model in its file).
   // effort: the level the lead names in the call, when the owner set one (the project's own subagent
   // carries it in its file instead).
-  subagent: { type: 'general-purpose'; model: GuardModel; effort?: string } | { type: typeof AGENT_NAME } | null
+  subagent: { type: 'general-purpose'; model: string; effort?: string } | { type: typeof AGENT_NAME } | null
   waitHours: number
   roundsPerDay: number
   today: { date: string; rounds: number; left: number }
@@ -113,22 +112,13 @@ export type ProgressSettingsFile = {
 
 const localDay = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
-// The model a round's worker runs on: what the setting names, never dearer than the bot's own, since
-// the guard refuses a subagent on a dearer model and a refusal ends the round. A dearer setting runs on the
-// bot's own model through the name that means it today in Claude Code's list (ADR-021); with no such name, the
-// bot does the round itself (null). The director page says when the two differ (lib/progress-app.ts, setup.capped).
-export function workerModel(setting: string, botModel: unknown): GuardModel | null {
-  if (setting === 'inherit') return null
-  const allowed = subagentModels(botModel, knownModels())
-  if (isGuardModel(setting) && allowed.includes(setting)) return setting
-  const own = modelOf(botModel)?.resolved
-  const same = own ? allowed.find(a => modelOf(a)?.resolved === own) : undefined
-  return isGuardModel(same) ? same : null
-}
-
 // Pure but for the two texts handed in: history.json and questions.md of the clone, null when missing.
 export function settingsFileOf(o: { model: string; tools: string[]; waitHours: number; roundsPerDay: number; channels: string[]; repos: { folder: string; commit: string | null }[]; assetViews?: number; effort?: string; botModel: unknown; history: string | null; questions: string | null; now: number; unfinished?: Unfinished | null }): ProgressSettingsFile {
-  const model = workerModel(o.model, o.botModel)
+  // Never dearer than the bot's own model: the guard refuses a subagent on a dearer one and a refusal ends the round
+  // (lib/project.ts subagentChoice). The director page says when the two differ (lib/progress-app.ts, setup.capped).
+  // Its level only while guard.json can hold it (roundLevel), or the guard would refuse the call.
+  const level = roundLevel(o.effort, knownModels())
+  const model = subagentChoice(o.model, o.botModel, knownModels()).runsOn
   const today = localDay(o.now)
   let rounds = 0
   try {
@@ -148,7 +138,7 @@ export function settingsFileOf(o: { model: string; tools: string[]; waitHours: n
     v: 1,
     // "ตามบอต" means the bot does the round itself, whatever tools are listed: it is what the bot tells
     // people to choose when a worker could not run, so it must take the worker away (audit M5).
-    subagent: o.model === 'inherit' ? null : o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model, ...(o.effort && o.effort !== 'inherit' ? { effort: o.effort } : {}) } : null,
+    subagent: o.model === 'inherit' ? null : o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model, ...(level ? { effort: level } : {}) } : null,
     waitHours: o.waitHours, roundsPerDay: o.roundsPerDay,
     today: { date: today, rounds, left: Math.max(0, o.roundsPerDay - rounds) },
     question, report: true, rooms: o.channels.length, repos: o.repos,
@@ -162,7 +152,7 @@ export function settingsFileOf(o: { model: string; tools: string[]; waitHours: n
 // The project's own subagent for a round (docs: sub-agents, "Supported frontmatter fields"). Written
 // only while the owner listed tools: its `tools` is then the whole pool of the round's worker.
 export function agentFileOf(o: { tools: string[]; model: string; botModel: unknown; effort?: string }): string {
-  const model = workerModel(o.model, o.botModel) ?? 'inherit'
+  const model = subagentChoice(o.model, o.botModel, knownModels()).runsOn ?? 'inherit'
   return [
     '---',
     `name: ${AGENT_NAME}`,

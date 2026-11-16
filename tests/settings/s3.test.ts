@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOCAL, ROOT, seed } from './setup'
-import { guardPolicy, hookCommands, subagentModels } from '../../settings-app/lib/project'
+import { guardPolicy, hookCommands, subagentChoice } from '../../settings-app/lib/project'
 import { CLAUDE_MODELS } from '../claude-models-fixture'
 import {
   HOOKS, ensureLockdown, guardPolicyFile, hookCommand, hookEntries, lockdownState,
@@ -30,13 +30,26 @@ describe('projectors (lib/project.ts)', () => {
   // tests/settings/models.test.ts holds the rest of the rule.
   test('subagent models: the bot model and every cheaper one; a model of no known price, the cheapest only', () => {
     const list = structuredClone(CLAUDE_MODELS)
+    const subagentModels = (bot: unknown, l: typeof list | null) => subagentChoice('inherit', bot, l).allowed
     expect(subagentModels('haiku', list)).toEqual(['haiku'])
-    expect(subagentModels('sonnet', list)).toEqual(['haiku', 'sonnet'])
-    expect(subagentModels('opus', list)).toEqual(['haiku', 'sonnet', 'opus'])
-    expect(subagentModels('fable', list)).toEqual(['haiku', 'sonnet', 'opus', 'fable'])
+    expect(subagentModels('sonnet', list)).toEqual(['sonnet', 'haiku'])
+    expect(subagentModels('opus', list)).toEqual(['opus', 'sonnet', 'haiku'])
+    expect(subagentModels('fable', list)).toEqual(['opus', 'sonnet', 'haiku', 'fable'])
     expect(subagentModels('gpt', list)).toEqual(['haiku'])
     expect(subagentModels(undefined, list)).toEqual(['haiku'])
     expect(subagentModels('opus', null)).toEqual([])
+  })
+
+  // ADR-022 G1: the guard takes the shape of an alias and of a level, at most 50 and 10 (lib/contract/guard-shapes.ts);
+  // one entry of another shape would make it stop every tool, so the policy never holds one.
+  test('guard policy: only the names and levels the guard takes, models sorted, levels in the order given', () => {
+    const p = guardPolicy('C:\\w', 'C:\\l', [], ['sonnet', 'claude-opus-5-5', 'Opus', 'o', 'opus[1m]', 'a'.repeat(21), 'haiku', 'sonnet'], undefined, '', {}, ['medium', 'low', 'Max', 'x', 'a'.repeat(13), 'low'])
+    expect(p.models).toEqual(['haiku', 'sonnet'])
+    expect(p.efforts).toEqual(['medium', 'low'])
+    const many = Array.from({ length: 60 }, (_, i) => `m${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`)
+    expect(guardPolicy('C:\\w', 'C:\\l', [], many).models).toEqual([...many].sort().slice(0, 50))
+    expect(guardPolicy('C:\\w', 'C:\\l', [], [], undefined, '', {}, many.slice(0, 12)).efforts).toEqual(many.slice(0, 10))
+    expect(guardPolicy('C:\\w', 'C:\\l', [], [], undefined, '', {}, ['Low'])).not.toHaveProperty('efforts')
   })
 
   test('hook paths a shell would expand are refused (a mangled guard path fails open)', () => {
@@ -67,9 +80,11 @@ describe('the bot settings the app writes', () => {
     ensureLockdown()
     syncHooks()
     const p = policyOnDisk()
-    // No model and no effort in the config: the default model (sonnet) and cheaper, the default effort
-    // (medium) and lower (the creator reopened the guard for a round's effort, 2026-11-14).
-    expect(p).toEqual(guardPolicy(join(ROOT, 'bot'), LOG_DIR, [], ['haiku', 'sonnet'], undefined, '', {}, ['low', 'medium']))
+    // No model and no effort in the config: the default model (Claude Code's "default", Opus 5.5 on the list of
+    // 2026-11-16) and cheaper; no effort is set, so Claude Code chooses and no level is named for a subagent
+    // (the owner's decision 1 of 2026-11-16, ADR-022).
+    expect(p).toEqual(guardPolicy(join(ROOT, 'bot'), LOG_DIR, [], ['haiku', 'opus', 'sonnet'], undefined, '', {}, []))
+    expect(p).not.toHaveProperty('efforts')
     expect(guardPolicyFile()).toBe(join(LOCAL, 'workspaces', 'current', 'guard.json'))
     const s = readBotSettings()
     expect(s.disableAllHooks).toBe(false)

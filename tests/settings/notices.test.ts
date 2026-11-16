@@ -34,7 +34,10 @@ describe('what a notice says', () => {
     expect(text(noticeCard('online', bot, null, NOW))).toContain('settings.cmd')
     expect(noticeCard('offline', bot, doors[0], NOW)).toEqual(offlineCard(NOW))
     expect(offlineCard(NOW).content).toBe('🔴 บอตออฟไลน์แล้ว')
-    expect(noticeCard('online', bot, null, NOW).embeds[0].description).toContain('sonnet · effort medium · โหมด manual')
+    expect(noticeCard('online', bot, null, NOW).embeds[0].description).toBe('sonnet · effort medium · โหมด manual')
+    // No effort set (the default since ADR-022 S3: the bot starts without --effort and Claude Code chooses): the card
+    // names the model and the mode, and never an empty "effort".
+    expect(noticeCard('online', { ...bot, model: 'default', effort: '' }, null, NOW).embeds[0].description).toBe('default · โหมด manual')
   })
 })
 

@@ -1,5 +1,5 @@
 {
-  "source": "settings-app/lib/claude-models.ts",
+  "source": "settings-app/lib/sources/claude-code/models.ts",
   "test": "./tests/settings/models.test.ts",
   "changes": [
     {
@@ -21,10 +21,6 @@
     {
       "from": "return /[^\\s@]+@[^\\s@]+/.test(t) ? '' : t }",
       "to": "return t }"
-    },
-    {
-      "from": "  if (!models.length) return false\n",
-      "to": ""
     },
     {
       "from": "resolved: typeof x?.resolved === 'string' && MODEL_NAME.test(x.resolved) ? x.resolved : '',",

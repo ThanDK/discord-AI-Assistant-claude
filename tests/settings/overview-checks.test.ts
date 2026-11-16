@@ -1,14 +1,22 @@
 // The overview's checks (core/i18n/checks.ts). An internal setting has no field, so this is the only place
 // that says it differs from its default or is invalid; the Claude account has no page either, so a problem
 // with it shows here, and only a known-good answer stays quiet. Runs on the real schema.
-import './setup'
-import { describe, expect, test } from 'bun:test'
+import { LOCAL, seedModels } from './setup'
+import { afterEach, describe, expect, test } from 'bun:test'
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { CLAUDE_MODELS } from '../claude-models-fixture'
+import { forgetModels, rememberModels } from '../../settings-app/lib/sources/claude-code/info'
+import { FIELD_TEXT } from '../../settings-app/web/src/app/core/i18n/text'
 import { accountFrom } from '../../settings-app/lib/account'
 import { schemaInfo } from '../../settings-app/lib/settings/service'
 import { defaults } from '../../settings-app/lib/settings/leaves'
 import { SettingsDraft } from '../../settings-app/web/src/app/core/settings/draft'
-import { accountWarning, settingsChecks, type Check } from '../../settings-app/web/src/app/core/i18n/checks'
+import { accountWarning, modelChecks, settingsChecks, type Check } from '../../settings-app/web/src/app/core/i18n/checks'
+import { optionsOf, valueName } from '../../settings-app/web/src/app/core/settings/schema'
 import { BOT, infoRows } from '../../settings-app/web/src/app/core/i18n/bot'
+import { roundLevel } from '../../settings-app/lib/project'
+import { knownModels } from '../../settings-app/lib/sources/claude-code/info'
 import { infoFrom } from '../../settings-app/lib/account'
 
 type Values = ReturnType<typeof defaults>
@@ -148,5 +156,117 @@ describe('the plan and the version on the account card', () => {
     expect(rows(undefined, 'discord-bot.ps1 ใช้เวลานานเกินไป').version).toBe('ถาม Claude Code ไม่ได้: discord-bot.ps1 ใช้เวลานานเกินไป')
     // An error wins over an answer still on the card.
     expect(rows({ installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.302' }, 'x').plan).toBe('ถาม Claude Code ไม่ได้: x')
+  })
+})
+
+// ADR-022 S3: the five fields as the pages read them from the real schema, made from Claude Code's answer of
+// 2026-11-16 (tests/claude-models-fixture.ts, seeded by ./setup). The page names nothing itself: every name below
+// comes through the schema.
+describe('Claude Code\'s choices as the pages read them', () => {
+  function draft(change: (v: Values) => void = () => {}) {
+    const d = new SettingsDraft()
+    d.setSchema(JSON.parse(JSON.stringify(schemaInfo())))
+    const values = defaults()
+    change(values)
+    d.setValues({ values, explicit: [], invalid: [], readOnly: false, version: 'v' })
+    return d
+  }
+  // The PC that runs the bot today (read from its page, 2026-11-16).
+  const realPc = (v: Values) => {
+    v.bot.model = 'opus'; v.bot.effort = 'medium'; v.bot.advisor = 'fable'
+    v.director.progress.model = 'fable'; v.director.progress.effort = 'medium'
+  }
+
+  test('the overview names the bot\'s model and level as their fields do, and a value no list names as it is', () => {
+    const d = draft()
+    const named = (path: string, v: string) => valueName(d.leaf(path), v)
+    expect(named('bot.model', 'opus')).toBe('Opus 5.5')
+    expect(named('bot.model', 'default')).toBe('Default (recommended)')
+    expect(named('bot.model', 'claude-made-up-9')).toBe('claude-made-up-9')
+    expect(named('bot.effort', '')).toBe('Claude Code เลือก')
+    expect(named('bot.effort', 'medium')).toBe('กลาง')
+    // The overview's check of the dearest setting says it with the same names.
+    const said = modelChecks({ config: { model: 'fable', effort: 'max' } } as Parameters<typeof modelChecks>[0], d)
+    expect(said.map(c => c.text)).toEqual(['บอตใช้ Fable 5.1 ระดับ สูงสุด'])
+  })
+
+  test('a new PC: Claude Code chooses the level, and the round\'s level does not show', () => {
+    const d = draft()
+    expect(optionsOf(d.leaf('bot.effort')!, d.other, d.value('bot.effort'))[0]).toMatchObject({ id: '', label: 'Claude Code เลือก' })
+    expect(d.shows('director.progress.effort')).toBe(false)
+  })
+
+  test('the real PC: its dearer round model shows as chosen, cannot be picked again, and says why', () => {
+    const d = draft(realPc)
+    const round = optionsOf(d.leaf('director.progress.model')!, d.other, d.value('director.progress.model'))
+    expect(round.map(o => [o.label, o.blocked ?? ''])).toEqual([['ตามบอต', ''], ['Opus 5.5', ''], ['Sonnet 5.5', ''], ['Haiku 5.5', ''], ['Fable 5.1', 'แพงกว่าโมเดลของบอต (Opus 5.5)']])
+    expect(round.some(o => o.missing)).toBe(false)
+    // Fable 5.1 is another model than Opus 5.5: the round's own level shows.
+    expect(d.shows('director.progress.effort')).toBe(true)
+    // Its advisor is one of the three Claude Code's /advisor names, by their names.
+    expect(optionsOf(d.leaf('bot.advisor')!, d.other, d.value('bot.advisor')).map(o => o.label)).toEqual(['ปิด', 'Fable 5.1', 'Opus 5.5', 'Sonnet 5.5'])
+    expect(d.leaf('bot.advisor')!.meta.note).toBeUndefined()
+  })
+
+  test('the round\'s level shows only for another model than the bot\'s, by the model each value means', () => {
+    expect(draft(v => { v.bot.model = 'default'; v.director.progress.model = 'opus' }).shows('director.progress.effort')).toBe(false)
+    expect(draft(v => { v.bot.model = 'default'; v.director.progress.model = 'sonnet' }).shows('director.progress.effort')).toBe(true)
+    expect(draft(v => { v.bot.model = 'sonnet'; v.director.progress.model = 'inherit' }).shows('director.progress.effort')).toBe(false)
+  })
+
+  // The S3+G1 review (finding 2): a level set before the round moved to the bot's own model, or to "ตามบอต", stayed
+  // hidden while the round's call still named it. A level set now always shows, and one hidden is never named.
+  test('a round level that is set shows, whatever model the round names, and a hidden one is never named', () => {
+    expect(draft(v => { v.bot.model = 'opus'; v.director.progress.model = 'opus'; v.director.progress.effort = 'max' }).shows('director.progress.effort')).toBe(true)
+    expect(draft(v => { v.bot.model = 'default'; v.director.progress.model = 'opus'; v.director.progress.effort = 'low' }).shows('director.progress.effort')).toBe(true)
+    expect(draft(v => { v.bot.model = 'opus'; v.director.progress.model = 'inherit'; v.director.progress.effort = 'max' }).shows('director.progress.effort')).toBe(true)
+    const hiddenButNamed: string[] = []
+    for (const bot of ['default', 'opus', 'sonnet', 'claude-fable-5-2']) for (const round of ['inherit', 'opus', 'sonnet', 'haiku', 'fable']) for (const effort of ['inherit', 'low', 'medium', 'high', 'xhigh', 'max']) {
+      const d = draft(v => { v.bot.model = bot; v.director.progress.model = round; v.director.progress.effort = effort })
+      if (!d.shows('director.progress.effort') && roundLevel(effort, knownModels())) hiddenButNamed.push(`${bot} ${round} ${effort}`)
+    }
+    expect(hiddenButNamed).toEqual([])
+  })
+
+  // No answer from Claude Code yet (a new PC, or its answer could not be read), and a Claude Code with no /advisor:
+  // the stored values stay and show as chosen, never "no longer offered" (decision 2 of 2026-11-16). The made-up
+  // preview always has the list, so only here.
+  describe('without Claude Code\'s list', () => {
+    afterEach(() => { forgetModels(); seedModels() })
+    const stored = (d: SettingsDraft, path: string) => optionsOf(d.leaf(path)!, d.other, d.value(path)).find(o => o.id === d.value(path))
+
+    test('no list: every stored value stays chosen, said as kept; the overview names it as it is', () => {
+      forgetModels()
+      rmSync(join(LOCAL, 'claude-info.json'), { force: true })
+      const d = draft(realPc)
+      for (const path of ['bot.model', 'bot.effort', 'director.progress.model', 'director.progress.effort']) expect(stored(d, path)).toMatchObject({ missing: 'unlisted', help: FIELD_TEXT.noList })
+      // The advisor's note says why; the stored one is not told to choose again.
+      expect(d.leaf('bot.advisor')!.meta.note).toBeTruthy()
+      expect(stored(d, 'bot.advisor')).toMatchObject({ id: 'fable', missing: 'unlisted' })
+      expect(stored(d, 'bot.advisor')?.help).toBeUndefined()
+      expect(valueName(d.leaf('bot.model'), 'opus')).toBe('opus')
+      expect(valueName(d.leaf('bot.effort'), '')).toBe('Claude Code เลือก')
+      // The round's level it holds stays in sight, kept as the rest (no list names a model to compare it by).
+      expect(d.shows('director.progress.effort')).toBe(true)
+    })
+
+    test('a list, and no /advisor in Claude Code: the advisor keeps its value with the note, the rest are Claude Code\'s', () => {
+      forgetModels()
+      rmSync(join(LOCAL, 'claude-info.json'), { force: true })
+      rememberModels(structuredClone(CLAUDE_MODELS), 2, { state: 'absent', names: [] })
+      const d = draft(realPc)
+      expect(d.leaf('bot.advisor')!.meta.note).toBeTruthy()
+      expect(optionsOf(d.leaf('bot.advisor')!, d.other, 'fable').map(o => [o.id, o.missing ?? ''])).toEqual([['off', ''], ['fable', 'unlisted']])
+      expect(stored(d, 'bot.model')).toMatchObject({ label: 'Opus 5.5' })
+      expect(stored(d, 'bot.model')?.missing).toBeUndefined()
+    })
+  })
+
+  test('each model offers its own levels, after "Claude Code เลือก", and each choice says its cost in one line', () => {
+    const d = draft(v => { v.bot.model = 'claude-opus-4-6' })
+    expect(optionsOf(d.leaf('bot.effort')!, d.other).map(o => o.label)).toEqual(['Claude Code เลือก', 'ต่ำ', 'กลาง', 'สูง', 'สูงสุด'])
+    const models = optionsOf(d.leaf('bot.model')!, d.other)
+    expect(models.find(o => o.id === 'sonnet')?.help).toEndWith('กินโควตาเท่า Sonnet 5.5')
+    expect(models.find(o => o.id === 'claude-fable-5-2')?.help).toEndWith('ประมาณ 4× ของ Sonnet 5.5')
   })
 })

@@ -1,0 +1,62 @@
+{
+  "source": "settings-app/lib/sources/claude-code/models.ts",
+  "test": "./tests/settings/claude-code-source.test.ts",
+  "changes": [
+    {
+      "from": "  if (r.command === false) return { state: 'absent', names: [] }\n",
+      "to": ""
+    },
+    {
+      "from": "  if (!alternatives) return unknownAdvisors()",
+      "to": "  if (!alternatives) return { state: 'known', names: [] }"
+    },
+    {
+      "from": "typeof n === 'string' && MODEL_NAME.test(n) && models.some(m => m.value === n)",
+      "to": "typeof n === 'string' && MODEL_NAME.test(n)"
+    },
+    {
+      "from": ".slice(0, MAX_ADVISORS)",
+      "to": ""
+    },
+    {
+      "from": "  if (r?.state === 'absent') return { state: 'absent', names: [] }\n",
+      "to": ""
+    },
+    {
+      "from": "  return { state: 'known', names: listed(r.names, models) }",
+      "to": "  return { state: 'known', names: r.names }"
+    },
+    {
+      "from": "const isFamilyAlias = (m: ClaudeModel) => /^[a-z]+$/.test(m.value) && m.resolved.startsWith(`claude-${m.value}-`)",
+      "to": "const isFamilyAlias = (m: ClaudeModel) => m.resolved.startsWith(`claude-${m.value}-`)"
+    },
+    {
+      "from": "const isFamilyAlias = (m: ClaudeModel) => /^[a-z]+$/.test(m.value) && m.resolved.startsWith(`claude-${m.value}-`)",
+      "to": "const isFamilyAlias = (m: ClaudeModel) => /^[a-z]+$/.test(m.value)"
+    },
+    {
+      "from": "export const levelsOf = (model: ClaudeModel | undefined): string[] => (model?.effort ? [...model.levels] : [])",
+      "to": "export const levelsOf = (model: ClaudeModel | undefined): string[] => [...(model?.levels ?? [])]"
+    },
+    {
+      "from": "      if (i > 0) { out.splice(out.indexOf(levels[i - 1]) + 1, 0, level); return }",
+      "to": "      if (i > 0) { out.push(level); return }"
+    },
+    {
+      "from": "      out.splice(next === undefined ? out.length : out.indexOf(next), 0, level)",
+      "to": "      out.push(level)"
+    },
+    {
+      "from": "all.find(m => isFamilyAlias(m) && m.resolved === id)?.name",
+      "to": "all.find(m => m.resolved === id)?.name"
+    },
+    {
+      "from": "  const id = unit.resolved || unit.value",
+      "to": "  const id = unit.value"
+    },
+    {
+      "from": "const COST_UNIT_ALIAS = 'sonnet'",
+      "to": "const COST_UNIT_ALIAS = 'opus'"
+    }
+  ]
+}

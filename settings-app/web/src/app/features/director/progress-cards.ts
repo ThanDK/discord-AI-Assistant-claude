@@ -449,7 +449,7 @@ export class ProgressRoomsCard implements OnInit {
       @if (store.state(); as s) {
         @if (s.problems?.length) { <div class="notice warn">@for (p of s.problems; track p) { <div>{{ p }}</div> }</div> }
         <div class="grid cols-3">
-          @if (s.worker) { <div><div class="hint">{{ t.workerLabel }}</div><div>{{ t.worker(s.worker) }}</div></div> }
+          @if (s.worker) { <div><div class="hint">{{ t.workerLabel }}</div><div data-worker>{{ t.worker(s.worker, s.workerName) }}</div></div> }
           @if (commits().length) { <div><div class="hint">{{ t.readCommit }}</div>@for (c of commits(); track c) { <div class="mono">{{ c }}</div> }</div> }
           <div>
             <div class="hint">{{ t.pageLabel }}</div>

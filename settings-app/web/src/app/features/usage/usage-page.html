@@ -60,7 +60,7 @@
             <table class="table nums">
               <thead><tr>@for (h of t.head(t.modelHead); track h) { <th>{{ h }}</th> }</tr></thead>
               <tbody>
-                @for (m of u.byModel; track m.model) { <tr><td class="mono">{{ m.model }}</td><td>{{ n0(m.turns + m.subagentTurns) }}</td><td>{{ compact(tokensOf(m)) }}</td><td>{{ m.priced ? usd(m.usd) : t.noPrice }}</td></tr> }
+                @for (m of u.byModel; track m.model) { <tr><td [class.mono]="m.name === m.model" [attr.title]="m.name === m.model ? null : m.model">{{ m.name }}</td><td>{{ n0(m.turns + m.subagentTurns) }}</td><td>{{ compact(tokensOf(m)) }}</td><td>{{ m.priced ? usd(m.usd) : t.noPrice }}</td></tr> }
               </tbody>
             </table>
           </div>

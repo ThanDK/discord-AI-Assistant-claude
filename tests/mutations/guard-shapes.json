@@ -1,0 +1,74 @@
+{
+  "source": "settings-app/hooks/guard.ts",
+  "test": "./tests/settings/guard-shapes.test.ts",
+  "changes": [
+    {
+      "from": "const MAX_MODELS = 50",
+      "to": "const MAX_MODELS = 51"
+    },
+    {
+      "from": "const MAX_MODELS = 50",
+      "to": "const MAX_MODELS = 49"
+    },
+    {
+      "from": "const MAX_EFFORTS = 10",
+      "to": "const MAX_EFFORTS = 11"
+    },
+    {
+      "from": "const MAX_EFFORTS = 10",
+      "to": "const MAX_EFFORTS = 9"
+    },
+    {
+      "from": "const MODEL_ALIAS = /^[a-z]{2,20}$/",
+      "to": "const MODEL_ALIAS = /^[a-z]{2,21}$/"
+    },
+    {
+      "from": "const MODEL_ALIAS = /^[a-z]{2,20}$/",
+      "to": "const MODEL_ALIAS = /^[a-z]{2,19}$/"
+    },
+    {
+      "from": "const MODEL_ALIAS = /^[a-z]{2,20}$/",
+      "to": "const MODEL_ALIAS = /^[a-z]{1,20}$/"
+    },
+    {
+      "from": "const MODEL_ALIAS = /^[a-z]{2,20}$/",
+      "to": "const MODEL_ALIAS = /^[a-z]{2,20}$/i"
+    },
+    {
+      "from": "const MODEL_ALIAS = /^[a-z]{2,20}$/",
+      "to": "const MODEL_ALIAS = /^.{1,80}$/"
+    },
+    {
+      "from": "const EFFORT_LEVEL = /^[a-z]{2,12}$/",
+      "to": "const EFFORT_LEVEL = /^[a-z]{2,13}$/"
+    },
+    {
+      "from": "const EFFORT_LEVEL = /^[a-z]{2,12}$/",
+      "to": "const EFFORT_LEVEL = /^[a-z]{2,11}$/"
+    },
+    {
+      "from": "const EFFORT_LEVEL = /^[a-z]{2,12}$/",
+      "to": "const EFFORT_LEVEL = /^[a-z]{1,12}$/"
+    },
+    {
+      "from": "const EFFORT_LEVEL = /^[a-z]{2,12}$/",
+      "to": "const EFFORT_LEVEL = /^[a-z ]{2,12}$/"
+    },
+    {
+      "from": "p.models.every((m: unknown) => typeof m === 'string' && MODEL_ALIAS.test(m))",
+      "to": "p.models.every((m: any) => MODEL_ALIAS.test(m))"
+    },
+    {
+      "from": "p.efforts.every((e: unknown) => typeof e === 'string' && EFFORT_LEVEL.test(e))",
+      "to": "p.efforts.every((e: any) => EFFORT_LEVEL.test(e))"
+    },
+    {
+      "from": "if (!(policy?.models ?? []).includes(args.model)) {",
+      "to": "if (false) {"
+    },
+    {
+      "from": "if (!(policy?.efforts ?? []).includes(args.effort)) {",
+      "to": "if (false) {"
+    }
+  ]
+}

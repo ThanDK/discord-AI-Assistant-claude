@@ -1,6 +1,6 @@
 {
-  "model": "sonnet",
-  "effort": "medium",
+  "model": "default",
+  "effort": "",
   "permissionMode": "manual",
   "sessionName": "discord-coordinator",
   "settingsPort": 7878,

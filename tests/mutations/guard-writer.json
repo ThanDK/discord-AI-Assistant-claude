@@ -1,0 +1,26 @@
+{
+  "source": "settings-app/lib/project.ts",
+  "test": "./tests/settings/guard-shapes.test.ts",
+  "changes": [
+    {
+      "from": "[...new Set(levels)].filter(l => SUBAGENT_LEVEL.test(l)).slice(0, MAX_SUBAGENT_LEVELS)",
+      "to": "[...new Set(levels)].filter(l => SUBAGENT_LEVEL.test(l))"
+    },
+    {
+      "from": "[...new Set(names)].filter(n => SUBAGENT_ALIAS.test(n)).slice(0, MAX_SUBAGENT_ALIASES)",
+      "to": "[...new Set(names)].slice(0, MAX_SUBAGENT_ALIASES)"
+    },
+    {
+      "from": "  return levels.slice(0, Math.max(rank(botEffort), rank(roundEffort)) + 1)",
+      "to": "  return levels.slice(0, Math.max(rank(botEffort), rank(roundEffort)) + 2)"
+    },
+    {
+      "from": "  const allowed = priced.filter(a => priceOf(a)! <= limit)",
+      "to": "  const allowed = priced"
+    },
+    {
+      "from": "...(levels.length ? { efforts: levels } : {})",
+      "to": "efforts: levels"
+    }
+  ]
+}

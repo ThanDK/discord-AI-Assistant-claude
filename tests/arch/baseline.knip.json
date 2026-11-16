@@ -8,8 +8,6 @@
   "exports": [
     "settings-app/lib/account.ts:MASKED",
     "settings-app/lib/asset-ledger.ts:salvage",
-    "settings-app/lib/claude-models.ts:infoFile",
-    "settings-app/lib/claude-models.ts:standInFile",
     "settings-app/lib/contract/app.ts:ForumChoice",
     "settings-app/lib/contract/app.ts:RoomKind",
     "settings-app/lib/contract/app.ts:RoomState",
@@ -60,7 +58,6 @@
     "settings-app/lib/tunnel.ts:findCloudflared",
     "settings-app/lib/usage.ts:PRICE_SOURCE",
     "settings-app/lib/workspaces.ts:TEMPLATES",
-    "settings-app/web/src/app/core/i18n/checks.ts:modelChecks",
     "settings-app/web/src/app/core/settings/settings-save.ts:ConflictDialog",
     "settings-app/web/src/app/core/ui/dialogs.ts:AskDialog",
     "settings-app/web/src/app/features/channels/room-view.ts:serverNames",
@@ -82,8 +79,7 @@
     "settings-app/lib/store.ts:WorkspaceProfile",
     "settings-app/lib/tunnel.ts:TunnelState",
     "settings-app/lib/workspaces.ts:Template",
-    "settings-app/web/src/app/core/settings/schema.ts:JsonNode",
-    "settings-app/web/src/app/core/settings/schema.ts:Option"
+    "settings-app/web/src/app/core/settings/schema.ts:JsonNode"
   ],
   "duplicates": [
     "settings-app/lib/game-repos.ts:CLONE_LIMIT_MS = PULL_LIMIT_MS"

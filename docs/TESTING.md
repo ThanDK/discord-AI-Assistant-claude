@@ -1,6 +1,6 @@
 # ทดสอบ: มีชุดอะไร ใช้ตอนไหน
 
-ตัวเลขล่าสุด (2026-11-16, ADR-022 ขั้น S1): `scripts\ci\checks.ps1` ผ่าน 16/16 ใน 157 วินาที · `tests/settings` 2,499 ข้อใน 85 ไฟล์ · `tests/tools` 142 ข้อ · `tests/arch` 75 ข้อ · guard 497/497 · ตัวตรวจหน้าจอ 57/57 · เทสต์การกดใช้งาน 32/32 · `bun run mutate` 849 จุดใน 53 รายการ (ของ 2026-11-15 ยังไม่ได้รันใหม่) · ตัวเลขของรุ่นก่อนอยู่ใน [VERSIONS](VERSIONS.md) และประวัติ git ของไฟล์นี้
+ตัวเลขล่าสุด (2026-11-16, ADR-022 ขั้น S3+G1 ใน worktree ยังไม่ commit): `scripts\ci\checks.ps1` ผ่าน 16/16 ใน 191 วินาที · `tests/settings` 2,584 ข้อใน 88 ไฟล์ · `tests/tools` 144 ข้อ · `tests/arch` 75 ข้อ · guard 520/520 · ตัวตรวจหน้าจอ 60/60 · เทสต์การกดใช้งาน 38/38 · รายการปลูกบั๊ก 96 รายการ 1,170 จุด (`bun run mutate --changed 63a8fcc`: 53 รายการ 387 จุด จับได้ครบใน 50 นาที) · ตัวเลขของรุ่นก่อนอยู่ใน [VERSIONS](VERSIONS.md) และประวัติ git ของไฟล์นี้
 
 ## ระหว่างทำงาน และตอนจบ
 
@@ -25,7 +25,8 @@
 | `bun run lint` | ESLint | เป็นด่านใน `checks.ps1` · กฎที่ผ่อนมีเหตุผลเขียนไว้ใน `eslint.config.mjs` |
 | `bun run arch` | กติกาโครงสร้างของ ADR-022 เทียบกับ baseline ใน `tests/arch` | ราว 6 วินาที · เป็นด่าน arch ของ `checks.ps1` |
 | `scripts\ci\checks.ps1 -Gate knip` | ไฟล์ที่ไม่มีใคร import และ export ที่ไม่มีใครใช้ เทียบกับรายชื่อใน `tests/arch/baseline.knip.json` (`bun tests/arch/knip-lib.ts`) | ราว 3 วินาที · `bun run knip` แสดงทุกอย่างที่ knip เจอ รวมที่ด่านไม่นับ |
-| `bun scripts/ci/coverage.ts <lcov.info>` | ด่านความครอบคลุมของเทสต์ | อยู่ในด่าน settings ของ `checks.ps1` · เกณฑ์อยู่ใน `tests/coverage.json` |
+| `bun scripts/ci/coverage.ts <lcov.info>` | ด่านความครอบคลุมของเทสต์ | อยู่ในด่าน settings ของ `checks.ps1` · เกณฑ์อยู่ใน `tests/coverage.json` · ไฟล์ที่มีอะไรให้รัน (ฟังก์ชัน arrow function method หรือ class ตามตัวอ่านของ TypeScript: `scripts/ci/lcov.ts` `hasCode`) ต้องมีเทสต์โหลด หรือมีชื่อใน `tests/coverage.json` พร้อมเหตุผล · ก่อน 2026-11-16 ไฟล์ที่มีแต่ `() => x` หลุดด่านนี้ |
+| `GOLDEN_WRITE=1 bun test tests/settings/bot-files-golden.test.ts` | เขียน golden ของไฟล์ที่บอตอ่านใหม่ (`tests/settings/golden/bot-files.json`) | ADR-022 S3 · ไม่ยอมเขียนถ้ามีช่องที่เปลี่ยนโดยไม่มีป้ายการตัดสินในเทสต์ หรือเปลี่ยนเกินที่ป้ายยอม · แถวใหม่ทั้งแถว (เคสที่เพิ่มในเทสต์) เขียนได้ · ช่องของเครื่องจริงห้ามเปลี่ยน · ราว 15 วินาที |
 | `tests\bundle-attack-test.ps1` | zip ย้ายเครื่องที่ถูกดัดแปลง ส่งให้ `machine.ps1` import บนเครื่องจำลอง | 15/15 · เป็นด่าน zip ของ `checks.ps1` |
 | `tests\launcher-test.ps1` | `Start-Clean` ที่เก็บ output ต้องคืนทันที | 5/5 · ไม่แตะแอปหรือบอต |
 | `.\discord-bot.ps1 env-check` | ชื่อ env ที่บอตและแอปได้รับ (ไม่มีค่า) | ชื่อนอก allowlist ทำให้ exit 1 |
@@ -87,6 +88,8 @@ tests\staging.ps1 stop
 
 - `http-test`, `settings-api-test` และ `shutdown-test` จบด้วย exit 0 เสมอ ต้องอ่านบรรทัดผลรวม
 - `local-api-test.ps1 -Production` เขียนค่าลงแอปจริง ถ้า owner ใช้แอปอยู่พร้อมกัน ค่าที่ owner แก้อาจถูกทับ
+- **ไฟล์ที่บอตอ่าน (ADR-022 S3):** `tests/settings/bot-files-golden.test.ts` เทียบ `guard.json`, `.claude/settings.json` ของบอต, ไฟล์ของรอบ, `bot.config.json` และคำสั่งที่ `discord-bot.ps1 launch-args` จะเปิดบอต ทีละไบต์กับ golden ที่ทำจากโค้ดก่อน S3 · ช่องที่เปลี่ยนได้ต้องมีป้ายในเทสต์ (`DECISION_1`, `DECISION_3` ของ owner และ `S3_UNLISTED_LEVEL` ที่ยังรอตัดสิน) และเปลี่ยนได้แค่ที่ป้ายบอก: ช่องของ `DECISION_1` ต้องเท่ากับช่องที่เขียนค่าเริ่มต้นไว้ตรงๆ (ตรวจทุกครั้งที่รัน) · จำนวนช่องต่อแถวต้องเท่ากับ golden · ช่องของเครื่องจริงห้ามเปลี่ยน
+- **guard กับแอปต้องรับชื่อเดียวกัน:** `tests/settings/guard-shapes.test.ts` เทียบรูปแบบของชื่อย่อและระดับความคิดของแอป (`lib/contract/guard-shapes.ts`) กับ guard ตัวจริงทีละค่าทั้งสองทาง แล้วรัน guard ตัวจริงกับ `guard.json` ที่ตัวเขียนของแอป (`writeGuardPolicy`) เขียนจากรายการของ Claude Code: guard ต้องรับไฟล์ ให้ผ่านทุกชื่อที่ไฟล์บอกและคำขอที่ไฟล์ของรอบสั่ง และกันที่เหลือด้วยกฎ `agents.model` · แก้รูปแบบใน guard ต้องแก้ไฟล์ของแอปด้วย ไม่อย่างนั้นเทสต์นี้ตก
 - เทสต์ที่เริ่มโปรแกรม (git, PowerShell, guard, Claude Code, แอปจำลอง) ใช้ `pool()` และ `heavy()` ของ `tests/pool.ts`, `tempDir()` และ `testPort()` เครื่องจึงไม่ถูกเปิดโปรแกรมพร้อมกันมากเกินไป ([ADR-016](ADR-016-test-speed.md) หัวข้อ "สำหรับคนที่ทำต่อ")
 - `bun test ./tests/tools/` มีเทสต์ที่เปิด Claude Code ตัวจริงกับ API จำลอง (ไม่กินโควตา) ควรรันซ้ำเมื่ออัปเกรด Claude Code
 - deploy และ push อยู่ใน [RELEASE](RELEASE.md)

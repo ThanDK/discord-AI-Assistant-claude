@@ -18,7 +18,9 @@
     }
   },
   "testedAnotherWay": {
-    "settings-app/hooks/guard.ts": "tests/guard-test.ts runs it as the program Claude Code starts, 490 cases, in checks.ps1",
+    "settings-app/hooks/guard.ts": "tests/guard-test.ts runs it as the program Claude Code starts, 520 cases, in checks.ps1",
+    "settings-app/hooks/notify.ts": "NOT RUN BY ANY TEST YET: an entry file that Claude Code (bot/.claude/settings.json) and discord-bot.ps1 start by this path; the entries gate of checks.ps1 builds it and tests/settings/notify-switch.test.ts reads its text. ADR-022 S4 adds a test that runs it in safe mode (the owner's decision 3). Listed since the gate's check of what is code was fixed on 2026-11-16 (scripts/ci/lcov.ts hasCode)",
+    "settings-app/cli/dm-clean.ts": "tests/settings/cli-safe.test.ts runs it as the program discord-bot.ps1 dm-clean starts (refused in safe mode, with and without --apply); what it calls is tested in tests/settings/system-dm.test.ts (dm-clean). Listed since the gate's check of what is code was fixed on 2026-11-16 (scripts/ci/lcov.ts hasCode)",
     "settings-app/cli/machine.ts": "tests/bundle-attack-test.ps1 runs it through scripts/machine.ps1 on a made-up PC, in checks.ps1",
     "settings-app/web/src/app/app.config.ts": "the routes and providers of the pages: tests/look opens every route in a real browser",
     "settings-app/web/src/app/core/ui/theme.ts": "needs a browser's document and storage: tests/look runs it on every page",

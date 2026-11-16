@@ -399,11 +399,11 @@ function Get-AuthStatus {
 # The answer holds the account's e-mail: nothing of it is kept or printed, only the fields returned below.
 $ClaudeInitArgs = '-p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --no-session-persistence --settings "{\"disableAllHooks\":true}"'
 $ClaudeInitLine = '{"type":"control_request","request_id":"claude-info","request":{"subtype":"initialize"}}'
-# A model's name and an effort's, the one rule here, in the settings app (lib/claude-models.ts) and in the check
+# A model's name and an effort's, the one rule here, in the settings app (lib/sources/claude-code/models.ts) and in the check
 # before the bot starts: letters, digits and . _ - [ ], nothing a command line could read another way.
 $ModelNameRule = '^[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,79}\z'
 $EffortNameRule = '^[a-z]{2,12}\z'
-# The settings app keeps Claude Code's last list of models here (lib/claude-models.ts INFO_FILE).
+# The settings app keeps Claude Code's last list of models here (lib/sources/claude-code/info.ts); this reads only .models.
 $ClaudeInfoFile = Join-Path $Root '.local\claude-info.json'
 # One plain line of Claude Code's text, cut to $Max, with no control character; nothing when it holds an address.
 function Get-PlainLine([string]$Text, [int]$Max) {
@@ -412,7 +412,7 @@ function Get-PlainLine([string]$Text, [int]$Max) {
   $(if ($t -match '[^\s@]+@[^\s@]+') { '' } else { $t })
 }
 function Get-ClaudeInit([int]$LimitMs = 25000) {
-  $r = [ordered]@{ installed = $false; answered = $false; plan = ''; version = ''; problem = ''; models = @() }
+  $r = [ordered]@{ installed = $false; answered = $false; plan = ''; version = ''; problem = ''; models = @(); advisor = $null }
   $claude = Get-Command claude -ErrorAction SilentlyContinue
   if (-not $claude) { return [pscustomobject]$r }
   $r.installed = $true
@@ -466,6 +466,15 @@ function Get-ClaudeInit([int]$LimitMs = 25000) {
         $null = $models.Add([ordered]@{ value = $value; resolved = $resolved; name = (Get-PlainLine "$($x.displayName)" 60); about = (Get-PlainLine "$($x.description)" 200); effort = ($x.supportsEffort -eq $true); levels = $levels })
       }
       $r.models = $models.ToArray()
+      # The /advisor command of the answer's commands (ADR-022 S3, measured on 2.1.302: its argumentHint is
+      # "[fable|opus|sonnet|off]"). Only that one entry leaves the script, and of it only the hint, as one plain line;
+      # the settings app reads the models out of it (lib/sources/claude-code/models.ts advisorsFrom). An answer with
+      # no list of commands says nothing of the advisor: $null.
+      if ($answer.commands -is [array]) {
+        $advisor = @($answer.commands | Where-Object { $_ -and "$($_.name)" -ceq 'advisor' }) | Select-Object -First 1
+        if ($advisor) { $r.advisor = [ordered]@{ command = $true; hint = (Get-PlainLine "$($advisor.argumentHint)" 200) } }
+        else { $r.advisor = [ordered]@{ command = $false; hint = '' } }
+      }
       break
     }
     if (-not $r.answered -and -not $r.problem) { $r.problem = 'no answer' }
@@ -489,7 +498,7 @@ function Get-ClaudeInfo {
   if ($Safe -and "$env:CLAUDE_INFO_LIMIT_MS" -match '^\d{3,5}\z') { $limit = [int]$env:CLAUDE_INFO_LIMIT_MS }
   $i = Get-ClaudeInit $limit
   # -Depth: the answer, the list, a model, its levels.
-  ConvertTo-Json -Compress -Depth 6 -InputObject @{ installed = $i.installed; answered = $i.answered; plan = $i.plan; version = $i.version; problem = $i.problem; models = @($i.models) }
+  ConvertTo-Json -Compress -Depth 6 -InputObject @{ installed = $i.installed; answered = $i.answered; plan = $i.plan; version = $i.version; problem = $i.problem; models = @($i.models); advisor = $i.advisor }
 }
 
 # The commands that act on Discord through the app's own code (settings-app/cli): in this console,
@@ -1054,6 +1063,8 @@ function Get-LaunchSpec([string]$File = $LaunchJson, [switch]$Consume) {
   $warnings = @()
   # A model Claude Code says takes no effort level gets none: what it does with one was not tried (a message
   # spends quota). Known from the list the settings app kept; with no list, the effort is passed as before.
+  # No effort in the file, or '' (a new PC's default, ADR-022 decision 1): no --effort, and Claude Code chooses
+  # (its own effortLevel setting, then the model's default).
   $effort = "$($Config.effort)"
   $known = $(if ($effort -and $Config.model) { Get-KnownModel "$($Config.model)" })
   if ($known -and -not $known.effort) { $warnings += "Claude Code says model $($Config.model) takes no effort level: --effort is left out"; $effort = '' }

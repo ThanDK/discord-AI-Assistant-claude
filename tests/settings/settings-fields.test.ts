@@ -213,8 +213,9 @@ describe('what people read', () => {
     for (const tab of ['บอตใช้เครื่องมือ', 'การแก้ไขในแอป', 'devlog ของแอป']) expect(NAV.find(n => n.id === 'logs')!.lead).toContain(tab)
   })
   test('each thinking level says what it suits', () => {
-    // ADR-021: the levels are Claude Code's; the words for the ones it names today are the app's (lib/settings/live-options.ts).
-    for (const o of Object.values(liveOptions('bot.effort')!.options)) expect(o.help).toMatch(THAI)
+    // ADR-021: the levels are Claude Code's; the words for the ones it names today are the app's (lib/settings/effort-words.ts).
+    for (const o of Object.values(liveOptions(LEAF.get('bot.effort')!)!.options)) expect(o.help).toMatch(THAI)
+    for (const o of Object.values(liveOptions(LEAF.get('director.progress.effort')!)!.options)) expect(o.help).toMatch(THAI)
   })
   test('no field or notice points at something that is gone', () => {
     const GONE = /ค่าด้านล่าง|เวลาด้านล่าง|ค่าที่ตั้งไว้|ต้องเปิด hook|หน้าระบบ|หน้า ระบบ/

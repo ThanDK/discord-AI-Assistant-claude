@@ -68,7 +68,9 @@ test('defaults are exactly the values the app used before settings existed', () 
     // apply once an owner picks 'auto'.
     bot: {
       // advisor off: the bot never takes an advisor from the PC user's own Claude settings (2026-11-11).
-      model: 'sonnet', effort: 'medium', advisor: 'off', permissionMode: 'manual', sessionName: 'discord-coordinator',
+      // model and effort: Claude Code's own "default" model, and no effort sent so Claude Code chooses (the owner's
+      // decision 1 of 2026-11-16, ADR-022; a PC whose file names them keeps its own).
+      model: 'default', effort: '', advisor: 'off', permissionMode: 'manual', sessionName: 'discord-coordinator',
       resumePolicy: 'fresh', resumeMaxAgeHours: 24, resumeMaxContextTokens: 60_000, autoStartBot: false, claudeConfigDir: '',
     },
     // requests is off until an owner turns it on: the app then takes a stranger's request itself.
@@ -88,18 +90,21 @@ test('defaults are exactly the values the app used before settings existed', () 
     logs: { auditRetentionDays: 90, debug: false, debugHours: 4, devlogRetentionDays: 14, devlogMaxMb: 20 },
     workspace: { profiles: {}, active: 'coordinator' },
     // ADR-003 (ROADMAP 2.2): the repository the owners decided on.
-    // /progress-record: a round on sonnet, a day's wait for an answer, five rounds a day, no room and no game repository listed.
+    // /progress-record: a round the bot does itself (inherit, the owner's decision 1 of 2026-11-16), a day's wait for an
+    // answer, five rounds a day, no room and no game repository listed.
     // ADR-015: of a game repository, the documents, assets and game data under their usual folders; twenty
     // pictures looked at a round; the copy refreshed every quarter of an hour outside rounds.
-    director: { memoryRepo: 'ThanDK/memory', gameRepos: [], progress: { model: 'sonnet', effort: 'inherit', waitHours: 24, roundsPerDay: 5, channels: [], docFiles: ['docs/**', '*.md', '*.txt'], assetFiles: ['assets/**'], dataFiles: ['data/**'], assetViews: 20, pullMinutes: 15, tools: [], notify: {}, forums: {} }, workers: {} },
+    director: { memoryRepo: 'ThanDK/memory', gameRepos: [], progress: { model: 'inherit', effort: 'inherit', waitHours: 24, roundsPerDay: 5, channels: [], docFiles: ['docs/**', '*.md', '*.txt'], assetFiles: ['assets/**'], dataFiles: ['data/**'], assetViews: 20, pullMinutes: 15, tools: [], notify: {}, forums: {} }, workers: {} },
     // ADR-005: Admin unlocks every guard group, and the rest unlock nothing until an owner says so.
     roles: { defs: BUILTIN_ROLES },
   })
 })
 
-test('the keys discord-bot.ps1 reads keep the old CONFIG_DEFAULTS', () => {
+// The model and the effort changed with the owner's decision 1 of 2026-11-16 (ADR-022): Claude Code's "default",
+// and '' so that no --effort is sent. A file that holds the keys keeps them (lib/store.ts readConfig).
+test('the keys discord-bot.ps1 reads keep their CONFIG_DEFAULTS', () => {
   expect(CONFIG_DEFAULTS).toEqual({
-    model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'discord-coordinator',
+    model: 'default', effort: '', permissionMode: 'manual', sessionName: 'discord-coordinator',
     settingsPort: 7878, remoteAccess: false, autoStartBot: false,
   })
 })

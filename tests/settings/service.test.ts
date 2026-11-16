@@ -41,7 +41,8 @@ test('reads every file into one document with defaults filled in', () => {
 test('a hand-edited bad value falls back to its default and is reported; the rest still loads', () => {
   writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt 5!', listen: { defaultMinutes: 0 } }))
   const r = readSettings()
-  expect(r.values.bot.model).toBe('sonnet')
+  // The default since ADR-022 S3 (the owner's decision 1 of 2026-11-16): Claude Code's own "default".
+  expect(r.values.bot.model).toBe('default')
   expect(r.values.listen.defaultMinutes).toBe(60)
   expect(r.values.notify.url).toBe(true)
   expect(r.invalid.map(i => i.path).sort()).toEqual(['bot.model', 'listen.defaultMinutes'])
@@ -70,13 +71,13 @@ test('a repair never loosens a tighten-only limit: idle is clamped to the sessio
 
 test('an invalid stored value can be repaired: saving the default or a reset writes the file (SETTINGS-3)', () => {
   writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt 5!' }))
-  expect(readSettings().values.bot.model).toBe('sonnet') // what the page shows
-  expect(applyChanges([{ path: 'bot.model', from: 'sonnet', to: 'sonnet' }], LOCAL).map(a => a.path)).toEqual(['bot.model'])
-  expect(file(CONFIG).model).toBe('sonnet')
+  expect(readSettings().values.bot.model).toBe('default') // what the page shows
+  expect(applyChanges([{ path: 'bot.model', from: 'default', to: 'default' }], LOCAL).map(a => a.path)).toEqual(['bot.model'])
+  expect(file(CONFIG).model).toBe('default')
   expect(readSettings().invalid).toEqual([])
   writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), model: 'gpt 5!' }))
-  expect(applyChanges([{ path: 'bot.model', from: 'sonnet', to: null }], LOCAL).length).toBe(1)
-  expect(file(CONFIG).model).toBe('sonnet') // a key discord-bot.ps1 reads: the reset writes the default
+  expect(applyChanges([{ path: 'bot.model', from: 'default', to: null }], LOCAL).length).toBe(1)
+  expect(file(CONFIG).model).toBe('default') // a key discord-bot.ps1 reads: the reset writes the default
   writeFileSync(CONFIG, JSON.stringify({ ...baseConfig(), listen: { defaultMinutes: 0 } }))
   expect(applyChanges([{ path: 'listen.defaultMinutes', from: 60, to: null }], LOCAL).length).toBe(1)
   expect(file(CONFIG).listen).toEqual({}) // any other key: the reset removes it
@@ -91,7 +92,7 @@ test('a save into a section the file still holds wrongly is refused and lists th
   expect(e.message).toContain('ค่าในไฟล์ไม่ถูกต้อง')
   expect(readFileSync(CONFIG, 'utf8')).toBe(before)
   // Fixed in the same save: written, and the next read shows exactly what was saved.
-  applyChanges([{ path: 'bot.effort', from: 'medium', to: 'high' }, { path: 'bot.model', from: 'sonnet', to: 'sonnet' }], LOCAL)
+  applyChanges([{ path: 'bot.effort', from: 'medium', to: 'high' }, { path: 'bot.model', from: 'default', to: 'sonnet' }], LOCAL)
   expect([file(CONFIG).model, file(CONFIG).effort]).toEqual(['sonnet', 'high'])
   expect(readSettings().values.bot.effort).toBe('high')
   expect(readSettings().invalid).toEqual([])
@@ -152,7 +153,7 @@ test('new sections are created on first change; null puts a setting back to its 
   expect(settings().listen.defaultMinutes).toBe(60)
   applyChanges([{ path: 'bot.effort', from: 'medium', to: 'low' }], LOCAL)
   applyChanges([{ path: 'bot.effort', from: 'low', to: null }], LOCAL)
-  expect(file(CONFIG).effort).toBe('medium') // a key discord-bot.ps1 reads is written, never removed
+  expect(file(CONFIG).effort).toBe('') // a key discord-bot.ps1 reads is written, never removed: '' sends no effort
 })
 
 test('an empty value removes keys the plugin treats as unset', () => {

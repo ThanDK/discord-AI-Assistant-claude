@@ -92,6 +92,10 @@
     {
       "from": "[class]=\"stops().length ? 'off' : lines().length ? 'mid' : 'on'\">{{ stops().length ? t.readyTodo(stops().length) :",
       "to": "[class]=\"stops().length ? 'off' : lines().length ? 'mid' : 'on'\">{{ stops().length ? t.readyTodo(lines().length) :"
+    },
+    {
+      "from": "t.worker(s.worker, s.workerName)",
+      "to": "t.worker(s.worker)"
     }
   ]
 }

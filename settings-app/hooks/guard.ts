@@ -356,8 +356,21 @@ function grantFor(ids: string[], people: Record<string, Person>): Grant {
 // one the owner set for a /progress-record round; written by the app, lib/project.ts subagentEfforts).
 // Missing = none, as before the creator reopened this on 2026-11-14.
 type Policy = { home: string; logs: string; tools: string[]; models: string[]; efforts: string[]; memory: string | null; configDir: string; people: Record<string, Person> | null }
-const SUBAGENT_MODELS = /^(haiku|sonnet|opus|fable)$/
-const SUBAGENT_EFFORTS = /^(low|medium|high|xhigh|max)$/
+// Shapes, not names (ADR-022 G1): which models and levels exist is Claude Code's to say, and the app
+// writes the lists from its answer, so a family Claude Code adds needs no new guard. On an Agent call
+// `model` takes a model alias, not a full model id or inherit (code.claude.com/docs/en/sub-agents,
+// read 2026-11-16): the shape refuses a full id, and a word of that shape that is no alias is the
+// policy list's to refuse. A level has the app's EFFORT_NAME shape (lib/sources/claude-code/models.ts).
+// The caps are the guard's own limits. The app keeps the same four (lib/contract/guard-shapes.ts) and
+// drops what fails them before it writes guard.json, because one entry of another shape makes the
+// whole policy invalid (tests/settings/guard-shapes.test.ts holds the two to each other).
+const MODEL_ALIAS = /^[a-z]{2,20}$/
+const EFFORT_LEVEL = /^[a-z]{2,12}$/
+const MAX_MODELS = 50
+const MAX_EFFORTS = 10
+// A value of the call as it may appear in a refusal: cut short and JSON-encoded, so a line break or a
+// quote in it cannot pass for more of the message.
+const shownValue = (v: unknown): string => JSON.stringify((typeof v === 'string' ? v : JSON.stringify(v) ?? String(v)).slice(0, 40))
 const AGENT_KEYS = new Set(['description', 'prompt', 'subagent_type', 'model', 'effort', 'run_in_background'])
 const BUILTIN_AGENTS = new Set(['general-purpose', 'Explore', 'Plan'])
 // The policy file is written by the settings app (lib/project.ts guardPolicy); this re-checks
@@ -371,8 +384,8 @@ function readPolicy(file: string): Policy {
   try { p = readJsonFile(file) } catch { deny(`guard policy ${file} is missing or not JSON`) }
   if (p?.v !== 1 || !fullPath(p.home) || !fullPath(p.logs) || !Array.isArray(p.tools) || p.tools.length > 200
     || !p.tools.every((t: unknown) => typeof t === 'string' && /^mcp__[A-Za-z0-9_-]{1,120}$/.test(t) && !t.startsWith('mcp__plugin_discord_'))
-    || (p.models !== undefined && (!Array.isArray(p.models) || p.models.length > 4 || !p.models.every((m: unknown) => typeof m === 'string' && SUBAGENT_MODELS.test(m))))
-    || (p.efforts !== undefined && (!Array.isArray(p.efforts) || p.efforts.length > 5 || !p.efforts.every((e: unknown) => typeof e === 'string' && SUBAGENT_EFFORTS.test(e))))
+    || (p.models !== undefined && (!Array.isArray(p.models) || p.models.length > MAX_MODELS || !p.models.every((m: unknown) => typeof m === 'string' && MODEL_ALIAS.test(m))))
+    || (p.efforts !== undefined && (!Array.isArray(p.efforts) || p.efforts.length > MAX_EFFORTS || !p.efforts.every((e: unknown) => typeof e === 'string' && EFFORT_LEVEL.test(e))))
     || (p.memory !== undefined && !(p.memory && typeof p.memory === 'object' && Object.keys(p.memory).length === 1 && typeof p.memory.config === 'string' && /^[0-9a-f]{64}$/.test(p.memory.config)))
     || (p.configDir !== undefined && !fullPath(p.configDir))) {
     deny(`guard policy ${file} is not valid`)
@@ -630,13 +643,22 @@ try {
       }
       // The model: the bot's own or a cheaper one, as the app lists them in the policy. Without
       // `model`, general-purpose runs on the session's model (Claude Code docs, sub-agents).
-      if (args.model !== undefined && !(typeof args.model === 'string' && (policy?.models ?? []).includes(args.model))) {
-        block('agents.model', `subagent model ${String(args.model)} is not allowed here (allowed: ${(policy?.models ?? []).join(', ') || 'the bot model only'})`)
+      // A value that is no model alias at all (a full id, another case, not a string) is refused for
+      // everyone first, a role that unlocks agents.model included: the Agent tool takes no such value,
+      // so the unlock never needs it, and the list below is then only the cost rule.
+      if (args.model !== undefined) {
+        if (!(typeof args.model === 'string' && MODEL_ALIAS.test(args.model))) deny(`subagent model ${shownValue(args.model)} is not a model alias`)
+        if (!(policy?.models ?? []).includes(args.model)) {
+          block('agents.model', `subagent model ${String(args.model)} is not allowed here (allowed: ${(policy?.models ?? []).join(', ') || 'the bot model only'})`)
+        }
       }
       // The effort: a level the app lists in the policy, and no other. A higher one spends more of the
-      // shared quota, as a dearer model does, so it falls under the same rule.
-      if (args.effort !== undefined && !(typeof args.effort === 'string' && (policy?.efforts ?? []).includes(args.effort))) {
-        block('agents.model', `subagent effort ${String(args.effort)} is not allowed here (allowed: ${(policy?.efforts ?? []).join(', ') || 'none: leave it out'})`)
+      // shared quota, as a dearer model does, so it falls under the same rule. The shape first, as above.
+      if (args.effort !== undefined) {
+        if (!(typeof args.effort === 'string' && EFFORT_LEVEL.test(args.effort))) deny(`subagent effort ${shownValue(args.effort)} is not an effort level`)
+        if (!(policy?.efforts ?? []).includes(args.effort)) {
+          block('agents.model', `subagent effort ${String(args.effort)} is not allowed here (allowed: ${(policy?.efforts ?? []).join(', ') || 'none: leave it out'})`)
+        }
       }
       break
     default:

@@ -5,8 +5,8 @@
 import { z } from 'zod'
 import { m } from '../meta'
 import { DEFAULT_RULES, RULE_PATTERN } from '../../game-files'
-import { GUARD_MODELS } from '../../contract/models'
-import { EFFORTS } from './bot'
+import { SUBAGENT_ALIAS } from '../../contract/guard-shapes'
+import { EFFORT_NAME } from '../../sources/claude-code/models'
 
 // An owner or user name as GitHub allows it: up to 39 letters, digits and single hyphens, not
 // starting or ending with a hyphen.
@@ -25,11 +25,6 @@ export const Worker = z.object({
 
 // ---------- /progress-record (docs/HANDOFF-progress-settings.md) ----------
 
-// The model a round of /progress-record runs on. `inherit`: the bot does the round itself, as it did
-// before this setting. Any other: the bot hands the reading and writing to a subagent on that model.
-// The guard lets a subagent use the bot's model or a cheaper one (lib/project.ts): a model dearer than the
-// bot's runs as the bot's, and the director page says so (setup.capped, ADR-018 case 5).
-export const PROGRESS_MODELS = ['inherit', ...GUARD_MODELS] as const
 // A Discord id of a room. A forum's posts are read through the forum's own id.
 const ROOM_ID = /^\d{17,20}$/
 // A tool as Claude Code names it in a subagent's `tools`: a built-in (Read, WebSearch) or an MCP
@@ -41,30 +36,30 @@ export const repoFolder = (repo: string) => (repo.split('/')[1] ?? '').toLowerCa
 const unique = (list: string[]) => new Set(list).size === list.length
 
 export const Progress = z.object({
-  model: z.enum(PROGRESS_MODELS).default('sonnet').meta(m({
-    title: 'โมเดลที่ใช้บันทึก', description: 'โมเดลของรอบ /progress-record เท่านั้น ไม่เปลี่ยนโมเดลของบอตตอนคุยปกติ · ถ้าตั้งสูงกว่าโมเดลของบอต แอปจะใช้โมเดลของบอตแทน',
-    group: 'progress', scope: 'app', restart: 'live', risk: 'medium', store: 'config', since: '0.7.0',
+  // The model a round of /progress-record runs on. `inherit` (the default, the owner's decision 1 of 2026-11-16,
+  // ADR-022): the bot does the round itself, as it did before this setting. Any other: the bot hands the reading and
+  // writing to a subagent on that model. The choices are Claude Code's family aliases the guard takes, the shape
+  // here (lib/contract/guard-shapes.ts) and the names in lib/settings/live-options.ts. The guard lets a subagent use
+  // the bot's model or a cheaper one (lib/project.ts subagentChoice): a dearer one is offered and cannot be picked,
+  // and one stored from before runs as the bot's, as the director page says (setup.capped, ADR-018 case 5).
+  model: z.string().refine(v => v === 'inherit' || SUBAGENT_ALIAS.test(v), { error: 'โมเดลของรอบเป็น "ตามบอต" หรือชื่อย่อของโมเดลที่ Claude Code ให้ผู้ช่วยย่อยใช้ (ตัวอักษรเล็ก 2 ถึง 20 ตัว)' }).default('inherit').meta(m({
+    title: 'โมเดลที่ใช้บันทึก', description: 'โมเดลของรอบ /progress-record เท่านั้น ไม่เปลี่ยนโมเดลของบอตตอนคุยปกติ · รายการมาจาก Claude Code · รุ่นที่แพงกว่าโมเดลของบอตเลือกไม่ได้ ค่าเดิมที่แพงกว่าจะใช้โมเดลของบอตแทน',
+    group: 'progress', scope: 'app', restart: 'live', risk: 'medium', store: 'config', live: { kind: 'model', use: 'helper' }, since: '0.7.0',
     options: {
       inherit: { label: 'ตามบอต', help: 'บอตทำรอบเองด้วยโมเดลของบอต (แบบเดิม) · ใช้เมื่อรอบที่ส่งให้ผู้ช่วยย่อยมีปัญหา · กินโควตาตามโมเดลของบอต', costFrom: 'bot.model' },
-      // ADR-021: each one's name and cost are Claude Code's and the price table's (lib/settings/live-options.ts).
-      haiku: { label: 'Haiku', help: 'เหมาะกับโปรเจกต์เล็ก อาจถามมากขึ้น' },
-      sonnet: { label: 'Sonnet', help: 'สมดุล' },
-      opus: { label: 'Opus', help: 'ละเอียดกว่า', risk: 'high', confirm: 'ทุกรอบของ /progress-record จะใช้โมเดลนี้ ซึ่งกินโควตามากกว่า Sonnet ยืนยันหรือไม่' },
-      fable: { label: 'Fable', help: 'ละเอียดที่สุด · ใช้ได้เมื่อโมเดลของบอตไม่ถูกกว่า', risk: 'high', confirm: 'ทุกรอบของ /progress-record จะใช้ Fable ซึ่งกินโควตามากกว่า Sonnet หลายเท่า · ใช้ได้จริงเมื่อโมเดลของบอตไม่ถูกกว่า ยืนยันหรือไม่' },
     },
   })),
   // Claude Code gives a subagent the session's effort only when it runs on the session's own model
-  // (docs, sub-agents "Choose an effort level", read 2026-11-14), so a worker on another model needs its own.
-  effort: z.enum(['inherit', ...EFFORTS]).default('inherit').meta(m({
-    title: 'ระดับความคิดของรอบ', description: 'ให้ผู้ช่วยย่อยของรอบคิดละเอียดแค่ไหน · "ตามปกติ" = ถ้าใช้โมเดลเดียวกับบอตจะได้ระดับของบอต ถ้าคนละโมเดลจะได้ค่าตั้งต้นของโมเดลนั้น · ไม่มีผลเมื่อโมเดลที่ใช้บันทึกเป็น "ตามบอต"',
+  // (docs, sub-agents "Choose an effort level", read 2026-11-14), so a worker on another model needs its own, and the
+  // field shows then (ADR-021 point 2c), and also while it holds a level: the round's call names a level set even on
+  // the bot's own model, so it stays in sight (the S3+G1 review). The levels are those Claude Code says the round's
+  // model takes; one it no longer lists is not named (lib/project.ts roundLevel).
+  effort: z.string().refine(v => v === 'inherit' || EFFORT_NAME.test(v), { error: 'ระดับความคิดของรอบเป็น "ตามปกติ" หรือตัวอักษรเล็ก 2 ถึง 12 ตัว' }).default('inherit').meta(m({
+    title: 'ระดับความคิดของรอบ', description: 'ให้ผู้ช่วยย่อยของรอบคิดละเอียดแค่ไหน · มีเฉพาะระดับที่ Claude Code บอกว่าโมเดลของรอบรับ · ช่องนี้ขึ้นเมื่อโมเดลของรอบต่างจากโมเดลของบอต หรือเมื่อตั้งระดับอื่นไว้แล้ว · ระดับที่ตั้งไว้ใช้กับผู้ช่วยย่อยเสมอ แม้ใช้โมเดลเดียวกับบอต · "ตามปกติ" = ถ้าโมเดลเดียวกับบอตจะได้ระดับของบอต ถ้าคนละโมเดล Claude Code เลือกให้ · ไม่มีผลเมื่อโมเดลของรอบเป็น "ตามบอต"',
     group: 'progress', scope: 'app', restart: 'live', risk: 'medium', store: 'config', since: '0.7.0',
+    live: { kind: 'effort', of: 'director.progress.model' }, visibleWhen: { path: 'director.progress.model', differsFrom: 'bot.model' },
     options: {
       inherit: { label: 'ตามปกติ', help: 'ไม่ระบุระดับให้ผู้ช่วยย่อย (แนะนำ)', rank: 0 },
-      low: { label: 'ต่ำ', help: 'เร็วและประหยัด อาจพลาดรายละเอียด', rank: 1 },
-      medium: { label: 'กลาง', help: 'งานทั่วไป', rank: 2 },
-      high: { label: 'สูง', help: 'ตรวจเทียบละเอียดขึ้น กินโควตามากขึ้น', rank: 3 },
-      xhigh: { label: 'สูงมาก', help: 'กินโควตามาก', rank: 4, risk: 'high', confirm: 'ทุกรอบของ /progress-record จะคิดที่ระดับนี้ ซึ่งกินโควตามากกว่าระดับกลางหลายเท่า ยืนยันหรือไม่' },
-      max: { label: 'สูงสุด', help: 'กินโควตามากที่สุด ไม่ควรเปิดทิ้งไว้', rank: 5, risk: 'high', confirm: 'ทุกรอบของ /progress-record จะคิดที่ระดับสูงสุด ซึ่งกินโควตามากที่สุด ยืนยันหรือไม่' },
     },
   })),
   waitHours: z.number().int().min(1, { error: 'อย่างน้อย 1 ชั่วโมง' }).max(168, { error: 'ไม่เกิน 168 ชั่วโมง (7 วัน)' }).default(24).meta(m({

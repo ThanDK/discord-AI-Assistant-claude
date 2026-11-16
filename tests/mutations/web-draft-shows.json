@@ -1,0 +1,26 @@
+{
+  "source": "settings-app/web/src/app/core/settings/draft.ts",
+  "test": "./tests/settings/web-settings.test.ts",
+  "changes": [
+    {
+      "from": " || this.isDirty(path) || ",
+      "to": " || "
+    },
+    {
+      "from": " || !!this.errorOf(path) || ",
+      "to": " || "
+    },
+    {
+      "from": " || !!this.invalidOf(path));",
+      "to": ");"
+    },
+    {
+      "from": " || !this.isDefault(path) || ",
+      "to": " || "
+    },
+    {
+      "from": "    return !!leaf && (visibleOf(leaf, this.other)",
+      "to": "    return !!leaf && (true"
+    }
+  ]
+}

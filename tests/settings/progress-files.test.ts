@@ -7,7 +7,9 @@ import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync 
 import { join, resolve } from 'node:path'
 import { ROOT, seed } from './setup'
 import { applyChanges } from '../../settings-app/lib/settings/service'
-import { AGENT_FILE, REPORT_FILE, SETTINGS_FILE, agentFileOf, buildReport, examine, orderOf, refusedNotice, replyText, reportFileOf, resetTick, settingsFileOf, tick, workerModel, writeSettingsFiles, type ProgressSettingsFile } from '../../settings-app/lib/progress-files'
+import { AGENT_FILE, REPORT_FILE, SETTINGS_FILE, agentFileOf, buildReport, examine, orderOf, refusedNotice, replyText, reportFileOf, resetTick, settingsFileOf, tick, writeSettingsFiles, type ProgressSettingsFile } from '../../settings-app/lib/progress-files'
+import { subagentChoice } from '../../settings-app/lib/project'
+import { knownModels } from '../../settings-app/lib/sources/claude-code/info'
 import { builtRound } from '../../settings-app/lib/progress-report'
 import { localIso } from '../../settings-app/lib/progress'
 import type { CloneState } from '../../settings-app/lib/memory-git'
@@ -23,8 +25,10 @@ const CLONE = () => join(HOME(), 'repos', 'memory')
 const note = (rel: string) => join(CLONE(), 'notes', ...rel.split('/'))
 const put = (file: string, text: string) => { mkdirSync(resolve(file, '..'), { recursive: true }); writeFileSync(file, text) }
 const read = (rel: string) => { try { return readFileSync(join(HOME(), ...rel.split('/')), 'utf8') } catch { return null } }
+// A PC whose rounds were set to run on sonnet. A new PC's round is the bot's own (the default 'inherit', the owner's
+// decision 1 of 2026-11-16): 'a new PC: the bot does the round itself' below.
 const config = (extra: Record<string, unknown> = {}) => ({
-  $schemaVersion: 6, owners: ['100000000000000001'], workspace: 'bot', model: 'opus',
+  $schemaVersion: 6, owners: ['100000000000000001'], workspace: 'bot', model: 'opus', director: { progress: { model: 'sonnet' } },
   workspaces: { coordinator: { label: 'Coordinator', template: 'coordinator', home: 'bot' } }, activeWorkspace: 'coordinator', ...extra,
 })
 const set = (path: string, to: unknown) => applyChanges([{ path, to }], { checkFrom: false, gate: false, local: true, actor: 'test' })
@@ -48,6 +52,8 @@ const NOW = Date.parse('2026-11-10T20:00:00+07:00')
 const base = { model: 'sonnet', tools: [] as string[], waitHours: 24, roundsPerDay: 5, channels: [] as string[], repos: [] as { folder: string; commit: string | null }[], botModel: 'opus', history: null as string | null, questions: null as string | null, now: NOW }
 
 describe('the model of a round', () => {
+  // What the round's files name (lib/project.ts subagentChoice, the rule the guard's policy follows too).
+  const workerModel = (setting: string, botModel: unknown) => subagentChoice(setting, botModel, knownModels()).runsOn
   test('what the setting names, never dearer than the bot itself (the guard would refuse it and end the round)', () => {
     expect(workerModel('sonnet', 'opus')).toBe('sonnet')
     expect(workerModel('haiku', 'opus')).toBe('haiku')
@@ -130,6 +136,9 @@ describe('the settings file in the bot\'s folder', () => {
     expect(settingsFileOf({ ...base, model: 'sonnet' }).subagent).toEqual({ type: 'general-purpose', model: 'sonnet' })
     expect(settingsFileOf({ ...base, model: 'sonnet', effort: 'high' }).subagent).toEqual({ type: 'general-purpose', model: 'sonnet', effort: 'high' })
     expect(settingsFileOf({ ...base, model: 'sonnet', effort: 'inherit' }).subagent).toEqual({ type: 'general-purpose', model: 'sonnet' })
+    // A level no model of Claude Code's list takes is not named: guard.json does not hold it, and the guard would
+    // refuse the call and end the round (lib/project.ts roundLevel). Claude Code then chooses.
+    expect(settingsFileOf({ ...base, model: 'sonnet', effort: 'ultra' }).subagent).toEqual({ type: 'general-purpose', model: 'sonnet' })
     // The bot doing the round itself has no worker to give a level to.
     expect(settingsFileOf({ ...base, model: 'inherit', effort: 'high' }).subagent).toBe(null)
     // The project's own subagent carries it in its file: the call names no level.
@@ -163,6 +172,14 @@ describe('the settings file in the bot\'s folder', () => {
     put(note('progress/questions.md'), 'round: 13\nasked: 2026-11-10T19:00:00+07:00\n')
     writeSettingsFiles(HOME(), NOW, git)
     expect((JSON.parse(read(SETTINGS_FILE)!) as ProgressSettingsFile).unfinished).toBe(null)
+  })
+  test('a new PC: the bot does the round itself, and no subagent file is written', () => {
+    seed({ config: config({ director: {} }) })
+    mkdirSync(join(HOME(), '.claude'), { recursive: true })
+    set('director.progress.tools', ['Read'])
+    writeSettingsFiles(HOME(), NOW)
+    expect(JSON.parse(read(SETTINGS_FILE)!).subagent).toBe(null)
+    expect(existsSync(join(HOME(), ...AGENT_FILE.split('/')))).toBe(false)
   })
   test('the bot on a cheaper model than the setting: the file names the bot\'s model', () => {
     seed({ config: config({ model: 'haiku' }) })

@@ -3,20 +3,52 @@
   "test": "./tests/settings/models.test.ts",
   "changes": [
     {
-      "from": "  if (!list) return []\n",
-      "to": "  if (!list) return [...GUARD_MODELS]\n"
+      "from": "  const limit = priceOf(botModel) ?? Math.min(...priced.map(a => priceOf(a)!))",
+      "to": "  const limit = priceOf(botModel) ?? Infinity"
     },
     {
-      "from": "  const limit = cap ?? Math.min(...usable.map(a => priceOf(a)!))",
-      "to": "  const limit = cap ?? Infinity"
+      "from": "  const allowed = priced.filter(a => priceOf(a)! <= limit)",
+      "to": "  const allowed = priced.filter(a => priceOf(a)! < limit)"
     },
     {
-      "from": "  return usable.filter(a => priceOf(a)! <= limit)",
-      "to": "  return usable.filter(a => priceOf(a)! < limit)"
+      "from": "const m = modelOf(v); return m ? inputPrice(m.resolved || m.value) : undefined",
+      "to": "const m = modelOf(v); return m ? inputPrice(m.value) : undefined"
     },
     {
-      "from": "const m = list.find(x => x.value === v); return m ? inputPrice(m.resolved || m.value) : undefined",
-      "to": "const m = list.find(x => x.value === v); return m ? inputPrice(m.value) : undefined"
+      "from": "  if (setting === 'inherit') return { allowed, runsOn: null, capped: false }",
+      "to": "  if (setting === 'inherit') return { allowed, runsOn: 'opus', capped: false }"
+    },
+    {
+      "from": "  if (typeof setting === 'string' && allowed.includes(setting)) return",
+      "to": "  if (typeof setting === 'string') return"
+    },
+    {
+      "from": "return { allowed, runsOn: (own && allowed.find(a => modelOf(a)?.resolved === own)) || null, capped: true }",
+      "to": "return { allowed, runsOn: null, capped: true }"
+    },
+    {
+      "from": "  return levels.slice(0, Math.max(rank(botEffort), rank(roundEffort)) + 1)",
+      "to": "  return levels.slice(0, Math.max(rank(botEffort), rank(roundEffort), 1) + 1)"
+    },
+    {
+      "from": "const callLevels = (list: readonly ClaudeModel[] | null): string[] => guardLevels(levelUnion(list))",
+      "to": "const callLevels = (list: readonly ClaudeModel[] | null): string[] => levelUnion(list)"
+    },
+    {
+      "from": "  return typeof effort === 'string' && callLevels(list).includes(effort) ? effort : null",
+      "to": "  return typeof effort === 'string' && effort !== 'inherit' ? effort : null"
+    },
+    {
+      "from": "  return typeof effort === 'string' && callLevels(list).includes(effort) ? effort : null",
+      "to": "  return typeof effort === 'string' && levelUnion(list).includes(effort) ? effort : null"
+    },
+    {
+      "from": "models: guardAliases([...models].sort())",
+      "to": "models: [...new Set(models)].sort()"
+    },
+    {
+      "from": "[...new Set(levels)].filter(l => SUBAGENT_LEVEL.test(l)).slice(0, MAX_SUBAGENT_LEVELS)",
+      "to": "[...new Set(levels)].slice(0, MAX_SUBAGENT_LEVELS)"
     }
   ]
 }

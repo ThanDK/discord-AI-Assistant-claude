@@ -1,0 +1,42 @@
+{
+  "source": "settings-app/web/src/app/core/settings/schema.ts",
+  "test": "./tests/settings/web-settings.test.ts",
+  "changes": [
+    {
+      "from": "  table && Object.hasOwn(table, String(key)) ? table[String(key)] : undefined;",
+      "to": "  table ? table[String(key)] : undefined;"
+    },
+    {
+      "from": "  Object.values(meta.options ?? {}).some(o => !!o?.means) || Object.keys(meta.optionsBy?.values ?? {}).length > 0;",
+      "to": "  Object.keys(meta.optionsBy?.values ?? {}).length > 0;"
+    },
+    {
+      "from": "  Object.values(meta.options ?? {}).some(o => !!o?.means) || Object.keys(meta.optionsBy?.values ?? {}).length > 0;",
+      "to": "  Object.values(meta.options ?? {}).some(o => !!o?.means);"
+    },
+    {
+      "from": "help: listed ? FIELD_TEXT.notOffered : leaf.meta.note ? undefined : FIELD_TEXT.noList,",
+      "to": "help: listed ? FIELD_TEXT.notOffered : FIELD_TEXT.noList,"
+    },
+    {
+      "from": "missing: listed ? 'gone' : 'unlisted' });",
+      "to": "missing: 'gone' });"
+    },
+    {
+      "from": "  return by ? (entry(by.rows, other?.(by.path)?.value) ?? by.otherwise) : undefined;",
+      "to": "  return by ? entry(by.rows, other?.(by.path)?.value) : undefined;"
+    },
+    {
+      "from": "  return !theirs || means !== (entry(theirs.leaf.meta.options, theirs.value)?.means ?? String(theirs.value));",
+      "to": "  return !theirs || means !== entry(theirs.leaf.meta.options, theirs.value)?.means;"
+    },
+    {
+      "from": "{ blocked: entry(may.reasons, id) ?? may.reason }",
+      "to": "{ blocked: may.reason }"
+    },
+    {
+      "from": "{ blocked: entry(may.reasons, id) ?? may.reason }",
+      "to": "{ blocked: may.reasons?.[id] ?? may.reason }"
+    }
+  ]
+}

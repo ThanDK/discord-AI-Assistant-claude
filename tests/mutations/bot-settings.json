@@ -15,8 +15,8 @@
       "to": "  if (advisor) { s.advisorModel = advisor }"
     },
     {
-      "from": "(isAdvisor(config?.bot?.advisor) ? config.bot.advisor : null)",
-      "to": "(config?.bot?.advisor ? config.bot.advisor : null)"
+      "from": "  return typeof v === 'string' && v.toLowerCase() !== 'off' && MODEL_NAME.test(v) ? v : null",
+      "to": "  return typeof v === 'string' && v.toLowerCase() !== 'off' ? v : null"
     },
     {
       "from": "  if (s.outputStyle === undefined) s.outputStyle = 'default'",
@@ -41,6 +41,14 @@
     {
       "from": ".map(f => `**/${basename(home)}/repos/**/${f}`)",
       "to": ".map(f => `**/repos/**/${f}`)"
+    },
+    {
+      "from": "  return typeof v === 'string' && v.toLowerCase() !== 'off' && MODEL_NAME.test(v) ? v : null",
+      "to": "  return typeof v === 'string' && MODEL_NAME.test(v) ? v : null"
+    },
+    {
+      "from": "  return typeof v === 'string' && v.toLowerCase() !== 'off' && MODEL_NAME.test(v) ? v : null",
+      "to": "  return typeof v === 'string' && v !== 'off' && MODEL_NAME.test(v) ? v : null"
     }
   ]
 }

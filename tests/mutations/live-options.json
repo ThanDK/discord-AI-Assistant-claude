@@ -3,15 +3,15 @@
   "test": "./tests/settings/models.test.ts",
   "changes": [
     {
-      "from": "ratio >= 2 ? { risk: 'high', confirm: COST_CONFIRM }",
-      "to": "ratio > 2 ? { risk: 'high', confirm: COST_CONFIRM }"
+      "from": "ratio >= 2 ? { risk: 'high', confirm: confirm.cost }",
+      "to": "ratio > 2 ? { risk: 'high', confirm: confirm.cost }"
     },
     {
-      "from": "ratio === undefined ? { risk: 'high', confirm: UNKNOWN_PRICE_CONFIRM }",
-      "to": "ratio === undefined ? {}"
+      "from": "ratio === undefined ? { risk: 'high', confirm: confirm.unknown } :",
+      "to": "ratio === undefined ? {} :"
     },
     {
-      "from": "const risky = !known || i >= levels.length - 2",
+      "from": "const risky = !words || i >= levels.length - 2",
       "to": "const risky = i >= levels.length - 2"
     },
     {
@@ -19,32 +19,84 @@
       "to": "rank: 1,"
     },
     {
-      "from": "if (!list) out.push({ path: 'bot.model',",
-      "to": "if (false) out.push({ path: 'bot.model',"
+      "from": "      if (value === DEFAULT_MODEL) continue\n      if (!list) issue(NO_LIST)\n",
+      "to": "      if (value === DEFAULT_MODEL) continue\n      if (false) issue(NO_LIST)\n"
     },
     {
-      "from": "else if (!list.some(m => m.value === model))",
-      "to": "else if (false)"
+      "from": "      else if (!list.some(m => m.value === value)) issue(",
+      "to": "      else if (false) issue("
     },
     {
-      "from": "if (m && m.effort && !m.levels.includes(effort))",
-      "to": "if (m && !m.levels.includes(effort))"
+      "from": "if (m && levelsOf(m).length && typeof value === 'string' && !own.includes(value) && !m.levels.includes(value))",
+      "to": "if (m && typeof value === 'string' && !own.includes(value) && !m.levels.includes(value))"
     },
     {
-      "from": "if (changed.has('bot.model') || changed.has('bot.effort')) {",
-      "to": "if (changed.has('bot.model')) {"
+      "from": "      if (!changed.has(leaf.path) && !changed.has(live.of)) continue",
+      "to": "      if (!changed.has(leaf.path)) continue"
     },
     {
-      "from": "const unitOf = (list: ClaudeModel[]) => list.find(m => m.value === 'sonnet')?.resolved",
-      "to": "const unitOf = (list: ClaudeModel[]) => list.find(m => m.value === 'opus')?.resolved"
+      "from": "  return { ratio, words: costWords(ratio, unit?.name) }",
+      "to": "  return { ratio, words: costWords(ratio, 'Sonnet') }"
     },
     {
-      "from": "return [id, { ...o, label: m.name,",
-      "to": "return [id, { ...o, label: o.label,"
+      "from": "    label: m.name,\n",
+      "to": "    label: m.value,\n"
     },
     {
-      "from": "return { enum: list.map(m => m.value), options:",
-      "to": "return { enum: list.map(m => m.value).reverse(), options:"
+      "from": "    return { enum: [...own, ...models.map(m => m.value)], options: { ...ownOptions(leaf), ...Object.fromEntries",
+      "to": "    return { enum: [...own, ...models.map(m => m.value)].reverse(), options: { ...ownOptions(leaf), ...Object.fromEntries"
+    },
+    {
+      "from": "typeof value === 'string' && !own.includes(value) && !m.levels.includes(value)",
+      "to": "typeof value === 'string' && !m.levels.includes(value)"
+    },
+    {
+      "from": "      if (value === DEFAULT_MODEL) continue\n",
+      "to": ""
+    },
+    {
+      "from": "      else if (!subagentChoice(value, botModel, list).allowed.includes(value)) issue(",
+      "to": "      else if (false) issue("
+    },
+    {
+      "from": "allowed: [...own, ...subagentChoice(own[0], botModel, list).allowed]",
+      "to": "allowed: [...own, ...models.map(m => m.value)]"
+    },
+    {
+      "from": "      if (facts.state !== 'known') issue(ADVISOR_NONE[facts.state])",
+      "to": "      if (false) issue(ADVISOR_NONE[facts.state])"
+    },
+    {
+      "from": "issue(helperShown(list).some(m => m.value === value) ? ",
+      "to": "issue(false ? "
+    },
+    {
+      "from": "if (use === 'helper') return helperShown(list).filter(priceKnown)",
+      "to": "if (use === 'helper') return helperShown(list)"
+    },
+    {
+      "from": "  if (ratio === 1) return `กินโควตาเท่า ${unit}`\n",
+      "to": ""
+    },
+    {
+      "from": "levelsOf(m).length ? [...own, ...levelsOf(m)] : []",
+      "to": "[...own, ...levelsOf(m)]"
+    },
+    {
+      "from": "  return advisors.state === 'known' ? advisors.names.flatMap(n => list.filter(m => m.value === n)) : []",
+      "to": "  return list.filter(m => advisors.names.includes(m.value) || m.value === 'haiku')"
+    },
+    {
+      "from": "helperAliases(list).filter(m => SUBAGENT_ALIAS.test(m.value))",
+      "to": "helperAliases(list)"
+    },
+    {
+      "from": "notAllowed(botModel, list), ...(unpriced.length ? { reasons } : {}) })",
+      "to": "notAllowed(botModel, list) })"
+    },
+    {
+      "from": "const optionOf = (m: ClaudeModel): OptionMeta => (priceKnown(m)",
+      "to": "const optionOf = (m: ClaudeModel): OptionMeta => (true"
     }
   ]
 }

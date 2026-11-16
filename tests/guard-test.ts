@@ -34,6 +34,8 @@ const LOGS = join(TMP, 'logs')
 mkdirSync(LOGS, { recursive: true })
 mkdirSync(join(OTHER, 'logs'), { recursive: true })
 const policy = (extra: Record<string, unknown> = {}) => ({ v: 1, home: BOT, logs: LOGS, tools: ['mcp__blender__get_scene_info'], ...extra })
+// n different names of len small letters each, for the size limits of the policy's models and efforts.
+const names = (n: number, len: number) => Array.from({ length: n }, (_, i) => String.fromCharCode(97 + (i % 26), 97 + Math.floor(i / 26)).padEnd(len, 'x'))
 const P = policyFile('ok', policy())
 const P_OTHER = policyFile('other', policy({ home: OTHER }))
 // A policy file kept inside the home it describes (the bot could rewrite its own policy).
@@ -396,7 +398,18 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['Agent, effort above the list', 'Agent', { prompt: 'x', effort: 'max' }, 'block', BOT, policyFile('effort3', policy({ efforts: ['low', 'medium', 'high'] }))],
   ['Agent, effort (case)', 'Agent', { prompt: 'x', effort: 'High' }, 'block', BOT, policyFile('effort4', policy({ efforts: ['low', 'medium', 'high'] }))],
   ['Agent, effort not a string', 'Agent', { prompt: 'x', effort: ['high'] }, 'block', BOT, policyFile('effort5', policy({ efforts: ['low', 'medium', 'high'] }))],
-  ['Agent, policy with a made-up effort', 'Agent', { prompt: 'x', effort: 'low' }, 'block', BOT, policyFile('effort6', policy({ efforts: ['low', 'ultra'] }))],
+  // ADR-022 G1: the guard holds the shape of a level, not the levels. A level Claude Code adds passes once the
+  // app lists it; a list with one entry of another shape blocks every tool, the safe ones too.
+  ['Agent, a level the policy adds', 'Agent', { prompt: 'x', effort: 'ultra' }, 'allow', BOT, policyFile('effort6', policy({ efforts: ['low', 'ultra'] }))],
+  ['policy efforts in capitals', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badeffort1', policy({ efforts: ['Low'] }))],
+  ['policy efforts: 13 characters', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badeffort2', policy({ efforts: ['low', names(1, 13)[0]] }))],
+  ['policy efforts: one letter', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badeffort3', policy({ efforts: ['x'] }))],
+  ['policy efforts: empty name', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badeffort4', policy({ efforts: [''] }))],
+  ['policy efforts: a space inside', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badeffort5', policy({ efforts: ['very high'] }))],
+  ['policy efforts: newline at the end', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badeffort6', policy({ efforts: ['low\n'] }))],
+  ['policy efforts: a list inside', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badeffort7', policy({ efforts: [['low']] }))],
+  ['policy efforts: 11 levels', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badeffort8', policy({ efforts: names(11, 3) }))],
+  ['policy efforts: 10 of 12 letters', 'WebSearch', { query: 'x' }, 'allow', BOT, policyFile('effort9', policy({ efforts: names(10, 12) }))],
   ['Agent, policy whose efforts is not a list', 'Agent', { prompt: 'x', effort: 'low' }, 'block', BOT, policyFile('effort7', policy({ efforts: 'low' }))],
   ['Agent, permission mode', 'Agent', { prompt: 'x', mode: 'bypassPermissions' }, 'block'],
   ['Agent, team', 'Agent', { prompt: 'x', name: 'n', team_name: 't' }, 'block'],
@@ -418,7 +431,23 @@ const cases: [string, string, Record<string, unknown>, 'allow' | 'block', string
   ['Agent in the background (string)', 'Agent', { prompt: 'x', run_in_background: 'yes' }, 'block'],
   ['Agent, background false', 'Agent', { prompt: 'x', run_in_background: false }, 'allow'],
   ['policy models not a list', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels', policy({ models: 'opus' }))],
-  ['policy models unknown name', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels2', policy({ models: ['gpt'] }))],
+  // ADR-022 G1: the shape of a model alias, not the names. A family Claude Code adds passes once the app lists it;
+  // a list with one entry of another shape (a full id, another case, the [1m] form) blocks every tool.
+  ['policy models: a fifth family', 'WebSearch', { query: 'x' }, 'allow', BOT, policyFile('models7', policy({ models: ['fable', 'haiku', 'opus', 'quill', 'sonnet'] }))],
+  ['Agent, a fifth family it lists', 'Agent', { prompt: 'x', model: 'quill' }, 'allow', BOT, policyFile('models8', policy({ models: ['fable', 'haiku', 'opus', 'quill', 'sonnet'] }))],
+  ['policy models: 50 of 20 letters', 'WebSearch', { query: 'x' }, 'allow', BOT, policyFile('models9', policy({ models: names(50, 20) }))],
+  ['policy models: 51 aliases', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels2', policy({ models: names(51, 5) }))],
+  ['policy models: 21 letters', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels3', policy({ models: ['haiku', names(1, 21)[0]] }))],
+  ['policy models: one letter', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels4', policy({ models: ['o'] }))],
+  ['policy models in capitals', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels5', policy({ models: ['Opus'] }))],
+  ['policy models: the [1m] form', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels6', policy({ models: ['opus[1m]'] }))],
+  ['policy models: a full id', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels7', policy({ models: ['claude-opus-5-5'] }))],
+  ['policy models: empty name', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels8', policy({ models: [''] }))],
+  ['policy models: a space inside', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels9', policy({ models: ['op us'] }))],
+  ['policy models: a NUL', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels10', policy({ models: ['opus\u0000'] }))],
+  ['policy models: newline at the end', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels11', policy({ models: ['opus\n'] }))],
+  ['policy models: a list inside', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels12', policy({ models: [['opus']] }))],
+  ['policy models: fullwidth letters', 'WebSearch', { query: 'x' }, 'block', BOT, policyFile('badmodels13', policy({ models: ['ｏｐｕｓ'] }))],
   // ROADMAP 2.2: writes only in the memory repository's clone; gh by subcommand everywhere
   ['memory: git push', 'Bash', sh('git push'), 'allow', MEM, P_MEM],
   ['memory: git push origin main', 'Bash', sh('git push origin main'), 'block', MEM, P_MEM],
@@ -495,7 +524,7 @@ const results = cases.map(([, tool, tool_input, , cwd = BOT, argv = [], envOver 
 await jobs.run()
 
 // One line for each case that fails, in the order of the list, then the count. `--all` (or GUARD_TEST_ALL=1)
-// prints the passing ones too: 497 lines nobody reads on a green run, and an AI assistant pays for each.
+// prints the passing ones too: a line per case nobody reads on a green run, and an AI assistant pays for each.
 const ALL = process.argv.includes('--all') || process.env.GUARD_TEST_ALL === '1'
 let pass = 0
 cases.forEach(([name, , , want], n) => {

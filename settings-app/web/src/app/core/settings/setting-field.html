@@ -22,6 +22,8 @@
           }
         </div>
         @if (v.picked?.help; as help) { <span class="hint">{{ help }}</span> }
+        @if (v.picked?.blocked; as reason) { <span class="hint" data-blocked>{{ reason }}</span> }
+        @if (v.m.note; as note) { <span class="hint" data-note>{{ note }}</span> }
       </div>
 
       @switch (v.kind) {
@@ -36,12 +38,12 @@
             <mat-select class="plain-select" panelClass="option-panel" panelWidth="" hideSingleSelectionIndicator [value]="v.value" [disabled]="v.disabled" [aria-label]="v.m.title" (selectionChange)="set($event.value)">
               <mat-select-trigger>{{ v.picked?.label ?? v.value }}</mat-select-trigger>
               @for (c of v.options; track c.id) {
-                <mat-option [value]="c.id">
+                <mat-option [value]="c.id" [disabled]="!!c.blocked">
                   <b>{{ c.label }}</b>
-                  @if (c.cost !== undefined) { <span class="badge">{{ t.quota(costLabel(c.cost)) }}</span> }
-                  @if (c.risky) { <span class="badge warn">{{ t.needsConfirm }}</span> }
-                  @if (c.missing) { <span class="badge warn">{{ t.notOfferedBadge }}</span> }
+                  @if (c.risky && !c.blocked) { <span class="badge warn">{{ t.needsConfirm }}</span> }
+                  @if (c.missing === 'gone') { <span class="badge warn">{{ t.notOfferedBadge }}</span> }
                   @if (c.help) { <span class="hint">{{ c.help }}</span> }
+                  @if (c.blocked) { <span class="hint" data-blocked>{{ c.blocked }}</span> }
                 </mat-option>
               }
             </mat-select>

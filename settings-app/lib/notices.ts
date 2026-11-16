@@ -71,10 +71,13 @@ export const offlineCard = (now: number) => notice('offline', now)
 export const onlineFallbackCard = (now: number) => notice('online', now, { description: 'แอปตั้งค่าไม่ได้เปิดอยู่ ดับเบิลคลิก settings.cmd บนคอมเพื่อเปิด' })
 
 // detail: for a request to talk to the bot, who is asking, as Discord names them.
+// The online card names the effort only when the settings set one: with none ('', the default since ADR-022 S3) the
+// bot starts without --effort and Claude Code chooses, so the card says the model and the mode alone. A card is told
+// apart by its footer and its line of text (lib/system-dm.ts judgeCard), never by this description.
 export function noticeCard(kind: NoticeKind, bot: { model: string; effort: string; permissionMode: string }, door: Door, now: number, detail?: string): CardMessage {
   if (kind === 'offline') return offlineCard(now)
   const way = { name: '⚙️ เข้าแอปตั้งค่า', value: door ? `${door.url}\n${HOW[door.via]}` : 'บนคอมที่รันบอต (ดับเบิลคลิก settings.cmd)' }
-  if (kind === 'online') return notice(kind, now, { description: `${bot.model} · effort ${bot.effort} · โหมด ${bot.permissionMode}`, fields: [way] })
+  if (kind === 'online') return notice(kind, now, { description: bot.effort ? `${bot.model} · effort ${bot.effort} · โหมด ${bot.permissionMode}` : `${bot.model} · โหมด ${bot.permissionMode}`, fields: [way] })
   if (kind === 'url') return notice(kind, now, { description: 'ที่อยู่เดิมใช้ไม่ได้แล้ว', fields: [way] })
   if (kind === 'request') return notice(kind, now, { description: `${detail ?? 'ไม่ทราบชื่อ'}\nอนุมัติหรือปฏิเสธที่หน้า "ผู้ใช้" · อนุมัติเฉพาะเมื่อเจ้าตัวแจ้งรหัสกับคุณผ่านช่องทางอื่น`, fields: [way] })
   return notice(kind, now, { fields: [way] })

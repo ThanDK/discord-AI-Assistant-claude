@@ -1,0 +1,29 @@
+{
+  "source": "settings-app/web/src/app/core/settings/setting-field.html",
+  "test": "./tests/flow/pages.flow.ts",
+  "build": {
+    "cmd": [
+      "node",
+      "node_modules/@angular/cli/bin/ng.js",
+      "build"
+    ],
+    "cwd": "settings-app/web"
+  },
+  "run": {
+    "cmd": [
+      "bun",
+      "run",
+      "flow"
+    ]
+  },
+  "changes": [
+    {
+      "from": "<mat-option [value]=\"c.id\" [disabled]=\"!!c.blocked\">",
+      "to": "<mat-option [value]=\"c.id\">"
+    },
+    {
+      "from": "                  @if (c.blocked) { <span class=\"hint\" data-blocked>{{ c.blocked }}</span> }\n",
+      "to": ""
+    }
+  ]
+}

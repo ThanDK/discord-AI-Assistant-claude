@@ -156,8 +156,31 @@ describe('saving into the settings.json of the bot', () => {
     saved = JSON.parse(readFileSync(FILE, 'utf8'))
     expect(saved.advisorModel).toBe('fable')
     expect(saved.env).toBeUndefined()
-    // A name Claude Code's advisor does not take is off, and the switch that silences every advisor is set.
+    // ADR-022 S3: only the shape of a name is asked here, never Claude Code's list, so an advisor stored while the
+    // list is missing or names it no more stays (the owner's decision 2 of 2026-11-16): whether Claude Code's
+    // /advisor takes it is asked when someone saves it.
     seed({ config: { $schemaVersion: 6, owners: ['100000000000000001'], bot: { advisor: 'haiku' } } })
+    writeJson(FILE, { permissions: {} })
+    savePermissions({}, { allow: [], ask: [], deny: [] })
+    saved = JSON.parse(readFileSync(FILE, 'utf8'))
+    expect(saved.advisorModel).toBe('haiku')
+    expect(saved.env).toBeUndefined()
+    // Off is off: the switch that silences every advisor is set.
+    seed({ config: { $schemaVersion: 6, owners: ['100000000000000001'], bot: { advisor: 'off' } } })
+    writeJson(FILE, { permissions: {} })
+    savePermissions({}, { allow: [], ask: [], deny: [] })
+    saved = JSON.parse(readFileSync(FILE, 'utf8'))
+    expect(saved.advisorModel).toBeUndefined()
+    expect(saved.env).toEqual({ CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' })
+    // A value of another shape (a hand edit) is off too.
+    seed({ config: { $schemaVersion: 6, owners: ['100000000000000001'], bot: { advisor: 'opus 5!' } } })
+    writeJson(FILE, { permissions: {} })
+    savePermissions({}, { allow: [], ask: [], deny: [] })
+    saved = JSON.parse(readFileSync(FILE, 'utf8'))
+    expect(saved.advisorModel).toBeUndefined()
+    expect(saved.env).toEqual({ CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' })
+    // So is "Off" typed by hand: it once switched the advisor on, at a cost to the shared quota (S3 review).
+    seed({ config: { $schemaVersion: 6, owners: ['100000000000000001'], bot: { advisor: 'Off' } } })
     writeJson(FILE, { permissions: {} })
     savePermissions({}, { allow: [], ask: [], deny: [] })
     saved = JSON.parse(readFileSync(FILE, 'utf8'))

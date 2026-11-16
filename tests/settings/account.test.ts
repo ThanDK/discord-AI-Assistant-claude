@@ -10,7 +10,7 @@ import { TMP } from './setup'
 import { accountFrom, claudeAccount, claudeInfo, forgetAccount, infoFrom, openLoginWindow, switchAccount, type Starter, type SwitchDeps } from '../../settings-app/lib/account'
 import { guardPolicyFile } from '../../settings-app/lib/store'
 import { HttpError } from '../../settings-app/lib/infra/http-error'
-import { forgetModels } from '../../settings-app/lib/claude-models'
+import { forgetModels } from '../../settings-app/lib/sources/claude-code/info'
 import { seed, seedModels } from './setup'
 
 const good = JSON.stringify({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty' })
@@ -205,8 +205,16 @@ describe('claudeInfo', () => {
   const said = JSON.stringify(ok)
 
   test('an answer: the plan and the version as they are', () => {
-    expect(infoFrom(ok, 7)).toEqual({ ...ok, models: [], checkedAt: 7 })
+    expect(infoFrom(ok, 7)).toEqual({ ...ok, models: [], advisors: { state: 'unknown', names: [] }, checkedAt: 7 })
     expect(infoFrom({ ...ok, plan: 'Claude Max (5x)', version: '2.2.0-beta.1' })).toMatchObject({ plan: 'Claude Max (5x)', version: '2.2.0-beta.1' })
+  })
+
+  // ADR-022 decision 2: what /advisor takes, read from the answer against the answer's own models.
+  test('the advisor: the models of the hint that the answer lists; nothing of it without an answer', () => {
+    const models = [{ value: 'opus', resolved: 'claude-opus-5-5', name: 'Opus 5.5', about: '', effort: true, levels: ['low'] }]
+    expect(infoFrom({ ...ok, models, advisor: { command: true, hint: '[fable|opus|off]' } }).advisors).toEqual({ state: 'known', names: ['opus'] })
+    expect(infoFrom({ ...ok, models, advisor: { command: false, hint: '' } }).advisors).toEqual({ state: 'absent', names: [] })
+    expect(infoFrom({ ...ok, answered: false, models, advisor: { command: false, hint: '' } }).advisors).toEqual({ state: 'unknown', names: [] })
   })
 
   test('a plan or a version that is not plain short text is dropped, not shown', () => {

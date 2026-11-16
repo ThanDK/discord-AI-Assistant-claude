@@ -94,6 +94,22 @@
     {
       "from": "  if ($Config.effort -and \"$($Config.effort)\" -cnotmatch $EffortNameRule) { throw",
       "to": "  if ($false) { throw"
+    },
+    {
+      "from": "        if ($advisor) { $r.advisor = [ordered]@{ command = $true; hint = (Get-PlainLine \"$($advisor.argumentHint)\" 200) } }",
+      "to": "        if ($advisor) { $r.advisor = [ordered]@{ command = $true; hint = \"$($advisor.argumentHint)\" } }"
+    },
+    {
+      "from": "        else { $r.advisor = [ordered]@{ command = $false; hint = '' } }",
+      "to": ""
+    },
+    {
+      "from": "\"$($_.name)\" -ceq 'advisor' }",
+      "to": "\"$($_.name)\" -clike 'advisor*' }"
+    },
+    {
+      "from": "if ($answer.commands -is [array]) {",
+      "to": "if ($true) {"
     }
   ]
 }

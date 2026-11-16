@@ -1,0 +1,30 @@
+{
+  "source": "settings-app/hooks/guard.ts",
+  "test": "./tests/settings/guard-roles.test.ts",
+  "changes": [
+    {
+      "from": "if (!(typeof args.model === 'string' && MODEL_ALIAS.test(args.model))) deny(",
+      "to": "if (false) deny("
+    },
+    {
+      "from": "if (!(typeof args.effort === 'string' && EFFORT_LEVEL.test(args.effort))) deny(",
+      "to": "if (false) deny("
+    },
+    {
+      "from": "if (!(typeof args.model === 'string' && MODEL_ALIAS.test(args.model))) deny(",
+      "to": "if (!(MODEL_ALIAS.test(args.model))) deny("
+    },
+    {
+      "from": "if (!(typeof args.effort === 'string' && EFFORT_LEVEL.test(args.effort))) deny(",
+      "to": "if (!(EFFORT_LEVEL.test(args.effort))) deny("
+    },
+    {
+      "from": ".slice(0, 40))",
+      "to": ".slice(0, 41))"
+    },
+    {
+      "from": "const shownValue = (v: unknown): string => JSON.stringify(",
+      "to": "const shownValue = (v: unknown): string => String("
+    }
+  ]
+}

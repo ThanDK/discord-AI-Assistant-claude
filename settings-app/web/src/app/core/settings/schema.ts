@@ -2,12 +2,26 @@
 // node and metadata, and picks the widget for each. No Angular: tests/settings/web-settings.test.ts runs it.
 import { FIELD_TEXT } from '../i18n/text';
 
-export type Option = { label?: string; help?: string; cost?: number; costFrom?: string; rank?: number; risk?: string; confirm?: string };
+// cost: what a model costs next to the unit model (the overview's check of a dear model); means: the full id a model
+// value means today by Claude Code's list ("opus" and "default" can both mean one model).
+export type Option = { label?: string; help?: string; cost?: number; rank?: number; risk?: string; confirm?: string; means?: string };
+// The choices that may be picked while another setting holds a value, and why the others may not.
+// reasons: a reason of a choice's own, for one that may never be picked (a subagent model the app cannot price).
+type Allowed = { allowed: string[]; reason: string; reasons?: Record<string, string> };
 export type LeafMeta = {
   title: string; description: string; group?: string; restart?: string; risk?: string; store?: string; at?: string; unit?: string;
   widget?: string; options?: Record<string, Option>; locked?: string; internal?: boolean; tightenOnly?: boolean;
-  // ADR-021: choices that are Claude Code's own (live), and those that fit another setting's value (each model's levels).
-  live?: string; optionsBy?: { path: string; values: Record<string, string[]> };
+  // ADR-021, ADR-022 S3: a setting whose choices are Claude Code's own: a model (the bot's own, a command's subagent,
+  // the advisor) or the effort paired with the model setting at `of`. optionsBy: the choices that fit another
+  // setting's value (each model's levels). allowedBy: those that may be picked next to another setting's value (the
+  // round's models next to the bot's), the others offered and not to be picked. note: why there is nothing to choose
+  // but the app's own values. visibleWhen: shown only while the two settings name different models, or while it holds
+  // a value other than its default (draft.ts shows).
+  live?: { kind: 'model'; use: 'all' | 'helper' | 'advisor' } | { kind: 'effort'; of: string };
+  optionsBy?: { path: string; values: Record<string, string[]> };
+  allowedBy?: { path: string; rows: Record<string, Allowed>; otherwise: Allowed };
+  note?: string;
+  visibleWhen?: { path: string; differsFrom: string };
 };
 export type JsonNode = {
   title?: string; description?: string; type?: string; enum?: string[]; minimum?: number; maximum?: number; exclusiveMinimum?: number; exclusiveMaximum?: number;
@@ -98,35 +112,66 @@ export function changeNotes(meta: LeafMeta, local: boolean): { text: string; kin
   return out;
 }
 
+// An own entry of a table from the schema, never one every object has: "constructor" is a name a model may have.
+const entry = <T>(table: Record<string, T> | undefined, key: unknown): T | undefined =>
+  table && Object.hasOwn(table, String(key)) ? table[String(key)] : undefined;
+
+// Whether a live setting's choices hold Claude Code's list: a model's options name the model each value means, an
+// effort's table has a row for each model. Without one only the app's own values are offered ('', 'inherit', 'off'),
+// and a stored value is not "no longer offered": nobody has asked. A note (the advisor's) then says why.
+const hasList = (meta: LeafMeta): boolean =>
+  Object.values(meta.options ?? {}).some(o => !!o?.means) || Object.keys(meta.optionsBy?.values ?? {}).length > 0;
+
 // The choices of a setting, as the page shows them.
-// "other": another setting and its value now, for an option whose cost is that of the value another setting
-// holds (costFrom: the round's "as the bot" costs what the bot's model costs), and for choices that fit its value
-// (optionsBy: the effort levels the chosen model takes, ADR-021).
+// "other": another setting and its value now, for the choices that fit its value (optionsBy: the effort levels the
+// chosen model takes, ADR-021) and those that may be picked next to it (allowedBy: a round model dearer than the
+// bot's is offered, cannot be picked, and says why).
 // "current": the value now. One that is not among the choices (a model Claude Code no longer lists, a level the
-// chosen model does not take) is shown as its own choice, said as such, so the field never shows blank.
+// chosen model does not take) is shown as its own choice, said as such, so the field never shows blank: "gone" when
+// Claude Code's list does not have it, "unlisted" when there is no list to look in (the stored value stays). A
+// current value that may not be picked now still shows as chosen: only a new pick is checked (ADR-022 S3).
 export type OtherSetting = (path: string) => { leaf: Pick<Leaf, 'meta'>; value: unknown } | undefined;
-export type Choice = { id: string; label: string; help?: string; cost?: number; risky: boolean; missing?: boolean };
+// The choices that may be picked while the setting at allowedBy.path holds its value now: that value's row, or
+// `otherwise` for a value no row names. Undefined when any choice may be picked.
+const allowedNow = (meta: LeafMeta, other?: OtherSetting): Allowed | undefined => {
+  const by = meta.allowedBy;
+  return by ? (entry(by.rows, other?.(by.path)?.value) ?? by.otherwise) : undefined;
+};
+export type Choice = { id: string; label: string; help?: string; risky: boolean; blocked?: string; missing?: 'gone' | 'unlisted' };
 export const optionsOf = (leaf: Pick<Leaf, 'node' | 'meta'>, other?: OtherSetting, current?: unknown): Choice[] => {
   const by = leaf.meta.optionsBy;
-  const fits = by ? by.values?.[String(other?.(by.path)?.value)] : undefined;
+  const fits = by ? entry(by.values, other?.(by.path)?.value) : undefined;
   const ids = (leaf.node.enum ?? []).filter(id => !fits || fits.includes(id));
+  const may = allowedNow(leaf.meta, other);
   const out: Choice[] = ids.map(id => {
-    const o = leaf.meta.options?.[id] ?? {};
-    const from = o.costFrom ? other?.(o.costFrom) : undefined;
-    const cost = from ? from.leaf.meta.options?.[String(from.value)]?.cost : o.cost;
-    return { id, label: o.label ?? id, help: o.help, cost, risky: o.risk === 'high' || o.risk === 'critical' };
+    const o = entry(leaf.meta.options, id) ?? {};
+    return { id, label: o.label ?? id, help: o.help, risky: o.risk === 'high' || o.risk === 'critical', ...(may && !may.allowed.includes(id) ? { blocked: entry(may.reasons, id) ?? may.reason } : {}) };
   });
   if (leaf.meta.live && typeof current === 'string' && current && !ids.includes(current)) {
-    const o = leaf.meta.options?.[current];
-    out.push({ id: current, label: o?.label ?? current, help: (leaf.node.enum ?? []).length ? FIELD_TEXT.notOffered : FIELD_TEXT.noList, risky: false, missing: true });
+    const o = entry(leaf.meta.options, current);
+    const listed = hasList(leaf.meta);
+    out.push({ id: current, label: o?.label ?? current, help: listed ? FIELD_TEXT.notOffered : leaf.meta.note ? undefined : FIELD_TEXT.noList, risky: false, missing: listed ? 'gone' : 'unlisted' });
   }
   return out;
 };
 // True when another setting's value leaves this one nothing to choose (a model with no effort levels).
 export const noChoice = (leaf: Pick<Leaf, 'meta'>, other?: OtherSetting): boolean => {
   const by = leaf.meta.optionsBy;
-  const fits = by ? by.values?.[String(other?.(by.path)?.value)] : undefined;
+  const fits = by ? entry(by.values, other?.(by.path)?.value) : undefined;
   return !!fits && fits.length === 0;
+};
+// Whether a field shows now. One with visibleWhen (the round's effort) shows only while the setting at `path` names
+// a model other than the one the setting at `differsFrom` names, by each option's `means`: a value with none (the
+// round's "inherit") names no model, and a value the list does not hold names itself. Only the default is ever
+// hidden: the page shows a field while it holds another value (draft.ts shows), as that value is used.
+export const visibleOf = (leaf: Pick<Leaf, 'meta'>, other?: OtherSetting): boolean => {
+  const when = leaf.meta.visibleWhen;
+  if (!when) return true;
+  const mine = other?.(when.path);
+  const means = mine ? entry(mine.leaf.meta.options, mine.value)?.means : undefined;
+  if (!means) return false;
+  const theirs = other?.(when.differsFrom);
+  return !theirs || means !== (entry(theirs.leaf.meta.options, theirs.value)?.means ?? String(theirs.value));
 };
 
 // A number's limits with its unit, or nothing when it has none.
@@ -147,7 +192,11 @@ export function show(v: unknown, leaf?: Pick<Leaf, 'meta'>): string {
   return `${v}${leaf?.meta?.unit ? ` ${leaf.meta.unit}` : ''}`;
 }
 
-export const costLabel = (c: number) => (c >= 1 ? `${c}×` : `1/${Math.round(1 / c)}×`);
+// A setting's value by the name the pages give it outside its field (the overview's badges and checks): Claude Code's
+// name for a model, a level's Thai word, the app's own words (for '', "Claude Code chooses"); the value itself when no
+// choice names it (no list from Claude Code, or a value it does not list). Before the schema has come, the value as it
+// is: '' then says nothing, not show()'s word for an empty value.
+export const valueName = (leaf: Pick<Leaf, 'meta'> | undefined, v: unknown): string => (leaf || typeof v !== 'string' ? show(v, leaf) : v);
 
 // The page that shows each group with a field. tests/settings/web-settings.test.ts fails until a new
 // group with a field has a line here.

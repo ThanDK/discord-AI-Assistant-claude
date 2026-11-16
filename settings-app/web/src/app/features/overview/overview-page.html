@@ -6,8 +6,9 @@
     <span class="hint">{{ state.status.since ? t.since(ago(state.status.since)) : t.notStarted }}</span>
   </div>
   <div class="tags">
-    <span class="badge">{{ state.config.model }}</span>
-    <span class="badge">{{ t.effort(state.config.effort) }}</span>
+    @let names = named();
+    <span class="badge" data-model [title]="names.model === state.config.model ? '' : state.config.model">{{ names.model }}</span>
+    @if (names.effort) { <span class="badge" data-effort>{{ t.effort(names.effort) }}</span> }
     <span class="badge">{{ mode() }}</span>
   </div>
 </section>

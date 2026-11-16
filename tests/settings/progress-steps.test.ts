@@ -60,7 +60,7 @@ const ADMIN = '100000000000000023'
 const SPECIAL = '100000000000000024'
 const POLICY = join(TMP, 'policy.json')
 writeFileSync(POLICY, JSON.stringify({
-  // models: what the app writes for a bot on opus (lib/project.ts subagentModels).
+  // models: what the app writes for a bot on opus (lib/project.ts subagentChoice).
   // efforts: what it writes for a bot on medium effort with no level set for the round (subagentEfforts).
   v: 1, home: HOME, logs: join(TMP, 'logs'), tools: [], models: ['haiku', 'opus', 'sonnet'], efforts: ['low', 'medium'],
   memory: { config: createHash('sha256').update(readFileSync(join(MEM, '.git', 'config'))).digest('hex') },
@@ -362,7 +362,7 @@ describe('the lead and the worker', () => {
     }
     // An effort the app listed passes (the creator reopened the guard for this, 2026-11-14); one it did not is the refusal above.
     expect(guard(GIT, 'Agent', call('general-purpose', 'sonnet', { effort: 'medium' }))).toBe(true)
-    // A model dearer than the bot's own: the app never writes one into the settings file (lib/progress-files.ts workerModel).
+    // A model dearer than the bot's own: the app never writes one into the settings file (lib/project.ts subagentChoice).
     expect(guard(GIT, 'Agent', call('general-purpose', 'fable'))).toBe(false)
   })
 

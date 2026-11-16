@@ -365,6 +365,34 @@ describe('subagents and other tools', () => {
   check('custom type, group', 'Agent', agent({ subagent_type: 'mine' }), as('agents'), 'allow')
   check('background, group', 'Agent', agent({ run_in_background: true }), as('agents'), 'allow')
   check('dearer model, group', 'Agent', agent({ model: 'opus' }), as('agents'), 'allow')
+  check('dearer model, no group', 'Agent', agent({ model: 'opus' }), as('viewer'), 'block')
+  check('an effort the policy does not list, group', 'Agent', agent({ effort: 'max' }), as('agents'), 'allow')
+  check('an effort the policy does not list, no group', 'Agent', agent({ effort: 'max' }), as('viewer'), 'block')
+  // ADR-022 G1: the group unlocks the cost rule, the policy's lists. A value that is no model alias or effort
+  // level at all is no value the Agent tool takes, so it stops everyone, Admin included.
+  for (const [what, extra] of [
+    ['a full model id', { model: 'claude-opus-5-5' }], ['a model in capitals', { model: 'Opus' }], ['the [1m] form', { model: 'opus[1m]' }],
+    ['a model that is not a string', { model: ['opus'] }], ['a model with a newline', { model: 'opus\n' }], ['a model of 21 letters', { model: 'o'.repeat(21) }],
+    ['an effort that is not a string', { effort: ['max'] }], ['an effort in capitals', { effort: 'High' }], ['an effort of 13 letters', { effort: 'h'.repeat(13) }],
+  ] as [string, Record<string, unknown>][]) {
+    check(`${what} stops the group too`, 'Agent', agent(extra), as('agents'), 'block')
+    check(`${what} stops Admin too`, 'Agent', agent(extra), as('admin'), 'block')
+  }
+  const refused = [
+    guard('Agent', agent({ model: `claude-${'x'.repeat(100)}` }), as('admin')), guard('Agent', agent({ model: 'a"b\nc' }), as('agents')),
+    guard('Agent', agent({ effort: { level: 'max' } }), as('agents')), guard('Agent', agent({ model: 'opus' }), as('viewer')), guard('Agent', agent({ effort: 'max' }), as('viewer')),
+  ]
+  test('a shape refusal shows the value cut to 40 characters and encoded, and names no rule', () => {
+    expect(refused[0]().err).toContain(`subagent model ${JSON.stringify(`claude-${'x'.repeat(33)}`)} is not a model alias.`)
+    expect(refused[0]().err).not.toContain('x'.repeat(34))
+    expect(refused[0]().err).not.toContain('[guard rule')
+    expect(refused[1]().err).toContain('subagent model "a\\"b\\nc" is not a model alias.')
+    expect(refused[2]().err).toContain('subagent effort "{\\"level\\":\\"max\\"}" is not an effort level.')
+  })
+  test('the cost rule keeps its words and its rule', () => {
+    expect(refused[3]().err).toContain('subagent model opus is not allowed here (allowed: sonnet) [guard rule agents.model]')
+    expect(refused[4]().err).toContain('subagent effort max is not allowed here (allowed: none: leave it out) [guard rule agents.model]')
+  })
   check('another permission mode needs shell.any', 'Agent', agent({ mode: 'bypassPermissions' }), as('agents'), 'block')
   check('permission mode, shell.any', 'Agent', agent({ mode: 'bypassPermissions' }), as('shell'), 'allow')
   check('Skill, no group', 'Skill', { skill: 'x' }, as('viewer'), 'block')

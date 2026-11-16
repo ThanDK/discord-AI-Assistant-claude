@@ -197,7 +197,8 @@ describe('/progress-record on the director page', () => {
   }
 
   test('the app wrote the round\'s settings into the bot\'s folder when it started, and switched the advisor off there', () => {
-    expect(botFile('.claude/progress-settings.json')).toMatchObject({ v: 1, subagent: { type: 'general-purpose', model: 'sonnet' }, waitHours: 24, roundsPerDay: 5, report: true, rooms: 0, repos: [] })
+    // A new PC: the bot does the round itself (the default 'inherit', the owner's decision 1 of 2026-11-16).
+    expect(botFile('.claude/progress-settings.json')).toMatchObject({ v: 1, subagent: null, waitHours: 24, roundsPerDay: 5, report: true, rooms: 0, repos: [] })
     const s = botFile('.claude/settings.json')
     expect(s.env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL).toBe('1')
     expect(s.advisorModel).toBeUndefined()
@@ -253,10 +254,12 @@ describe('/progress-record on the director page', () => {
     expect(botFile('.claude/progress-settings.json')).toMatchObject({ subagent: { type: 'general-purpose', model: 'haiku' }, roundsPerDay: 2 })
     expect((await patch([{ path: 'director.progress.model', to: 'inherit' }])).status).toBe(200)
     expect(botFile('.claude/progress-settings.json').subagent).toBe(null)
-    // Fable is offered for a round since 2026-11-15 (ADR-018 D2), asked first like Opus. With the bot on its
-    // default (Sonnet) the round runs on Sonnet: a subagent may not be dearer than the bot (case 5).
-    expect((await patch([{ path: 'director.progress.model', to: 'fable' }])).status).toBe(428)
-    expect((await patch([{ path: 'director.progress.model', to: 'fable' }], ['director.progress.model'])).status).toBe(200)
+    // With the bot on Sonnet 5.5, Fable 5.1 is dearer: a subagent may not be dearer than the bot (ADR-018 case 5), so
+    // it cannot be picked, and the refusal says why (ADR-022 S3; it was saved and capped before).
+    const dearer = await patch([{ path: 'director.progress.model', to: 'fable' }], ['director.progress.model'])
+    expect(dearer.status).toBe(400)
+    expect(((await dearer.json()) as { error: string }).error).toContain('แพงกว่าโมเดลของบอต (Sonnet 5.5)')
+    expect((await patch([{ path: 'director.progress.model', to: 'sonnet' }])).status).toBe(200)
     expect(botFile('.claude/progress-settings.json').subagent).toMatchObject({ type: 'general-purpose', model: 'sonnet' })
     expect((await patch([{ path: 'director.progress.model', to: 'best' }], ['director.progress.model'])).status).toBe(400)
     // An advisor uses more of the quota on every message: asked first.
@@ -266,7 +269,7 @@ describe('/progress-record on the director page', () => {
     expect(botFile('.claude/settings.json').env?.CLAUDE_CODE_DISABLE_ADVISOR_TOOL).toBeUndefined()
     expect((await patch([{ path: 'bot.advisor', to: 'fable' }], ['bot.advisor'])).status).toBe(200)
     expect(botFile('.claude/settings.json').advisorModel).toBe('fable')
-    // Claude Code's advisor never takes Haiku.
+    // Claude Code's /advisor does not name Haiku (its hint on 2.1.302: [fable|opus|sonnet|off]).
     expect((await patch([{ path: 'bot.advisor', to: 'haiku' }], ['bot.advisor'])).status).toBe(400)
     expect((await patch([{ path: 'bot.advisor', to: 'off' }])).status).toBe(200)
     expect(botFile('.claude/settings.json').advisorModel).toBeUndefined()

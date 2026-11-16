@@ -9,6 +9,14 @@
     {
       "from": "  if (schemaCache?.version === version) return schemaCache.info",
       "to": "  if (schemaCache) return schemaCache.info"
+    },
+    {
+      "from": "    if (live.allowedBy) node['x-allowedBy'] = live.allowedBy\n",
+      "to": ""
+    },
+    {
+      "from": "    if (live.note) node['x-note'] = live.note\n",
+      "to": ""
     }
   ]
 }

@@ -9,11 +9,13 @@ import { join } from 'node:path'
 import { workspaceHomePath, workspaceProfiles } from './store'
 import { LOG_DIR } from './infra/paths'
 import { SESSION_FILE, projectDirOf } from './transcripts'
-import { LONG_PROMPT, PRICES, PRICES_READ, priceOf } from './contract/models'
+import { LONG_PROMPT, PRICES, PRICES_READ, WRITE_1H, WRITE_5M, priceOf, type Aliases } from './sources/anthropic-prices/prices'
+import { knownModels } from './sources/claude-code/info'
+import { nameOf } from './sources/claude-code/models'
 
-// The prices are the app's one table (lib/contract/models.ts, docs/ADR-019 H1): Claude API list prices from
-// Anthropic's pricing page. A version of a known family that the table does not name yet is priced as the
-// newest known one of that family and counted in "estimated"; a model of no known family is counted, not priced.
+// The prices are the app's one table (lib/sources/anthropic-prices/prices.ts, docs/ADR-019 H1): Claude API list
+// prices from Anthropic's pricing page. A version the table does not name yet is priced as the model Claude Code's
+// alias of its family means today and counted in "estimated"; a model with no such alias is counted, not priced.
 export const PRICE_SOURCE = `ราคา Claude API จากหน้า pricing ของ Anthropic ณ ${PRICES_READ}`
 export const MAX_DAYS = 90
 
@@ -23,15 +25,15 @@ export type Turn = {
   day: string; model: string; subagent: boolean; session: string
   input: number; output: number; cacheRead: number; write5m: number; write1h: number
 }
-export function costOf(t: Turn): number | null {
-  const p = priceOf(t.model)?.price
+export function costOf(t: Turn, aliases: Aliases = knownModels()): number | null {
+  const p = priceOf(t.model, aliases)?.price
   if (!p) return null
   const prompt = t.input + t.cacheRead + t.write5m + t.write1h
   const long = p.longInput !== undefined && prompt > LONG_PROMPT
   const inP = long ? p.longInput! : p.input
   const outP = long ? p.longOutput! : p.output
   const readP = long ? p.longCacheRead ?? p.cacheRead : p.cacheRead
-  return (t.input * inP + t.write5m * inP * 1.25 + t.write1h * inP * 2 + t.cacheRead * readP + t.output * outP) / 1e6
+  return (t.input * inP + t.write5m * inP * WRITE_5M + t.write1h * inP * WRITE_1H + t.cacheRead * readP + t.output * outP) / 1e6
 }
 
 // The local calendar day of an ISO time (the owners read days in their own time zone).
@@ -187,22 +189,22 @@ function scanOnce<T>(run: () => Promise<T>): Promise<T> {
 
 export type Bucket = {
   turns: number; subagentTurns: number; input: number; output: number; cacheRead: number; cacheWrite: number
-  // unpriced: answers of a model of no known family (no money counted). estimated: answers priced as the
-  // newest known model of their family, because the table does not name their version yet.
+  // unpriced: answers of a model with no known price (no money counted). estimated: answers priced as the model
+  // Claude Code's alias of their family means today, because the table does not name their version yet.
   usd: number; unpriced: number; estimated: number
 }
 const emptyBucket = (): Bucket => ({ turns: 0, subagentTurns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, usd: 0, unpriced: 0, estimated: 0 })
-function add(b: Bucket, t: Turn): void {
+function add(b: Bucket, t: Turn, aliases: Aliases): void {
   if (t.subagent) b.subagentTurns++
   else b.turns++
   b.input += t.input
   b.output += t.output
   b.cacheRead += t.cacheRead
   b.cacheWrite += t.write5m + t.write1h
-  const usd = costOf(t)
+  const usd = costOf(t, aliases)
   if (usd === null) b.unpriced++
   else b.usd += usd
-  if (priceOf(t.model)?.estimated) b.estimated++
+  if (priceOf(t.model, aliases)?.estimated) b.estimated++
 }
 
 export async function usageReport(daysWanted: unknown, now = new Date()) {
@@ -222,6 +224,8 @@ export async function usageReport(daysWanted: unknown, now = new Date()) {
   const byWorkspace = new Map<string, Bucket>()
   const byModel = new Map<string, Bucket>()
   const sessions = new Set<string>()
+  // Claude Code's list, once for the whole report: what each family's alias means today, and each model's name.
+  const list = knownModels()
   let lines = 0
   let bad = 0
   let unreadable = 0
@@ -235,10 +239,10 @@ export async function usageReport(daysWanted: unknown, now = new Date()) {
     if (f.lines >= 20 && f.answers === 0) unreadable++
     for (const t of f.turns) {
       if (!inRange(t.day)) continue
-      add(perDay.get(t.day)!, t)
-      add(totals, t)
-      add(byWorkspace.get(f.workspace) ?? byWorkspace.set(f.workspace, emptyBucket()).get(f.workspace)!, t)
-      add(byModel.get(t.model || '?') ?? byModel.set(t.model || '?', emptyBucket()).get(t.model || '?')!, t)
+      add(perDay.get(t.day)!, t, list)
+      add(totals, t, list)
+      add(byWorkspace.get(f.workspace) ?? byWorkspace.set(f.workspace, emptyBucket()).get(f.workspace)!, t, list)
+      add(byModel.get(t.model || '?') ?? byModel.set(t.model || '?', emptyBucket()).get(t.model || '?')!, t, list)
       if (!t.subagent && t.session) sessions.add(t.session)
     }
   }
@@ -259,7 +263,8 @@ export async function usageReport(daysWanted: unknown, now = new Date()) {
     totals: { ...round(totals), sessions: sessions.size },
     perDay: dayList.map(day => ({ day, ...round(perDay.get(day)!) })),
     byWorkspace: [...byWorkspace].map(([id, b]) => ({ id, label: profiles[id]?.label ?? id, ...round(b) })).sort((a, b) => b.turns - a.turns),
-    byModel: [...byModel].map(([model, b]) => ({ model, priced: priceOf(model) !== null, ...round(b) })).sort((a, b) => b.turns - a.turns),
+    // `name`: Claude Code's own name for the id ("Opus 5.5"), or the id itself when its list does not hold it.
+    byModel: [...byModel].map(([model, b]) => ({ model, name: nameOf(model, list), priced: priceOf(model, list) !== null, ...round(b) })).sort((a, b) => b.turns - a.turns),
     topTools: [...tools].map(([tool, calls]) => ({ tool, calls })).sort((a, b) => b.calls - a.calls).slice(0, 10),
     parser: { ok: unreadable === 0, files: files.length, lines, turns: files.reduce((s, f) => s + f.turns.length, 0), bad, unreadable },
   }

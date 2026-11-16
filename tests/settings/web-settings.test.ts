@@ -2,10 +2,11 @@
 // it can be held to these (settings-app/web/CLAUDE.md).
 import { describe, expect, test } from 'bun:test'
 import { accountWarning, allChecks, roomChecks, settingsChecks, slashChecks } from '../../settings-app/web/src/app/core/i18n/checks'
-import { ago, saveMessage, timeLeft, toolName } from '../../settings-app/web/src/app/core/i18n/text'
+import { FIELD_TEXT, ago, saveMessage, timeLeft, toolName } from '../../settings-app/web/src/app/core/i18n/text'
+import { TH } from '../../settings-app/web/src/app/core/i18n/th'
 import { SettingsDraft } from '../../settings-app/web/src/app/core/settings/draft'
-import { addListItem, addRecord, changeNotes, getAt, leavesOf, optionsOf, rangeText, recordRows, setAt, show, widgetOf } from '../../settings-app/web/src/app/core/settings/schema'
-import type { Leaf } from '../../settings-app/web/src/app/core/settings/schema'
+import { addListItem, addRecord, changeNotes, getAt, leavesOf, optionsOf, rangeText, recordRows, setAt, show, valueName, visibleOf, widgetOf } from '../../settings-app/web/src/app/core/settings/schema'
+import type { Leaf, LeafMeta, Option, OtherSetting } from '../../settings-app/web/src/app/core/settings/schema'
 import { details, devlogRow } from '../../settings-app/web/src/app/features/log-pages/devlog'
 import { baseRole, dmAfterRole, isCustomRole, sortUsers, userBody, validUserId } from '../../settings-app/web/src/app/features/people/people-draft'
 import { draftOf, sameDraft, withRule, withoutRule } from '../../settings-app/web/src/app/features/permissions/permission-draft'
@@ -69,21 +70,15 @@ describe('reading the schema', () => {
     expect(changeNotes({ title: '', description: '', risk: 'critical' }, false).map(n => n.text)).toEqual(['แก้ได้เฉพาะบนคอม'])
   })
   test('a choice carries its label and help, and falls back to its id', () => {
-    expect(optionsOf(leaf('bot.model'))).toEqual([{ id: 'a', label: 'เอ', help: 'ช่วย', cost: undefined, risky: false }, { id: 'b', label: 'บี', help: undefined, cost: undefined, risky: false }])
+    expect(optionsOf(leaf('bot.model'))).toEqual([{ id: 'a', label: 'เอ', help: 'ช่วย', risky: false }, { id: 'b', label: 'บี', help: undefined, risky: false }])
     expect(optionsOf({ node: { enum: ['z'] }, meta: { title: '', description: '' } })[0].label).toBe('z')
     expect(optionsOf({ node: { enum: ['z'] }, meta: { title: '', description: '', options: { z: { risk: 'high' } } } })[0].risky).toBe(true)
   })
-  // docs/ADR-019: the round's "as the bot" showed a fixed 3x whatever the bot's model was. An option can take
-  // its cost from the value another setting holds now.
-  test('a choice can cost what another setting costs now', () => {
-    const round = { node: { enum: ['inherit', 'sonnet'] }, meta: { title: '', description: '', options: { inherit: { costFrom: 'bot.model' }, sonnet: { cost: 1 } } } }
-    const bot = { meta: { title: '', description: '', options: { haiku: { cost: 0.05 }, fable: { cost: 4 } } } }
-    const when = (value: unknown) => optionsOf(round, path => (path === 'bot.model' ? { leaf: bot, value } : undefined)).map(o => o.cost)
-    expect(when('fable')).toEqual([4, 1])
-    expect(when('haiku')).toEqual([0.05, 1])
-    // A value with no cost of its own, or no other setting to ask: no number is shown, never a made-up one.
-    expect(when('unknown')).toEqual([undefined, 1])
-    expect(optionsOf(round).map(o => o.cost)).toEqual([undefined, 1])
+  // ADR-022 S3 (decision 4 of 2026-11-16): the quota badge is gone; a choice's one line (its help) says what it costs,
+  // written by the app from Claude Code's list. No number of the page's own is left on a choice.
+  test('a choice carries no cost of the page\'s own', () => {
+    const options = optionsOf({ node: { enum: ['x'] }, meta: { title: '', description: '', options: { x: { label: 'X', help: 'บรรทัดเดียว', cost: 2 } } } })
+    expect(options).toEqual([{ id: 'x', label: 'X', help: 'บรรทัดเดียว', risky: false }])
   })
   test('a number states its limits', () => {
     expect(rangeText(1, 9, leaf('plain').meta)).toBe('1–9 นาที')
@@ -97,6 +92,143 @@ describe('reading the schema', () => {
     const o = {}
     setAt(o, 'a.b', 2)
     expect(o).toEqual({ a: { b: 2 } })
+  })
+})
+
+// ADR-021, ADR-022 S3: the choices of the five fields come from Claude Code's answer, as the schema sends them. Made-up
+// names here: the real schema is read in overview-checks.test.ts.
+describe('choices from Claude Code', () => {
+  const meta = (m: Partial<LeafMeta> = {}): LeafMeta => ({ title: '', description: '', ...m })
+  const otherOf = (values: Record<string, unknown>, leaves: Record<string, Pick<Leaf, 'meta'>> = {}): OtherSetting =>
+    path => (Object.hasOwn(values, path) ? { leaf: leaves[path] ?? { meta: meta() }, value: values[path] } : undefined)
+
+  // The round's model next to the bot's: one dearer than the bot's is offered and cannot be picked, with the reason.
+  const round = {
+    node: { enum: ['inherit', 'cheap', 'same', 'dear'] },
+    meta: meta({
+      live: { kind: 'model', use: 'helper' }, options: { inherit: { label: 'ตามบอต' } },
+      allowedBy: { path: 'bot.model', rows: { top: { allowed: ['inherit', 'cheap', 'same', 'dear'], reason: 'ไม่ใช้' }, mid: { allowed: ['inherit', 'cheap', 'same'], reason: 'แพงกว่าโมเดลของบอต (Mid)' } }, otherwise: { allowed: ['inherit', 'cheap'], reason: 'ไม่รู้ราคา' } },
+    }),
+  }
+  const blocked = (bot: unknown, current?: string) => optionsOf(round, otherOf({ 'bot.model': bot }), current).map(o => [o.id, o.blocked ?? ''])
+  test('a choice not allowed next to the bot\'s model now is offered, cannot be picked, and says why', () => {
+    expect(blocked('mid')).toEqual([['inherit', ''], ['cheap', ''], ['same', ''], ['dear', 'แพงกว่าโมเดลของบอต (Mid)']])
+    expect(blocked('top').every(([, why]) => !why)).toBe(true)
+    // A bot model no row names (not in Claude Code's list), and a page with no other setting to ask: `otherwise`.
+    expect(blocked('elsewhere')).toEqual([['inherit', ''], ['cheap', ''], ['same', 'ไม่รู้ราคา'], ['dear', 'ไม่รู้ราคา']])
+    expect(optionsOf(round).map(o => o.blocked ?? '')).toEqual(['', '', 'ไม่รู้ราคา', 'ไม่รู้ราคา'])
+    // A name every object has is no row: "constructor" is a name a model may have.
+    expect(blocked('constructor')).toEqual(blocked('elsewhere'))
+  })
+  test('a choice that may never be picked says a reason of its own (a subagent model of no known price)', () => {
+    const own = { ...round, meta: { ...round.meta, allowedBy: { ...round.meta.allowedBy!, rows: { mid: { allowed: ['inherit', 'cheap'], reason: 'แพงกว่าโมเดลของบอต (Mid)', reasons: { same: 'ยังไม่รู้ราคา' } } } } } }
+    expect(optionsOf(own, otherOf({ 'bot.model': 'mid' })).map(o => [o.id, o.blocked ?? ''])).toEqual([['inherit', ''], ['cheap', ''], ['same', 'ยังไม่รู้ราคา'], ['dear', 'แพงกว่าโมเดลของบอต (Mid)']])
+    // A name every object has is no reason of its own.
+    const proto = { ...own, node: { enum: ['inherit', 'constructor'] } }
+    expect(optionsOf(proto, otherOf({ 'bot.model': 'mid' })).map(o => o.blocked ?? '')).toEqual(['', 'แพงกว่าโมเดลของบอต (Mid)'])
+  })
+  test('a stored value that may not be picked now still shows as chosen, once, with the reason', () => {
+    const shown = optionsOf(round, otherOf({ 'bot.model': 'mid' }), 'dear')
+    expect(shown.map(o => o.id)).toEqual(['inherit', 'cheap', 'same', 'dear'])
+    expect(shown.find(o => o.id === 'dear')).toMatchObject({ blocked: 'แพงกว่าโมเดลของบอต (Mid)' })
+    expect(shown.some(o => o.missing)).toBe(false)
+  })
+
+  // A stored value no choice holds: Claude Code's list does not have it ("gone": choose again), or there is no list
+  // to look in ("unlisted": the value stays, nobody asked). Without a list the enums hold only the app's own values.
+  test('a stored value outside the choices: gone from Claude Code\'s list, or no list to look in', () => {
+    const effort = (values: Record<string, string[]>) => ({ node: { enum: ['', 'low', 'high'] }, meta: meta({ live: { kind: 'effort', of: 'bot.model' }, options: { '': { label: 'Claude Code เลือก', help: 'h' } }, optionsBy: { path: 'bot.model', values } }) })
+    const listed = optionsOf(effort({ m: ['', 'low'] }), otherOf({ 'bot.model': 'm' }), 'high').at(-1)
+    expect(listed).toMatchObject({ id: 'high', missing: 'gone', help: FIELD_TEXT.notOffered })
+    const none = optionsOf({ node: { enum: [''] }, meta: effort({}).meta }, otherOf({ 'bot.model': 'm' }), 'medium').at(-1)
+    expect(none).toMatchObject({ id: 'medium', missing: 'unlisted', help: FIELD_TEXT.noList })
+    // A model setting: its choices name the model each means while there is a list.
+    const model = (options: Record<string, Option>) => ({ node: { enum: Object.keys(options) }, meta: meta({ live: { kind: 'model', use: 'all' }, options }) })
+    expect(optionsOf(model({ x: { label: 'X', means: 'claude-x-1' } }), undefined, 'gone-one').at(-1)).toMatchObject({ missing: 'gone', help: FIELD_TEXT.notOffered })
+    expect(optionsOf(model({}), undefined, 'kept-one').at(-1)).toMatchObject({ missing: 'unlisted', help: FIELD_TEXT.noList })
+    // The advisor with a note (Claude Code has no /advisor, or was not asked): the note says why, the value stays.
+    const advisor = { node: { enum: ['off'] }, meta: meta({ live: { kind: 'model', use: 'advisor' }, options: { off: { label: 'ปิด' } }, note: 'ยังไม่ได้รายชื่อ · ค่าเดิมยังอยู่' }) }
+    const kept = optionsOf(advisor, undefined, 'stored').at(-1)
+    expect(kept).toMatchObject({ id: 'stored', label: 'stored', missing: 'unlisted' })
+    expect(kept?.help).toBeUndefined()
+    // The app's own value is never "missing".
+    expect(optionsOf(advisor, undefined, 'off').map(o => o.id)).toEqual(['off'])
+  })
+
+  // The round's effort: Claude Code gives a subagent on the bot's own model the bot's level, so the field shows only
+  // while the round names another model, by the model each value means ("default" and "opus" can be one model).
+  test('the round\'s effort shows only while the round\'s model is another model than the bot\'s', () => {
+    const bot = { meta: meta({ options: { def: { label: 'Default', means: 'claude-big-1' }, big: { label: 'Big', means: 'claude-big-1' }, small: { label: 'Small', means: 'claude-small-1' } } }) }
+    const roundModel = { meta: meta({ options: { inherit: { label: 'ตามบอต' }, big: { label: 'Big', means: 'claude-big-1' }, small: { label: 'Small', means: 'claude-small-1' } } }) }
+    const effort = { meta: meta({ visibleWhen: { path: 'director.progress.model', differsFrom: 'bot.model' } }) }
+    const shows = (round: string, botValue: string) => visibleOf(effort, otherOf({ 'director.progress.model': round, 'bot.model': botValue }, { 'director.progress.model': roundModel, 'bot.model': bot }))
+    expect(shows('inherit', 'big')).toBe(false)
+    expect(shows('big', 'big')).toBe(false)
+    expect(shows('big', 'def')).toBe(false)
+    expect(shows('small', 'def')).toBe(true)
+    // A bot value the list does not hold names itself: a full id is that model.
+    expect(shows('big', 'claude-big-1')).toBe(false)
+    expect(shows('small', 'claude-big-1')).toBe(true)
+    // A round value the list does not hold names no model the page knows.
+    expect(shows('gone', 'big')).toBe(false)
+    expect(visibleOf({ meta: meta() })).toBe(true)
+  })
+  test('a hidden field still shows while it holds a change or a refused save', () => {
+    const schema = {
+      jsonSchema: { properties: { bot: { type: 'object', properties: { model: { type: 'string', enum: ['big', 'small'], 'x-options': { big: { means: 'claude-big-1' }, small: { means: 'claude-small-1' } } } } },
+        round: { type: 'object', properties: { model: { type: 'string', enum: ['inherit', 'small'], 'x-options': { inherit: {}, small: { means: 'claude-small-1' } } }, effort: { type: 'string', enum: ['inherit', 'low'], 'x-visibleWhen': { path: 'round.model', differsFrom: 'bot.model' } } } } } },
+      defaults: { bot: { model: 'big' }, round: { model: 'inherit', effort: 'inherit' } },
+    }
+    const d = new SettingsDraft()
+    d.setSchema(schema)
+    d.setValues({ values: { bot: { model: 'big' }, round: { model: 'inherit', effort: 'inherit' } } })
+    expect(d.shows('round.effort')).toBe(false)
+    expect(d.shows('round.model')).toBe(true)
+    d.set('round.model', 'small')
+    expect(d.shows('round.effort')).toBe(true)
+    d.set('round.effort', 'low')
+    d.set('round.model', 'inherit')
+    expect(d.shows('round.effort')).toBe(true)
+    d.discard('round.effort')
+    expect(d.shows('round.effort')).toBe(false)
+    d.setErrors([{ path: 'round.effort', message: 'ผิด' }])
+    expect(d.shows('round.effort')).toBe(true)
+    d.discard('round.effort')
+    expect(d.shows('round.effort')).toBe(false)
+    // A bad value in the file: the field says so (the overview's check sends the owner to it).
+    d.setValues({ values: { bot: { model: 'big' }, round: { model: 'inherit', effort: 'inherit' } }, invalid: [{ path: 'round.effort', message: 'ผิด' }] })
+    expect(d.shows('round.effort')).toBe(true)
+    expect(d.shows('no.such')).toBe(false)
+  })
+  // A value set is used (the round's call names a level set even on the bot's own model): the page never hides it.
+  test('a field with a value other than its default shows, wherever the other setting points', () => {
+    const schema = {
+      jsonSchema: { properties: { bot: { type: 'object', properties: { model: { type: 'string', enum: ['big'], 'x-options': { big: { means: 'claude-big-1' } } } } },
+        round: { type: 'object', properties: { model: { type: 'string', enum: ['inherit', 'big'], 'x-options': { inherit: {}, big: { means: 'claude-big-1' } } }, effort: { type: 'string', enum: ['inherit', 'low'], 'x-visibleWhen': { path: 'round.model', differsFrom: 'bot.model' } } } } } },
+      defaults: { bot: { model: 'big' }, round: { model: 'inherit', effort: 'inherit' } },
+    }
+    const d = new SettingsDraft()
+    d.setSchema(schema)
+    for (const model of ['inherit', 'big']) {
+      d.setValues({ values: { bot: { model: 'big' }, round: { model, effort: 'low' } } })
+      expect(`${model} ${d.shows('round.effort')}`).toBe(`${model} true`)
+    }
+    // Set back to its default: shown while that change is unsaved, hidden once it is saved.
+    d.set('round.effort', 'inherit')
+    expect(d.shows('round.effort')).toBe(true)
+    d.setValues({ values: { bot: { model: 'big' }, round: { model: 'big', effort: 'inherit' } } })
+    expect(d.shows('round.effort')).toBe(false)
+  })
+
+  // The overview's badges and checks name a value as its field does: Claude Code's name, a level's Thai word, the app's
+  // own words; the value itself where no list names it, and nothing for '' before the schema has come.
+  test('a value by the name its field gives it', () => {
+    const effort = { meta: meta({ options: { '': { label: 'Claude Code เลือก' }, low: { label: 'ต่ำ' } } }) }
+    expect(valueName(effort, '')).toBe('Claude Code เลือก')
+    expect(valueName(effort, 'low')).toBe('ต่ำ')
+    expect(valueName(effort, 'brand-new')).toBe('brand-new')
+    expect(valueName(undefined, 'raw-model')).toBe('raw-model')
+    expect(valueName(undefined, '')).toBe('')
   })
 })
 
@@ -400,5 +532,21 @@ describe('the workspaces page', () => {
   test('only a switch can go on, and the limit counts down without going below zero', () => {
     expect(opView({ current: op({ kind: 'move', state: 'interrupted' }) }, 1_000_000)?.canContinue).toBe(false)
     expect(opView({ current: op({}), limit: { max: 6, used: 9 } }, 1_000_000)?.limit).toContain('อีก 0 จาก 6')
+  })
+})
+
+// core/i18n/th.ts: the words of the API client and its confirm dialog. The flow check sees them in a browser; the
+// coverage gate wants a unit test to load the file too (scripts/ci/lcov.ts hasCode, 2026-11-16).
+describe('the API client\'s words', () => {
+  test('a status the app answers with has words of its own; any other names its code', () => {
+    const known = [0, 401, 404, 413, 421, 429, 500, 502].map(code => TH.errors.status(code))
+    expect(new Set(known).size).toBe(known.length)
+    for (const [i, code] of [0, 401, 404, 413, 421, 429, 500, 502].entries()) expect(known[i]).not.toContain(String(code))
+    expect(TH.errors.status(503)).toContain('503')
+    expect(TH.errors.status(503)).not.toBe(TH.errors.status(504))
+  })
+  test('the confirm dialog names what is confirmed, before its own title', () => {
+    expect(TH.confirm.titleOf('X')).toBe(`X: ${TH.confirm.title}`)
+    expect(TH.confirm.ok).not.toBe(TH.confirm.cancel)
   })
 })

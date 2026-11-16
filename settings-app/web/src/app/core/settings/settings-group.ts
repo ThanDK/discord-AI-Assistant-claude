@@ -55,6 +55,7 @@ export class SettingsGroup {
   protected readonly paths = computed(() => {
     this.store.rev();
     const only = this.only();
-    return this.store.draft.leavesIn(this.group()).map(l => l.path).filter(p => (!only || only.includes(p)) && !this.skip().includes(p));
+    const d = this.store.draft;
+    return d.leavesIn(this.group()).map(l => l.path).filter(p => (!only || only.includes(p)) && !this.skip().includes(p) && d.shows(p));
   });
 }

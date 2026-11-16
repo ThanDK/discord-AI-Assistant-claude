@@ -11,9 +11,9 @@ import { SCHEMA_VERSION, newerLayout } from './settings/meta'
 import { CLAUDE_CONFIG_DIR } from './settings/schema/bot'
 import { EMAIL_RE } from './settings/schema/remote'
 import { WORKSPACE_ID } from './settings/schema/workspace'
-import { guardPolicy, hookCommands, subagentEfforts, subagentModels } from './project'
-import { knownModels } from './claude-models'
-import { isAdvisor, type AdvisorId } from './contract/models'
+import { guardPolicy, hookCommands, subagentChoice, subagentEfforts } from './project'
+import { knownModels } from './sources/claude-code/info'
+import { MODEL_NAME } from './sources/claude-code/models'
 import { addedRisk, compilePeople, settingsNeeds } from './roles/compile'
 import { OWNER_ROLES, ROLE_COMMANDS, parseRoleDefs, type RoleDef } from './settings/schema/roles'
 export { EMAIL_RE }
@@ -118,8 +118,9 @@ export function guildIdsOf(raw: any): string[] {
   return [...new Set(list.filter((x): x is string => typeof x === 'string' && SNOWFLAKE.test(x)))]
 }
 
-// The top-level keys discord-bot.ps1 reads, with the schema's defaults (sonnet/medium: the
-// cheaper everyday model, not the most expensive one). They are always present in the file.
+// The top-level keys discord-bot.ps1 reads, with the schema's defaults (model: Claude Code's own "default", effort:
+// '' so none is sent and Claude Code chooses; the owner's decision 1 of 2026-11-16, ADR-022). They are always
+// present in the file; a file that names its own keeps them.
 export const CONFIG_DEFAULTS: Record<string, unknown> = Object.fromEntries(
   LEAVES.filter(l => l.meta.store === 'config' && l.meta.legacy).map(l => [l.meta.at!, l.default]))
 
@@ -407,7 +408,13 @@ export function writeGuardPolicy(id?: string, home: string = botDir()): void {
   mkdirSync(LOG_DIR, { recursive: true })
   const rec = readJson<{ config?: unknown } | null>(memoryRecordFile(id), null)
   const memory = typeof rec?.config === 'string' && /^[0-9a-f]{64}$/.test(rec.config) ? { config: rec.config } : undefined
-  writeJson(guardPolicyFile(id), guardPolicy(home, LOG_DIR, [], subagentModels(readConfig().model, knownModels()), memory, botConfigDir(), compilePeople(roleDefs(), readRoles().users), subagentEfforts(readConfig().effort, (readConfig() as { director?: { progress?: { effort?: unknown } } }).director?.progress?.effort)))
+  // The subagents and levels a call may name: what lib/project.ts works out from the bot's model and effort, the
+  // round's own level and Claude Code's last list, as the file holds them (the guard reads this, not the settings).
+  const config = readConfig()
+  const round = (config as { director?: { progress?: { model?: unknown; effort?: unknown } } }).director?.progress
+  const list = knownModels()
+  const models = subagentChoice(round?.model, config.model, list).allowed
+  writeJson(guardPolicyFile(id), guardPolicy(home, LOG_DIR, [], models, memory, botConfigDir(), compilePeople(roleDefs(), readRoles().users), subagentEfforts(config.effort, round?.effort, list)))
 }
 // Every workspace's policy, after roles change: the guard reads its own on every call, so this is live.
 export function refreshGuardPolicies(): void {
@@ -433,9 +440,15 @@ const DENIED_SERVERS = ['claude-in-chrome']
 // Anchored on the bot folder's own name: a checkout that itself sits under a folder named repos
 // (C:\Users\x\source\repos\project) must not have the bot's own CLAUDE.md and .claude excluded.
 export const repoInstructions = (home: string): string[] => ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', '.claude/**'].map(f => `**/${basename(home)}/repos/**/${f}`)
-// The advisor the settings name, or null for off. Anything else in the file (a hand edit, a name Claude Code's
-// advisor does not take) is off. Fable is one of them since 2026-11-15 (ADR-018 D2).
-export const advisorOf = (config: any): AdvisorId | null => (isAdvisor(config?.bot?.advisor) ? config.bot.advisor : null)
+// The advisor the settings name, or null for off. Only the shape of a name is asked here (ADR-022 S3, the owner's
+// decision 2 of 2026-11-16): whether Claude Code's /advisor takes it is asked when someone saves it
+// (lib/settings/live-options.ts), never when the app starts, so an advisor set while Claude Code's answer is
+// missing or says no list stays as it was. A value of another shape (a hand edit) is off, and so is "off" in any
+// case ("Off" by hand once switched the advisor on: S3 review).
+export const advisorOf = (config: any): string | null => {
+  const v: unknown = config?.bot?.advisor
+  return typeof v === 'string' && v.toLowerCase() !== 'off' && MODEL_NAME.test(v) ? v : null
+}
 export function applyLockdown(s: any): any {
   s.disableClaudeAiConnectors = true
   // A project setting overrides the user's own settings file, so a disableAllHooks: true there

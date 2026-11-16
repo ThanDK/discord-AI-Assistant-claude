@@ -9,7 +9,8 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tempDir } from './temp'
-import { accountFrom } from '../../settings-app/lib/account'
+import { accountFrom, infoFrom } from '../../settings-app/lib/account'
+import { ADVISOR_COMMAND } from '../claude-models-fixture'
 import { RUN_LIMIT_MS, pool, run } from '../pool'
 
 const REPO = resolve(import.meta.dir, '..', '..')
@@ -140,6 +141,7 @@ const INIT = '{"type":"control_request","request_id":"claude-info","request":{"s
 const fakeSource = (log: string, mode: string) => `
 import { readdirSync, writeFileSync } from 'node:fs'
 const mode = ${JSON.stringify(mode)}
+const advisorCommand = ${JSON.stringify(ADVISOR_COMMAND)}
 const note = (stdin: string) => writeFileSync(${JSON.stringify(log)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), entries: readdirSync(process.cwd()), configDir: process.env.CLAUDE_CONFIG_DIR ?? null, stdin, pid: process.pid }))
 if (mode === 'hang') { note(''); await Bun.sleep(60_000) }
 const stdin = await Bun.stdin.text()
@@ -163,6 +165,17 @@ else {
       { value: 'bad name', displayName: 'Bad' },
       { value: 'opus', displayName: 'Twice' },
     ],
+    // ADR-022 S3: the commands as the initialize answer lists them (69 on 2.1.302). Only /advisor's hint may leave the
+    // script: the advisor as measured, with none, with the docs' own placeholder, with a hint that is no hint, and an
+    // answer from a Claude Code that lists no commands.
+    ...(mode === 'old' ? {} : { commands: [
+      { name: 'model', description: 'Set the AI model for ' + account.email, argumentHint: '[model]' },
+      ...(mode === 'absent' ? [] : [
+        mode === 'placeholder' ? { ...advisorCommand, argumentHint: '[model|off]' }
+          : mode === 'weird' ? { ...advisorCommand, argumentHint: '[opus|' + account.email + ']\u0007' } : advisorCommand,
+      ]),
+      { name: 'advisor-like', description: 'not the one', argumentHint: '[haiku]' },
+    ] }),
   } } })
 }
 `
@@ -200,6 +213,9 @@ const hung = claudeInfoRun('hang')
 const garbage = claudeInfoRun('garbage')
 const refused = claudeInfoRun('refused')
 const weird = claudeInfoRun('weird')
+const absent = claudeInfoRun('absent')
+const placeholder = claudeInfoRun('placeholder')
+const old = claudeInfoRun('old')
 // A wrong Claude Code folder setting: Claude Code is not asked at all, rather than asked as someone else.
 const badFolder = claudeInfoRun('ok', { claudeConfigDir: 'relative' })
 const leaks = (r: { out: string; err: string }) => {
@@ -213,7 +229,7 @@ describe('claude-info, really run', () => {
   test('the plan and the version, and nothing else of the answer', () => {
     const r = answered()
     expect(r.code).toBe(0)
-    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.999', problem: '', models: KEPT })
+    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.999', problem: '', models: KEPT, advisor: { command: true, hint: ADVISOR_COMMAND.argumentHint } })
     leaks(r)
   })
   test('one line on the input: the initialize request, and no prompt', () => {
@@ -243,21 +259,21 @@ describe('claude-info, really run', () => {
   test('a Claude Code that never answers is ended, and said as such', () => {
     const r = hung()
     expect(r.code).toBe(0)
-    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'timeout', models: [] })
+    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'timeout', models: [], advisor: null })
     expect(r.alive).toBe(false)
     expect(r.folderLeft).toBe(false)
   })
   test('an answer that is not one: no plan, and nothing of what it printed', () => {
     const g = garbage()
-    expect(JSON.parse(g.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'no answer', models: [] })
+    expect(JSON.parse(g.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'no answer', models: [], advisor: null })
     leaks(g)
     const f = refused()
-    expect(JSON.parse(f.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'refused', models: [] })
+    expect(JSON.parse(f.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'refused', models: [], advisor: null })
     leaks(f)
   })
   test('a wrong Claude Code folder setting: not asked, and said as a failure without the error\'s own text', () => {
     const r = badFolder()
-    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'failed', models: [] })
+    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'failed', models: [], advisor: null })
     expect(r.seen).toBeNull()
   })
   test('a plan or a version that is not plain short text is dropped, also in the script', () => {
@@ -267,6 +283,36 @@ describe('claude-info, really run', () => {
   })
   test('the models: each field by its rule, one level still a list, none an empty one, nothing of an address', () => {
     expect(JSON.parse(answered().out).models).toEqual(KEPT)
+  })
+  // ADR-022 decision 2: the advisor's choices are the models of /advisor's hint that the same answer lists; "off"
+  // is the app's own switch. Each state as the script says it and as the app keeps it.
+  test('the advisor: the hint of /advisor only, and the app keeps the models of it that Claude Code lists', () => {
+    const out = JSON.parse(answered().out)
+    expect(out.advisor).toEqual({ command: true, hint: '[fable|opus|sonnet|off]' })
+    // The made-up answer lists opus, one and none: of fable, opus, sonnet and off only opus is a model it lists.
+    expect(infoFrom(out).advisors).toEqual({ state: 'known', names: ['opus'] })
+  })
+  test('no /advisor among the commands: absent, said as such', () => {
+    const out = JSON.parse(absent().out)
+    expect(out.advisor).toEqual({ command: false, hint: '' })
+    expect(infoFrom(out).advisors).toEqual({ state: 'absent', names: [] })
+    leaks(absent())
+  })
+  test('the docs\' own placeholder "[model|off]": read, and no model of it is listed', () => {
+    const out = JSON.parse(placeholder().out)
+    expect(out.advisor).toEqual({ command: true, hint: '[model|off]' })
+    expect(infoFrom(out).advisors).toEqual({ state: 'known', names: [] })
+  })
+  test('a hint that holds an address is dropped whole, and the app cannot read the rest: unknown', () => {
+    const out = JSON.parse(weird().out)
+    expect(out.advisor).toEqual({ command: true, hint: '' })
+    expect(infoFrom({ ...out, installed: true, answered: true }).advisors).toEqual({ state: 'unknown', names: [] })
+  })
+  test('an answer that lists no commands says nothing of the advisor', () => {
+    const out = JSON.parse(old().out)
+    expect(out.answered).toBe(true)
+    expect(out.advisor).toBeNull()
+    expect(infoFrom(out).advisors).toEqual({ state: 'unknown', names: [] })
   })
 })
 

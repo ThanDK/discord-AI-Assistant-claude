@@ -1,12 +1,9 @@
 // The bot session: model, effort, approval mode. Stored as bot.config.json's top-level keys,
-// which discord-bot.ps1 reads when it starts the bot (and re-checks against its own fixed lists).
+// which discord-bot.ps1 reads when it starts the bot (and checks by the shape of a name only).
 import { z } from 'zod'
 import { m } from '../meta'
-import { ADVISOR_MODELS, EFFORT_NAME, MODEL_NAME } from '../../contract/models'
+import { DEFAULT_MODEL, EFFORT_NAME, MODEL_NAME } from '../../sources/claude-code/models'
 
-// The effort levels the guard takes for a subagent (hooks/guard.ts SUBAGENT_EFFORTS, parked): the round's choices
-// until its own point of ADR-021. The bot's own model and effort are Claude Code's choices (lib/settings/live-options.ts).
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 // bypassPermissions, acceptEdits and plan are never offered for a Discord-facing session.
 export const PERMISSION_MODES = ['manual', 'dontAsk', 'auto'] as const
 export const SESSION_NAME = /^[A-Za-z0-9._-]{1,40}$/
@@ -21,39 +18,31 @@ export const SESSION_NAME = /^[A-Za-z0-9._-]{1,40}$/
 // eslint-disable-next-line no-control-regex
 export const CLAUDE_CONFIG_DIR = /^(?!.*[. ]([\\/]|$))[A-Za-z]:[\\/][^"%$`!<>|?*:\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffd]{0,240}$/
 
-export const ADVISORS = ['off', ...ADVISOR_MODELS] as const
-const ADVISOR_CONFIRM = 'ที่ปรึกษาเป็นฟีเจอร์ทดลองของ Claude Code และกินโควตาเพิ่มทุกครั้งที่บอตถาม มีผลกับทุกข้อความ ไม่ใช่เฉพาะ /progress-record ยืนยันหรือไม่'
-// Fable as the advisor: on some plans Fable bills to usage credits, and then Claude Code does not attach it
-// until someone accepts that once with /model fable (docs: advisor, "Fable advisor and usage credits"). This
-// account's plan shows a weekly Fable limit of its own (2026-11-15, ADR-018 D2), so the choice is offered with
-// what it costs and what to do if the plan turns out to bill it apart.
-const ADVISOR_FABLE_CONFIRM = 'ที่ปรึกษา Fable ใช้โควตารายสัปดาห์ของ Fable ทุกครั้งที่บอตถาม มีผลกับทุกข้อความ · ถ้าแพ็กเกจคิดค่า Fable จาก usage credits แยกต่างหาก Claude Code จะยังไม่ใช้ Fable เป็นที่ปรึกษาจนกว่าจะมีคนยืนยันด้วย /model fable บนคอมที่รันบอต ยืนยันหรือไม่'
-
 export const Bot = z.object({
   // ADR-021: the choices are the models Claude Code lists (`/model`), with its own names, lines and the levels each
-  // takes; lib/settings/live-options.ts makes them, and checks a saved value against them. Here only the shape of a
-  // name, so a stored value stays valid when the list is missing or changes. The default is the one this app had.
-  model: z.string().regex(MODEL_NAME, { error: 'ชื่อโมเดลใช้ได้เฉพาะตัวอักษร ตัวเลข และ . _ - [ ] (ไม่เกิน 80 ตัว)' }).default('sonnet').meta(m({
+  // takes; lib/settings/live-options.ts makes them, and checks a new value against them. Here only the shape of a
+  // name, so a stored value stays valid when the list is missing or changes. A new PC starts on Claude Code's own
+  // "Default (recommended)" (the owner's decision 1 of 2026-11-16, ADR-022); a PC whose file names a model keeps it.
+  model: z.string().regex(MODEL_NAME, { error: 'ชื่อโมเดลใช้ได้เฉพาะตัวอักษร ตัวเลข และ . _ - [ ] (ไม่เกิน 80 ตัว)' }).default(DEFAULT_MODEL).meta(m({
     title: 'โมเดล', description: 'โมเดลที่บอตใช้ทำงาน รายการมาจาก Claude Code บนคอมที่รันบอต (มีผลเมื่อเริ่มบอตใหม่)',
-    scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'model', legacy: true, live: 'models', since: '0.1.0',
+    scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'model', legacy: true, live: { kind: 'model', use: 'all' }, since: '0.1.0',
   })),
-  effort: z.string().regex(EFFORT_NAME, { error: 'ระดับความคิดใช้ได้เฉพาะตัวอักษรเล็ก 2 ถึง 12 ตัว' }).default('medium').meta(m({
+  // '' (the default, decision 1 of 2026-11-16): the app sends no --effort and Claude Code chooses, by its own
+  // settings and then the model (code.claude.com/docs/en/model-config, read 2026-11-16). A PC whose file names a
+  // level keeps it.
+  effort: z.string().refine(v => v === '' || EFFORT_NAME.test(v), { error: 'ระดับความคิดใช้ได้เฉพาะตัวอักษรเล็ก 2 ถึง 12 ตัว หรือว่างให้ Claude Code เลือก' }).default('').meta(m({
     title: 'ระดับความคิด', description: 'ยิ่งสูงยิ่งคิดนานและกินโควตามากขึ้น มีเฉพาะระดับที่ Claude Code บอกว่าโมเดลนั้นรับ (มีผลเมื่อเริ่มบอตใหม่)',
-    scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'effort', legacy: true, live: 'efforts', since: '0.1.0',
+    scope: 'app', restart: 'bot', risk: 'medium', store: 'config', at: 'effort', legacy: true, live: { kind: 'effort', of: 'bot.model' }, since: '0.1.0',
+    options: { '': { label: 'Claude Code เลือก', help: 'แอปไม่ส่งระดับความคิด Claude Code เลือกเองตามการตั้งค่าของมัน (แนะนำ)', rank: 0 } },
   })),
-  // The advisor tool of Claude Code (code.claude.com/docs/en/advisor, read 2026-11-11): one setting
-  // for the whole session, `advisorModel` in the bot's settings.json, read when the bot starts. It
-  // cannot be set for one command. Claude Code attaches it only when it ranks at or above the model
-  // that calls it. Fable: see ADVISOR_FABLE_CONFIRM above.
-  advisor: z.enum(ADVISORS).default('off').meta(m({
-    title: 'ที่ปรึกษา (advisor)', description: 'ให้บอตถามโมเดลอีกตัวก่อนตัดสินใจเรื่องยาก · มีผลทั้งบอต ไม่ใช่เฉพาะคำสั่งเดียว (Claude Code ตั้งรายคำสั่งไม่ได้) · เป็นฟีเจอร์ทดลองของ Claude Code และกินโควตาเพิ่ม · ใช้ได้เมื่อที่ปรึกษาไม่ต่ำกว่าโมเดลที่ถาม (มีผลเมื่อเริ่มบอตใหม่)',
-    scope: 'app', restart: 'bot', risk: 'medium', store: 'config', since: '0.7.0',
-    options: {
-      off: { label: 'ปิด', help: 'ไม่ใช้ที่ปรึกษา (แนะนำ)', rank: 0 },
-      sonnet: { label: 'Sonnet', help: 'ได้ผลเมื่อบอตหรือผู้ช่วยย่อยใช้ Haiku หรือ Sonnet', rank: 1, risk: 'high', confirm: ADVISOR_CONFIRM },
-      opus: { label: 'Opus', help: 'ได้ผลเมื่อบอตหรือผู้ช่วยย่อยใช้ Opus หรือต่ำกว่า · กินโควตามากกว่า', rank: 2, risk: 'high', confirm: ADVISOR_CONFIRM },
-      fable: { label: 'Fable', help: 'ได้ผลกับทุกโมเดลของบอตและผู้ช่วยย่อย · ใช้โควตารายสัปดาห์ของ Fable', rank: 3, risk: 'high', confirm: ADVISOR_FABLE_CONFIRM },
-    },
+  // The advisor tool of Claude Code (code.claude.com/docs/en/advisor, read 2026-11-16): one setting for the whole
+  // session, `advisorModel` in the bot's settings.json, read when the bot starts. It cannot be set for one command.
+  // The choices are what Claude Code's /advisor takes (lib/settings/live-options.ts); here only the shape of a name,
+  // so a stored advisor stays when Claude Code's answer is missing or names none (decision 2 of 2026-11-16).
+  advisor: z.string().refine(v => v === 'off' || MODEL_NAME.test(v), { error: 'ที่ปรึกษาเป็นปิด (off) หรือชื่อโมเดล: ตัวอักษร ตัวเลข และ . _ - [ ] ไม่เกิน 80 ตัว' }).default('off').meta(m({
+    title: 'ที่ปรึกษา (advisor)', description: 'ให้บอตถามโมเดลอีกตัวก่อนตัดสินใจเรื่องยาก · มีผลทั้งบอต ไม่ใช่เฉพาะคำสั่งเดียว (Claude Code ตั้งรายคำสั่งไม่ได้) · เป็นฟีเจอร์ทดลองของ Claude Code และกินโควตาเพิ่ม · รายชื่อมาจากคำสั่ง /advisor ของ Claude Code · Claude Code ใช้ที่ปรึกษาเฉพาะเมื่อรุ่นนั้นไม่ต่ำกว่าโมเดลที่ถาม และเป็นคนตัดสินเอง (มีผลเมื่อเริ่มบอตใหม่)',
+    scope: 'app', restart: 'bot', risk: 'medium', store: 'config', live: { kind: 'model', use: 'advisor' }, since: '0.7.0',
+    options: { off: { label: 'ปิด', help: 'ไม่ใช้ที่ปรึกษา (แนะนำ)', rank: 0 } },
   })),
   permissionMode: z.enum(PERMISSION_MODES).default('manual').meta(m({
     title: 'โหมดอนุมัติ', description: 'บอตทำอะไรได้เองเมื่อเจอเครื่องมือที่ไม่ได้อนุญาตไว้ (มีผลเมื่อเริ่มบอตใหม่)',

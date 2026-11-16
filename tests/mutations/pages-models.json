@@ -28,6 +28,22 @@
     {
       "from": "  return !!fits && fits.length === 0;",
       "to": "  return false;"
+    },
+    {
+      "from": "...(may && !may.allowed.includes(id) ? { blocked: entry(may.reasons, id) ?? may.reason } : {})",
+      "to": "...({})"
+    },
+    {
+      "from": "  if (!means) return false;",
+      "to": "  if (!means) return true;"
+    },
+    {
+      "from": "  return !theirs || means !== (entry(theirs.leaf.meta.options, theirs.value)?.means ?? String(theirs.value));",
+      "to": "  return true;"
+    },
+    {
+      "from": "(leaf || typeof v !== 'string' ? show(v, leaf) : v)",
+      "to": "String(v)"
     }
   ]
 }

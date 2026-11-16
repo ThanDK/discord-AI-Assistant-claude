@@ -1,0 +1,22 @@
+{
+  "source": "settings-app/lib/settings/schema/bot.ts",
+  "test": "./tests/settings/models.test.ts",
+  "changes": [
+    {
+      "from": ".default(DEFAULT_MODEL)",
+      "to": ".default('opus')"
+    },
+    {
+      "from": "{ error: 'ระดับความคิดใช้ได้เฉพาะตัวอักษรเล็ก 2 ถึง 12 ตัว หรือว่างให้ Claude Code เลือก' }).default('')",
+      "to": "{ error: 'ระดับความคิดใช้ได้เฉพาะตัวอักษรเล็ก 2 ถึง 12 ตัว หรือว่างให้ Claude Code เลือก' }).default('medium')"
+    },
+    {
+      "from": ".default('off')",
+      "to": ".default('opus')"
+    },
+    {
+      "from": "v === '' || EFFORT_NAME.test(v)",
+      "to": "EFFORT_NAME.test(v)"
+    }
+  ]
+}

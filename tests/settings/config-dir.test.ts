@@ -8,7 +8,8 @@ import { join, resolve } from 'node:path'
 import { tempDir } from './temp'
 import { Bot, CLAUDE_CONFIG_DIR } from '../../settings-app/lib/settings/schema/bot'
 import { LEAVES } from '../../settings-app/lib/settings/leaves'
-import { guardPolicy, subagentEfforts } from '../../settings-app/lib/project'
+import { guardPolicy, subagentEfforts as rule } from '../../settings-app/lib/project'
+import { CLAUDE_MODELS } from '../claude-models-fixture'
 import { projectsDirFor } from '../../settings-app/lib/transcripts'
 import { childEnv } from '../../settings-app/lib/script'
 import { botConfigDir, guardPolicyFile, writeGuardPolicy } from '../../settings-app/lib/store'
@@ -77,12 +78,19 @@ describe('the guard\'s policy', () => {
 
   // The round's effort (2026-11-14): the levels a subagent may ask for, written by the app, read by the guard.
   test('the efforts a subagent may ask for: every level up to the bot\'s own, or up to the one the owner set for a round', () => {
+    // ADR-022 S3: the levels are those Claude Code lists (tests/claude-models-fixture.ts), in its order.
+    const subagentEfforts = (bot: unknown, round: unknown) => rule(bot, round, structuredClone(CLAUDE_MODELS))
     expect(subagentEfforts('medium', 'inherit')).toEqual(['low', 'medium'])
     expect(subagentEfforts('medium', 'high')).toEqual(['low', 'medium', 'high'])
     expect(subagentEfforts('max', 'low')).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
-    // A value that is no level counts as the default, never as everything.
-    expect(subagentEfforts('ultra', undefined)).toEqual(['low', 'medium'])
-    expect(guardPolicy('C:\\h', 'C:\\l', [], ['haiku'], undefined, '', {}, ['medium', 'low'])).toEqual({ ...POLICY, efforts: ['low', 'medium'] })
+    // A value that is no level Claude Code lists adds nothing: no level is guessed for it, never everything.
+    expect(subagentEfforts('ultra', undefined)).toEqual([])
+    expect(subagentEfforts('ultra', 'low')).toEqual(['low'])
+    // None set ('', the default: Claude Code chooses) adds nothing either.
+    expect(subagentEfforts('', 'inherit')).toEqual([])
+    // With no list from Claude Code, no level at all (the owner's decision 3 of 2026-11-16).
+    expect(rule('max', 'max', null)).toEqual([])
+    expect(guardPolicy('C:\\h', 'C:\\l', [], ['haiku'], undefined, '', {}, ['low', 'medium'])).toEqual({ ...POLICY, efforts: ['low', 'medium'] })
   })
   test('empty: the file is what it has always been', () => {
     expect(POLICY).toEqual({ v: 1, home: 'C:\\h', logs: 'C:\\l', tools: [], models: ['haiku'] })

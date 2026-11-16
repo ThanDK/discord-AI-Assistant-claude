@@ -12,7 +12,7 @@
 //   bun scripts/ci/coverage.ts <dir>/lcov.info
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { readLcov } from './lcov'
+import { hasCode, readLcov } from './lcov'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const rules: { watched: string[]; defaultFloor: number; floors: Record<string, { floor: number; why: string }>; testedAnotherWay: Record<string, string> } =
@@ -24,11 +24,8 @@ if (!lcov) throw new Error('usage: bun scripts/ci/coverage.ts <lcov.info>')
 // record in the report (one merged from several test processes may have them) is added up line by line: lcov.ts.
 const seen = readLcov(readFileSync(lcov, 'utf8'), file => file.replace(/\\/g, '/').replace(/^.*?(settings-app\/)/, '$1'))
 
-// A file with nothing to run (types only, or constants a test cannot miss) has no lines to count.
-const isCode = (path: string) => {
-  const text = readFileSync(join(ROOT, path), 'utf8')
-  return !path.endsWith('.d.ts') && /\b(function|=>|class)\b/.test(text)
-}
+// A file with nothing to run (types only, or constants a test cannot miss) has no lines to count (lcov.ts hasCode).
+const isCode = (path: string) => hasCode(path, readFileSync(join(ROOT, path), 'utf8'))
 // In the pages, a file Angular builds into a component is exercised by the look check, not by bun test.
 const isAngular = (path: string) => /@(Component|Injectable|Directive|Pipe)\(/.test(readFileSync(join(ROOT, path), 'utf8'))
 const watched = rules.watched.flatMap(pattern => [...new Bun.Glob(pattern).scanSync(ROOT)].map(p => p.replace(/\\/g, '/'))).filter(p => !p.includes('/node_modules/') && !p.includes('/dist/')).sort()

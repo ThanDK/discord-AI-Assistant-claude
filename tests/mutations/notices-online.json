@@ -1,0 +1,14 @@
+{
+  "source": "settings-app/lib/notices.ts",
+  "test": "./tests/settings/notices.test.ts",
+  "changes": [
+    {
+      "from": "description: bot.effort ? `",
+      "to": "description: true ? `"
+    },
+    {
+      "from": "description: bot.effort ? `",
+      "to": "description: false ? `"
+    }
+  ]
+}

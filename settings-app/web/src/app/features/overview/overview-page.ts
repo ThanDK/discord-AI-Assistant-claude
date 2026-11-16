@@ -7,6 +7,7 @@ import { Check, CheckAction, accountWarning, allChecks } from '../../core/i18n/c
 import { SHELL, ago, toolName } from '../../core/i18n/text';
 import { OVERVIEW } from '../../core/i18n/overview';
 import { ROOMS } from '../../core/i18n/rooms';
+import { valueName } from '../../core/settings/schema';
 import { SettingsSave } from '../../core/settings/settings-save';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { AppStore } from '../../core/state/app.store';
@@ -59,6 +60,14 @@ export class OverviewPage implements OnInit {
   protected readonly others = computed(() => this.checks().filter(c => c.kind !== 'danger' && c.kind !== 'warn'));
   // "All good" only once the Claude account check has answered too.
   protected readonly answered = computed(() => this.account() !== undefined);
+  // The bot's model and effort by the names its fields give them (core/settings/schema.ts valueName): Claude Code's
+  // name for the model, the Thai word of the level or of "Claude Code chooses"; the value as it is where no list names it.
+  protected readonly named = computed(() => {
+    this.settings.rev();
+    const c = this.s().config;
+    const d = this.settings.draft;
+    return { model: valueName(d.leaf('bot.model'), c.model), effort: valueName(d.leaf('bot.effort'), c.effort) };
+  });
   protected readonly mode = computed(() => {
     const m = this.s().config.permissionMode;
     return OVERVIEW.modes[m] ?? m;

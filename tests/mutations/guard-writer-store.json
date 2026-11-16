@@ -1,0 +1,18 @@
+{
+  "source": "settings-app/lib/store.ts",
+  "test": "./tests/settings/guard-shapes.test.ts",
+  "changes": [
+    {
+      "from": "  const models = subagentChoice(round?.model, config.model, list).allowed",
+      "to": "  const models = subagentChoice(round?.model, 'fable', list).allowed"
+    },
+    {
+      "from": "subagentEfforts(config.effort, round?.effort, list)",
+      "to": "subagentEfforts(config.effort, undefined, list)"
+    },
+    {
+      "from": "subagentEfforts(config.effort, round?.effort, list)",
+      "to": "subagentEfforts('max', round?.effort, list)"
+    }
+  ]
+}

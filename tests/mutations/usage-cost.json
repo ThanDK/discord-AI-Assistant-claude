@@ -1,0 +1,14 @@
+{
+  "source": "settings-app/lib/usage.ts",
+  "test": "./tests/settings/usage.test.ts",
+  "changes": [
+    {
+      "from": "  return (t.input * inP + t.write5m * inP * WRITE_5M + t.write1h * inP * WRITE_1H",
+      "to": "  return (t.input * inP + t.write5m * inP * WRITE_5M + t.write1h * inP * WRITE_5M"
+    },
+    {
+      "from": "    byModel: [...byModel].map(([model, b]) => ({ model, name: nameOf(model, list),",
+      "to": "    byModel: [...byModel].map(([model, b]) => ({ model, name: model,"
+    }
+  ]
+}

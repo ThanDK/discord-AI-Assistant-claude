@@ -3,12 +3,12 @@
   "test": "./tests/settings/progress-files.test.ts",
   "changes": [
     {
-      "from": "  if (setting === 'inherit') return null",
-      "to": "  if (setting === 'inherit') return 'opus'"
+      "from": "  const model = subagentChoice(o.model, o.botModel, knownModels()).runsOn ?? 'inherit'",
+      "to": "  const model = subagentChoice(o.model, o.botModel, knownModels()).runsOn ?? 'opus'"
     },
     {
-      "from": "  if (isGuardModel(setting) && allowed.includes(setting)) return setting",
-      "to": "  if (isGuardModel(setting)) return setting"
+      "from": "  const model = subagentChoice(o.model, o.botModel, knownModels()).runsOn\n  const today",
+      "to": "  const model = subagentChoice(o.model, o.model, knownModels()).runsOn\n  const today"
     },
     {
       "from": "      if (Number.isFinite(t) && localDay(t) === today) rounds++",
@@ -27,8 +27,8 @@
       "to": "  if (o.questions !== null) {"
     },
     {
-      "from": "    subagent: o.model === 'inherit' ? null : o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model, ...(o.effort && o.effort !== 'inherit' ? { effort: o.effort } : {}) } : null,",
-      "to": "    subagent: o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model, ...(o.effort && o.effort !== 'inherit' ? { effort: o.effort } : {}) } : null,"
+      "from": "    subagent: o.model === 'inherit' ? null : o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model, ...(level ? { effort: level } : {}) } : null,",
+      "to": "    subagent: o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model, ...(level ? { effort: level } : {}) } : null,"
     },
     {
       "from": "  else if (before?.includes('written by the settings app from director.progress.tools') && plainTarget(home, AGENT_FILE)) rmSync(agent, { force: true })",
@@ -87,8 +87,8 @@
       "to": "    if (built.state === 'built' && built.round > before) hooks.onBuilt?.(home, built.round)"
     },
     {
-      "from": "    subagent: o.model === 'inherit' ? null : o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model, ...(o.effort && o.effort !== 'inherit' ? { effort: o.effort } : {}) } : null,",
-      "to": "    subagent: o.model === 'inherit' ? null : model ? { type: 'general-purpose', model, ...(o.effort && o.effort !== 'inherit' ? { effort: o.effort } : {}) } : null,"
+      "from": "    subagent: o.model === 'inherit' ? null : o.tools.length ? { type: AGENT_NAME } : model ? { type: 'general-purpose', model, ...(level ? { effort: level } : {}) } : null,",
+      "to": "    subagent: o.model === 'inherit' ? null : model ? { type: 'general-purpose', model, ...(level ? { effort: level } : {}) } : null,"
     },
     {
       "from": "return st.isFile() && st.size > MAX_FILE_BYTES } catch { return false } }",
@@ -119,7 +119,11 @@
       "to": "    const built = false"
     },
     {
-      "from": "...(o.effort && o.effort !== 'inherit' ? { effort: o.effort } : {}) } : null,",
+      "from": "  const level = roundLevel(o.effort, knownModels())",
+      "to": "  const level = o.effort === 'inherit' ? null : o.effort"
+    },
+    {
+      "from": "...(level ? { effort: level } : {}) } : null,",
       "to": "} : null,"
     },
     {

@@ -3,7 +3,7 @@
 // check says what its button does, and the page does it.
 import type { AppChannel, AppState, ClaudeAccount, ServerRow } from '../../../../../lib/contract/app';
 import type { SettingsDraft } from '../settings/draft';
-import { PAGE_OF_GROUP } from '../settings/schema';
+import { PAGE_OF_GROUP, valueName } from '../settings/schema';
 import { CLAUDE_LOGIN } from './claude-login';
 import { clock, timeLeft } from './text';
 
@@ -108,11 +108,13 @@ export function modelChecks(S: Pick<AppState, 'config'>, draft: SettingsDraft | 
   const effort = draft?.leaf('bot.effort');
   if (!model || !draft?.loaded) return w;
   const listed = model.node.enum ?? [];
-  if (listed.length && !listed.includes(S.config.model)) w.push({ kind: 'danger', text: `โมเดลที่ตั้งไว้ (${S.config.model}) ไม่อยู่ในรายการของ Claude Code แล้ว`, more: 'บอตจะเปิดได้แต่ตอบข้อความไม่ได้ · เลือกโมเดลใหม่ที่หน้าบอต', action: { type: 'route', to: 'bot', label: 'เลือกใหม่' } });
+  // The names are those of the overview's badges (schema.ts valueName): Claude Code's for the model, the level's Thai word.
+  const modelName = valueName(model, S.config.model);
+  if (listed.length && !listed.includes(S.config.model)) w.push({ kind: 'danger', text: `โมเดลที่ตั้งไว้ (${modelName}) ไม่อยู่ในรายการของ Claude Code แล้ว`, more: 'บอตจะเปิดได้แต่ตอบข้อความไม่ได้ · เลือกโมเดลใหม่ที่หน้าบอต', action: { type: 'route', to: 'bot', label: 'เลือกใหม่' } });
   const m = model.meta.options?.[S.config.model];
   const e = effort?.meta.options?.[S.config.effort];
   const dear = !!m && (m.cost === undefined || m.cost >= 2);
-  if (dear && e && (e.risk === 'high' || e.risk === 'critical')) w.push({ kind: 'warn', text: `บอตใช้ ${m.label ?? S.config.model} ระดับ ${e.label ?? S.config.effort}`, more: 'ค่านี้กินโควตามากที่สุด', action: { type: 'route', to: 'bot', label: 'เปลี่ยน' } });
+  if (dear && e && (e.risk === 'high' || e.risk === 'critical')) w.push({ kind: 'warn', text: `บอตใช้ ${modelName} ระดับ ${valueName(effort, S.config.effort)}`, more: 'ค่านี้กินโควตามากที่สุด', action: { type: 'route', to: 'bot', label: 'เปลี่ยน' } });
   return w;
 }
 const ORDER: Record<Check['kind'], number> = { danger: 0, warn: 1, ok: 2, info: 3 };

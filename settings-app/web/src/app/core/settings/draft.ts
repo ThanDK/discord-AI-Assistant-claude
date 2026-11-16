@@ -2,7 +2,7 @@
 // sends { path, from, to }, `from` being the saved value the page showed when the edit began. It stays
 // with the edit, so a refresh does not move it, and a field someone else changed meanwhile comes back as a
 // 409 instead of being overwritten. No Angular: tests/settings/web-settings.test.ts runs it.
-import { Group, Leaf, clone, getAt, groupsOf, leavesOf, same, setAt } from './schema';
+import { Group, Leaf, OtherSetting, clone, getAt, groupsOf, leavesOf, same, setAt, visibleOf } from './schema';
 
 type Invalid = { path?: string; message: string };
 type Values = { values?: unknown; explicit?: string[]; invalid?: Invalid[]; readOnly?: boolean; version?: string | null };
@@ -56,6 +56,11 @@ export class SettingsDraft {
   saved(path: string): unknown { return getAt(this.base, path); }
   defaultOf(path: string): unknown { return getAt(this.info?.defaults, path); }
   value(path: string): unknown { return this.edits.has(path) ? this.edits.get(path)!.value : getAt(this.base, path); }
+  // Another setting and its value in this draft, for a field whose choices or whose showing follow it (schema.ts).
+  readonly other: OtherSetting = path => {
+    const leaf = this.byPath.get(path);
+    return leaf ? { leaf, value: this.value(path) } : undefined;
+  };
   isDirty(path: string): boolean { return this.edits.has(path); }
   isDefault(path: string): boolean { return same(this.value(path), this.defaultOf(path)); }
   invalidOf(path: string): string | null { return this.invalid.find(i => i.path === path)?.message ?? null; }
@@ -66,6 +71,14 @@ export class SettingsDraft {
   fileInvalid(): Invalid[] { return this.invalid.filter(i => !i.path || !this.byPath.has(i.path)); }
   errorOf(path: string): string | null { return this.errors.get(path) ?? null; }
   dirtyPaths(): string[] { return [...this.edits.keys()]; }
+  // Whether a setting's field shows now (schema.ts visibleOf), and always while it holds a value other than its
+  // default, an unsaved change, a refused save or a bad stored value. A value that is used is never hidden: the round's
+  // level set before its model became the bot's own still goes into the round's call (the S3+G1 review); and with the
+  // field hidden nothing on the page would say why.
+  shows(path: string): boolean {
+    const leaf = this.byPath.get(path);
+    return !!leaf && (visibleOf(leaf, this.other) || !this.isDefault(path) || this.isDirty(path) || !!this.errorOf(path) || !!this.invalidOf(path));
+  }
 
   set(path: string, value: unknown): void {
     const leaf = this.byPath.get(path);

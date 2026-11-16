@@ -12,7 +12,8 @@ import { WORKSPACES_ROOT } from '../../settings-app/lib/store'
 import { createWorkspace } from '../../settings-app/lib/workspaces'
 import { projectDirOf } from '../../settings-app/lib/transcripts'
 import { MAX_DAYS, costOf, dayOf, resetUsageCache, usageReport, type Turn } from '../../settings-app/lib/usage'
-import { priceOf } from '../../settings-app/lib/contract/models'
+import { priceOf } from '../../settings-app/lib/sources/anthropic-prices/prices'
+import { CLAUDE_MODELS } from '../claude-models-fixture'
 
 const OWNER = '100000000000000001'
 const SECRET = 'TOP-SECRET-DISCORD-TEXT'
@@ -64,19 +65,27 @@ describe('cost (API-equivalent estimate)', () => {
     expect(costOf(turn({ model: 'claude-haiku-5-5', cacheRead: 200_000 }))).toBeCloseTo(200_000 * 0.05 / 1e6, 10)
     expect(costOf(turn({ model: 'claude-haiku-5-5', cacheRead: 50_000 }))).toBeCloseTo(50_000 * 0.01 / 1e6, 10)
   })
-  // docs/ADR-019 H1: a new version of a family the table knows is priced as the newest known one, and said to
-  // be an estimate; only a model of no known family has no price.
-  test('a version the table does not name is priced as the newest of its family, as an estimate', () => {
-    expect(costOf(turn({ model: 'claude-fable-5-3', input: 1_000_000 }))).toBeCloseTo(8, 10)
-    // Sonnet 4.6 is in the table since 2026-11-16 ($3); a version it does not name is priced as the newest.
+  // docs/ADR-019 H1, ADR-022 S3: a new version of a family is priced as the model Claude Code's alias of that family
+  // means today, and said to be an estimate (no table of the newest model per family any more). On Claude Code's
+  // list of 2026-11-16 (tests/claude-models-fixture.ts) "fable" is Fable 5.1 ($10, where the old table said 5.2's $8)
+  // and "sonnet" Sonnet 5.5 ($2).
+  test('a version the table does not name is priced as what its family\'s alias means today, as an estimate', () => {
+    expect(costOf(turn({ model: 'claude-fable-5-3', input: 1_000_000 }))).toBeCloseTo(10, 10)
+    // Sonnet 4.6 is in the table since 2026-11-16 ($3); a version it does not name is priced as "sonnet" today.
     expect(costOf(turn({ model: 'claude-sonnet-4-6', input: 1_000_000 }))).toBeCloseTo(3, 10)
     expect(costOf(turn({ model: 'claude-sonnet-4-9', input: 1_000_000 }))).toBeCloseTo(2, 10)
-    expect(priceOf('claude-fable-5-3')).toMatchObject({ estimated: true })
-    expect(priceOf('claude-fable-5-2')).toMatchObject({ estimated: false })
+    expect(priceOf('claude-fable-5-3', CLAUDE_MODELS)).toMatchObject({ estimated: true })
+    expect(priceOf('claude-fable-5-2', CLAUDE_MODELS)).toMatchObject({ estimated: false })
+    expect(priceOf('claude-fable-5-2', null)).toMatchObject({ estimated: false })
   })
-  test('a model of no known family is not priced', () => {
-    expect(priceOf('gpt-9')).toBeNull()
+  test('a model with no alias of its family in Claude Code\'s list, or no list, is not priced: never a guess', () => {
+    expect(priceOf('gpt-9', CLAUDE_MODELS)).toBeNull()
     expect(costOf(turn({ model: 'some-other-model', input: 5 }))).toBeNull()
+    expect(priceOf('claude-mythos-5-2', CLAUDE_MODELS)).toBeNull()
+    expect(priceOf('claude-fable-5-3', null)).toBeNull()
+    expect(costOf(turn({ model: 'claude-fable-5-3', input: 5 }), null)).toBeNull()
+    // An alias that means a model the table does not know either.
+    expect(priceOf('claude-opus-9', [{ value: 'opus', resolved: 'claude-opus-9-1' }])).toBeNull()
   })
   test('days are local calendar days', () => {
     expect(dayOf(new Date(2026, 10, 4, 0, 30).toISOString())).toBe('2026-11-04')
@@ -111,6 +120,8 @@ describe('the report', () => {
     expect(r.perDay.at(-2)).toMatchObject({ day: '2026-11-03', turns: 1 })
     expect(r.byWorkspace).toEqual([expect.objectContaining({ id: 'coordinator', label: 'Coordinator', turns: 3, subagentTurns: 1 })])
     expect(r.byModel.map(m => m.model).sort()).toEqual(['claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5'])
+    // Each id with Claude Code's own name for it: "Opus 5.5" (the alias opus), never "Default (recommended)".
+    expect(Object.fromEntries(r.byModel.map(m => [m.model, m.name]))).toEqual({ 'claude-haiku-5-5': 'Haiku 5.5', 'claude-opus-5-5': 'Opus 5.5', 'claude-sonnet-5-5': 'Sonnet 5.5' })
     // 2 Sonnet answers (100 in, 50 out), 1 Opus, 1 Haiku.
     const expected = 2 * (100 * 2 + 50 * 10) + (100 * 4 + 50 * 20) + (100 * 0.1 + 50 * 0.5)
     expect(r.totals.usd).toBeCloseTo(expected / 1e6, 6)
@@ -132,7 +143,7 @@ describe('the report', () => {
     sessionFile(join(ROOT, 'bot'), 'aaaaaaaa-0000-4000-8000-000000000004.jsonl', [answer('m1', at(0), { model: 'some-other-model' })])
     const r = await usageReport(7, NOW)
     expect(r.totals).toMatchObject({ turns: 1, unpriced: 1, estimated: 0, usd: 0 })
-    expect(r.byModel[0]).toMatchObject({ model: 'some-other-model', priced: false })
+    expect(r.byModel[0]).toMatchObject({ model: 'some-other-model', name: 'some-other-model', priced: false })
   })
   // docs/ADR-019 H1: Fable 5.2 answers showed as $0 while the table knew only 5.1 (the audit of 2026-11-15, B1).
   test('a version the table does not name yet counts money, and is said to be an estimate', async () => {

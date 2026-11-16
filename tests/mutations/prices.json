@@ -1,9 +1,9 @@
 {
-  "source": "settings-app/lib/contract/models.ts",
+  "source": "settings-app/lib/sources/anthropic-prices/prices.ts",
   "test": "./tests/settings/usage.test.ts",
   "changes": [
     {
-      "from": "  return family ? { price: PRICES[NEWEST[family]], estimated: true } : null",
+      "from": "  return today && Object.hasOwn(PRICES, today) ? { price: PRICES[today], estimated: true } : null",
       "to": "  return null"
     },
     {
@@ -21,6 +21,10 @@
     {
       "from": "longCacheRead: 0.05 }",
       "to": "longCacheRead: 0.01 }"
+    },
+    {
+      "from": "  const today = family ? aliases?.find(a => a.value === family)?.resolved : undefined",
+      "to": "  const today = family ? aliases?.find(a => a.value !== family)?.resolved : undefined"
     }
   ]
 }

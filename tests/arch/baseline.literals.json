@@ -16,38 +16,26 @@
   "rules": {
     "model-names": {
       "owners": [
-        "settings-app/lib/claude-models.ts",
-        "settings-app/lib/contract/models.ts"
+        "settings-app/lib/sources/anthropic-prices/prices.ts",
+        "settings-app/lib/sources/claude-code/info.ts",
+        "settings-app/lib/sources/claude-code/models.ts"
       ],
-      "counts": {
-        "settings-app/hooks/guard.ts": 4,
-        "settings-app/lib/settings/live-options.ts": 1,
-        "settings-app/lib/settings/schema/bot.ts": 3,
-        "settings-app/lib/settings/schema/director.ts": 4
-      }
+      "counts": {}
     },
     "model-defaults": {
       "owners": [
-        "settings-app/lib/claude-models.ts",
-        "settings-app/lib/contract/models.ts"
+        "settings-app/lib/sources/claude-code/info.ts",
+        "settings-app/lib/sources/claude-code/models.ts"
       ],
-      "counts": {
-        "settings-app/lib/settings/schema/bot.ts": 1,
-        "settings-app/lib/settings/schema/director.ts": 1
-      }
+      "counts": {}
     },
     "effort-sets": {
       "owners": [
-        "settings-app/lib/claude-models.ts",
-        "settings-app/lib/contract/models.ts"
+        "settings-app/lib/settings/effort-words.ts",
+        "settings-app/lib/sources/claude-code/info.ts",
+        "settings-app/lib/sources/claude-code/models.ts"
       ],
-      "counts": {
-        "settings-app/hooks/guard.ts": 1,
-        "settings-app/lib/project.ts": 1,
-        "settings-app/lib/settings/live-options.ts": 1,
-        "settings-app/lib/settings/schema/bot.ts": 1,
-        "settings-app/lib/settings/schema/director.ts": 1
-      }
+      "counts": {}
     },
     "discord-channel-types": {
       "owners": [

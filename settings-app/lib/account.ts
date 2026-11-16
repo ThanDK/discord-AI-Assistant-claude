@@ -13,7 +13,8 @@ import { botConfigDir, refreshGuardPolicies } from './store'
 import { CODE_ROOT } from './infra/paths'
 import { HttpError } from './infra/http-error'
 import { LOGIN_CMD } from './contract/app'
-import { modelsFrom, rememberModels, standInAnswer, type ClaudeModel } from './claude-models'
+import { advisorsFrom, modelsFrom, unknownAdvisors, type AdvisorFacts, type ClaudeModel } from './sources/claude-code/models'
+import { rememberModels, standInAnswer } from './sources/claude-code/info'
 
 export { LOGIN_CMD }
 
@@ -86,15 +87,17 @@ export function claudeAccount(now = Date.now(), run: (command: string) => Promis
   return lastGood && !fresh ? Promise.resolve(lastGood) : p
 }
 
-// docs/ADR-021: the plan and Claude Code's version as Claude Code itself says them at the start of a session
-// (`discord-bot.ps1 claude-info`: no prompt, no quota, no hook, no plugin server, nothing of the e-mail).
+// docs/ADR-021: the plan, Claude Code's version, its models and its advisor as Claude Code itself says them at the
+// start of a session (`discord-bot.ps1 claude-info`: no prompt, no quota, no hook, no plugin server, nothing of the
+// e-mail). lib/contract/app.ts ClaudeInfo is what the route sends of it.
 export type ClaudeInfo = {
   installed: boolean
   answered: boolean // Claude Code gave its answer
   plan: string // e.g. "Claude Ultra", or '' when it did not say
   version: string // e.g. "2.1.302"
   problem: string // why there is no answer: 'timeout', 'no answer', 'refused', 'failed', or ''
-  models: ClaudeModel[] // the models as `/model` lists them (lib/claude-models.ts)
+  models: ClaudeModel[] // the models as `/model` lists them (lib/sources/claude-code/models.ts)
+  advisors: AdvisorFacts // what its /advisor command takes, or why that is not known (the same file)
   checkedAt: number
 }
 // The same rules as the script's, again here: anything else is dropped rather than shown.
@@ -106,12 +109,14 @@ const fits = (v: unknown, rule: RegExp) => (typeof v === 'string' && rule.test(v
 export function infoFrom(raw: any, now = Date.now()): ClaudeInfo {
   const installed = raw?.installed === true
   const answered = installed && raw?.answered === true
+  const models = answered ? modelsFrom(raw?.models) : []
   return {
     installed, answered,
     plan: answered ? fits(raw?.plan, PLAN) : '',
     version: answered ? fits(raw?.version, VERSION) : '',
     problem: installed && !answered ? (PROBLEMS.has(raw?.problem) ? raw.problem : 'no answer') : '',
-    models: answered ? modelsFrom(raw?.models) : [],
+    models,
+    advisors: answered ? advisorsFrom(raw?.advisor, models) : unknownAdvisors(),
     checkedAt: now,
   }
 }
@@ -126,7 +131,7 @@ let infoGood: ClaudeInfo | null = null
 
 export function claudeInfo(now = Date.now(), run: (command: string) => Promise<string> = runScript, fresh = false): Promise<ClaudeInfo> {
   if (!fresh && infoCached && now - infoCached.at < INFO_TTL_MS) return infoCached.p
-  // A test instance answers from its made-up file when there is one (lib/claude-models.ts), never this PC's Claude Code.
+  // A test instance answers from its made-up file when there is one (lib/sources/claude-code/info.ts), never this PC's Claude Code.
   const made = standInAnswer()
   const p = (made !== null ? Promise.resolve(made) : run('claude-info')).then(out => {
     let raw: unknown
@@ -136,10 +141,10 @@ export function claudeInfo(now = Date.now(), run: (command: string) => Promise<s
   const entry = { at: now, p }
   infoCached = entry
   // An answer without the plan is not a good one to fall back on: the next ask waits and shows what happened.
-  // A good one also becomes the bot page's choices of model (an empty list never replaces a good one).
+  // A good one also becomes the bot page's choices of model and advisor (an empty list never replaces a good one).
   // A new list also writes the guard's policies again: which models a subagent may use is worked out from it
-  // (lib/project.ts subagentModels), and the policy written at the app's start may predate the first answer.
-  p.then(i => { if (infoCached === entry) { if (i.answered) { infoGood = i; if (rememberModels(i.models, now)) refreshGuardPolicies() } else { infoGood = null; infoCached = null } } }, () => { if (infoCached === entry) { infoGood = null; infoCached = null } })
+  // (lib/project.ts subagentChoice, subagentEfforts), and the policy written at the app's start may predate the first answer.
+  p.then(i => { if (infoCached === entry) { if (i.answered) { infoGood = i; if (rememberModels(i.models, now, i.advisors)) refreshGuardPolicies() } else { infoGood = null; infoCached = null } } }, () => { if (infoCached === entry) { infoGood = null; infoCached = null } })
   return infoGood && !fresh ? Promise.resolve(infoGood) : p
 }
 

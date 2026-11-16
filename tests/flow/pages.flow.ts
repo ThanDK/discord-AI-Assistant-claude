@@ -9,13 +9,16 @@ import { join, resolve } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import { DIRECTOR, PROGRESS } from '../../settings-app/web/src/app/core/i18n/director'
 import { LOGS } from '../../settings-app/web/src/app/core/i18n/log-pages'
+import { OVERVIEW } from '../../settings-app/web/src/app/core/i18n/overview'
 import { PEOPLE } from '../../settings-app/web/src/app/core/i18n/people'
 import { PERMISSIONS } from '../../settings-app/web/src/app/core/i18n/permissions'
 import { GROUP_TEXT, ROLES } from '../../settings-app/web/src/app/core/i18n/roles'
 import { ROOMS } from '../../settings-app/web/src/app/core/i18n/rooms'
 import { FIELD_TEXT, SHELL } from '../../settings-app/web/src/app/core/i18n/text'
 import { TH } from '../../settings-app/web/src/app/core/i18n/th'
+import { USAGE } from '../../settings-app/web/src/app/core/i18n/usage'
 import { WORKSPACES } from '../../settings-app/web/src/app/core/i18n/workspaces'
+import { CLAUDE_MODELS, KEPT_ADVISORS } from '../claude-models-fixture'
 
 const NEW_PERSON = '100000000000000009'
 
@@ -89,6 +92,14 @@ async function signIn(page: Page, to = 'overview', own = false): Promise<void> {
 }
 const api = async <T>(page: Page, path: string): Promise<T> => (await page.request.get(path)).json() as Promise<T>
 type Settings = { values: Record<string, unknown> }
+// One setting's node of GET /api/schema, as the page reads it: the choices and their words come from there, made by
+// the app from Claude Code's answer, so a test names no choice of its own.
+type SchemaNode = { title: string; enum: string[]; 'x-options': Record<string, { label: string; help?: string; means?: string }>; 'x-allowedBy'?: { rows: Record<string, { allowed: string[]; reason: string }> } }
+async function schemaNode(page: Page, path: string): Promise<SchemaNode> {
+  let node = (await api<{ jsonSchema: { properties: Record<string, unknown> } }>(page, '/api/schema')).jsonSchema as unknown as { properties: Record<string, unknown> }
+  for (const k of path.split('.')) node = node.properties[k] as typeof node
+  return node as unknown as SchemaNode
+}
 type State = { users: { id: string; role: string }[]; permissions: { presets: Record<string, { mode: string }> }; notifyFor?: Record<string, Record<string, boolean>>; sessions: unknown[] }
 // Every setting as [path, value], and as "path = value" to say exactly which ones a save changed.
 const leaves = (v: unknown, at = ''): [string, unknown][] => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).flatMap(([k, x]) => leaves(x, at ? `${at}.${k}` : k)) : [[at, v]])
@@ -660,8 +671,10 @@ test.describe('/progress-record on the director page', () => {
       await route.fulfill({ response: answer, json: { ...s, bot: { ...s.bot, ...running } } })
     })
     await page.route('**/api/memory', route => route.fulfill({ json: { repo: 'ThanDK/memory', workspace: 'coordinator', dir: 'C:\\bot\\repos\\memory', cloned: true, ready: true, token: true, safe: true, tokenAt: NOW, remote: { state: 'refused', at: NOW - 3_600_000, error: WHY.github } } }))
+    // The round's worker by Claude Code's name for the alias it ran on (ProgressState.workerName, ADR-022 S3).
+    const workerName = CLAUDE_MODELS.find(m => m.value === 'sonnet')!.name
     await page.route('**/api/progress', route => route.fulfill({ json: {
-      state: 'no-data', round: null, problems: [], worker: 'sonnet', today: { rounds: 0, left: 5 }, page: null,
+      state: 'no-data', round: null, problems: [], worker: 'sonnet', workerName, today: { rounds: 0, left: 5 }, page: null,
       setup: { question: null, unfinished: null, rooms: { listed: 3, untold: 1, failing: 1 }, rules: ['Bash(git push)'], who: { order: ['Admin'], missing: [] }, advisor: 'off', toolsIgnored: false, commits: {} },
     } }))
     await page.route('**/api/progress/rooms', route => route.fulfill({ json: { error: null, rooms: [
@@ -676,6 +689,8 @@ test.describe('/progress-record on the director page', () => {
       PROGRESS.ready.memoryRemote('refused'), PROGRESS.ready.rulesMissing(1), PROGRESS.ready.restart, PROGRESS.ready.roomsUntold(1), PROGRESS.ready.roomsFailing(1),
     ])
     await expect(page.locator('app-progress-ready-card .pill')).toHaveText(PROGRESS.readyTodo(3))
+    await expect(page.locator('app-progress-state-card [data-worker]')).toHaveText(PROGRESS.worker('sonnet', workerName))
+    expect(PROGRESS.worker('sonnet', workerName)).toContain(workerName)
     // The memory card is not "ready" while a step is owed: what GitHub said, then steps 4 and 5 by their numbers.
     const memory = page.locator('app-memory-card')
     await expect(memory.locator('.pill')).toHaveText(DIRECTOR.statusPartly)
@@ -736,7 +751,121 @@ test.describe('the bot\'s model, from Claude Code\'s list', () => {
     expect(names.slice(0, 6)).toEqual(['Default (recommended)', 'Opus 5.5', 'Fable 5.2', 'Sonnet 5.5', 'Haiku 5.5', 'Fable 5.1'])
     expect(names).toContain('Haiku 4.5')
     expect(names.length).toBe(14)
+    // One line a choice, the app's own from Claude Code's (its line and the cost next to Sonnet, decision 4 of
+    // 2026-11-16), and no badge of a number: the only badge left asks first.
+    const model = await schemaNode(page, 'bot.model')
+    const lines = await page.locator('mat-option').evaluateAll(els => els.map(e => [...e.querySelectorAll('.hint')].map(h => h.textContent?.trim())))
+    expect(lines).toEqual(model.enum.map(id => [model['x-options'][id].help]))
+    expect([...new Set(await page.locator('mat-option .badge').allInnerTexts())]).toEqual([FIELD_TEXT.needsConfirm])
     await page.keyboard.press('Escape')
+  })
+
+  test('the overview\'s badges name the model as Claude Code does and the level as its field does', async ({ page }) => {
+    await signIn(page)
+    const bot = (await api<Settings>(page, '/api/settings')).values.bot as { model: string; effort: string }
+    const effort = await schemaNode(page, 'bot.effort')
+    await expect(page.locator('.hero [data-model]')).toHaveText(CLAUDE_MODELS.find(m => m.value === bot.model)!.name)
+    await expect(page.locator('.hero [data-effort]')).toHaveText(OVERVIEW.effort(effort['x-options'][bot.effort].label))
+  })
+
+  test('the advisor offers what Claude Code\'s /advisor names, by Claude Code\'s names, after "off"', async ({ page }) => {
+    await signIn(page, 'bot')
+    const advisor = await schemaNode(page, 'bot.advisor')
+    await page.locator('main mat-select').nth(2).click()
+    const names = KEPT_ADVISORS.names.map(n => CLAUDE_MODELS.find(m => m.value === n)!.name)
+    expect(await page.locator('mat-option b').allInnerTexts()).toEqual([advisor['x-options'].off.label, ...names])
+    await page.keyboard.press('Escape')
+    // Claude Code lists them: no note under the field.
+    await expect(page.locator('main [data-note]')).toHaveCount(0)
+  })
+
+  test('a round model dearer than the bot\'s is offered, cannot be picked, and says why; another model brings the round\'s own level', async ({ page }) => {
+    await signIn(page, 'director')
+    const before = await api<Settings>(page, '/api/settings')
+    const bot = before.values.bot as { model: string }
+    const round = await schemaNode(page, 'director.progress.model')
+    const effortTitle = (await schemaNode(page, 'director.progress.effort')).title
+    const row = round['x-allowedBy']!.rows[bot.model]
+    const dear = round.enum.filter(id => !row.allowed.includes(id))
+    expect(dear.length).toBeGreaterThan(0)
+    const effortField = page.locator('#director-round app-setting-field').filter({ hasText: effortTitle })
+    await expect(effortField).toHaveCount(0)
+    await page.locator('#director-round mat-select').first().click()
+    const options = page.locator('mat-option')
+    await expect(options).toHaveCount(round.enum.length)
+    for (const [i, id] of round.enum.entries()) {
+      const blocked = dear.includes(id)
+      await expect(options.nth(i)).toHaveAttribute('aria-disabled', String(blocked))
+      if (blocked) await expect(options.nth(i).locator('[data-blocked]')).toHaveText(row.reason)
+      else await expect(options.nth(i).locator('[data-blocked]')).toHaveCount(0)
+    }
+    // The bot's own model: Claude Code gives the subagent the bot's level, so no level of the round's own shows. Another
+    // allowed model: it shows. Nothing is saved until asked.
+    const botMeans = CLAUDE_MODELS.find(m => m.value === bot.model)!.resolved
+    const same = round.enum.find(id => round['x-options'][id].means === botMeans)!
+    const other = round.enum.find(id => row.allowed.includes(id) && round['x-options'][id].means && round['x-options'][id].means !== botMeans)!
+    await options.nth(round.enum.indexOf(same)).click()
+    await expect(page.locator('#director-round mat-select').first()).toHaveText(round['x-options'][same].label)
+    await expect(effortField).toHaveCount(0)
+    await page.locator('#director-round mat-select').first().click()
+    await options.nth(round.enum.indexOf(other)).click()
+    await expect(effortField).toHaveCount(1)
+    await saveBar(page).getByRole('button', { name: FIELD_TEXT.discardAll }).click()
+    await expect(saveBar(page)).toHaveCount(0)
+    await expect(effortField).toHaveCount(0)
+    expect(changed(before, await api<Settings>(page, '/api/settings'))).toEqual([])
+  })
+
+  // The PC that runs the bot today (read from its page, 2026-11-16) holds a round model dearer than its bot's. Its
+  // settings are stood in for the page here, the preview's file is not changed: the stored value shows as chosen,
+  // says why it cannot be picked again, keeps the round's own level, and asks for no save (ADR-022 S3).
+  test('the real PC: a stored round model dearer than the bot\'s shows as chosen, says why, and asks for no save', async ({ page }) => {
+    const REAL = { bot: { model: 'opus', effort: 'medium', advisor: 'fable' }, round: { model: 'fable', effort: 'medium' } }
+    await page.route('**/api/settings', async route => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const answer = await route.fetch()
+      const s = await answer.json()
+      const v = s.values
+      await route.fulfill({ response: answer, json: { ...s, values: { ...v, bot: { ...v.bot, ...REAL.bot }, director: { ...v.director, progress: { ...v.director.progress, ...REAL.round } } } } })
+    })
+    await signIn(page, 'director')
+    const round = await schemaNode(page, 'director.progress.model')
+    const row = round['x-allowedBy']!.rows[REAL.bot.model]
+    expect(row.allowed).not.toContain(REAL.round.model)
+    const select = page.locator('#director-round mat-select').first()
+    await expect(select).toHaveText(CLAUDE_MODELS.find(m => m.value === REAL.round.model)!.name)
+    await expect(page.locator('#director-round [data-blocked]')).toHaveText([row.reason])
+    const effortTitle = (await schemaNode(page, 'director.progress.effort')).title
+    await expect(page.locator('#director-round app-setting-field').filter({ hasText: effortTitle })).toHaveCount(1)
+    await expect(saveBar(page)).toHaveCount(0)
+    await select.click()
+    const chosen = page.locator('mat-option').nth(round.enum.indexOf(REAL.round.model))
+    await expect(chosen).toHaveAttribute('aria-disabled', 'true')
+    await expect(chosen).toHaveAttribute('aria-selected', 'true')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('mat-option')).toHaveCount(0)
+    await expect(saveBar(page)).toHaveCount(0)
+  })
+
+  // The usage page names each model as Claude Code does, the id behind it on hover; an id the list does not name
+  // stays as it is. The preview's made-up answers ran on one model (tests/web-fixture.ts).
+  test('the usage table names each model as Claude Code does, with its id on hover', async ({ page }) => {
+    await signIn(page, 'usage')
+    const id = 'claude-sonnet-5-5'
+    const name = CLAUDE_MODELS.find(m => m.resolved === id && !m.value.startsWith('claude-') && m.value !== 'default')!.name
+    const cell = page.locator('main section.card').filter({ has: page.getByRole('heading', { name: USAGE.byModel }) }).locator('tbody tr td').first()
+    await expect(cell).toHaveText(name)
+    await expect(cell).toHaveAttribute('title', id)
+  })
+
+  // The persona preview, connected to nothing, left the Bot page (ADR-022 S3): its words are in
+  // docs/research/bot-persona.md. The page holds the bot's settings and its Claude account.
+  test('the Bot page holds its settings and its account, and no preview of a persona', async ({ page }) => {
+    await signIn(page, 'bot')
+    await expect(page.locator('main app-settings-group')).toHaveCount(1)
+    await expect(page.locator('main app-account-card')).toHaveCount(1)
+    await expect(page.locator('main details')).toHaveCount(0)
+    await expect(page.locator('main textarea, main input[disabled]')).toHaveCount(0)
   })
 
   test('a model that takes no effort level: the effort field says so, and the save keeps the model', async ({ page }) => {
@@ -768,7 +897,8 @@ test.describe('the bot\'s model, from Claude Code\'s list', () => {
       // Opus 4.6 takes low, medium, high and max: the stored "xhigh" is shown as no longer offered.
       await page.locator('main mat-select').nth(1).click()
       await expect(page.locator('mat-option').filter({ hasText: 'สูงมาก' }).locator('.badge.warn')).toContainText(FIELD_TEXT.notOfferedBadge)
-      expect(await page.locator('mat-option b').allInnerTexts()).toEqual(['ต่ำ', 'กลาง', 'สูง', 'สูงสุด', 'สูงมาก'])
+      // "Claude Code เลือก" first: the app sends no level and Claude Code chooses (decision 1 of 2026-11-16).
+      expect(await page.locator('mat-option b').allInnerTexts()).toEqual(['Claude Code เลือก', 'ต่ำ', 'กลาง', 'สูง', 'สูงสุด', 'สูงมาก'])
       await page.keyboard.press('Escape')
       const held = await api<Settings>(page, '/api/settings')
       await saveBar(page).getByRole('button', { name: FIELD_TEXT.save, exact: true }).click()

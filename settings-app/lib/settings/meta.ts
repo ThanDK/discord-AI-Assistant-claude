@@ -27,7 +27,16 @@ export type Store = (typeof STORES)[number]
 // risk asks for confirmation only when the rank goes up, never on a downgrade (audit D-14).
 // costFrom: this option costs what the value of that other setting costs now (the round's "as the bot": the
 // bot's own model). The page looks it up; a fixed number here stood at 3x whatever the bot's model was.
-export type OptionMeta = { label: string; help?: string; cost?: number; costFrom?: string; rank?: number; risk?: Risk; confirm?: string }
+// means: for a model, the full id it means today by Claude Code's list ("opus" means "claude-opus-5-5"), so the page
+// can tell two names of one model apart from two models (visibleWhen below).
+export type OptionMeta = { label: string; help?: string; cost?: number; costFrom?: string; rank?: number; risk?: Risk; confirm?: string; means?: string }
+
+// ADR-021, ADR-022 S3: a setting whose choices are Claude Code's own (lib/settings/live-options.ts). A model setting
+// is of one use: `all` the bot's own model (every model Claude Code lists), `helper` a command's subagent (the family
+// aliases the guard takes, never dearer than the bot's model), `advisor` the advisor (what Claude Code's /advisor
+// takes). An effort setting is paired with the model setting at `of`: the levels that model takes. The schema holds
+// only the shape of a value and the app's own values (an option of `options`, such as 'inherit' or 'off').
+export type LiveMeta = { kind: 'model'; use: 'all' | 'helper' | 'advisor' } | { kind: 'effort'; of: string }
 
 export type Meta = {
   title: string // Thai
@@ -50,7 +59,12 @@ export type Meta = {
   // use). Its default, validation, the API and the file it is stored in work like any setting's.
   internal?: boolean
   // ADR-021: the choices are Claude Code's own, made when the schema is asked (lib/settings/live-options.ts).
-  live?: string
+  live?: LiveMeta
+  // Shown only while the model the setting at `path` names differs from the one the setting at `differsFrom` names
+  // (by each option's `means`; a value with no `means`, such as 'inherit', names none): the round's effort, which
+  // Claude Code gives a subagent on another model only (ADR-021 point 2c), or while it holds a value other than its
+  // default: a value set is used (the round's call names it), so the page never hides it (the S3+G1 review).
+  visibleWhen?: { path: string; differsFrom: string }
   since: string
 }
 

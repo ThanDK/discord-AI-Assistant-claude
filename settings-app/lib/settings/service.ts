@@ -12,8 +12,8 @@ import { GROUPS, Root, type Settings } from './schema'
 import { LEAF, LEAVES, defaults, deleteAt, getAt, leafFor, setAt, skeleton, type Leaf } from './leaves'
 import { SCHEMA_VERSION, maxRisk, newerLayout, type OptionMeta, type Restart, type Store } from './meta'
 import { devlog } from '../infra/devlog'
-import { modelsVersion } from '../claude-models'
-import { LIVE_PATHS, liveIssues, liveOptions } from './live-options'
+import { modelsVersion } from '../sources/claude-code/info'
+import { liveIssues, liveOptions } from './live-options'
 
 z.config(z.locales.th())
 
@@ -162,8 +162,10 @@ export function readSettings() {
 }
 
 // Everything the page needs to render a form: JSON Schema (with the x-* metadata), defaults and
-// groups. Fixed while Claude Code's list of models is the same (ADR-021): the live settings get their
-// choices from it here, so a new list is a new schema and a new hash (the page's ETag).
+// groups. Fixed while Claude Code's answer is the same (ADR-021; its models and its advisor): the live settings
+// (meta.live) get their choices from it here, so a new answer is a new schema and a new hash (the page's ETag).
+// Nothing here depends on another setting's value: a choice that does (an effort by its model, a round's model by
+// the bot's) comes as a table keyed by that value (x-optionsBy, x-allowedBy), so a draft on the page reads it too.
 let baseSchema: unknown = null
 let schemaCache: { version: string; info: Record<string, unknown> } | null = null
 export function schemaInfo(): Record<string, unknown> {
@@ -171,14 +173,16 @@ export function schemaInfo(): Record<string, unknown> {
   if (schemaCache?.version === version) return schemaCache.info
   baseSchema ??= z.toJSONSchema(Root, { io: 'input', unrepresentable: 'any' })
   const jsonSchema = structuredClone(baseSchema) as Record<string, any>
-  for (const path of LIVE_PATHS) {
+  for (const leaf of LEAVES) {
     let node: Record<string, any> | undefined = jsonSchema
-    for (const key of path.split('.')) node = node?.properties?.[key]
-    const live = node && liveOptions(path, LEAF.get(path)?.meta.options)
+    for (const key of leaf.path.split('.')) node = node?.properties?.[key]
+    const live = node && liveOptions(leaf)
     if (!node || !live) continue
     node.enum = live.enum
     node['x-options'] = live.options
     if (live.optionsBy) node['x-optionsBy'] = live.optionsBy
+    if (live.allowedBy) node['x-allowedBy'] = live.allowedBy
+    if (live.note) node['x-note'] = live.note
   }
   const body = { schemaVersion: SCHEMA_VERSION, jsonSchema, defaults: defaults(), groups: GROUPS }
   schemaCache = { version, info: { ...body, hash: hash(body) } }
@@ -186,7 +190,7 @@ export function schemaInfo(): Record<string, unknown> {
 }
 
 // A setting's choices as the page sees them: Claude Code's for a live one, the schema's for any other.
-export const optionsFor = (leaf: Leaf): Record<string, OptionMeta> | undefined => liveOptions(leaf.path, leaf.meta.options)?.options ?? leaf.meta.options
+export const optionsFor = (leaf: Leaf): Record<string, OptionMeta> | undefined => liveOptions(leaf)?.options ?? leaf.meta.options
 
 export type Change = { path: string; to: unknown; from?: unknown }
 export type Applied = { path: string; from: unknown; to: unknown; leaf: Leaf }

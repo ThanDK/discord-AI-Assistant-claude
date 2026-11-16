@@ -8,7 +8,7 @@ import { FIELD_TEXT } from '../i18n/text';
 import { AppStore } from '../state/app.store';
 import { Notify } from '../ui/notify';
 import { Help, Icon, LiveValue } from '../ui/pieces';
-import { addListItem, addRecord, changeNotes, costLabel, noChoice, optionsOf, rangeText, recordColumns, recordKeyTitle, recordRows, show, widgetOf } from './schema';
+import { addListItem, addRecord, changeNotes, noChoice, optionsOf, rangeText, recordColumns, recordKeyTitle, recordRows, show, widgetOf } from './schema';
 import { SettingsStore } from './settings.store';
 
 // One setting, drawn from its schema, with its name and control on one line. What it can do or will ask
@@ -30,7 +30,6 @@ export class SettingField {
   private readonly app = inject(AppStore);
   private readonly notify = inject(Notify);
   protected readonly t = FIELD_TEXT;
-  protected readonly costLabel = costLabel;
 
   protected readonly v = computed(() => {
     this.store.rev();
@@ -44,7 +43,7 @@ export class SettingField {
     const items = Array.isArray(value) ? (value as string[]) : [];
     const min = n.minimum ?? (n.exclusiveMinimum !== undefined ? n.exclusiveMinimum + 1 : undefined);
     const max = n.maximum ?? (n.exclusiveMaximum !== undefined ? n.exclusiveMaximum - 1 : undefined);
-    const other = (p: string) => { const l = d.leaf(p); return l ? { leaf: l, value: d.value(p) } : undefined; };
+    const other = d.other;
     const options = optionsOf(leaf, other, value);
     return {
       leaf, kind, value, n, m: leaf.meta, id: `f-${path.replace(/[^A-Za-z0-9_-]/g, '-')}`,

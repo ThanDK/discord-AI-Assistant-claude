@@ -35,7 +35,9 @@ test('v1: ownerId and owner roles become owners; ps1 keys get their defaults', (
   expect(r.raw.ownerId).toBeUndefined()
   expect(r.raw.owners).toEqual([A, B])
   expect(r.raw.model).toBe('opus') // existing values win over defaults
-  expect(r.raw.effort).toBe('medium')
+  // A key the file did not hold takes today's default: '' sends no --effort, Claude Code chooses (the owner's
+  // decision 1 of 2026-11-16, ADR-022).
+  expect(r.raw.effort).toBe('')
   expect(r.raw.settingsPort).toBe(7878)
   expect(r.raw.clientId).toBe('42')
   expect(r.raw.$schemaVersion).toBe(SCHEMA_VERSION)
@@ -200,5 +202,6 @@ test('runner: no file yet means a fresh v6 file and no backup', () => {
   const written = JSON.parse(readFileSync(CONFIG, 'utf8'))
   expect(written.$schemaVersion).toBe(6)
   expect(written.owners).toEqual([])
-  expect(written.model).toBe('sonnet')
+  // A new PC starts on Claude Code's own "default" (the owner's decision 1 of 2026-11-16, ADR-022).
+  expect(written.model).toBe('default')
 })

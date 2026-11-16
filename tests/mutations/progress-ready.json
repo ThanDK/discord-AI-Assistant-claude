@@ -65,6 +65,10 @@
     {
       "from": "reading: on && notes.told(r.id) ? notes.reading(r.id) : null",
       "to": "reading: notes.told(r.id) ? notes.reading(r.id) : null"
+    },
+    {
+      "from": "file.subagent?.type === 'general-purpose' && typeof file.subagent.model === 'string' ? nameOf(file.subagent.model, knownModels()) : null",
+      "to": "file.subagent?.type === 'general-purpose' && typeof file.subagent.model === 'string' ? file.subagent.model : null"
     }
   ]
 }

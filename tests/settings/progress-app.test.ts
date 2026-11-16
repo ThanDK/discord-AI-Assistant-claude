@@ -123,7 +123,11 @@ describe('where the last round stands', () => {
   test('a clone and no round yet: who would do a round, and today\'s count', () => {
     mkdirSync(join(CLONE(), '.git'), { recursive: true })
     writeSettingsFiles(HOME())
-    expect(progressState()).toMatchObject({ state: 'no-data', round: null, worker: 'sonnet', today: { rounds: 0, left: 5 }, page: null })
+    // A new PC: the bot does the round itself (the default, the owner's decision 1 of 2026-11-16).
+    expect(progressState()).toMatchObject({ state: 'no-data', round: null, worker: 'inherit', workerName: null, today: { rounds: 0, left: 5 }, page: null })
+    set('director.progress.model', 'sonnet')
+    writeSettingsFiles(HOME())
+    expect(progressState()).toMatchObject({ worker: 'sonnet', workerName: 'Sonnet 5.5' })
     set('director.progress.model', 'inherit')
     writeSettingsFiles(HOME())
     expect(progressState().worker).toBe('inherit')
