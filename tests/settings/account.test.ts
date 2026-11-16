@@ -7,10 +7,10 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { TMP } from './setup'
-import { accountFrom, claudeAccount, forgetAccount, openLoginWindow, switchAccount, type Starter, type SwitchDeps } from '../../settings-app/lib/account'
+import { accountFrom, claudeAccount, claudeInfo, forgetAccount, infoFrom, openLoginWindow, switchAccount, type Starter, type SwitchDeps } from '../../settings-app/lib/account'
 import { HttpError } from '../../settings-app/lib/store'
 
-const good = JSON.stringify({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' })
+const good = JSON.stringify({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty' })
 // The module remembers across calls, as it does in the app, so each test works in a time of its own.
 let clock = 1_000_000_000
 const later = (ms: number) => (clock += ms)
@@ -32,7 +32,7 @@ test('after 30 seconds the last good answer comes at once, and a fresh one is fe
   let calls = 0
   const slow = () => { calls++; return new Promise<string>(resolve => { release = resolve }) }
   const answer = await claudeAccount(now + 31_000, slow) // does not wait for the slow check
-  expect(answer.subscriptionType).toBe('max')
+  expect(answer.loggedIn).toBe(true)
   expect(calls).toBe(1)
   release(JSON.stringify({ installed: true, readable: true, loggedIn: false }))
   await Bun.sleep(1)
@@ -65,8 +65,8 @@ test('an answer that is not JSON is an error the page can show', async () => {
 })
 
 // ADR-019: the card's "check again", and after a switch (audit B3, B-M3).
-const before = JSON.stringify({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'max', account: 'a***z@example.com' })
-const after = JSON.stringify({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'pro', account: 'b***y@example.com' })
+const before = JSON.stringify({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', account: 'a***z@example.com' })
+const after = JSON.stringify({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', account: 'b***y@example.com' })
 
 test('fresh skips the 30 seconds and the last good answer, and waits for the new check', async () => {
   const now = later(10 * 60_000)
@@ -192,5 +192,87 @@ describe('the login window', () => {
     writeFileSync(join(odd, 'setup-claude-login.cmd'), '@echo off\r\n')
     expect(() => openLoginWindow(join(odd, 'setup-claude-login.cmd'), start)).toThrow(/%/)
     expect(seen).toEqual([])
+  })
+})
+
+// ADR-021: the plan and Claude Code's version as Claude Code itself says them (`discord-bot.ps1 claude-info`;
+// the script itself is run in account-script.test.ts). What is kept of an answer, and how long an answer is reused.
+describe('claudeInfo', () => {
+  const ok = { installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.302', problem: '' }
+  const said = JSON.stringify(ok)
+
+  test('an answer: the plan and the version as they are', () => {
+    expect(infoFrom(ok, 7)).toEqual({ ...ok, checkedAt: 7 })
+    expect(infoFrom({ ...ok, plan: 'Claude Max (5x)', version: '2.2.0-beta.1' })).toMatchObject({ plan: 'Claude Max (5x)', version: '2.2.0-beta.1' })
+  })
+
+  test('a plan or a version that is not plain short text is dropped, not shown', () => {
+    for (const plan of ['<b>Ultra</b>', 'k***h@gmail.com', 'kenneth@gmail.com', 'x'.repeat(41), ' Ultra', 'Ultra\nmax', '', 42]) expect(`${String(plan)} → ${infoFrom({ ...ok, plan }).plan}`).toBe(`${String(plan)} → `)
+    for (const version of ['v2.1.302', '2', '2.1.302; rm -rf', '2.1.302\n', 2.1]) expect(`${String(version)} → ${infoFrom({ ...ok, version }).version}`).toBe(`${String(version)} → `)
+  })
+
+  test('no answer: nothing of what came with it, and why', () => {
+    expect(infoFrom({ ...ok, answered: false, problem: 'timeout' })).toMatchObject({ answered: false, plan: '', version: '', problem: 'timeout' })
+    expect(infoFrom({ ...ok, answered: false, problem: 'refused' }).problem).toBe('refused')
+    // A reason the app does not know is not shown as it came.
+    expect(infoFrom({ installed: true, answered: false, problem: 'error: k@x.com' }).problem).toBe('no answer')
+    expect(infoFrom({ installed: false, answered: true, plan: 'Claude Ultra' })).toMatchObject({ installed: false, answered: false, plan: '', problem: '' })
+    expect(infoFrom(null)).toMatchObject({ installed: false, answered: false, plan: '', version: '' })
+    // An answer that says it was given is not taken as one when `installed` is missing.
+    expect(infoFrom({ answered: true, plan: 'Claude Ultra' }).answered).toBe(false)
+  })
+
+  test('one ask serves every caller for 10 minutes, and it is claude-info that is run', async () => {
+    const now = later(60 * 60_000)
+    let calls = 0
+    const run = async (command: string) => { calls++; expect(command).toBe('claude-info'); return said }
+    expect(await claudeInfo(now, run, true)).toMatchObject({ plan: 'Claude Ultra', version: '2.1.302', checkedAt: now })
+    await claudeInfo(now + 9 * 60_000, run)
+    expect(calls).toBe(1)
+  })
+
+  test('after 10 minutes the last good answer comes at once, and a new one is fetched behind it', async () => {
+    const now = later(60 * 60_000)
+    await claudeInfo(now, async () => said, true)
+    let release!: (out: string) => void
+    let calls = 0
+    const slow = () => { calls++; return new Promise<string>(resolve => { release = resolve }) }
+    expect((await claudeInfo(now + 11 * 60_000, slow)).plan).toBe('Claude Ultra')
+    expect(calls).toBe(1)
+    release(JSON.stringify({ ...ok, plan: 'Claude Max' }))
+    await Bun.sleep(1)
+    expect((await claudeInfo(now + 12 * 60_000, slow)).plan).toBe('Claude Max')
+    expect(calls).toBe(1)
+  })
+
+  test('an ask with no answer is shown and not kept: the next one asks again', async () => {
+    const now = later(60 * 60_000)
+    const none = JSON.stringify({ installed: true, answered: false, problem: 'timeout' })
+    expect(await claudeInfo(now, async () => none, true)).toMatchObject({ answered: false, problem: 'timeout' })
+    await Bun.sleep(1)
+    let calls = 0
+    expect((await claudeInfo(now + 1000, async () => { calls++; return said })).plan).toBe('Claude Ultra')
+    expect(calls).toBe(1)
+  })
+
+  test('a failed run is an error the card can show, and is not kept', async () => {
+    const now = later(60 * 60_000)
+    await expect(claudeInfo(now, async () => 'not json', true)).rejects.toMatchObject({ status: 502 })
+    await Bun.sleep(1)
+    let calls = 0
+    await expect(claudeInfo(now + 1000, async () => { calls++; throw new Error('script failed') })).rejects.toThrow('script failed')
+    expect(calls).toBe(1)
+  })
+
+  test('fresh waits for a new answer; after a switch the plan from before is never served', async () => {
+    const now = later(60 * 60_000)
+    await claudeInfo(now, async () => said, true)
+    let calls = 0
+    const pro = JSON.stringify({ ...ok, plan: 'Claude Pro' })
+    expect((await claudeInfo(now + 1000, async () => { calls++; return pro }, true)).plan).toBe('Claude Pro')
+    expect(calls).toBe(1)
+    forgetAccount()
+    expect((await claudeInfo(now + 2000, async () => { calls++; return said })).plan).toBe('Claude Ultra')
+    expect(calls).toBe(2)
   })
 })

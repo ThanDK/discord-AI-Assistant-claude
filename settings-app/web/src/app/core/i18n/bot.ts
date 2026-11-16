@@ -34,9 +34,14 @@ export const BOT = {
   loginOther: (m: string) => `${m || '?'}: ไม่ใช่ subscription บอตจะไม่เริ่ม`,
   notLoggedIn: CLAUDE_LOGIN.notLoggedIn,
   notInstalled: 'ไม่พบ Claude Code บนคอมที่รันบอต', unreadable: 'อ่านผลจาก Claude Code ไม่ออก',
-  // The label `claude auth status` prints. The plan page of the Claude app may name the same plan differently (on
-  // 2026-11-15 this one said max where the app said Ultra), so it is shown as Claude Code's label, not as the plan.
-  planWords: (p: string) => (p ? `${p} (ป้ายที่ Claude Code บอก หน้าโควตาของแอป Claude อาจเรียกต่างกัน)` : 'Claude Code ไม่บอก'),
+  // ADR-021: the plan and the version as Claude Code itself says them at the start of a session, asked apart from
+  // the account (about 2 seconds), so these two rows say so while they wait or when there is no answer.
+  accountVersion: 'Claude Code',
+  infoAsking: 'กำลังถาม Claude Code…',
+  infoNone: 'Claude Code ไม่บอก',
+  infoProblem: (p: string) => (p === 'timeout' ? 'Claude Code ไม่ตอบภายใน 25 วินาที' : 'ถาม Claude Code ไม่สำเร็จ'),
+  infoError: (e: string) => `ถาม Claude Code ไม่ได้: ${e}`,
+  versionWords: (v: string) => `รุ่น ${v}`,
   folderShared: 'ใช้ login เดียวกับ Claude Code ของผู้ใช้ Windows บนคอมนี้',
   folderOwn: 'โฟลเดอร์ของบอตเอง',
   accountError: (e: string) => `ตรวจบัญชีไม่ได้: ${e}`,
@@ -59,3 +64,12 @@ export const BOT = {
     'เสร็จแล้วกด "ตรวจใหม่" ดูว่าบัญชีเปลี่ยนแล้ว แล้วจึงเปิดบอต',
   ],
 } as const;
+
+// ADR-021: what the plan and version rows of the account card say. `info` is null while Claude Code is still being
+// asked; `error` is why the app could not ask at all. Claude Code's own words are shown as they are, and never a
+// label from somewhere else in their place.
+export function infoRows(info: { installed: boolean; answered: boolean; plan: string; version: string; problem: string } | null, error: string): { plan: string; version: string } {
+  const why = error ? BOT.infoError(error) : !info ? BOT.infoAsking : !info.installed ? BOT.notInstalled : !info.answered ? BOT.infoProblem(info.problem) : '';
+  if (why || !info) return { plan: why, version: why };
+  return { plan: info.plan || BOT.infoNone, version: info.version ? BOT.versionWords(info.version) : BOT.infoNone };
+}

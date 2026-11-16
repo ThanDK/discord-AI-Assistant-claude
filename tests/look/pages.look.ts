@@ -42,9 +42,11 @@ test.beforeAll(async ({ browser }, info) => {
   // The Claude account of the bot: the preview would ask this PC's own Claude Code, so a made-up one stands in
   // (the masked form the script gives, and an organization so both lines show).
   await page.route('**/api/claude-account**', route => (route.request().method() !== 'GET' ? route.continue() : route.fulfill({ json: {
-    installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max', subscription: true,
+    installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscription: true,
     checkedAt: Date.now(), folder: 'shared', account: 'k***h@example.com', org: 'Studio Team',
   } })))
+  // ADR-021: the plan and the version as Claude Code says them, made up the same way.
+  await page.route('**/api/claude-info**', route => route.fulfill({ json: { installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.302', problem: '', checkedAt: Date.now() } }))
   // The director page's cards of /progress-record: the preview has no Discord, no game repository and no
   // round, so each card would be empty. These stand in: a forum and a room listed, one repository ready and
   // one that failed, and a round whose data file was wrong (the longest the state card gets).

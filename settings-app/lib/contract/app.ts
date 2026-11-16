@@ -18,6 +18,8 @@ export const API = {
   claudeAccount: '/api/claude-account',
   // ADR-019 A2: asked afresh (the card's "check again"), and the window that switches the account on this PC.
   claudeAccountFresh: '/api/claude-account?fresh=1', claudeAccountSwitch: '/api/claude-account/switch',
+  // ADR-021: the plan and Claude Code's version, as Claude Code itself says them; ?fresh=1 is "check again".
+  claudeInfo: '/api/claude-info', claudeInfoFresh: '/api/claude-info?fresh=1',
   bot: (cmd: 'start' | 'stop' | 'restart') => `/api/bot/${cmd}`,
   user: (u: string) => `/api/users/${id(u)}`,
   notifyFor: (u: string) => `/api/notify/${id(u)}`,
@@ -131,11 +133,15 @@ export const Issues = z.looseObject({ issues: z.array(z.looseObject({ path: z.st
 
 export const AuthMethods = z.looseObject({ discord: z.boolean().optional(), dm: z.boolean().optional() })
 export const ClaudeAccount = z.looseObject({ installed: z.boolean().optional(), readable: z.boolean().optional(), loggedIn: z.boolean().optional(), subscription: z.boolean().optional(), authMethod: text,
-  // The plan as `claude auth status` names it, and whether the bot has a Claude Code folder of its own (ADR-018 case 1).
-  subscriptionType: z.string().optional(), folder: z.enum(['own', 'shared']).optional(),
+  // Whether the bot has a Claude Code folder of its own (ADR-018 case 1). No plan: that is ClaudeInfo's (ADR-021).
+  folder: z.enum(['own', 'shared']).optional(),
   // ADR-019 A1: the e-mail as discord-bot.ps1 masked it, the organization with any address in it masked, and when it was asked.
   account: z.string().optional(), org: z.string().optional(), checkedAt: z.number().optional() })
 export type ClaudeAccount = z.output<typeof ClaudeAccount>
+// ADR-021: what Claude Code itself says at the start of a session (lib/account.ts claudeInfo). `problem` says why
+// there is no answer: 'timeout', 'no answer', 'refused' or 'failed'.
+export const ClaudeInfo = z.looseObject({ installed: z.boolean(), answered: z.boolean(), plan: z.string(), version: z.string(), problem: z.string(), checkedAt: z.number() })
+export type ClaudeInfo = z.output<typeof ClaudeInfo>
 // The file beside discord-bot.ps1 that signs the bot's Claude Code out and in again: the app opens it, the pages name it.
 export const LOGIN_CMD = 'setup-claude-login.cmd'
 // POST claude-account/switch: opened is false in a test instance (safe mode), which starts nothing.

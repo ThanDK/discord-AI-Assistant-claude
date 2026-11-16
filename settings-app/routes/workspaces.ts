@@ -13,7 +13,7 @@ import { HttpError, SAFE } from '../lib/store'
 import { runScript } from '../lib/script'
 import { progressRooms, progressState } from '../lib/progress-app'
 import { forumPosts, notifyRooms } from '../lib/progress-rooms'
-import { LOGIN_CMD, claudeAccount, openLoginWindow, switchAccount } from '../lib/account'
+import { LOGIN_CMD, claudeAccount, claudeInfo, openLoginWindow, switchAccount } from '../lib/account'
 import { confirmOf, need } from '../lib/requests'
 import type { Api, Json, SaveLegacy } from './types'
 
@@ -113,6 +113,8 @@ export function registerWorkspaceRoutes(api: Api, json: Json, saveLegacy: SaveLe
   // ---- the Claude account the bot runs on: the overview warns when it stands in the way, the bot page switches it ----
   // ?fresh=1: the card's "check again", which skips the 30-second reuse (lib/account.ts).
   api('GET', 'claude-account', async ({ ctx }) => json(await claudeAccount(Date.now(), runScript, ctx.url.searchParams.get('fresh') === '1')))
+  // ADR-021: the plan and Claude Code's version, for the bot page's card only (the overview does not wait on it).
+  api('GET', 'claude-info', async ({ ctx }) => json(await claudeInfo(Date.now(), runScript, ctx.url.searchParams.get('fresh') === '1')))
   // ADR-019 A2: a window of setup-claude-login.cmd on this PC. The bot's state is asked afresh, as a start or
   // stop does; an answer that cannot be read refuses, since the script would act on a running bot otherwise.
   api('POST', 'claude-account/switch', async ({ ctx, log }) => {

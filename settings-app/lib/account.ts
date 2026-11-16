@@ -20,7 +20,7 @@ export type ClaudeAccount = {
   loggedIn: boolean
   authMethod: string // 'claude.ai' = the subscription; anything else stops the bot's start
   apiProvider: string
-  subscriptionType: string
+  // No plan here: `claude auth status` named an Ultra account "max" (2026-11-16). The plan is claudeInfo's below.
   subscription: boolean // what discord-bot.ps1 requires before it starts the bot
   account: string // the e-mail as the script masked it, or ''
   org: string // the organization's name, any address in it masked, or ''
@@ -51,7 +51,6 @@ export function accountFrom(raw: any, now = Date.now()): ClaudeAccount {
   return {
     installed, readable, loggedIn, authMethod,
     apiProvider: readable ? word(raw?.apiProvider) : '',
-    subscriptionType: readable ? word(raw?.subscriptionType) : '',
     subscription: loggedIn && authMethod === 'claude.ai',
     account: loggedIn ? masked(raw?.account) : '',
     org: loggedIn ? orgOf(raw?.org) : '',
@@ -84,10 +83,62 @@ export function claudeAccount(now = Date.now(), run: (command: string) => Promis
   return lastGood && !fresh ? Promise.resolve(lastGood) : p
 }
 
+// docs/ADR-021: the plan and Claude Code's version as Claude Code itself says them at the start of a session
+// (`discord-bot.ps1 claude-info`: no prompt, no quota, no hook, no plugin server, nothing of the e-mail).
+export type ClaudeInfo = {
+  installed: boolean
+  answered: boolean // Claude Code gave its answer
+  plan: string // e.g. "Claude Ultra", or '' when it did not say
+  version: string // e.g. "2.1.302"
+  problem: string // why there is no answer: 'timeout', 'no answer', 'refused', 'failed', or ''
+  checkedAt: number
+}
+// The same rules as the script's, again here: anything else is dropped rather than shown.
+const PLAN = /^[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,39}$/
+const VERSION = /^\d{1,4}(\.\d{1,6}){1,3}([.+-][0-9A-Za-z.-]{1,30})?$/
+const PROBLEMS = new Set(['timeout', 'no answer', 'refused', 'failed'])
+const fits = (v: unknown, rule: RegExp) => (typeof v === 'string' && rule.test(v) ? v : '')
+
+export function infoFrom(raw: any, now = Date.now()): ClaudeInfo {
+  const installed = raw?.installed === true
+  const answered = installed && raw?.answered === true
+  return {
+    installed, answered,
+    plan: answered ? fits(raw?.plan, PLAN) : '',
+    version: answered ? fits(raw?.version, VERSION) : '',
+    problem: installed && !answered ? (PROBLEMS.has(raw?.problem) ? raw.problem : 'no answer') : '',
+    checkedAt: now,
+  }
+}
+
+// Asking starts PowerShell and Claude Code (about 2.3 s, measured 2026-11-16), and neither the plan nor the version
+// changes often: an answer is reused for 10 minutes, then the last good one is given at once while a new one is
+// fetched, as for the account above. A failed ask is not kept. `fresh` (the card's "check again", and after a
+// switch) waits for a new answer.
+const INFO_TTL_MS = 10 * 60_000
+let infoCached: { at: number; p: Promise<ClaudeInfo> } | null = null
+let infoGood: ClaudeInfo | null = null
+
+export function claudeInfo(now = Date.now(), run: (command: string) => Promise<string> = runScript, fresh = false): Promise<ClaudeInfo> {
+  if (!fresh && infoCached && now - infoCached.at < INFO_TTL_MS) return infoCached.p
+  const p = run('claude-info').then(out => {
+    let raw: unknown
+    try { raw = JSON.parse(out) } catch { throw new HttpError(502, 'อ่านคำตอบของ Claude Code ไม่ได้') }
+    return infoFrom(raw, now)
+  })
+  const entry = { at: now, p }
+  infoCached = entry
+  // An answer without the plan is not a good one to fall back on: the next ask waits and shows what happened.
+  p.then(i => { if (infoCached === entry) { if (i.answered) infoGood = i; else { infoGood = null; infoCached = null } } }, () => { if (infoCached === entry) { infoGood = null; infoCached = null } })
+  return infoGood && !fresh ? Promise.resolve(infoGood) : p
+}
+
 // After a switch nothing from before it is served again (audit B-M3): the next ask waits for a new check.
 export function forgetAccount(): void {
   cached = null
   lastGood = null
+  infoCached = null
+  infoGood = null
 }
 
 // ADR-019 A2: the "change account" button. Refused unless the request comes from this PC (signing in needs

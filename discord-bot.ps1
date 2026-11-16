@@ -29,12 +29,14 @@
              address (port 443) to the settings app's public listener, for Login with Discord.
     dm-clean Count the system DMs (online, offline, address, login link, pairing) left in each owner's
              and DM-listed person's history, per person. -Apply deletes them. Never an AI's message.
+    claude-info  Print, as JSON, the plan and the version as Claude Code itself gives them (no prompt, no
+             quota, no hook, no plugin server). docs/ADR-021.
     slash-remove  Remove the bot's slash commands from the Discord application (docs/LOCAL-RUN.md).
              Needs the settings app stopped: a running app would register them again at its next start.
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'guard-check', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'game-token', 'claude-login', 'trust-folder', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check', 'auth-status', 'dm-clean', 'slash-remove')]
+  [ValidateSet('setup', 'check', 'invite', 'start', 'run', 'stop', 'restart', 'status', 'logs', 'state', 'launch-args', 'guard-check', 'settings', 'settings-start', 'settings-stop', 'deploy', 'supervise', 'oauth-setup', 'memory-token', 'game-token', 'claude-login', 'trust-folder', 'boot', 'autostart-on', 'autostart-off', 'tunnel-start', 'tunnel-stop', 'tunnel-status', 'funnel-start', 'funnel-stop', 'funnel-status', 'env-check', 'auth-status', 'claude-info', 'dm-clean', 'slash-remove')]
   [string]$Command = 'status',
   # stop: no offline notice (the settings app's workspace switch, lib/botctl.ts).
   [switch]$Quiet,
@@ -379,7 +381,82 @@ function Get-AuthStatus {
   # Masked here, inside a try: a failure gives empty fields, never an error that could carry the address.
   $account = ''; $org = ''
   try { $account = Get-MaskedEmail "$($auth.email)"; $org = Get-MaskedOrg "$($auth.orgName)" "$($auth.email)" } catch { $account = ''; $org = '' }
-  ConvertTo-Json -Compress -InputObject @{ installed = $true; readable = $true; loggedIn = [bool]$auth.loggedIn; authMethod = "$($auth.authMethod)"; apiProvider = "$($auth.apiProvider)"; subscriptionType = "$($auth.subscriptionType)"; account = $account; org = $org }
+  # No plan here: `claude auth status` names it differently from Claude Code itself (said "max" for an Ultra
+  # account, 2026-11-16). The plan comes from Get-ClaudeInit (docs/ADR-021).
+  ConvertTo-Json -Compress -InputObject @{ installed = $true; readable = $true; loggedIn = [bool]$auth.loggedIn; authMethod = "$($auth.authMethod)"; apiProvider = "$($auth.apiProvider)"; account = $account; org = $org }
+}
+
+# docs/ADR-021: what Claude Code itself says at the start of a session, the way the official Agent SDK asks it
+# first (its initialize request, Query.startup()): the plan's name and Claude Code's version. No prompt is sent,
+# so no model is called and no quota is spent. How it is asked is the point:
+#   - in a new empty folder, never the bot's: the initialize request runs SessionStart hooks (measured
+#     2026-11-16), and the bot folder's hook sends the owners the "online" DM;
+#   - --settings with disableAllHooks: no hook of the user, of a plugin or of anything else runs (measured);
+#   - --strict-mcp-config: no plugin server starts, so the Discord plugin never opens a second connection on
+#     the bot's token while the bot runs;
+#   - --no-session-persistence: nothing is added to the session history;
+#   - the bot's clean environment and Claude Code folder (Get-BotEnv), so the answer is the bot's account.
+# The answer holds the account's e-mail: nothing of it is kept or printed, only the fields returned below.
+$ClaudeInitArgs = '-p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --no-session-persistence --settings "{\"disableAllHooks\":true}"'
+$ClaudeInitLine = '{"type":"control_request","request_id":"claude-info","request":{"subtype":"initialize"}}'
+function Get-ClaudeInit([int]$LimitMs = 25000) {
+  $r = [ordered]@{ installed = $false; answered = $false; plan = ''; version = ''; problem = '' }
+  $claude = Get-Command claude -ErrorAction SilentlyContinue
+  if (-not $claude) { return [pscustomobject]$r }
+  $r.installed = $true
+  $dir = Join-Path ([IO.Path]::GetTempPath()) ('claude-info-' + [guid]::NewGuid().ToString('N'))
+  try {
+    $null = New-Item -ItemType Directory -Path $dir
+    $psi = New-CleanStartInfo $claude.Source $ClaudeInitArgs $dir (Get-BotEnv)
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $psi.CreateNoWindow = $true
+    $p = [Diagnostics.Process]::Start($psi)
+    $err = $p.StandardError.ReadToEndAsync()
+    $out = $p.StandardOutput.ReadToEndAsync()
+    # One line, then the end of the input: Claude Code answers it and exits.
+    $p.StandardInput.Write($ClaudeInitLine + "`n")
+    $p.StandardInput.Close()
+    if (-not $p.WaitForExit($LimitMs)) {
+      # No 2> on taskkill: under 'Stop', PS 5.1 turns a redirected stderr line into a thrown error.
+      $null = & taskkill.exe /PID $p.Id /T /F
+      $r.problem = 'timeout'
+      return [pscustomobject]$r
+    }
+    $null = $out.Wait(5000)
+    $null = $err.Wait(5000)
+    foreach ($line in ("$($out.Result)" -split "`r?`n")) {
+      if (-not $line.StartsWith('{')) { continue }
+      $m = $null
+      try { $m = $line | ConvertFrom-Json } catch { continue }
+      if ($m.type -cne 'control_response' -or $m.response.request_id -cne 'claude-info') { continue }
+      if ($m.response.subtype -cne 'success') { $r.problem = 'refused'; break }
+      $answer = $m.response.response
+      $r.answered = $true
+      # Short plain text only: anything else is dropped rather than shown.
+      $plan = "$($answer.account.subscriptionType)".Trim()
+      if ($plan -cmatch '^[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,39}\z') { $r.plan = $plan }
+      $version = "$($answer.claude_code_version)".Trim()
+      if ($version -cmatch '^\d{1,4}(\.\d{1,6}){1,3}([.+-][0-9A-Za-z.-]{1,30})?\z') { $r.version = $version }
+      break
+    }
+    if (-not $r.answered -and -not $r.problem) { $r.problem = 'no answer' }
+  } catch {
+    # Never the error's own text: it could hold part of the answer.
+    $r.problem = 'failed'
+  } finally {
+    Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+  }
+  [pscustomobject]$r
+}
+function Get-ClaudeInfo {
+  # A test instance (safe mode) may wait less, so a Claude Code that never answers is tested in seconds.
+  $limit = 25000
+  if ($Safe -and "$env:CLAUDE_INFO_LIMIT_MS" -match '^\d{3,5}\z') { $limit = [int]$env:CLAUDE_INFO_LIMIT_MS }
+  $i = Get-ClaudeInit $limit
+  ConvertTo-Json -Compress -InputObject @{ installed = $i.installed; answered = $i.answered; plan = $i.plan; version = $i.version; problem = $i.problem }
 }
 
 # The commands that act on Discord through the app's own code (settings-app/cli): in this console,
@@ -644,7 +721,8 @@ function Set-ClaudeLogin {
   $botEnv = Get-BotEnv
   # Only masked values are printed (ADR-019 A1), never the status object itself.
   $read = { try { (Invoke-Clean $claude 'auth status' $dir $botEnv) | ConvertFrom-Json } catch { $null } }
-  $say = { param($When, $A) "{0}: signed in {1}, account {2}, method {3}, plan {4}" -f $When, [bool]$A.loggedIn, (Get-MaskedEmail "$($A.email)"), "$($A.authMethod)", "$($A.subscriptionType)" }
+  # The plan as Claude Code itself names it (Get-ClaudeInit, ADR-021), not `claude auth status`'s label.
+  $say = { param($When, $A) "{0}: signed in {1}, account {2}, method {3}, plan {4}" -f $When, [bool]$A.loggedIn, (Get-MaskedEmail "$($A.email)"), "$($A.authMethod)", $(if ($A.loggedIn) { (Get-ClaudeInit).plan } else { '' }) }
   $now = & $read
   Write-Host (& $say 'Now' $now)
   if (-not $botEnv.Count) { Write-Host 'The bot has no Claude Code folder of its own: this also changes the account of Claude Code for this Windows user.' -ForegroundColor Yellow }
@@ -1851,6 +1929,7 @@ switch ($Command) {
   'funnel-status' { Get-FunnelInfo | Select-Object -Property * -ExcludeProperty exe | ConvertTo-Json -Compress } # JSON only (parsed by the settings app)
   'env-check'     { Test-CleanEnv } # names only: what the bot and the settings app would receive; exit 1 = a name outside the allowlist (audit R-2, OPS-1)
   'auth-status'   { Get-AuthStatus } # JSON only: the overview's check of the Claude account, no e-mail; allowed in safe mode
+  'claude-info'   { Get-ClaudeInfo } # JSON only: the plan and the version as Claude Code says them (ADR-021), no e-mail; allowed in safe mode
   'dm-clean'      {
     if ($Removed -and $Removed -notmatch '^\d{17,20}\z') { throw '-Removed takes a Discord user ID (17 to 20 digits)' }
     Invoke-AppCli 'dm-clean.ts' @(@($(if ($Apply) { '--apply' }), $(if ($Removed) { "--removed=$Removed" })) | Where-Object { $_ })

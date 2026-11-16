@@ -5,8 +5,9 @@ import CHILD_ENV from './child-env.json'
 import { devlog } from './devlog'
 
 // launch-args only reads (W2: what `start` would run), so a safe-mode switch can check it;
-// auth-status only reads `claude auth status` (the overview's check of the Claude account).
-const SAFE_COMMANDS = new Set(['state', 'tunnel-status', 'funnel-status', 'launch-args', 'auth-status'])
+// auth-status only reads `claude auth status` (the overview's check of the Claude account); claude-info only reads
+// Claude Code's answer to the start of a session, with no prompt, hook or plugin server (ADR-021).
+const SAFE_COMMANDS = new Set(['state', 'tunnel-status', 'funnel-status', 'launch-args', 'auth-status', 'claude-info'])
 // The only switch a caller may add: `stop -Quiet` (lib/botctl.ts: no offline notice).
 const FLAGS = new Set(['-Quiet'])
 

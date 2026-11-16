@@ -6,7 +6,7 @@
 // First, before any app module: lib/store.ts fixes its folders when it is first imported (./setup.ts).
 import './setup'
 import { beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tempDir } from './temp'
 import { accountFrom } from '../../settings-app/lib/account'
@@ -128,5 +128,137 @@ describe('what cannot be run here, by its text', () => {
     expect(check).toContain('$ids = @(Get-GuildIds)')
     expect(check).toContain('guilds               = $servers')
     expect(check).toContain('guildId              = $firstId')
+  })
+})
+
+// ADR-021: `claude-info`, really run, with a made-up `claude` that writes down what it was given and answers like
+// Claude Code's initialize request. The answer holds an e-mail: none of it may leave the script. How it is asked is
+// held here too, because each part keeps something from happening: no plugin server (a second Discord connection
+// on the bot's token), no hook (the bot folder's hook DMs the owners "online"), no session history, and the bot's
+// own Claude Code folder.
+const INIT = '{"type":"control_request","request_id":"claude-info","request":{"subtype":"initialize"}}\n'
+const fakeSource = (log: string, mode: string) => `
+import { readdirSync, writeFileSync } from 'node:fs'
+const mode = ${JSON.stringify(mode)}
+const note = (stdin: string) => writeFileSync(${JSON.stringify(log)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), entries: readdirSync(process.cwd()), configDir: process.env.CLAUDE_CONFIG_DIR ?? null, stdin, pid: process.pid }))
+if (mode === 'hang') { note(''); await Bun.sleep(60_000) }
+const stdin = await Bun.stdin.text()
+note(stdin)
+const account = { email: ${JSON.stringify(EMAIL)}, organization: ${JSON.stringify(`${EMAIL}'s Organization`)}, subscriptionType: 'Claude Ultra', apiProvider: 'firstParty' }
+const say = (m: unknown) => process.stdout.write(JSON.stringify(m) + '\\n')
+if (mode === 'garbage') process.stdout.write('not json ' + account.email + '\\n')
+else if (mode === 'refused') say({ type: 'control_response', response: { subtype: 'error', request_id: 'claude-info', error: 'no ' + account.email } })
+else {
+  // What a hook would print first, as Claude Code does when one runs: not the answer, so it is passed over.
+  say({ type: 'system', subtype: 'hook_response', output: account.email })
+  say({ type: 'control_response', response: { subtype: 'success', request_id: 'claude-info', response: {
+    account: mode === 'weird' ? { ...account, subscriptionType: '<b>' + account.email + '</b>' } : account,
+    claude_code_version: mode === 'weird' ? '2.1.302; rm -rf' : '2.1.999', models: [{ value: 'opus', displayName: 'Opus' }],
+  } } })
+}
+`
+const claudeInfoRun = (mode: string, bot: Record<string, unknown> = {}) => jobs.add(async () => {
+  const root = tempDir('claude-info-')
+  for (const d of ['bot', '.local', 'state', 'fake']) mkdirSync(join(root, d), { recursive: true })
+  writeFileSync(join(root, 'bot.config.json'), JSON.stringify({ $schemaVersion: 6, workspace: 'bot', model: 'sonnet', effort: 'medium', permissionMode: 'manual', sessionName: 'x', bot }))
+  const log = join(root, 'log.json')
+  writeFileSync(join(root, 'fake', 'claude.ts'), fakeSource(log, mode))
+  writeFileSync(join(root, 'fake', 'claude.cmd'), `@echo off\r\n"${process.execPath}" "${join(root, 'fake', 'claude.ts')}" %*\r\n`)
+  const env: Record<string, string | undefined> = { ...process.env }
+  const pathKey = Object.keys(env).find(k => k.toLowerCase() === 'path') ?? 'Path'
+  const path = env[pathKey]
+  for (const k of Object.keys(env)) if (k.toLowerCase() === 'path') delete env[k]
+  const r = await run([...ps, '-File', join(REPO, 'discord-bot.ps1'), 'claude-info'], {
+    env: { ...env, Path: `${join(root, 'fake')};${path}`, SETTINGS_SAFE: '1', SETTINGS_ROOT: root, DISCORD_STATE_DIR: join(root, 'state'), CLAUDE_INFO_LIMIT_MS: '4000' },
+  })
+  // What the made-up claude wrote down, and whether the folder it ran in is still there after the script.
+  let seen: { argv: string[]; cwd: string; entries: string[]; configDir: string | null; stdin: string; pid: number } | null = null
+  try { seen = JSON.parse(readFileSync(log, 'utf8')) } catch { /* it never started */ }
+  // A process that is gone cannot be signalled; one the script failed to end still can.
+  let alive = false
+  if (seen) { await Bun.sleep(500); try { process.kill(seen.pid, 0); alive = true } catch { alive = false } }
+  return { ...r, root, seen, folderLeft: seen ? existsSync(seen.cwd) : false, alive }
+})
+const answered = claudeInfoRun('ok', { claudeConfigDir: 'C:/bot-claude' })
+const sharedFolder = claudeInfoRun('ok')
+const hung = claudeInfoRun('hang')
+const garbage = claudeInfoRun('garbage')
+const refused = claudeInfoRun('refused')
+const weird = claudeInfoRun('weird')
+// A wrong Claude Code folder setting: Claude Code is not asked at all, rather than asked as someone else.
+const badFolder = claudeInfoRun('ok', { claudeConfigDir: 'relative' })
+const leaks = (r: { out: string; err: string }) => {
+  for (const text of [r.out, r.err]) {
+    expect(text.toLowerCase()).not.toContain('kenneth')
+    expect(text.toLowerCase()).not.toContain('made-up@')
+  }
+}
+
+describe('claude-info, really run', () => {
+  test('the plan and the version, and nothing else of the answer', () => {
+    const r = answered()
+    expect(r.code).toBe(0)
+    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.999', problem: '' })
+    leaks(r)
+  })
+  test('one line on the input: the initialize request, and no prompt', () => {
+    expect(answered().seen?.stdin).toBe(INIT)
+  })
+  test('no plugin server, no hook, no session history, in print mode with the stream format', () => {
+    const argv = answered().seen!.argv
+    for (const flag of ['-p', '--strict-mcp-config', '--no-session-persistence', '--verbose']) expect(argv).toContain(flag)
+    expect(argv[argv.indexOf('--input-format') + 1]).toBe('stream-json')
+    expect(argv[argv.indexOf('--output-format') + 1]).toBe('stream-json')
+    expect(JSON.parse(argv[argv.indexOf('--settings') + 1])).toEqual({ disableAllHooks: true })
+    // No --mcp-config: with --strict-mcp-config, that is no server at all.
+    expect(argv.some(a => a.startsWith('--mcp-config'))).toBe(false)
+  })
+  test('in a new empty folder, never the bot\'s or the data folder, and the folder is removed after', () => {
+    const r = answered()
+    expect(r.seen!.entries).toEqual([])
+    expect(r.seen!.cwd).toMatch(/[\\/]claude-info-[0-9a-f]{32}$/)
+    expect(r.seen!.cwd.toLowerCase().startsWith(r.root.toLowerCase())).toBe(false)
+    expect(r.seen!.cwd.toLowerCase().startsWith(REPO.toLowerCase())).toBe(false)
+    expect(r.folderLeft).toBe(false)
+  })
+  test('the bot\'s own Claude Code folder when it has one, and none passed on when it shares the PC user\'s', () => {
+    expect(answered().seen!.configDir).toBe('C:/bot-claude')
+    expect(sharedFolder().seen!.configDir).toBeNull()
+  })
+  test('a Claude Code that never answers is ended, and said as such', () => {
+    const r = hung()
+    expect(r.code).toBe(0)
+    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'timeout' })
+    expect(r.alive).toBe(false)
+    expect(r.folderLeft).toBe(false)
+  })
+  test('an answer that is not one: no plan, and nothing of what it printed', () => {
+    const g = garbage()
+    expect(JSON.parse(g.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'no answer' })
+    leaks(g)
+    const f = refused()
+    expect(JSON.parse(f.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'refused' })
+    leaks(f)
+  })
+  test('a wrong Claude Code folder setting: not asked, and said as a failure without the error\'s own text', () => {
+    const r = badFolder()
+    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: false, plan: '', version: '', problem: 'failed' })
+    expect(r.seen).toBeNull()
+  })
+  test('a plan or a version that is not plain short text is dropped, also in the script', () => {
+    const r = weird()
+    expect(JSON.parse(r.out)).toEqual({ installed: true, answered: true, plan: '', version: '', problem: '' })
+    leaks(r)
+  })
+})
+
+describe('claude-info and the login window, by their text', () => {
+  test('auth-status no longer gives a plan: Claude Code\'s own answer does', () => {
+    expect(fn('Get-AuthStatus', 'function Get-ClaudeInit')).not.toContain('subscriptionType')
+  })
+  test('the login window names the plan from Claude Code\'s answer', () => {
+    const login = fn('Set-ClaudeLogin', 'function Get-BotProcesses')
+    expect(login).toContain('(Get-ClaudeInit).plan')
+    expect(login).not.toContain('subscriptionType')
   })
 })

@@ -1,0 +1,67 @@
+{
+  "source": "discord-bot.ps1",
+  "test": "./tests/settings/account-script.test.ts",
+  "changes": [
+    {
+      "from": "--verbose --strict-mcp-config --no-session-persistence",
+      "to": "--verbose --no-session-persistence"
+    },
+    {
+      "from": "--strict-mcp-config --no-session-persistence --settings",
+      "to": "--strict-mcp-config --settings"
+    },
+    {
+      "from": " --settings \"{\\\"disableAllHooks\\\":true}\"'",
+      "to": "'"
+    },
+    {
+      "from": "    $psi = New-CleanStartInfo $claude.Source $ClaudeInitArgs $dir (Get-BotEnv)",
+      "to": "    $psi = New-CleanStartInfo $claude.Source $ClaudeInitArgs $CodeRoot (Get-BotEnv)"
+    },
+    {
+      "from": "    $psi = New-CleanStartInfo $claude.Source $ClaudeInitArgs $dir (Get-BotEnv)",
+      "to": "    $psi = New-CleanStartInfo $claude.Source $ClaudeInitArgs $dir @{}"
+    },
+    {
+      "from": "    Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue\n  }\n  [pscustomobject]$r",
+      "to": "  }\n  [pscustomobject]$r"
+    },
+    {
+      "from": "      $null = & taskkill.exe /PID $p.Id /T /F\n      $r.problem = 'timeout'",
+      "to": "      $r.problem = 'timeout'",
+      "expect": "timeout"
+    },
+    {
+      "from": "      $r.problem = 'timeout'\n      return",
+      "to": "      $r.problem = 'failed'\n      return"
+    },
+    {
+      "from": "      if ($m.response.subtype -cne 'success') { $r.problem = 'refused'; break }\n",
+      "to": ""
+    },
+    {
+      "from": "      if ($plan -cmatch '^[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,39}\\z') { $r.plan = $plan }",
+      "to": "      $r.plan = $plan"
+    },
+    {
+      "from": "      if ($version -cmatch '^\\d{1,4}(\\.\\d{1,6}){1,3}([.+-][0-9A-Za-z.-]{1,30})?\\z') { $r.version = $version }",
+      "to": "      $r.version = $version"
+    },
+    {
+      "from": "    if (-not $r.answered -and -not $r.problem) { $r.problem = 'no answer' }",
+      "to": ""
+    },
+    {
+      "from": "$ClaudeInitLine = '{\"type\":\"control_request\",\"request_id\":\"claude-info\",\"request\":{\"subtype\":\"initialize\"}}'",
+      "to": "$ClaudeInitLine = '{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"/model\"}}'"
+    },
+    {
+      "from": "    $r.problem = 'failed'\n  } finally {",
+      "to": "    $r.problem = \"$_\"\n  } finally {"
+    },
+    {
+      "from": "$(if ($A.loggedIn) { (Get-ClaudeInit).plan } else { '' }) }",
+      "to": "\"$($A.subscriptionType)\" }"
+    }
+  ]
+}

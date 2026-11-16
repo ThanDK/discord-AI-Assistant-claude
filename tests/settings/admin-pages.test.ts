@@ -25,7 +25,7 @@ beforeEach(() => {
 describe('Claude account (read-only, ADR-003 #5)', () => {
   test('only the allowlisted fields leave, never the e-mail or the organization as Claude Code gives them', () => {
     const a = accountFrom({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max', email: 'owner@example.com', orgName: SECRET, orgId: SECRET }, 1)
-    expect(a).toEqual({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max', subscription: true, account: '', org: '', checkedAt: 1 })
+    expect(a).toEqual({ installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscription: true, account: '', org: '', checkedAt: 1 })
     expect(JSON.stringify(a)).not.toContain('example.com')
     expect(JSON.stringify(a)).not.toContain(SECRET)
   })
@@ -53,7 +53,9 @@ describe('Claude account (read-only, ADR-003 #5)', () => {
   })
   test('a value that is not one short word is dropped, not shown', () => {
     const a = accountFrom({ installed: true, readable: true, loggedIn: true, authMethod: '<b>claude.ai</b>', subscriptionType: 'max plan', apiProvider: 'x'.repeat(41) })
-    expect(a).toMatchObject({ authMethod: '', subscriptionType: '', apiProvider: '', subscription: false })
+    expect(a).toMatchObject({ authMethod: '', apiProvider: '', subscription: false })
+    // ADR-021: no plan from `claude auth status` (it named an Ultra account "max"): the field is not kept at all.
+    expect(a).not.toHaveProperty('subscriptionType')
   })
 })
 

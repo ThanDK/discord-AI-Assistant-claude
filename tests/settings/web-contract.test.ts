@@ -55,7 +55,7 @@ describe('what the pages read', () => {
     [C.API.me, C.Me], [C.API.state, C.AppState], [C.API.status, C.StatusAnswer], [C.API.schema, C.SchemaInfo], [C.API.settings, C.SettingsValues],
     [C.AUTH.methods, C.AuthMethods], [C.API.logs('admin', 6), C.AdminRows], [C.API.logs('audit', 6), C.AuditRows], [C.API.devlog(50, 'debug'), C.Devlog],
     [C.API.usage(14), C.Usage], [C.API.funnel, C.Funnel], [C.API.workspaces, C.Workspaces], [C.API.botctl, C.Botctl], [C.API.memory, C.Memory],
-    [C.API.claudeMd('coordinator'), C.ClaudeMd], [C.API.preflight('coordinator'), C.Preflight], [C.API.claudeAccount, C.ClaudeAccount], ['/api/roles', RolesView],
+    [C.API.claudeMd('coordinator'), C.ClaudeMd], [C.API.preflight('coordinator'), C.Preflight], [C.API.claudeAccount, C.ClaudeAccount], [C.API.claudeInfo, C.ClaudeInfo], ['/api/roles', RolesView],
   ]
   // Some of these wait for discord-bot.ps1, which took over 12 seconds on GitHub's machine (2026-11-10).
   // The limit here is longer than the app's own script limit (60 s), so a slow PC shows the app's answer,

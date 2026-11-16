@@ -8,6 +8,8 @@ import { schemaInfo } from '../../settings-app/lib/settings/service'
 import { defaults } from '../../settings-app/lib/settings/leaves'
 import { SettingsDraft } from '../../settings-app/web/src/app/core/settings/draft'
 import { accountWarning, settingsChecks, type Check } from '../../settings-app/web/src/app/core/i18n/checks'
+import { BOT, infoRows } from '../../settings-app/web/src/app/core/i18n/bot'
+import { infoFrom } from '../../settings-app/lib/account'
 
 type Values = ReturnType<typeof defaults>
 function checks(change: (v: Values) => void = () => {}, invalid: { path: string; message: string }[] = []) {
@@ -22,7 +24,7 @@ const said = (c: Check | null | undefined) => `${c?.text} ${c?.more ?? ''}`
 
 describe('the Claude account', () => {
   const answer = (raw: unknown) => accountWarning(accountFrom(raw))
-  const OK = { installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'max', apiProvider: 'firstParty' }
+  const OK = { installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty' }
 
   test('logged in on the subscription: nothing to say', () => expect(answer(OK)).toBeNull())
 
@@ -123,5 +125,28 @@ describe('values in the file that fail validation', () => {
     const list = checks(v => { v.security.sessionTtlDays = 7; v.security.idleTtlHours = 1 }, [{ path: 'security.idleTtlHours', message: 'ผิด' }])
     expect(list.length).toBe(1)
     expect(list[0].kind).toBe('warn')
+  })
+})
+
+// ADR-021: the plan and version rows of the bot page's account card. Claude Code's own words, or why there are none:
+// never `claude auth status`'s label, which named an Ultra account "max".
+describe('the plan and the version on the account card', () => {
+  const rows = (raw: unknown, error = '') => infoRows(raw === undefined ? null : infoFrom(raw), error)
+  test('an answer: as Claude Code says it', () => {
+    expect(rows({ installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.302', problem: '' })).toEqual({ plan: 'Claude Ultra', version: 'รุ่น 2.1.302' })
+  })
+  test('an answer without a plan or a version says Claude Code did not say', () => {
+    expect(rows({ installed: true, answered: true, plan: '', version: '' })).toEqual({ plan: BOT.infoNone, version: BOT.infoNone })
+    // A plan the app drops (not plain short text) is shown the same way, not as it came.
+    expect(rows({ installed: true, answered: true, plan: '<b>max</b>', version: '2.1.302' }).plan).toBe(BOT.infoNone)
+  })
+  test('still asking, not installed, no answer, timed out, or the app could not ask: each said', () => {
+    expect(rows(undefined)).toEqual({ plan: BOT.infoAsking, version: BOT.infoAsking })
+    expect(rows({ installed: false }).plan).toBe(BOT.notInstalled)
+    expect(rows({ installed: true, answered: false, problem: 'timeout' }).plan).toContain('25 วินาที')
+    expect(rows({ installed: true, answered: false, problem: 'refused' }).plan).toBe('ถาม Claude Code ไม่สำเร็จ')
+    expect(rows(undefined, 'discord-bot.ps1 ใช้เวลานานเกินไป').version).toBe('ถาม Claude Code ไม่ได้: discord-bot.ps1 ใช้เวลานานเกินไป')
+    // An error wins over an answer still on the card.
+    expect(rows({ installed: true, answered: true, plan: 'Claude Ultra', version: '2.1.302' }, 'x').plan).toBe('ถาม Claude Code ไม่ได้: x')
   })
 })

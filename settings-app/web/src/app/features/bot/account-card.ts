@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { API, AccountSwitch, ClaudeAccount } from '../../../../../lib/contract/app';
+import { API, AccountSwitch, ClaudeAccount, ClaudeInfo } from '../../../../../lib/contract/app';
 import { ApiClient } from '../../core/api/api-client';
-import { BOT } from '../../core/i18n/bot';
+import { BOT, infoRows } from '../../core/i18n/bot';
 import { clock } from '../../core/i18n/text';
 import { AppStore } from '../../core/state/app.store';
 import { Dialogs } from '../../core/ui/dialogs';
@@ -10,8 +10,8 @@ import { Notify } from '../../core/ui/notify';
 import { Help } from '../../core/ui/pieces';
 
 // The Claude account the bot runs on, always in view (ADR-018 cases 1 to 3, ADR-019 A1 and A2): which account
-// (masked by discord-bot.ps1), how it is signed in, the plan as Claude Code names it, and whether the bot shares
-// this PC user's Claude Code login. The switch button opens setup-claude-login.cmd in a window on the PC, so it is
+// (masked by discord-bot.ps1), how it is signed in, the plan and Claude Code's version as Claude Code itself says
+// them (ADR-021, asked apart: about 2 seconds), and whether the bot shares this PC user's Claude Code login. The switch button opens setup-claude-login.cmd in a window on the PC, so it is
 // there only when this page is open on that PC; elsewhere one line says where to do it.
 @Component({
   selector: 'app-account-card',
@@ -26,8 +26,12 @@ import { Help } from '../../core/ui/pieces';
           <span>{{ a.account || t.accountNone }}@if (orgShown(); as o) { {{ ' · ' + o }} }</span></div>
         <div class="row"><div class="main-text"><div class="title">{{ t.accountLogin }}</div></div>
           <span>{{ a.installed === false ? t.notInstalled : a.readable === false ? t.unreadable : !a.loggedIn ? t.notLoggedIn : a.subscription ? t.loginSubscription : t.loginOther(a.authMethod ?? '') }}</span></div>
-        <div class="row"><div class="main-text"><div class="title">{{ t.accountPlan }}</div></div>
-          <span>{{ t.planWords(a.subscriptionType ?? '') }}</span></div>
+      }
+      <div class="row"><div class="main-text"><div class="title">{{ t.accountPlan }}</div></div>
+        <span>{{ infoRows().plan }}</span></div>
+      <div class="row"><div class="main-text"><div class="title">{{ t.accountVersion }}</div></div>
+        <span>{{ infoRows().version }}</span></div>
+      @if (account(); as a) {
         <div class="row"><div class="main-text"><div class="title">{{ t.accountFolder }}</div></div>
           <span>{{ a.folder === 'own' ? t.folderOwn : t.folderShared }}</span></div>
       }
@@ -54,6 +58,10 @@ export class AccountCard {
   protected readonly time = clock;
   protected readonly account = signal<ClaudeAccount | null>(null);
   protected readonly error = signal('');
+  protected readonly info = signal<ClaudeInfo | null>(null);
+  protected readonly infoError = signal('');
+  // What the plan and version rows say: Claude Code's answer, or why there is none yet (core/i18n/bot.ts).
+  protected readonly infoRows = computed(() => infoRows(this.info(), this.infoError()));
   protected readonly busy = signal(false);
   // The window was opened: the line saying what to do next stays until the account is checked again.
   protected readonly opened = signal(false);
@@ -85,6 +93,8 @@ export class AccountCard {
   // clears what was shown, so an account from before a switch is never left on the card.
   protected async load(fresh: boolean): Promise<void> {
     this.busy.set(true);
+    // Asked at the same time as the account, and shown on its own when it comes (it takes longer).
+    const info = this.loadInfo(fresh);
     try {
       this.account.set(await this.api.send('GET', fresh ? API.claudeAccountFresh : API.claudeAccount, ClaudeAccount));
       this.error.set('');
@@ -93,7 +103,20 @@ export class AccountCard {
       this.account.set(null);
       this.error.set(e instanceof Error ? e.message : String(e));
     } finally {
+      await info;
       this.busy.set(false);
+    }
+  }
+
+  // A fresh ask clears what was shown, so a plan from before a switch is never left on the card.
+  private async loadInfo(fresh: boolean): Promise<void> {
+    if (fresh) this.info.set(null);
+    this.infoError.set('');
+    try {
+      this.info.set(await this.api.send('GET', fresh ? API.claudeInfoFresh : API.claudeInfo, ClaudeInfo));
+    } catch (e) {
+      this.info.set(null);
+      this.infoError.set(e instanceof Error ? e.message : String(e));
     }
   }
 

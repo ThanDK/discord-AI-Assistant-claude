@@ -23,8 +23,8 @@
       "to": "  d.open()"
     },
     {
-      "from": "  cached = null\n  lastGood = null\n}",
-      "to": "  cached = null\n}"
+      "from": "  cached = null\n  lastGood = null\n  infoCached = null",
+      "to": "  cached = null\n  infoCached = null"
     },
     {
       "from": "  if (!fresh && cached && now - cached.at < TTL_MS) return cached.p",
@@ -73,6 +73,50 @@
     {
       "from": "`/d /c start \"Claude login\" \"${cmd}\" /d /c \"${file}\"`",
       "to": "`/d /c start \"${cmd}\" /d /c \"${file}\"`"
+    },
+    {
+      "from": "  infoCached = null\n  infoGood = null\n}",
+      "to": "  infoCached = null\n}"
+    },
+    {
+      "from": "    plan: answered ? fits(raw?.plan, PLAN) : '',",
+      "to": "    plan: answered ? String(raw?.plan ?? '') : '',"
+    },
+    {
+      "from": "    version: answered ? fits(raw?.version, VERSION) : '',",
+      "to": "    version: String(raw?.version ?? ''),"
+    },
+    {
+      "from": "  const answered = installed && raw?.answered === true",
+      "to": "  const answered = raw?.answered === true"
+    },
+    {
+      "from": "    problem: installed && !answered ? (PROBLEMS.has(raw?.problem) ? raw.problem : 'no answer') : '',",
+      "to": "    problem: installed && !answered ? String(raw?.problem ?? 'no answer') : '',"
+    },
+    {
+      "from": "  if (!fresh && infoCached && now - infoCached.at < INFO_TTL_MS) return infoCached.p",
+      "to": "  if (infoCached && now - infoCached.at < INFO_TTL_MS) return infoCached.p"
+    },
+    {
+      "from": "const INFO_TTL_MS = 10 * 60_000",
+      "to": "const INFO_TTL_MS = 30_000"
+    },
+    {
+      "from": "  const p = run('claude-info').then(out => {",
+      "to": "  const p = run('auth-status').then(out => {"
+    },
+    {
+      "from": "if (i.answered) infoGood = i; else { infoGood = null; infoCached = null }",
+      "to": "infoGood = i"
+    },
+    {
+      "from": "  return infoGood && !fresh ? Promise.resolve(infoGood) : p",
+      "to": "  return infoGood ? Promise.resolve(infoGood) : p"
+    },
+    {
+      "from": "    try { raw = JSON.parse(out) } catch { throw new HttpError(502, 'อ่านคำตอบของ Claude Code ไม่ได้') }",
+      "to": "    try { raw = JSON.parse(out) } catch { raw = null }"
     }
   ]
 }
