@@ -305,7 +305,9 @@ describe('names followed through other files, on a made-up tree', () => {
       'export const e = pure(1)',
       "export const later = () => cache('z')",
     ].join('\n'),
-    // An entry file: no app file loads it, so its own read at the top is the composition root's (R6), not counted.
+    // An entry file: outside lib/ and no app file loads it, so its own read at the top is the composition root's
+    // (R6), not counted. A lib file nobody loads is still a module, and its read counts.
+    'settings-app/lib/lonely.ts': "import { readFileSync } from 'node:fs'\nexport const l = readFileSync('q')\n",
     'settings-app/server.ts': "import { readFileSync } from 'node:fs'\nimport { a } from './lib/boot'\nexport const s = readFileSync('x') + a\n",
   })
 
@@ -336,12 +338,13 @@ describe('names followed through other files, on a made-up tree', () => {
       '7 load() of settings-app/lib/loader.ts, which calls readJson() of settings-app/lib/infra/json-file.ts, which calls existsSync (node:fs)',
       '8 readCache() of settings-app/lib/infra/json-file.ts, which calls readJson() of the same file, which calls existsSync (node:fs)',
     ])
-    expect(m.importTimeIO.map(h => h.file)).toEqual(['settings-app/lib/boot.ts', 'settings-app/lib/boot.ts', 'settings-app/lib/boot.ts', 'settings-app/lib/boot.ts'])
+    expect(m.importTimeIO.filter(h => h.file !== 'settings-app/lib/lonely.ts').map(h => h.file)).toEqual(['settings-app/lib/boot.ts', 'settings-app/lib/boot.ts', 'settings-app/lib/boot.ts', 'settings-app/lib/boot.ts'])
   })
 
-  test('R6: an entry file, one no app file loads, may read at its top; the same read in a file it loads counts', () => {
+  test('R6: an entry file, outside lib/ and loaded by no app file, may read at its top; a lib file counts even when nothing loads it', () => {
     expect(m.importTimeIO.some(h => h.file === 'settings-app/server.ts')).toBe(false)
     expect(m.importTimeIO.some(h => h.file === 'settings-app/lib/boot.ts')).toBe(true)
+    expect(m.importTimeIO.filter(h => h.file === 'settings-app/lib/lonely.ts').length).toBe(1)
   })
 })
 

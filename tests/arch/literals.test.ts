@@ -158,6 +158,16 @@ describe('the arch-literals scanner', () => {
     expect(scan(`if (['${plain1}', '${plain2}'].includes(x)) {}`)).toEqual(['command-ids-bare 1', 'command-ids-bare 1'])
   })
 
+  // On purpose: with no list of exceptions, a switch typed as exactly /on and /off reads as two commands. Nothing in
+  // the app writes one today; a switch is a boolean (docs/TESTING.md, "ที่ตัวนับรู้แต่ยังนับเกิน").
+  test("a set of only /on and /off counts as two commands, with or without undefined beside them", () => {
+    const [on, off] = ['on', 'off']
+    expect(facts.bareCommands.has(on) && facts.bareCommands.has(off)).toBe(true)
+    expect(scan(`type S = '${on}' | '${off}' | undefined`)).toEqual(['command-ids-bare 1', 'command-ids-bare 1'])
+    expect(scan(`const a = ['${on}', '${off}']`)).toEqual(['command-ids-bare 1', 'command-ids-bare 1'])
+    expect(scan(`const o = { ${on}: 1, ${off}: 2 }`)).toEqual(['command-ids-bare 1', 'command-ids-bare 1'])
+  })
+
   test('a command as the id: of an object, compared with cmd, or among object keys that are all command ids counts', () => {
     expect(scan(`const c = { id: '${plain1}', run }`)).toEqual(['command-ids-bare 1'])
     expect(scan(`if (cmd === '${plain1}') {}`)).toEqual(['command-ids-bare 1'])

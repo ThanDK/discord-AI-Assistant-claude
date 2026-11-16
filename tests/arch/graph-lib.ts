@@ -28,6 +28,7 @@ const GUARD_RULES = 'settings-app/hooks/guard-rules.ts'
 const WEB = 'settings-app/web/src/'
 const WEB_APP = 'settings-app/web/src/app/'
 const CONTRACT = 'settings-app/lib/contract/'
+const LIB = 'settings-app/lib/'
 const INFRA = 'settings-app/lib/infra/'
 const SOURCES = 'settings-app/lib/sources/'
 // R7: the pages may load the contract, and later each command's own contract.ts (no lib/commands/ folder exists yet).
@@ -482,7 +483,7 @@ export const RULES = {
   libImportsOuter: 'R1: lib files that load routes/** or server.ts',
   infraLayer: 'R1: lib/infra files that load anything but node: or bun built-ins and other lib/infra files',
   sourcesLayer: 'R2: lib/sources files that load an app file outside lib/infra and their own lib/sources/<owner> folder',
-  importTimeIO: 'R6: code that runs at import (outside any function or class) and reads or writes a file, starts a program or reads the environment, itself or through a function it calls (of this file or another), per file; an entry file (one no app file loads) is the composition root and is left out',
+  importTimeIO: 'R6: code that runs at import (outside any function or class) and reads or writes a file, starts a program or reads the environment, itself or through a function it calls (of this file or another), per file; an entry file (outside lib/, and no app file loads it) is the composition root and is left out',
 } as const
 export type RuleId = keyof typeof RULES
 export const RULE_IDS = Object.keys(RULES) as RuleId[]
@@ -582,8 +583,9 @@ export function measure(tree: Tree): Measured {
       named(edges.filter(e => e.local && !e.type && !e.to.startsWith(INFRA) && !e.to.startsWith(ownFolder(file))))),
     // The pages run in a browser, where the app's files and its environment are not. R6 leaves the entry files their
     // I/O: they are the composition root (server.ts, cli/*, hooks/*) that builds the paths and the gate at start. An
-    // entry file is one no app file loads, read from the graph, so no list of them is kept.
-    importTimeIO: ioHits(new Map(scanned.filter(([file]) => !file.startsWith(WEB) && loaded.has(file)).map(([file, sf]) => [file, ioFile(sf, names.get(file)!)]))),
+    // entry file is one no app file loads and that is not in lib/ (the layer of modules), read from the graph and
+    // the folder, so no list of them is kept: a lib file nobody loads yet still counts.
+    importTimeIO: ioHits(new Map(scanned.filter(([file]) => !file.startsWith(WEB) && (loaded.has(file) || file.startsWith(LIB))).map(([file, sf]) => [file, ioFile(sf, names.get(file)!)]))),
   }
 }
 
