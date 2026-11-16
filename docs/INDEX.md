@@ -21,6 +21,7 @@
 | [GAPS.md](GAPS.md) | ปัญหาที่เคยพบและยังไม่ได้แก้ (หลายข้อยังไม่ได้ตรวจซ้ำ) |
 | [VERSIONS.md](VERSIONS.md) | แต่ละรุ่นเปลี่ยนอะไร และผลทดสอบของรุ่นนั้น |
 | [ANKIDUN.md](ANKIDUN.md) | เรื่องที่บันทึกไว้ให้ ANKIDUN |
+| [HANDOFF-rework.md](HANDOFF-rework.md) | 2026-11-16: ส่งต่องานจัดโครงสร้างใหม่ (ADR-022) ให้ session ถัดไปทำต่อได้ทันที: สถานะ ขั้นที่ยังไม่จบ วิธีทำแต่ละขั้น เครื่องมือ กับดัก และสิ่งที่ต้องรู้ก่อนทุกขั้นที่เหลือ |
 | [HANDOFF-progress-record.md](HANDOFF-progress-record.md) | บันทึกของ 2026-11-10: ข้อตกลงกับผู้สร้างเรื่อง `/progress-record` และ `/status` ก่อนสร้าง |
 | [HANDOFF-progress-settings.md](HANDOFF-progress-settings.md) | บันทึกของ 2026-11-11: ค่าตั้งขั้นสูงของ `/progress-record` และผลของรอบแรกบนบอตจริง |
 
