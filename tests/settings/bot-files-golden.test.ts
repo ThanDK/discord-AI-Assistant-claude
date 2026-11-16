@@ -36,10 +36,10 @@ const WRITE = process.env.GOLDEN_WRITE === '1'
 // only reasons a case here may change.
 const DECISION_1 = 'decision 1: a config with no model, effort or round model key takes the new defaults (bot.model default, no effort sent, round inherit)'
 const DECISION_3 = 'decision 3: with no list from Claude Code, guard.json names no efforts (no guessing)'
-// Not an owner decision: the rule of the S3 task (ADR-022 stage S3, "no fixed values"), which the main session may
-// overrule. A bot effort that no model of Claude Code's list takes ('ultra' here) adds no level to guard.json: the code
-// before S3 counted it as 'medium', a level written by hand.
-const S3_UNLISTED_LEVEL = 'S3 task rule (not an owner decision): a bot effort Claude Code lists for no model adds no level (no "medium" guess)'
+// The owner's decision of 2026-11-16 (ADR-022 "ที่ owner ตัดสินแล้ว" item 6, accepted after S3): a bot effort that no
+// model of Claude Code's list takes ('ultra' here) adds no level to guard.json. The code before S3 counted it as
+// 'medium', a level written by hand, against the rule of no fixed values.
+const S3_UNLISTED_LEVEL = 'owner decision of 2026-11-16: a bot effort Claude Code lists for no model adds no level (no "medium" guess)'
 const strip = (text: string) => { const { efforts: _efforts, ...rest } = JSON.parse(text) as Record<string, unknown>; return JSON.stringify(rest) }
 const effortsOf = (text: string): string[] => (JSON.parse(text) as { efforts?: string[] }).efforts ?? []
 // What decision 3 lets change, and nothing more: the same guard.json without its efforts.
@@ -63,6 +63,8 @@ const of = (label: string): string | undefined => (label === MISSING ? undefined
 const LISTS = ['list', 'no list'] as const
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 const BOT_MODELS = [...CLAUDE_MODELS.map(m => m.value), 'claude-made-up-9', MISSING, EMPTY]
+// '' is "Claude Code เลือก": it adds no level to guard.json (the owner's decision of 2026-11-16; the code before S3
+// counted it as 'medium'). Its cells hold that, not the bytes of 63a8fcc.
 const BOT_EFFORTS = [...LEVELS, MISSING, EMPTY, 'ultra']
 const ROUND_EFFORTS = ['inherit', ...LEVELS]
 const ROUND_MODELS = ['inherit', 'haiku', 'sonnet', 'opus', 'fable', MISSING]
