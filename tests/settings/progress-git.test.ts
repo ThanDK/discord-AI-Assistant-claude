@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'no
 import { join, resolve } from 'node:path'
 import { ROOT, TMP, seed } from './setup'
 import { keptFolders } from './temp'
-import { heavy } from '../pool'
+import { RUN_LIMIT_MS, heavy } from '../pool'
 import { cloneState, pulledFile, unfinishedOf, type CloneState } from '../../settings-app/lib/memory-git'
 import { SETTINGS_FILE, buildReport, resetTick, writeSettingsFiles, type ProgressSettingsFile } from '../../settings-app/lib/progress-files'
 
@@ -51,6 +51,8 @@ const unfinished = (waiting = false) => unfinishedOf(12, waiting, cloneState(CLO
 // A memory repository on its remote with round 11 recorded, and the bot's clone of it. Built with git once and
 // copied for each test.
 const kept = keptFolders('progress-git-')
+// git builds the repositories one program after another, which took longer than bun's 5 s for a hook on GitHub's
+// slower machine (run 44008004221): a hook that waits for programs has the pool's limit (tests/pool.ts).
 beforeAll(() => {
   seed({ config: config() })
   const work = join(TMP, 'work')
@@ -64,7 +66,7 @@ beforeAll(() => {
   mkdirSync(join(HOME(), 'repos'), { recursive: true })
   git(['clone', '-q', REMOTE(), CLONE()], TMP)
   kept.keep('memory', [REMOTE(), CLONE()])
-})
+}, RUN_LIMIT_MS)
 beforeEach(() => {
   seed({ config: config() })
   kept.restore('memory')

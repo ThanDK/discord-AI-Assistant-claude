@@ -11,7 +11,7 @@ import { keptFolders, tempDir } from './temp'
 import { applyChanges } from '../../settings-app/lib/settings/service'
 import { repoFolder } from '../../settings-app/lib/settings/schema/director'
 import { CLONE_LIMIT_MS, PULL_LIMIT_MS, explain, gameRemote, gameRepos, git as runGit, instructionFiles, oddConfig, syncGameRepos as syncNow } from '../../settings-app/lib/game-repos'
-import { heavy } from '../pool'
+import { RUN_LIMIT_MS, heavy } from '../pool'
 
 // This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
 // (tests/pool.ts), so a parallel run does not start more programs at once than the PC can.
@@ -57,10 +57,12 @@ function build(repo: string): string {
   return work
 }
 
+// git builds the repositories one program after another, which took longer than bun's 5 s for a hook on GitHub's
+// slower machine (run 44008004221): a hook that waits for programs has the pool's limit (tests/pool.ts).
 beforeAll(() => {
   seed({ config: config() })
   for (const repo of ['acme/game', 'acme/other']) kept.keep(repo, [build(repo), gameRemote(repo)])
-})
+}, RUN_LIMIT_MS)
 beforeEach(() => { seed({ config: config() }) })
 afterEach(settled)
 

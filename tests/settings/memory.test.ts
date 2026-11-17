@@ -14,7 +14,7 @@ import { writeJson } from '../../settings-app/lib/infra/json-file'
 import { HttpError } from '../../settings-app/lib/infra/http-error'
 import { PREVIOUS_DIR, memoryDir, memoryRemote, memoryStatus, reconcileMemory, remoteOf, setupMemory } from '../../settings-app/lib/memory'
 import { CREDENTIAL_HELPER } from '../../settings-app/lib/sources/git/options'
-import { heavy } from '../pool'
+import { RUN_LIMIT_MS, heavy } from '../pool'
 
 // This file starts programs one after another inside its tests: it holds one of the PC's places meanwhile
 // (tests/pool.ts), so a parallel run does not start more programs at once than the PC can.
@@ -56,10 +56,12 @@ const status = async (p: Promise<unknown>) => { try { await p } catch (e) { retu
 // Every set-up a test starts is one the next test waits for (tracked and settled, ./setup.ts).
 const setup = () => tracked(setupMemory())
 
+// git builds the repositories one program after another, which took longer than bun's 5 s for a hook on GitHub's
+// slower machine (run 44008004221): a hook that waits for programs has the pool's limit (tests/pool.ts).
 beforeAll(() => {
   seed({ config: config() })
   for (const repo of ['ThanDK/memory', 'ThanDK/other']) kept.keep(repo, [build(repo)])
-})
+}, RUN_LIMIT_MS)
 beforeEach(() => {
   seed({ config: config() })
   writeFileSync(join(HOME(), 'CLAUDE.md'), '# Coordinator\n')

@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, TMP, seed, settled, tracked } from '../setup'
 import { keptFolders } from '../temp'
-import { heavy } from '../../pool'
+import { RUN_LIMIT_MS, heavy } from '../../pool'
 import { applyChanges } from '../../../settings-app/lib/settings/service'
 import { gameRemote } from '../../../settings-app/lib/game-repos'
 import { LEDGER_FILE, prepareGame, type Prepared } from '../../../settings-app/lib/game-prepare'
@@ -143,10 +143,12 @@ export const one = async (why: 'setup' | 'round' | 'timer' = 'round'): Promise<P
 export function gameFixture(): void {
   // These files start git one after another inside their tests: each holds one of the PC's places meanwhile.
   heavy()
+  // git builds the repositories one program after another, which took longer than bun's 5 s for a hook on GitHub's
+  // slower machine (run 44008004221): a hook that waits for programs has the pool's limit (tests/pool.ts).
   beforeAll(() => {
     seed({ config: config() })
     for (const repo of REPOS) if (!kept.has(repo)) kept.keep(repo, [build(repo), gameRemote(repo)])
-  })
+  }, RUN_LIMIT_MS)
   beforeEach(() => {
     seed({ config: config() })
     // The memory clone the ledger goes into: a folder with a .git, as lib/memory.ts leaves it.
