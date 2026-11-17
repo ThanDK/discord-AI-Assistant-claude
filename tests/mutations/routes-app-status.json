@@ -1,0 +1,10 @@
+{
+  "source": "settings-app/routes/app.ts",
+  "test": "./tests/settings/slow-script.test.ts",
+  "changes": [
+    {
+      "from": "needsRestart: needsRestart(bot)",
+      "to": "needsRestart: false"
+    }
+  ]
+}

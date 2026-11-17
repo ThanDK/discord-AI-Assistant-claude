@@ -3,7 +3,8 @@
   <app-avatar [large]="true" [url]="state.bot?.avatar" [name]="state.bot?.name" />
   <div class="who">
     <b>{{ state.bot?.name ?? botFallback }}</b>
-    <span class="hint">{{ state.status.since ? t.since(ago(state.status.since)) : t.notStarted }}</span>
+    <!-- No start time while the app is still checking: the frame's word for that, never "not started". -->
+    <span class="hint">{{ state.status.since ? t.since(ago(state.status.since)) : app.botClass() === 'checking' ? app.botText() : t.notStarted }}</span>
   </div>
   <div class="tags">
     @let names = named();

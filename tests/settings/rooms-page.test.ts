@@ -190,7 +190,8 @@ describe('the page closes rooms and never opens one', () => {
     expect(pageSrc).toMatch(/@if \(r\.open\) \{ <button[^>]*\(click\)="close\(r\.c\.id\)">\{\{ t\.closeNow \}\}/)
     expect(pageSrc).toContain("this.api.send('DELETE', API.channelOpen(id)")
     expect(server).toContain("api('DELETE', 'channels/:id/open'")
-    expect(server).toMatch(/api\('GET', 'status'.*slash: slashStatus\(\)/)
+    // The status route's body spans lines since it also says needsRestart (docs/ADR-006, 2026-11-17).
+    expect(server).toMatch(/api\('GET', 'status'[^]*?slash: slashStatus\(\)/)
   })
 
   test('a room gone from Discord can only be taken off', () => {

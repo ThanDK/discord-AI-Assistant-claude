@@ -20,6 +20,9 @@ export class DirectorStore {
   readonly errors = signal<{ memory?: string; repos?: string; state?: string }>({});
   // The bot as the frame of every page has it: running, since when, and whether a restart is owed.
   private readonly bot = computed<BotNow>(() => { const s = this.app.state(); return s ? { running: s.status.running, since: s.status.since, needsRestart: s.needsRestart } : null; });
+  // The app's first answer from the bot's script is on its way (core/state/bot-status.ts): the lines below cannot
+  // say yet whether a restart is owed, so the cards say "ready" only once it has come.
+  readonly checking = computed(() => this.app.botClass() === 'checking');
   readonly ready = computed(() => readyLines(this.memory(), this.repos(), this.state(), this.bot()));
   // What the memory card is drawn from: the very lines the readiness card shows for it.
   readonly memoryNeeds = computed(() => memoryNeeds(this.memory(), this.state(), this.bot()));

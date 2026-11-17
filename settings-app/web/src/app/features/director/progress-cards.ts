@@ -7,6 +7,7 @@ import { API, ProgressRooms, RulesAdded, wantsNotice, type Memory } from '../../
 import { ApiClient } from '../../core/api/api-client';
 import { DIRECTOR, PROGRESS } from '../../core/i18n/director';
 import { GROUP_TEXT } from '../../core/i18n/roles';
+import { SHELL } from '../../core/i18n/text';
 import { SettingsGroup } from '../../core/settings/settings-group';
 import { Notify } from '../../core/ui/notify';
 import { Empty, Help } from '../../core/ui/pieces';
@@ -35,7 +36,8 @@ const groupNames = (ids: string[]) => PROGRESS.and(ids.map(g => GROUP_TEXT[g as 
         <h2>{{ t.readyTitle }}</h2>
         <app-help #h />
         <span class="grow"></span>
-        @if (loaded()) { <span class="pill" [class]="stops().length ? 'off' : lines().length ? 'mid' : 'on'">{{ stops().length ? t.readyTodo(stops().length) : lines().length ? t.readyWarn : DIRECTOR.statusReady }}</span> }
+        <!-- No verdict while the app is still checking the bot: a restart it may owe changes both the count and "ready". -->
+        @if (loaded() && !store.checking()) { <span class="pill" [class]="stops().length ? 'off' : lines().length ? 'mid' : 'on'">{{ stops().length ? t.readyTodo(stops().length) : lines().length ? t.readyWarn : DIRECTOR.statusReady }}</span> }
       </div>
       @if (h.open()) { <p class="help-text">{{ t.readyHelp }}</p> }
       @if (loaded()) {
@@ -52,6 +54,8 @@ const groupNames = (ids: string[]) => PROGRESS.and(ids.map(g => GROUP_TEXT[g as 
               @for (l of lines().slice(1); track $index) { <ng-container [ngTemplateOutlet]="reason" [ngTemplateOutletContext]="{ $implicit: l }" /> }
             </details>
           }
+        } @else if (store.checking()) {
+          <p class="hint">{{ loading }}</p>
         } @else {
           <p>{{ t.readyAll }}</p>
         }
@@ -87,6 +91,7 @@ export class ProgressReadyCard {
   }
   protected readonly t = PROGRESS;
   protected readonly DIRECTOR = DIRECTOR;
+  protected readonly loading = SHELL.loading;
   protected readonly loaded = computed(() => !!this.store.state() || !!this.store.memory());
   protected readonly lines = this.store.ready;
   protected readonly stops = computed(() => this.lines().filter(blocking));
@@ -129,13 +134,13 @@ export class ProgressReadyCard {
     <section class="card">
       <div class="card-head">
         <h2>{{ t.memoryTitle }}</h2>
-        <app-help #h [hidden]="!store.memory()" />
+        <app-help #h [hidden]="!store.memory() || unknown()" />
         <span class="grow"></span>
-        @if (store.memory(); as m) { <span class="pill" [class]="done(m) ? 'on' : 'mid'">{{ done(m) ? t.statusReady : m.ready ? t.statusPartly : t.statusNot }}</span> }
+        @if (store.memory(); as m) { @if (!unknown()) { <span class="pill" [class]="done(m) ? 'on' : 'mid'">{{ done(m) ? t.statusReady : m.ready ? t.statusPartly : t.statusNot }}</span> } }
       </div>
       <app-settings-group group="director" [only]="['director.memoryRepo']" [bare]="true" />
       @if (store.memory(); as m) {
-        @if (h.open()) { <p class="help-text">{{ done(m) ? t.ready(m.dir ?? '') : m.ready ? t.readyPartly(m.dir ?? '') : m.cloned ? t.cloned : t.notCloned }}@if (m.safe) { · {{ t.safe }} }</p> }
+        @if (h.open() && !unknown()) { <p class="help-text">{{ done(m) ? t.ready(m.dir ?? '') : m.ready ? t.readyPartly(m.dir ?? '') : m.cloned ? t.cloned : t.notCloned }}@if (m.safe) { · {{ t.safe }} }</p> }
         @if (!m.ready && m.cloned) { <div class="notice warn">{{ t.cloned }}</div> }
         @if (m.token === false) { <div class="notice warn">{{ t.noToken }}</div> }
         @if (remote(); as r) { <div class="notice warn">{{ t.remote(r.state, r.error, when(r.at)) }}</div> }
@@ -170,6 +175,10 @@ export class MemoryCard {
 
   // Ready only with nothing left to do: the clone set up, and no line of the readiness card about the memory.
   protected done(m: Memory): boolean { return !!m.ready && !this.store.memoryNeeds().length; }
+  // "Ready" is the one verdict of this card the bot can change: while the app is still checking it, a restart it
+  // may owe (step 5) is not known. The pill and the help's sentence then wait, and never say "not complete" either.
+  // "Not ready" and "not complete" stand whatever the bot does, and show at once.
+  protected readonly unknown = computed(() => { const m = this.store.memory(); return !!m && this.store.checking() && this.done(m); });
   // The steps still to do, each with its own number: all five until the clone is set up, then the two that
   // set-up cannot do (the rules, the restart), each only while it is owed.
   protected steps(m: Memory): { n: number; text: string }[] {

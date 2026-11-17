@@ -99,6 +99,8 @@ export const NAV: { id: string; label: string; section?: string; icon: string; s
 
 export const SHELL = {
   panel: 'แผงควบคุมของ owner', botFallback: 'บอต', online: 'ออนไลน์', starting: 'กำลังเริ่ม', offline: 'ออฟไลน์',
+  // The app has not had its first answer from the bot's script yet (core/state/bot-status.ts).
+  checking: 'กำลังตรวจ',
   safe: 'โหมดทดสอบ: แอปตัวนี้ไม่ส่งอะไรเข้า Discord ไม่เปิด/ปิดบอต และไม่เปิด tunnel',
   safeShort: 'โหมดทดสอบ', skip: 'ข้ามไปที่เนื้อหา',
   needsRestart: 'มีการตั้งค่าที่จะมีผลหลังรีสตาร์ตบอต', restartNow: 'รีสตาร์ตเพื่อใช้ค่าใหม่',

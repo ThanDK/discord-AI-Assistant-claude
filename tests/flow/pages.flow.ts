@@ -91,6 +91,14 @@ async function signIn(page: Page, to = 'overview', own = false): Promise<void> {
   await page.waitForLoadState('networkidle')
 }
 const api = async <T>(page: Page, path: string): Promise<T> => (await page.request.get(path)).json() as Promise<T>
+// What a test that holds /api/status back answers it with when it lets it go: the app's own remote and slash parts,
+// with the bot as the test needs it. The real answer waits for the bot's script, as it must (docs/ADR-006), and on a
+// slow PC that wait is longer than an expect's own: a test that let the real one through timed out there (measured
+// with a script slowed by 6 s). page.request is not routed, so this reads the app as it is.
+async function heldStatus(page: Page, bot: Record<string, unknown>, more: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  const s = await api<{ remote: unknown; slash: unknown }>(page, '/api/state')
+  return { bot, remote: s.remote, slash: s.slash, ...more }
+}
 type Settings = { values: Record<string, unknown> }
 // One setting's node of GET /api/schema, as the page reads it: the choices and their words come from there, made by
 // the app from Claude Code's answer, so a test names no choice of its own.
@@ -446,6 +454,76 @@ test.describe('the frame', () => {
     await tile.click()
     await expect(page).toHaveURL(new RegExp(`${target}$`))
   })
+
+  // A freshly started app has had no answer from the bot's script yet: its state says checking and nothing of
+  // running (server.ts botStateNow), and the status the frame asks for at once waits for the script. Here the test
+  // holds that status back until it lets it go, so what the pages show in between is read without a race. The
+  // overview is given nothing else to say (no request waiting, no room, DM only for owners, the Claude account
+  // fine), so only the bot stands between it and "all good".
+  test('while the app is still checking the bot, the frame says so and offers no start, stop or restart', async ({ page }) => {
+    // Signed in first, with every answer as the app gives it: the network is never idle while the status is held.
+    await signIn(page)
+    let held = true
+    let release!: () => void
+    const released = new Promise<void>(done => { release = done })
+    await page.route('**/api/state', async route => {
+      if (!held) return route.continue()
+      const answer = await route.fetch()
+      const s = await answer.json()
+      await route.fulfill({ response: answer, json: { ...s, status: { checking: true }, pending: [], channels: [], users: s.users.filter((u: { owner?: boolean }) => u.owner) } })
+    })
+    const status = await heldStatus(page, { running: false, serverUp: false })
+    await page.route('**/api/status', async route => {
+      await released
+      await route.fulfill({ json: status })
+    })
+    // The preview would ask this PC's own Claude Code; a fine account stands in, as in the look check.
+    await page.route('**/api/claude-account**', route => (route.request().method() !== 'GET' ? route.continue() : route.fulfill({ json: {
+      installed: true, readable: true, loggedIn: true, authMethod: 'claude.ai', subscription: true, checkedAt: Date.now(), folder: 'shared',
+    } })))
+    const account = page.waitForResponse(r => r.url().includes('/api/claude-account'))
+    await page.goto('/app/')
+
+    // The pill first: a button that is not there yet is also "not there" on a frame that has not drawn.
+    const pill = page.locator('.pill.status')
+    await expect(pill).toHaveText(SHELL.checking)
+    // Neither start nor stop is known to be the right one: none is offered, in the frame or on the overview.
+    for (const word of [SHELL.start, SHELL.stop, SHELL.restart, SHELL.restartNow]) await expect(page.getByRole('button', { name: word, exact: true })).toHaveCount(0)
+    // The account check has answered and the page has drawn it: "all good" would show now if it did not wait for the bot.
+    await (await account).finished()
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    const checks = page.locator('app-overview-page .checks').first()
+    await expect(checks.getByText(SHELL.loading, { exact: true })).toBeVisible()
+    await expect(page.getByText(OVERVIEW.allGood)).toHaveCount(0)
+
+    // The script answers: the preview's bot is off, and the frame says so and offers to start it.
+    held = false
+    release()
+    await expect(pill).toHaveText(SHELL.offline)
+    await expect(page.locator('.bot-controls').getByRole('button', { name: SHELL.start, exact: true })).toBeVisible()
+  })
+
+  // A page that opened while the app was still checking got no restart owed from the state (nothing is known of
+  // the bot then). The status that follows says it (routes/app.ts), and the frame must take it from there: the
+  // button that says a saved setting waits for a restart shows without a reload of the page.
+  test('a restart the bot owes, said by the status that ends the checking, shows on the frame at once', async ({ page }) => {
+    await signIn(page)
+    let release!: () => void
+    const released = new Promise<void>(done => { release = done })
+    await page.route('**/api/state', async route => {
+      const answer = await route.fetch()
+      await route.fulfill({ response: answer, json: { ...(await answer.json()), status: { checking: true }, needsRestart: false } })
+    })
+    const status = await heldStatus(page, { running: true, serverUp: true }, { needsRestart: true })
+    await page.route('**/api/status', async route => {
+      await released
+      await route.fulfill({ json: status })
+    })
+    await page.goto('/app/')
+    await expect(page.locator('.pill.status')).toHaveText(SHELL.checking)
+    release()
+    await expect(page.locator('.bot-controls').getByRole('button', { name: SHELL.restartNow, exact: true })).toBeVisible()
+  })
 })
 
 // A group of its own, so it has an app of its own: the switch it flips is not put back.
@@ -709,6 +787,56 @@ test.describe('/progress-record on the director page', () => {
     const rows = page.locator('app-progress-rooms-card .pick-rows > div > mat-checkbox')
     await expect(rows.nth(2)).toContainText(PROGRESS.roomRead('', 400).split(' · ')[1])
     await expect(rows.nth(1)).not.toContainText(PROGRESS.roomRead('', 0).split(' · ')[1])
+  })
+
+  // While the app is still checking the bot (server.ts botStateNow: its first answer from the script is on its
+  // way), whether a restart is owed is not known, so neither card says "ready". Everything else is ready here (a
+  // memory set up that GitHub took, no rule missing, no room or repository to fix), and the test holds the status
+  // back until it lets it go: then the bot runs since before the memory's token was saved, and the restart is the
+  // one thing left.
+  test('while the app is still checking the bot, neither card says ready, and a restart it owes shows once the status comes', async ({ page }) => {
+    const NOW = Date.now()
+    // Signed in first, with every answer as the app gives it: the network is never idle while the status is held.
+    await signIn(page, 'director')
+    let held = true
+    let release!: () => void
+    const released = new Promise<void>(done => { release = done })
+    await page.route('**/api/state', async route => {
+      if (!held) return route.continue()
+      const answer = await route.fetch()
+      const s = await answer.json()
+      await route.fulfill({ response: answer, json: { ...s, status: { checking: true } } })
+    })
+    const status = await heldStatus(page, { running: true, serverUp: false, since: NOW - 2 * 86_400_000 })
+    await page.route('**/api/status', async route => {
+      await released
+      await route.fulfill({ json: status })
+    })
+    await page.route('**/api/memory', route => route.fulfill({ json: { repo: 'ThanDK/memory', workspace: 'coordinator', dir: 'C:\\bot\\repos\\memory', cloned: true, ready: true, token: true, safe: true, tokenAt: NOW, remote: { state: 'ok', at: NOW, error: null } } }))
+    await page.route('**/api/game-repos', route => route.fulfill({ json: { workspace: 'coordinator', token: true, safe: true, preparing: false, repos: [], prepared: {} } }))
+    await page.route('**/api/progress', route => route.fulfill({ json: {
+      state: 'no-data', round: null, problems: [], worker: 'sonnet', today: { rounds: 0, left: 5 }, page: null,
+      setup: { question: null, unfinished: null, rooms: { listed: 0, untold: 0, failing: 0 }, rules: [], who: { order: ['Admin'], missing: [] }, advisor: 'off', toolsIgnored: false, commits: {} },
+    } }))
+    await page.goto('/app/director')
+
+    // The loading hint stands where "ready" would: the card has its answers, and waits only for the bot.
+    const ready = page.locator('app-progress-ready-card')
+    await expect(ready.getByText(SHELL.loading, { exact: true })).toBeVisible()
+    await expect(ready.getByText(PROGRESS.readyAll)).toHaveCount(0)
+    await expect(ready.locator('.pill')).toHaveCount(0)
+    // The memory card has its answer (its set-up button shows), and no pill: "ready" would be too early, "not
+    // complete" untrue.
+    const memory = page.locator('app-memory-card')
+    await expect(memory.getByRole('button', { name: DIRECTOR.setup, exact: true })).toBeVisible()
+    await expect(memory.locator('.pill')).toHaveCount(0)
+
+    held = false
+    release()
+    await expect(page.locator('app-progress-ready-card .notice')).toHaveText([PROGRESS.ready.restart])
+    await expect(ready.locator('.pill')).toHaveText(PROGRESS.readyTodo(1))
+    await expect(memory.locator('.pill')).toHaveText(DIRECTOR.statusPartly)
+    await expect(memory.locator('ol.steps li')).toHaveText([DIRECTOR.stepRestart])
   })
 })
 

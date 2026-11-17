@@ -48,7 +48,10 @@ export const Ok = z.looseObject({})
 // What each owner switched off for themself: owner id -> kind -> false (lib/notices.ts noticeRecipients).
 export const NotifyForAnswer = z.looseObject({ notifyFor: z.record(z.string(), z.record(z.string(), z.boolean())) })
 
-const BotRun = z.looseObject({ running: z.boolean().optional(), serverUp: z.boolean().optional(), since: time })
+// The bot's status as discord-bot.ps1 state last answered it. checking: the app has not had a single answer
+// since it started, the first one is on its way, and running is absent: a page then says it is checking, never
+// that the bot is off (server.ts botStateNow; the page waits for no script, docs/ADR-006).
+const BotRun = z.looseObject({ running: z.boolean().optional(), serverUp: z.boolean().optional(), since: time, checking: z.boolean().optional() })
 const Slash = z.looseObject({
   gateway: z.looseObject({ state: z.string().optional(), reason: text, since: z.number().optional() }).nullable().optional(),
   commands: z.looseObject({ registered: z.boolean().nullable().optional(), error: text }).nullable().optional(),
@@ -114,7 +117,9 @@ export type AppState = z.output<typeof AppState>
 export type AppUser = AppState['users'][number]
 export type AppChannel = AppState['channels'][number]
 
-export const StatusAnswer = z.looseObject({ bot: BotRun, remote: Remote, slash: Slash, stateVersion: z.string().optional() })
+// needsRestart: as in AppState, worked out from this same answer, so a page that opened while the app was still
+// checking learns it with the status and not only at its next full reload.
+export const StatusAnswer = z.looseObject({ bot: BotRun, needsRestart: z.boolean().optional(), remote: Remote, slash: Slash, stateVersion: z.string().optional() })
 
 export const SchemaInfo = z.looseObject({
   jsonSchema: z.unknown(), defaults: z.unknown(), hash: z.string().optional(),

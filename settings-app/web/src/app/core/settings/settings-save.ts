@@ -8,6 +8,7 @@ import { ApiClient, ApiError } from '../api/api-client';
 import { FIELD_TEXT, saveMessage } from '../i18n/text';
 import { SHELL } from '../i18n/text';
 import { AppStore } from '../state/app.store';
+import { wordAsRunning } from '../state/bot-status';
 import { Notify } from '../ui/notify';
 import { Chip } from '../ui/pieces';
 import { show } from './schema';
@@ -98,7 +99,8 @@ export class SettingsSave {
           for (const c of changes) d.discard(c.path);
           d.setValues(r);
         });
-        this.notify.ok(saveMessage(r, { running: !!this.app.state()?.status.running, remoteEnabled: !!d.saved('remote.enabled') }));
+        // While the app is still checking the bot, worded for one that runs (core/state/bot-status.ts).
+        this.notify.ok(saveMessage(r, { running: wordAsRunning(this.app.state()?.status), remoteEnabled: !!d.saved('remote.enabled') }));
         if (r.effects?.tunnel === 'starting' || r.effects?.tunnel === 'rotating') setTimeout(() => void this.app.reload().catch(() => undefined), 8_000);
         await this.app.reload();
         return true;

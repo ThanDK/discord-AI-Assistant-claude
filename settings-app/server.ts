@@ -235,20 +235,33 @@ async function onTunnelUrl(url: string): Promise<boolean> {
 // The script scans every process through WMI, and each open tab polls status, so one answer
 // is shared for a few seconds.
 let stateCache: { at: number; value: Promise<any> } | null = null
+// The last answer that came back, failed runs too, kept apart from the run in flight: the cached promise
+// is the run that may still be going, and a page must never wait on it (botStateNow). Runs are numbered
+// so that a slow older run that ends after a newer one cannot put its older answer back.
+let stateRuns = 0
+let lastState: { run: number; value: any } | null = null
 function botState(fresh = false): Promise<any> {
   if (fresh || !stateCache || Date.now() - stateCache.at > settings().system.statusCacheSec * 1000) {
-    stateCache = { at: Date.now(), value: runScript('state').then(JSON.parse).catch(e => ({ running: false, error: (e as Error).message })) }
+    const run = ++stateRuns
+    const value = runScript('state').then(JSON.parse).catch(e => ({ running: false, error: (e as Error).message })).then(v => {
+      if (!lastState || run > lastState.run) lastState = { run, value: v }
+      return v
+    })
+    stateCache = { at: Date.now(), value }
   }
   return stateCache.value
 }
 
-// A page that opens takes the last answer at once and the fresh one comes in the background: the script
-// takes about 0.7 s, and the page asks /api/status as soon as it has opened. /api/status, start and stop
-// still wait for a fresh answer (docs/ADR-006).
+// A page that opens takes the last answer that came back at once and the fresh one comes in the background,
+// also while a run is still going and when the script takes longer than statusCacheSec: GitHub's machine took
+// several seconds for it, and the pages waited for it before they showed anything. The page asks /api/status
+// as soon as it has opened, so an old answer is not shown for long. An app that has had no
+// answer yet since it started says it is checking, with no `running`, so no page reads it as a bot that is off
+// (lib/contract/app.ts BotRun); the first run starts here. /api/status, start and stop still wait for a fresh
+// answer (docs/ADR-006).
 function botStateNow(): Promise<any> {
-  const last = stateCache?.value
-  const next = botState()
-  return last && next !== last ? last : next
+  botState()
+  return Promise.resolve(lastState ? lastState.value : { checking: true })
 }
 
 // For /on, which has 3 seconds to answer: the pid the script recorded when it started the bot says
@@ -759,7 +772,7 @@ function api(method: 'GET' | 'PUT' | 'PATCH' | 'POST' | 'DELETE', path: string, 
   })
 }
 
-registerAppRoutes(api, json, { doorOf, fullState, botState, stateVersion, sameTag, cutoffOf, afterChange, saveLegacy })
+registerAppRoutes(api, json, { doorOf, fullState, botState, needsRestart, stateVersion, sameTag, cutoffOf, afterChange, saveLegacy })
 registerRoleRoutes(api, json)
 registerAccessRoutes(api, json, { saveLegacy, notifyOwners })
 registerRemoteRoutes(api, json, { saveLegacy, oauthBase, doorOf, onTunnelUrl, willNotifyUrl })

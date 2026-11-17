@@ -2,6 +2,7 @@
 // it can be held to these (settings-app/web/CLAUDE.md).
 import { describe, expect, test } from 'bun:test'
 import { accountWarning, allChecks, roomChecks, settingsChecks, slashChecks } from '../../settings-app/web/src/app/core/i18n/checks'
+import { botClassOf, isChecking, wordAsRunning } from '../../settings-app/web/src/app/core/state/bot-status'
 import { FIELD_TEXT, ago, saveMessage, timeLeft, toolName } from '../../settings-app/web/src/app/core/i18n/text'
 import { TH } from '../../settings-app/web/src/app/core/i18n/th'
 import { SettingsDraft } from '../../settings-app/web/src/app/core/settings/draft'
@@ -370,6 +371,12 @@ describe('what the overview says', () => {
   test('nothing to say on a healthy bot', () => {
     expect(allChecks(state(), 'on', null, null, NOW)).toEqual([])
   })
+  // A freshly started app has no answer from the bot's script yet (server.ts botStateNow): the overview then says
+  // nothing of the bot, never that it is off or has not reached Discord.
+  test('while the app is still checking the bot, nothing is said of it', () => {
+    expect(allChecks(state({ status: { checking: true } }), botClassOf({ checking: true }), null, null, NOW)).toEqual([])
+    expect(allChecks(state(), 'checking', null, null, NOW)).toEqual([])
+  })
   test('someone who is no owner with DM can press Allow, unless the mode never asks', () => {
     const users = [{ id: '9', dm: true, owner: false }]
     expect(allChecks(state({ users }), 'on', null, null, NOW)[0].kind).toBe('danger')
@@ -382,6 +389,41 @@ describe('what the overview says', () => {
     const checks = settingsChecks(d)
     expect(checks).toHaveLength(1)
     expect(checks[0].more).toContain('เอ')
+  })
+})
+
+// The one rule every page reads the bot's status by (core/state/bot-status.ts). The app says checking until its
+// first answer from the script, and then running is there. A page that adds running to a real status (the look
+// and flow tests do) has a bot that runs, so a status that says running is never read as checking.
+describe('whether the bot runs, as the pages read it', () => {
+  test('checking only while the status says checking and nothing of running', () => {
+    expect(isChecking({ checking: true })).toBe(true)
+    expect(isChecking({ checking: true, running: true })).toBe(false)
+    expect(isChecking({ checking: true, running: false })).toBe(false)
+    expect(isChecking({ running: false })).toBe(false)
+    expect(isChecking({})).toBe(false)
+    expect(isChecking(null)).toBe(false)
+  })
+  test('the frame\'s four states, and a status with running read as before', () => {
+    expect(botClassOf({ checking: true })).toBe('checking')
+    expect(botClassOf({ checking: true, running: true, serverUp: true })).toBe('on')
+    expect(botClassOf({ checking: true, running: true })).toBe('mid')
+    expect(botClassOf({ running: true, serverUp: true })).toBe('on')
+    expect(botClassOf({ running: true })).toBe('mid')
+    expect(botClassOf({ running: false })).toBe('off')
+    // The script failed (server.ts answers running: false with the error), or no state at all: off, as before.
+    expect(botClassOf({})).toBe('off')
+    expect(botClassOf(null)).toBe('off')
+  })
+  // A save made in the seconds before the first answer: "restart the bot", never "when the bot next starts",
+  // which reads as if it were off.
+  test('a save made while the app is still checking is worded for a running bot', () => {
+    expect(wordAsRunning({ checking: true })).toBe(true)
+    expect(wordAsRunning({ running: true })).toBe(true)
+    expect(wordAsRunning({ checking: true, running: false })).toBe(false)
+    expect(wordAsRunning({ running: false })).toBe(false)
+    expect(wordAsRunning(null)).toBe(false)
+    expect(saveMessage({ applied: [{ path: 'x' }], restart: ['bot'] }, { running: wordAsRunning({ checking: true }) })).toContain('รีสตาร์ตบอต')
   })
 })
 

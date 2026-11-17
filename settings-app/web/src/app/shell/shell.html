@@ -38,17 +38,21 @@
           </div>
           <div class="bot-controls">
             @if (s.safe) { <span class="pill mid" [title]="t.safe">{{ t.safeShort }}</span> }
+            <!-- While the app is still checking (its first answer from the script is on its way), the pill says so in
+                 the plain pill's look and no button is offered: neither start nor stop is known to be the right one. -->
             <span class="pill status" [class]="app.botClass()">{{ app.botText() }}</span>
-            @if (!s.status.running) {
-              <button matButton="filled" type="button" (click)="app.bot('start')">{{ t.start }}</button>
-            } @else {
-              <!-- A saved setting waits for a restart: the restart button says so itself, no bar above the page. -->
-              @if (s.needsRestart) {
-                <button matButton="filled" type="button" [title]="t.needsRestart" (click)="app.bot('restart')">{{ t.restartNow }}</button>
+            @if (app.botClass() !== 'checking') {
+              @if (!s.status.running) {
+                <button matButton="filled" type="button" (click)="app.bot('start')">{{ t.start }}</button>
               } @else {
-                <button matButton="outlined" type="button" (click)="app.bot('restart')">{{ t.restart }}</button>
+                <!-- A saved setting waits for a restart: the restart button says so itself, no bar above the page. -->
+                @if (s.needsRestart) {
+                  <button matButton="filled" type="button" [title]="t.needsRestart" (click)="app.bot('restart')">{{ t.restartNow }}</button>
+                } @else {
+                  <button matButton="outlined" type="button" (click)="app.bot('restart')">{{ t.restart }}</button>
+                }
+                <button matButton class="danger" type="button" (click)="app.bot('stop')">{{ t.stop }}</button>
               }
-              <button matButton class="danger" type="button" (click)="app.bot('stop')">{{ t.stop }}</button>
             }
           </div>
         </div>

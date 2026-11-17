@@ -5,6 +5,7 @@ import { API, PermissionsSaved } from '../../../../../lib/contract/app';
 import { ApiClient, ApiError } from '../../core/api/api-client';
 import { PERMISSIONS } from '../../core/i18n/permissions';
 import { AppStore } from '../../core/state/app.store';
+import { wordAsRunning } from '../../core/state/bot-status';
 import { Notify } from '../../core/ui/notify';
 import { Help, Icon } from '../../core/ui/pieces';
 import { ListId, PermissionDraft, draftOf, sameDraft, withRule, withoutRule } from './permission-draft';
@@ -183,7 +184,8 @@ export class PermissionsPage {
           return null;
         });
       if (!r) return;
-      this.notify.ok(!r.restart ? PERMISSIONS.noChange : this.s().status.running ? PERMISSIONS.savedOn : PERMISSIONS.savedOff);
+      // While the app is still checking the bot, worded for one that runs (core/state/bot-status.ts).
+      this.notify.ok(!r.restart ? PERMISSIONS.noChange : wordAsRunning(this.s().status) ? PERMISSIONS.savedOn : PERMISSIONS.savedOff);
       this.seen = null;
       this.draft.set(null);
       await this.app.reload();

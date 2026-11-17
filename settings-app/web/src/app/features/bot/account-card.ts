@@ -41,7 +41,7 @@ import { SettingsStore } from '../../core/settings/settings.store';
         @if (account()?.checkedAt; as at) { <span class="hint">{{ t.checkedAt(time(at)) }}</span> }
         <button matButton type="button" [disabled]="busy()" (click)="load(true)">{{ t.recheck }}</button>
         @if (local()) {
-          <button matButton="outlined" type="button" [disabled]="running() || busy()" (click)="switchAccount()">{{ t.switchButton }}</button>
+          <button matButton="outlined" type="button" [disabled]="running() || checking() || busy()" (click)="switchAccount()">{{ t.switchButton }}</button>
           @if (running()) { <span class="hint">{{ t.stopFirst }}</span> }
         }
       </div>
@@ -69,24 +69,33 @@ export class AccountCard {
   protected readonly opened = signal(false);
   // A computed, so the poll that replaces the whole state does not wake the effect below each time.
   protected readonly running = computed(() => this.app.state()?.status?.running === true);
+  // The app's first answer from the bot's script is on its way: the bot may run, so the switch waits for it.
+  protected readonly checking = computed(() => this.app.botClass() === 'checking');
   protected readonly local = computed(() => this.app.state()?.me.local === true);
   // The organization only when it says more than the account: Claude names a personal one after the e-mail.
   protected readonly orgShown = computed(() => {
     const a = this.account();
     return a?.org && !(a.account && a.org.includes(a.account)) ? a.org : '';
   });
+  private loaded = false;
+  // null: not known yet. Nothing is recorded while the app is still checking, or the first answer that the bot
+  // runs would look like a start and ask Claude Code afresh on every page that opened before it.
   private wasRunning: boolean | null = null;
 
   constructor() {
     // The first check when the card opens, and a fresh one each time the bot starts: a start may follow a switch
-    // made at the PC. Only `running` is read here; the rest runs untracked, so the effect never wakes itself.
+    // made at the PC. Only `running` and `checking` are read here; the rest runs untracked, so the effect never
+    // wakes itself.
     effect(() => {
       const running = this.running();
+      const known = !this.checking();
       untracked(() => {
-        const first = this.wasRunning === null;
-        const started = running && this.wasRunning === false;
-        this.wasRunning = running;
-        if (first || started) void this.load(started);
+        const started = known && running && this.wasRunning === false;
+        if (known) this.wasRunning = running;
+        if (!this.loaded || started) {
+          this.loaded = true;
+          void this.load(started);
+        }
       });
     });
   }

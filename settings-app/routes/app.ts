@@ -22,6 +22,7 @@ type Deps = {
   doorOf: (ctx: Ctx) => string
   fullState: (ctx: Ctx) => Promise<unknown>
   botState: (fresh?: boolean) => Promise<any>
+  needsRestart: (status: any) => boolean
   stateVersion: () => string
   sameTag: (header: string | null | undefined, tag: string) => boolean
   cutoffOf: (ctx: Ctx) => (a: Applied) => string | null
@@ -30,7 +31,7 @@ type Deps = {
 }
 
 export function registerAppRoutes(api: Api, json: Json, deps: Deps): void {
-  const { doorOf, fullState, botState, stateVersion, sameTag, cutoffOf, afterChange, saveLegacy } = deps
+  const { doorOf, fullState, botState, needsRestart, stateVersion, sameTag, cutoffOf, afterChange, saveLegacy } = deps
 
   api('GET', 'me', async ({ ctx }) => {
     const me = ctx.session!.userId
@@ -43,7 +44,12 @@ export function registerAppRoutes(api: Api, json: Json, deps: Deps): void {
     const info = await userInfo(snowflake(id, 'User ID'))
     return info ? json(info) : json({ error: 'ไม่พบผู้ใช้ Discord ที่มี ID นี้' }, 404)
   })
-  api('GET', 'status', async () => json({ bot: await botState(), remote: { enabled: readConfig().remoteAccess, emails: remoteEmails(), ...tunnelState() }, slash: slashStatus(), stateVersion: stateVersion() }))
+  // needsRestart from this same answer: a page that opened while the app was still checking (it had no answer
+  // yet) learns it here, and not only at its next full reload.
+  api('GET', 'status', async () => {
+    const bot = await botState()
+    return json({ bot, needsRestart: needsRestart(bot), remote: { enabled: readConfig().remoteAccess, emails: remoteEmails(), ...tunnelState() }, slash: slashStatus(), stateVersion: stateVersion() })
+  })
   api('GET', 'logs', async ({ ctx }) => {
     const q = ctx.url.searchParams
     const limit = Math.min(500, Math.max(1, Number(q.get('limit')) || 100))

@@ -132,7 +132,9 @@ export class PeoplePage {
       // A role that unlocks the guard asks once more, in the server's own words. null: the owner said no.
       const r = await this.api.withConfirm('POST', API.approve(code), Approved, { role: 'viewer' });
       if (!r) return;
-      this.notify.ok(r.owner ? PEOPLE.approvedOwner : s.status.running ? PEOPLE.approvedOn : PEOPLE.approvedOff);
+      // "Within seconds" only for a bot known to run. While the app is still checking, "when the bot is online" is
+      // true either way (core/state/bot-status.ts).
+      this.notify.ok(r.owner ? PEOPLE.approvedOwner : s.status.running === true ? PEOPLE.approvedOn : PEOPLE.approvedOff);
       await this.app.reload();
     });
   }

@@ -29,7 +29,8 @@ export type ReadyLine =
   | { id: 'model-capped'; asked: string; runs: string };
 
 // The bot as the app last saw it: whether it runs and since when, and whether a setting was saved that it
-// takes only when it starts (the app's one sign for that, also shown in the frame of every page).
+// takes only when it starts (the app's one sign for that, also shown in the frame of every page). While the app
+// is still checking (core/state/bot-status.ts) running is absent, and no line then claims anything of the bot.
 export type BotNow = { running?: boolean; since?: number | string | null; needsRestart?: boolean } | null;
 
 // What a memory that is set up still needs before a round can commit and push: the last two steps of its

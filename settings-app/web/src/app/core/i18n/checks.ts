@@ -3,6 +3,7 @@
 // check says what its button does, and the page does it.
 import type { AppChannel, AppState, ClaudeAccount, ServerRow } from '../../../../../lib/contract/app';
 import type { SettingsDraft } from '../settings/draft';
+import type { BotClass } from '../state/bot-status';
 import { PAGE_OF_GROUP, valueName } from '../settings/schema';
 import { CLAUDE_LOGIN } from './claude-login';
 import { clock, timeLeft } from './text';
@@ -119,7 +120,8 @@ export function modelChecks(S: Pick<AppState, 'config'>, draft: SettingsDraft | 
 }
 const ORDER: Record<Check['kind'], number> = { danger: 0, warn: 1, ok: 2, info: 3 };
 
-export function allChecks(S: AppState, botClass: 'on' | 'mid' | 'off', draft: SettingsDraft | null, account: Check | null | undefined, now = Date.now()): Check[] {
+// 'checking' (the app's first answer from the bot's script is on its way) says nothing of the bot: it may well run.
+export function allChecks(S: AppState, botClass: BotClass, draft: SettingsDraft | null, account: Check | null | undefined, now = Date.now()): Check[] {
   const w: Check[] = [];
   if (botClass === 'off') w.push({ kind: 'danger', text: 'บอตออฟไลน์อยู่', more: 'ตอนนี้ไม่มีใครคุยกับบอตใน Discord ได้', action: { type: 'bot-start', label: 'เปิดบอต' } });
   if (botClass === 'mid') w.push({ kind: 'warn', text: 'บอตเปิดอยู่แต่ยังไม่เชื่อม Discord', more: 'ถ้าค้างนานกว่า 1 นาที ให้ดูหน้าต่างบอตบนคอม' });

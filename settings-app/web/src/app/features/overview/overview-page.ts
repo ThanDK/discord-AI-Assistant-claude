@@ -58,8 +58,9 @@ export class OverviewPage implements OnInit {
   // What needs doing stands out; what is only worth knowing folds away.
   protected readonly urgent = computed(() => this.checks().filter(c => c.kind === 'danger' || c.kind === 'warn'));
   protected readonly others = computed(() => this.checks().filter(c => c.kind !== 'danger' && c.kind !== 'warn'));
-  // "All good" only once the Claude account check has answered too.
-  protected readonly answered = computed(() => this.account() !== undefined);
+  // "All good" only once the Claude account check has answered too, and the bot's status is known: while the app
+  // is still checking it (core/state/bot-status.ts) no line says the bot is off, and the bot may well be.
+  protected readonly answered = computed(() => this.account() !== undefined && this.app.botClass() !== 'checking');
   // The bot's model and effort by the names its fields give them (core/settings/schema.ts valueName): Claude Code's
   // name for the model, the Thai word of the level or of "Claude Code chooses"; the value as it is where no list names it.
   protected readonly named = computed(() => {

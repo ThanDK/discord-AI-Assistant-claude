@@ -107,6 +107,14 @@ describe('a memory that is set up, and what a round still needs of it', () => {
     expect(readyLines(memory(true, { tokenAt: null }), none, state(), bot())).toEqual([])
     expect(blocking({ id: 'restart' })).toBe(true)
   })
+  // A freshly started app has no answer from the bot's script yet: its status says checking and nothing of running
+  // (lib/contract/app.ts BotRun), and the store passes that on as it is. No line then claims a restart is owed.
+  test('while the app is still checking the bot, no line claims anything of it', () => {
+    const checking = { running: undefined, since: undefined, needsRestart: false }
+    expect(readyLines(memory(true, { tokenAt: 300 }), none, state(), checking)).toEqual([])
+    expect(readyLines(memory(true, { tokenAt: 300 }), none, state(), { ...checking, since: 200, needsRestart: true })).toEqual([])
+    expect(memoryNeeds(memory(true, { tokenAt: 300 }), state(), { ...checking, since: 200, needsRestart: true })).toEqual([])
+  })
   // One thing said once: while the clone is not set up, the card's own five steps say all of this.
   test('while the memory is not set up, only that is said: its card\'s steps cover the token, the rules and the restart', () => {
     const lines = readyLines(memory(false, { token: false, tokenAt: 300, remote: { state: 'refused', at: 1, error: 'x' } }), none, state({}, { rules: ['Bash(git push)'] }), bot({ since: 200, needsRestart: true }))

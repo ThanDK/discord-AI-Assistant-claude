@@ -6,8 +6,8 @@ import { SettingsStore } from '../settings/settings.store';
 import { Dialogs } from '../ui/dialogs';
 import { Notify } from '../ui/notify';
 import { pendingKey } from './address';
+import { botClassOf, type BotClass } from './bot-status';
 
-export type BotClass = 'on' | 'mid' | 'off';
 export type BotCommand = 'start' | 'stop' | 'restart';
 
 // What every page reads: the last GET /api/state, kept fresh by a poll. A file changing on disk (a
@@ -22,11 +22,10 @@ export class AppStore {
   readonly state = signal<AppState | null>(null);
   // Read this for anything that counts down: it moves with the poll.
   readonly now = signal(Date.now());
-  readonly botClass = computed<BotClass>(() => {
-    const st = this.state()?.status;
-    return st?.running && st?.serverUp ? 'on' : st?.running ? 'mid' : 'off';
-  });
-  readonly botText = computed(() => ({ on: SHELL.online, mid: SHELL.starting, off: SHELL.offline })[this.botClass()]);
+  // 'checking' until the app has had its first answer from the bot's script (core/state/bot-status.ts): the
+  // poll right after the frame opens brings it.
+  readonly botClass = computed<BotClass>(() => botClassOf(this.state()?.status));
+  readonly botText = computed(() => ({ on: SHELL.online, mid: SHELL.starting, off: SHELL.offline, checking: SHELL.checking })[this.botClass()]);
 
   private timer: ReturnType<typeof setInterval> | null = null;
   // A tab opened or left in the background polls nothing, so it asks again when it is looked at.
@@ -97,9 +96,12 @@ export class AppStore {
         return;
       }
       this.version = next ?? this.version;
-      this.state.update(s => (s ? { ...s, status: r.bot, remote: { ...s.remote, ...r.remote }, slash: r.slash } : s));
+      // needsRestart comes with the status it was worked out from: a page that opened while the app was still
+      // checking had none, and its restart button would otherwise wait for the next full reload.
+      this.state.update(s => (s ? { ...s, status: r.bot, needsRestart: r.needsRestart ?? s.needsRestart, remote: { ...s.remote, ...r.remote }, slash: r.slash } : s));
     } catch {
-      // The next poll tries again, and a real problem shows on the next thing the owner does.
+      // The next poll tries again, and a real problem shows on the next thing the owner does. A page still
+      // checking stays so until then: the poll every 15 s and the one when a hidden tab is looked at again.
     }
   }
 

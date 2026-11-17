@@ -1,0 +1,22 @@
+{
+  "source": "settings-app/server.ts",
+  "test": "./tests/settings/slow-script.test.ts",
+  "changes": [
+    {
+      "from": "return Promise.resolve(lastState ? lastState.value : { checking: true })",
+      "to": "return stateCache!.value"
+    },
+    {
+      "from": "if (!lastState || run > lastState.run) lastState = { run, value: v }",
+      "to": "lastState = { run, value: v }"
+    },
+    {
+      "from": "  botState()",
+      "to": "  botState(true)"
+    },
+    {
+      "from": ": { checking: true })",
+      "to": ": { running: false })"
+    }
+  ]
+}
